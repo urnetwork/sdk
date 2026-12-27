@@ -128,7 +128,7 @@ func menuRow(page Snapshot, line string, text string) Snapshot {
 func (self *App) withComputer() *App {
 	self.t.Helper()
 	self.SignUp()
-	self.Pay(Pro)
+	self.Pay(Compute)
 	self.SetUp()
 	other := self.Beside("linux")
 	other.SignIn(self)
