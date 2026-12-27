@@ -41,7 +41,9 @@
       "respondUi": "this browser's agents are told by the harness operations",
       "say": "this browser's agents are told by the harness operations",
       "steer": "this browser's agents are told by the harness operations",
-      "stopTurn": "this browser's agents are told by the harness operations"
+      "stopJob": "this browser's agents are told by the harness operations",
+      "stopTurn": "this browser's agents are told by the harness operations",
+      "takeBack": "this browser's agents are told by the harness operations"
     }
   },
   "approvals": {
@@ -87,7 +89,8 @@
     "unversioned": [
       "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
       "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
-      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave", "confirmDeleteEnclave", "cancelDeleteEnclave"
+      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave", "confirmDeleteEnclave", "cancelDeleteEnclave",
+      "confirmEnclaveProviderKeys", "cancelEnclaveProviderKeys"
     ],
     "left_out": {
       "openDisclosure": "a browser tells the network nothing of itself",
@@ -175,7 +178,7 @@
     "unversioned": [
       "retry", "setAgent", "setTask", "setFallback", "setSingleAttempt", "setDraft", "send", "queue", "dismissNotice",
       "goOn", "stopTurn", "runCommand", "screenOpened", "chooseModel", "chooseLocalModel", "cancelModel", "openCompact",
-      "closeCompact", "compact", "firstPassTold"
+      "closeCompact", "compact", "firstPassTold", "stopJob", "takeBack"
     ],
     "left_out": {
       "setForeground": "the Worker holds the harness in the foreground while the page is open"
@@ -386,7 +389,7 @@
   },
   "storageMove": {
     "unversioned": [
-      "answerRemovedDevice", "choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "pause", "pauseSession",
+      "answerRemovedDevice", "cancel", "choose", "choosePlace", "dismissNotice", "loadNewer", "loadOlder", "lookForDevice", "lookForHome", "lookForPro", "lookForTeam", "pause", "pauseSession",
       "refresh", "resume", "useMobileData"
     ]
   },
@@ -474,9 +477,11 @@
       "handOver",
       "delete", "resend", "discard", "eraseRecord", "closeErasure", "setAgents",
       "openAttach", "closeAttach", "attach", "addFile", "removeFile", "setFilesChecked",
-      "readBundle", "closeBundle", "setBundleChecked", "removeBundle"
+      "readBundle", "closeBundle", "setBundleChecked", "removeBundle",
+      "setPageLogs", "readDeviceLogs", "deviceLogsPart", "addDeviceLogs", "closeDeviceLogs", "removeDeviceLogs"
     ],
     "left_out": {
+      "setDeviceLogsHost": "an app's: the page gives the lines that it keeps with setPageLogs",
       "setFileRoot": "a page has no folder: it gives a file with file_put, and names it with addFile"
     }
   },
@@ -513,6 +518,7 @@
   },
   "mailList": {
     "unversioned": [
+      "answerSpamReport",
       "change",
       "dismissNotice",
       "goToNewest",
@@ -534,6 +540,7 @@
   },
   "mailMessage": {
     "unversioned": [
+      "answerSpamReport",
       "change",
       "dismissNotice",
       "loadMoreFiles",
@@ -838,6 +845,9 @@
   "mailRules": {
     "unversioned": ["cancelPreview", "clearError", "leave", "loadMore", "preview", "refresh", "turnOff"],
     "lists": {"preview.list": "preview.rows"}
+  },
+  "mailSpam": {
+    "unversioned": ["choose", "clearError", "refresh", "setProviderReports", "setReports"]
   },
   "mailIndexer": {
     "unversioned": [

@@ -47,9 +47,16 @@ const (
 	SidecarShellScreenStorage           = "storage"
 	SidecarShellScreenStorageMove       = "storage_move"
 	SidecarShellScreenApproval          = "approval"
-	SidecarShellScreenMailMessage       = "mail_message"
+	// Settings > Pending approvals
+	SidecarShellScreenApprovals = "approvals"
+	// a session of the person's on another of their devices, on Bot: HarnessId, ItemId (its agent) and RunId are what
+	// OpenHarnessThreadViewController takes
+	SidecarShellScreenSession     = "session"
+	SidecarShellScreenMailMessage = "mail_message"
 	// Account > Team > Repositories (SidecarTeamRowProjects)
 	SidecarShellScreenTeamProjects = "team_projects"
+	// Account > Profile > Name
+	SidecarShellScreenNetworkName = "network_name"
 )
 
 // What a tap on a tab does.
@@ -82,24 +89,26 @@ const (
 	SidecarShellRowLastingApprovals   = "lasting_approvals"
 	SidecarShellRowModelProviders     = "model_providers"
 	SidecarShellRowPrivacy            = "privacy"
-	SidecarShellRowDisclosures        = "disclosures"
-	SidecarShellRowOtherDevices       = "other_devices"
-	SidecarShellRowRecoveryCode       = "recovery_code"
-	SidecarShellRowConnectedServices  = "connected_services"
-	SidecarShellRowCalendars          = "calendars"
-	SidecarShellRowAgents             = "agents"
-	SidecarShellRowAssistants         = "assistants"
-	SidecarShellRowModels             = "models"
-	SidecarShellRowMemory             = "memory"
-	SidecarShellRowDefaultMentor      = "default_mentor"
-	SidecarShellRowProvider           = "provider"
-	SidecarShellRowBlockedLocations   = "blocked_locations"
-	SidecarShellRowBalanceCodes       = "balance_codes"
-	SidecarShellRowEmbed              = "embed"
-	SidecarShellRowWidgets            = "widgets"
-	SidecarShellRowExtenders          = "extenders"
-	SidecarShellRowCheckIp            = "check_ip"
-	SidecarShellRowReview             = "review"
+	// what this phone notifies of (SidecarAppHost.OpenNoticeSettingsViewController): the phones' alone
+	SidecarShellRowNotices           = "notices"
+	SidecarShellRowDisclosures       = "disclosures"
+	SidecarShellRowOtherDevices      = "other_devices"
+	SidecarShellRowRecoveryCode      = "recovery_code"
+	SidecarShellRowConnectedServices = "connected_services"
+	SidecarShellRowCalendars         = "calendars"
+	SidecarShellRowAgents            = "agents"
+	SidecarShellRowAssistants        = "assistants"
+	SidecarShellRowModels            = "models"
+	SidecarShellRowMemory            = "memory"
+	SidecarShellRowDefaultMentor     = "default_mentor"
+	SidecarShellRowProvider          = "provider"
+	SidecarShellRowBlockedLocations  = "blocked_locations"
+	SidecarShellRowBalanceCodes      = "balance_codes"
+	SidecarShellRowEmbed             = "embed"
+	SidecarShellRowWidgets           = "widgets"
+	SidecarShellRowExtenders         = "extenders"
+	SidecarShellRowCheckIp           = "check_ip"
+	SidecarShellRowReview            = "review"
 	// in no list: a desktop app's one switch is its own, which starts it at the person's sign-in (owner decision 1229)
 	SidecarShellRowKeepRunning = "keep_running"
 	SidecarShellRowSurvey      = "survey"
@@ -159,12 +168,23 @@ const sidecarShellLinkOnboardingPrefix = "onboarding_"
 // The notice of a program that finished opens it: this and the program's id.
 const sidecarShellLinkProgramPrefix = "program:"
 
-// The notices of a wake (SidecarWakeNotice), by their kind: this and the TargetId.
+// The notices of a wake, as SidecarWakeNotice.Link has them: a place, or this and what it is of.
 const (
+	sidecarShellLinkApprovals = "approvals"
+	sidecarShellLinkInbox     = "inbox"
+	sidecarShellLinkNeedsYou  = "needs_you"
+	sidecarShellLinkBot       = sidecarShellLinkOpenPrefix + SidecarShellTabBot
+	// the page Name, which an account has without a Sidecar too
+	sidecarShellLinkNetworkName = "network_name"
+	// then the device, the agent and the run, with / between them
+	sidecarShellLinkSessionPrefix  = "session:"
 	sidecarShellLinkApprovalPrefix = "approval:"
 	sidecarShellLinkMailPrefix     = "mail:"
 	sidecarShellLinkAnswerPrefix   = "answer:"
 )
+
+// A device as the holder of a session, before its id (SidecarSessionRow's holder).
+const sidecarShellDeviceHarnessPrefix = "device:"
 
 // A link to one of the four sections arrives as this and what SidecarShellSectionForAddress says it means.
 const sidecarShellLinkOpenPrefix = "open_"
@@ -279,6 +299,9 @@ type sidecarShellLanding struct {
 	once bool
 	// what the last screen shows, "" for a screen that is one
 	itemId string
+	// of a session on another device: its holder as OpenHarnessThreadViewController has it, and its run
+	harnessId string
+	runId     string
 }
 
 // Where link lands: a home screen widget's, a notification's or a campaign email's name for a place, the same in every
@@ -326,6 +349,21 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenProgram}, itemId: programId.String(), once: true}
 	}
+	if text, ok := strings.CutPrefix(link, sidecarShellLinkSessionPrefix); ok {
+		ids := []string{}
+		for part := range strings.SplitSeq(text, "/") {
+			if id, err := ParseId(part); err == nil {
+				ids = append(ids, id.String())
+			}
+		}
+		if !open || len(ids) != 3 || strings.Count(text, "/") != 2 {
+			return connect
+		}
+		return sidecarShellLanding{
+			tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenSession}, once: true,
+			harnessId: sidecarShellDeviceHarnessPrefix + ids[0], itemId: ids[1], runId: ids[2],
+		}
+	}
 	if id, ok := strings.CutPrefix(link, sidecarShellLinkApprovalPrefix); ok {
 		approvalId, err := ParseId(id)
 		if !open || err != nil {
@@ -358,11 +396,23 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 	case "subscription":
 		// the trial's reminder: Settings, where the plan row shows the trial
 		return account(SidecarShellScreenSettings)
-	case "needs_you":
+	case sidecarShellLinkNetworkName:
+		return once(account(SidecarShellScreenNetworkName))
+	case sidecarShellLinkNeedsYou:
 		if !open {
 			return connect
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenNeedsYou}, once: true}
+	case sidecarShellLinkApprovals:
+		if !open {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: []string{SidecarShellScreenApprovals}, once: true}
+	case sidecarShellLinkInbox:
+		if !open {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabBurner}
 	case "support":
 		if !open {
 			return connect
@@ -480,6 +530,7 @@ func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 		{id: SidecarShellRowModelProviders, groupId: SidecarShellGroupApprovals},
 		{id: SidecarShellRowPrivacy, groupId: SidecarShellGroupPrivacy},
 		{id: SidecarShellRowDisclosures, groupId: SidecarShellGroupPrivacy},
+		{id: SidecarShellRowNotices, groupId: SidecarShellGroupPrivacy},
 		{id: SidecarShellRowOtherDevices, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowRecoveryCode, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowConnectedServices, groupId: SidecarShellGroupDevices},
@@ -557,21 +608,16 @@ func sidecarShellDaysLeft(endsAtMillis int64, nowMillis int64) int64 {
 	return max(1, (endsAtMillis-nowMillis+dayMillis-1)/dayMillis)
 }
 
-// The migration bar's action for its kind (ST1): the design's Move, Open and Review. A phone's store can't be moved
-// yet, so there it opens the page that says so.
-func sidecarShellBarAction(kindId string, phone bool) string {
+// The migration bar's action for its kind (ST1): the design's Move, Open and Review, on a phone too.
+func sidecarShellBarAction(kindId string) string {
 	switch kindId {
+	case sidecarStorageBarPlanEnd:
+		return SidecarShellBarActionOpen
 	case "waiting", "countdown":
-		if phone {
-			return SidecarShellBarActionOpen
-		}
 		return SidecarShellBarActionMove
 	case "moving":
 		return SidecarShellBarActionOpen
 	case "skipped":
-		if phone {
-			return SidecarShellBarActionOpen
-		}
 		return SidecarShellBarActionReview
 	default:
 		return SidecarShellBarActionNone

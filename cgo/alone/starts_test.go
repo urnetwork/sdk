@@ -54,6 +54,7 @@ var appStarts = []*appStart{
 		calls: map[string]string{
 			"setLocale": "", "setConnectHost": "", "setCloudKeyHost": "the system's cloud key", "setGoAppEngineHost": "the web view",
 			"setLocalInferenceHost": "the engine for local models", "setSafetyClassifierHost": "",
+			"setGivenFolderHost": "", "setPhoneTimeZone": "",
 		},
 	},
 	{
@@ -65,7 +66,7 @@ var appStarts = []*appStart{
 			"stateRoot": "root.path", "hostClass": "SdkSidecarHostClassIos|SdkSidecarHostClassDesktop", "keepRunning": "true",
 		},
 		calls: map[string]string{
-			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setCloudKey": "the system's cloud key",
+			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setFill": "", "setCloudKey": "the system's cloud key",
 			"setGoAppsHidden": "a build without Go apps", "setGoAppEngine": "the web view", "setLocalInference": "the engine for local models",
 			"setSafetyClassifier": "",
 			"setOffline":          "the network's path", "setMetered": "the network's path",
@@ -75,13 +76,31 @@ var appStarts = []*appStart{
 		name: "android's wake", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt",
 		from: "internal val wakeCore = object : SidecarWakeCore {", to: "\n    }\n",
 		call:  regexp.MustCompile(`\b(?:opener\.|host\?\.)(\w+)\(`),
-		calls: map[string]string{"setNotificationsAllowed": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
+		calls: map[string]string{"setNotificationsAllowed": "", "setPhoneTimeZone": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
+	},
+	{
+		name: "android behind another app", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt",
+		from: "internal val workWindow = SidecarWorkWindow(", to: "\n    )\n",
+		call:  regexp.MustCompile(`\b(\w+Work)\(`),
+		calls: map[string]string{"beginWork": "", "endWork": "a system that gives no time"},
+	},
+	{
+		name: "ios' folders", path: "apple/app/network/Shared/Sidecar/Core/SidecarAppConnection.swift",
+		from: "use = SidecarUse { host.used() }", to: "wakes = SidecarWakes(",
+		call:  regexp.MustCompile(`\bhost\.(set\w+)\(`),
+		calls: map[string]string{"setGivenFolder": ""},
+	},
+	{
+		name: "ios behind another app", path: "apple/app/network/Shared/Sidecar/Core/SidecarWorkTime.swift",
+		from: "func left() {", to: "\n    }\n",
+		call:  regexp.MustCompile(`\bhost\.(\w+)\(`),
+		calls: map[string]string{"setPower": "", "getSnapshot": "", "beginWork": "", "endWork": "a system that gives no time"},
 	},
 	{
 		name: "ios' wake", path: "apple/app/network/Shared/Sidecar/Core/SidecarWakes.swift",
 		from: "final class SidecarAppHostWakes: SidecarWakeCore {", to: "\n}\n",
 		call:  regexp.MustCompile(`\bhost\.(\w+)\(`),
-		calls: map[string]string{"setNotificationsAllowed": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
+		calls: map[string]string{"setNotificationsAllowed": "", "setTimeZone": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
 	},
 	{
 		name: "windows", path: "windows/app/src/App/SdkHost.cpp",
@@ -300,6 +319,12 @@ var sdkNames = []string{
 	"SetLogDirForProcess", "UploadLogsResult",
 	// a phone's wake (wake.go)
 	"SidecarWakeResult",
+	// a phone's notices, its folders for agents and its sessions behind another app (phone.go)
+	"NewSidecarAppPower", "NewSidecarGivenFolderCheck", "NewSidecarGivenFolderFile", "NewSidecarGivenFolderFiles", "SidecarAppHeatNormal",
+	"SidecarAppWorkNone", "SidecarGivenFolderCheck", "SidecarGivenFolderErrorExists", "SidecarGivenFolderErrorFailed", "SidecarGivenFolderErrorGone",
+	"SidecarGivenFolderErrorNoFile", "SidecarGivenFolderErrorRight", "SidecarGivenFolderFile", "SidecarGivenFolderFiles", "SidecarNotificationsAllowed",
+	// the page Support, whose row for this device's logs asks the app first (rest.go)
+	"SidecarSupportViewController",
 	// a private value that the person types for an agent (connect.go)
 	"NewSidecarPrivateInputs", "SidecarHumanInputViewController",
 	// a folder that the person picks, the network's name, and the build that a Team's page is told of
@@ -343,6 +368,9 @@ func TestJourneysInstallNothing(t *testing.T) {
 			switch filepath.Base(path) {
 			case "in_app.go":
 				allowed = []string{"github.com/urnetwork/sidecar/cli"}
+			case "fill.go":
+				// the AutoFill extension's own library, which never has the sdk in it
+				allowed = append(allowed, "github.com/urnetwork/sdk/fillkit")
 			case "passed_days.go":
 				// the machine's clock, for the server and every app alike
 				allowed = []string{"github.com/urnetwork/sidecar/sidecartest/passeddays"}

@@ -84,12 +84,19 @@ func (self *sidecarStorageMoveSource) resume(ctx context.Context, migration *Sid
 }
 
 // See sidecarStorageMoveViewSource.
-func (self *sidecarStorageMoveSource) look(ctx context.Context) (*SidecarMigration, error) {
+func (self *sidecarStorageMoveSource) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
 	storage := self.owner.Storage()
 	if storage == nil {
 		return nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
-	return storage.backend.lookForTeam(ctx)
+	return storage.backend.look(ctx, directionId)
+}
+
+// See sidecarStorageMoveViewSource.
+func (self *sidecarStorageMoveSource) cancel(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, func(storage *SidecarStorage, callback SidecarResultCallback) {
+		storage.Migrations().cancelMove(migration.MigrationId, callback)
+	})
 }
 
 // See sidecarStorageMoveViewSource.

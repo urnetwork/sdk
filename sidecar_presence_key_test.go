@@ -705,6 +705,42 @@ func TestSidecarPresenceKeyView(t *testing.T) {
 	})
 }
 
+// The person's only device asks for a recovery code before the first key, and makes one without it only when told so.
+func TestSidecarPresenceKeyViewAsksForARecoveryCodeFirst(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testPresenceKeyViewSource{stands: sidecarPresenceKeyStanding{stateId: SidecarPresenceKeyNone, asksRecoveryCode: true}}
+		page := newSidecarPresenceKeyViewController(ownerCtx, testPresenceKeyMember{}, source, defaultSidecarViewSettings())
+		defer page.Close()
+		page.Start()
+		sidecarViewSettle()
+		if view := page.GetSnapshot(); !view.CanAdd || !view.AsksRecoveryCode {
+			t.Fatalf("no key and no code: %+v", view)
+		}
+		page.Add()
+		sidecarViewSettle()
+		if len(source.changes) != 0 {
+			t.Fatalf("a key was made unasked: %q", source.changes)
+		}
+		page.AddWithoutRecoveryCode()
+		sidecarViewSettle()
+		if !slices.Equal(source.changes, []string{"add"}) {
+			t.Errorf("the changes: %q", source.changes)
+		}
+		// the person made a code meanwhile
+		source.stateLock.Lock()
+		source.stands.asksRecoveryCode = false
+		source.changes = nil
+		source.stateLock.Unlock()
+		page.Refresh()
+		sidecarViewSettle()
+		page.Add()
+		sidecarViewSettle()
+		if view := page.GetSnapshot(); view.AsksRecoveryCode || !slices.Equal(source.changes, []string{"add"}) {
+			t.Errorf("with a code: %+v, %q", view, source.changes)
+		}
+	})
+}
+
 // The phone's own prompt covers the app, which then reports that it left. The sidecar goes on for as long as the
 // person is asked, past the grace of a leaving app, and a moment longer to send what they signed. A refusal ends it.
 func TestSidecarPresenceKeyPromptKeepsTheSidecarUp(t *testing.T) {

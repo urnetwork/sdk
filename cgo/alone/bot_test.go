@@ -162,7 +162,7 @@ func (self *bot) Script(turns ...turn) {
 
 // The tools that change nothing, of those that the journeys' models call.
 var readingTools = []string{"read", "ls", "ask_person", "agent_wait", "mentor_ask", "skill_read", "web_fetch", "calendar_list", "evs_read",
-	"evs_repos", "compute_balance", "compute_spend"}
+	"evs_repos", "compute_balance", "compute_spend", "folder_list", "folder_read"}
 
 // turns, with what the model understood before the first change of each run: the harness takes no change without it
 // (DESIGN-COMPUTE 33.6). A script that has a plan of its own stays as it is.
