@@ -373,20 +373,41 @@ func (self *SidecarDesktopHost) SetForeground(on bool) {
 	})
 }
 
-// The person is back: what was mended meanwhile was mended while the window was away.
+// What the host does when the person is back.
+type sidecarDesktopReturnAct int
+
+const (
+	sidecarDesktopReturnRests sidecarDesktopReturnAct = iota
+	// looks again for what is missing
+	sidecarDesktopReturnLooks
+	// sets this computer up again
+	sidecarDesktopReturnPairs
+)
+
+// What was mended meanwhile was mended while the window was away. An unpaid Team may have been paid for, in the person's
+// browser or by somebody else, and is tried once in rest.
+func sidecarDesktopReturnActOf(said *SidecarDaemonSnapshot, hasSidecar bool, triedAt time.Time, now time.Time, rest time.Duration) sidecarDesktopReturnAct {
+	switch {
+	case said.ActionError == SidecarDaemonErrorPairTeamUnpaid:
+		if said.Busy == "" && (triedAt.IsZero() || rest <= now.Sub(triedAt)) {
+			return sidecarDesktopReturnPairs
+		}
+	case !hasSidecar:
+		return sidecarDesktopReturnLooks
+	}
+	return sidecarDesktopReturnRests
+}
+
 func (self *SidecarDesktopHost) returned() {
 	if self.daemon == nil {
 		return
 	}
-	said := self.daemon.GetSnapshot()
-	switch {
-	case said.ActionError == SidecarDaemonErrorPairTeamUnpaid && said.Busy == "":
-		// they may have paid in their browser, or somebody else did
-		if now := self.platform.now(); self.unpaidTeamAt.IsZero() || self.tuning.UnpaidTeamRest <= now.Sub(self.unpaidTeamAt) {
-			self.unpaidTeamAt = now
-			self.daemon.Pair()
-		}
-	case self.owner == nil:
+	now := self.platform.now()
+	switch sidecarDesktopReturnActOf(self.daemon.GetSnapshot(), self.owner != nil, self.unpaidTeamAt, now, self.tuning.UnpaidTeamRest) {
+	case sidecarDesktopReturnPairs:
+		self.unpaidTeamAt = now
+		self.daemon.Pair()
+	case sidecarDesktopReturnLooks:
 		self.daemon.Retry()
 	}
 }
