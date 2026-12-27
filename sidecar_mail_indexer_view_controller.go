@@ -23,6 +23,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The ways to have an indexer, or to get at the mail without one
@@ -182,8 +184,12 @@ type SidecarMailIndexerReview struct {
 	EnclaveId string `json:"enclave_id"`
 	Name      string `json:"name"`
 	Provider  string `json:"provider"`
-	Label     string `json:"label"`
-	Shape     string `json:"shape"`
+	// Where it is given the mailbox: who can read the mail there, a
+	// SidecarMailReaders* value, by this review's own provider. The app says it
+	// above Confirm, whatever the notice says
+	Readers string `json:"readers"`
+	Label   string `json:"label"`
+	Shape   string `json:"shape"`
 	// it is given the mailbox, or a keeper; false takes it away
 	On       bool   `json:"on"`
 	KeeperId string `json:"keeper_id"`
@@ -252,7 +258,8 @@ type SidecarMailIndexerSnapshot struct {
 	// What every member is told of the cloud computer that receives the network's
 	// mail, nil where there is none: always shown, whoever set it up
 	Notice *SidecarMailIndexerNotice `json:"notice"`
-	// a SidecarMailSaved* value, and that ReviewMailbox works now
+	// a SidecarMailSaved* value, and that ReviewMailbox works now: never before it is
+	// known who can read the mail there
 	SavedMail    string `json:"saved_mail"`
 	CanShareMail bool   `json:"can_share_mail"`
 	// what is shown is as the device has it, so its acts work
@@ -592,7 +599,7 @@ func (self *SidecarMailIndexerViewController) ReviewMailbox(on bool) {
 	self.do(func() {
 		state := self.current()
 		task := state.tasks[sidecarMailIndexerMailboxTask]
-		if state.canShareMail() && !task.running() {
+		if state.canReviewMailbox(on) && !task.running() {
 			self.review(sidecarDeskIndexerAct{kind: SidecarMailIndexerMailbox, on: on})
 		}
 	})
@@ -633,6 +640,9 @@ func (self *SidecarMailIndexerViewController) review(act sidecarDeskIndexerAct) 
 				return
 			case act.kind == SidecarMailIndexerKeeper && !review.eligible:
 				state.reviewError = SidecarMailErrorIndexerKeeper
+			case act.kind == SidecarMailIndexerMailbox && act.on && review.provider == "":
+				// nobody could be told who reads the mail there
+				state.reviewError = SidecarMailErrorIndexerChanged
 			case act.on && review.needsDisclosure:
 				state.reviewError = SidecarMailErrorIndexerDisclosure
 			}
@@ -913,11 +923,21 @@ func (self *sidecarMailIndexerState) canChange() bool {
 		self.machineRead.answered && !self.machineRead.failed && !self.machineRead.offline
 }
 
-// A member's mailbox can be given or taken away: by the notice, or by the machines of
-// the one who set it up.
+// A member's mailbox can be given once the notice says who can read the mail there, also
+// by the one who set it up. Machines in a cloud of the network's own need none, since no
+// seller is there.
 func (self *sidecarMailIndexerState) canShareMail() bool {
-	return self.canChange() && len(self.machines) != 0 ||
-		self.notice != nil && self.notice.savedMail != "" && !self.read.failed && !self.read.offline && self.read.hidden == ""
+	if self.notice != nil {
+		return self.notice.savedMail != "" && !self.read.failed && !self.read.offline && self.read.hidden == ""
+	}
+	return self.canChange() && len(self.machines) != 0 && !slices.ContainsFunc(self.machines, func(machine *sidecarDeskMachine) bool {
+		return !sidecar.EnclaveCloudKnown(machine.provider)
+	})
+}
+
+// Taking the mailbox away waits for no notice.
+func (self *sidecarMailIndexerState) canReviewMailbox(on bool) bool {
+	return self.canShareMail() || !on && self.canChange() && len(self.machines) != 0
 }
 
 func (self *sidecarMailIndexerState) canConfirm() bool {
@@ -925,7 +945,7 @@ func (self *sidecarMailIndexerState) canConfirm() bool {
 		return false
 	}
 	if self.review.act.kind == SidecarMailIndexerMailbox {
-		return self.canShareMail()
+		return self.canReviewMailbox(self.review.act.on)
 	}
 	return self.canChange()
 }
@@ -1194,6 +1214,9 @@ func (self *sidecarMailIndexerState) reviewSnapshot() *SidecarMailIndexerReview 
 		Label: sidecarMailLine(review.label), Shape: review.shape, On: review.act.on, KeeperId: review.act.keeperId,
 		Terms: review.terms, CommitmentKnown: review.commitmentKnown, CommitmentNanoUsd: review.commitmentNanoUsd,
 		DisclosureVersion: review.disclosureVersion, CanConfirm: self.canConfirm(), ErrorId: self.reviewError, Task: self.reviewTask.snapshot(),
+	}
+	if review.act.kind == SidecarMailIndexerMailbox && review.act.on {
+		snapshot.Readers = sidecarMailReadersOf(review.provider)
 	}
 	if review.origin != nil {
 		snapshot.Number = self.reviewNumber

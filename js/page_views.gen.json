@@ -8896,6 +8896,7 @@
       "review.enclave_id",
       "review.name",
       "review.provider",
+      "review.readers",
       "review.label",
       "review.shape",
       "review.on",

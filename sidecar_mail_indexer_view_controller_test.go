@@ -429,6 +429,7 @@ func TestMailIndexerConfirmsWhatWasShown(t *testing.T) {
 func TestMailIndexerReviewsThatCannotBeConfirmed(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		source := newTestMailIndexer(SidecarMailIndexerStanding)
+		source.indexerNotice.notice = testNoticeOf(nil)
 		view := source.start(ctx)
 		for _, test := range []struct {
 			name    string
@@ -442,6 +443,9 @@ func TestMailIndexerReviewsThatCannotBeConfirmed(t *testing.T) {
 			{"a disclosure not accepted", func(review *sidecarDeskIndexerReview) { review.needsDisclosure = true }, func() {
 				view.ReviewMailbox(true)
 			}, SidecarMailErrorIndexerDisclosure},
+			{"a computer at nobody that is known", func(review *sidecarDeskIndexerReview) { review.provider = "" }, func() {
+				view.ReviewMailbox(true)
+			}, SidecarMailErrorIndexerChanged},
 			{"another enclave's", func(review *sidecarDeskIndexerReview) { review.act.enclaveId = testIndexerDevice }, func() {
 				view.ReviewStop(testIndexerEnclave)
 			}, SidecarMailErrorIndexerChanged},
