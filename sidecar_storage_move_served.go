@@ -21,7 +21,7 @@ import (
 // says of the network's files.
 func sidecarMigrationOfServed(move *sidecarServedMove, files string, now time.Time) *SidecarMigration {
 	state, partId, waitsFor := move.Shown(now, files)
-	return &SidecarMigration{
+	migration := &SidecarMigration{
 		MigrationId: sidecarIdOfValue(move.MigrationId), Reason: sidecarMigrationUpgrade, State: string(state),
 		Source: SidecarStorageStoreNetwork, SourceName: move.DeviceName, Destination: SidecarStorageStoreHosted,
 		Choices: NewSidecarDeviceList(), Repos: NewSidecarMigrationRepoList(), Clashes: NewSidecarMigrationClashList(), Readmit: NewSidecarDeviceList(),
@@ -31,6 +31,15 @@ func sidecarMigrationOfServed(move *sidecarServedMove, files string, now time.Ti
 		DriverName: move.DeviceName, DriverPhone: move.Phone, HeardMillis: move.HeardAtMs,
 		Lost: move.Lost, LostChanges: move.LostChanges,
 	}
+	if move.Home {
+		migration.Reason, migration.Direction = "", SidecarStorageMoveDirectionHome
+		migration.Source, migration.SourceName, migration.Destination = SidecarStorageStoreHosted, "", SidecarStorageStoreNetwork
+		migration.places = []*sidecarMigrationPlace{{
+			ClientId: sidecarIdOfValue(move.ClientId), Name: move.DeviceName, Phone: move.Phone, HeardAtMs: move.HeardAtMs,
+		}}
+		migration = migration.withPlace(migration.places[0].ClientId.String())
+	}
+	return migration
 }
 
 // The move that a page shows which has no part in it, of our servers' answer; nil for
@@ -43,7 +52,9 @@ func sidecarMigrationElsewhereOf(served *sidecarServedMoves, devices []*sidecarS
 	migration := sidecarMigrationOfServed(move, served.Files, now)
 	migration.planId = planId
 	migration.NeedNanoUsd = served.NeedNanoUsd
-	migration.devices = sidecarMigrationDevicesOf(devices)
+	if !move.Home {
+		migration.devices = sidecarMigrationDevicesOf(devices)
+	}
 	return migration
 }
 

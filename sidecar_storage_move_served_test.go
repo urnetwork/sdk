@@ -82,6 +82,23 @@ func TestAMoveIsReadFromOurServersAlone(t *testing.T) {
 			t.Fatalf("%+v", row)
 		}
 
+		// a move home names the device that the storage arrives on, and no other device has a part in it
+		home := testServedMove("moving", "sam-phone")
+		home.Home, home.Phone = true, true
+		servers.set(&sidecar.StorageServedMoves{Moves: []*sidecar.StorageServedMove{done, home}, Log: sidecar.StorageServedLogHosted}, nil)
+		if err := source.refresh(ownerCtx); err != nil {
+			t.Fatal(err)
+		}
+		reading, err = source.reading()
+		if err != nil || len(reading.migrations) != 1 {
+			t.Fatal(reading, err)
+		}
+		migration = reading.migrations[0]
+		if migration.Direction != SidecarStorageMoveDirectionHome || migration.Source != SidecarStorageStoreHosted || migration.Destination != SidecarStorageStoreNetwork ||
+			migration.DestinationName != "sam-phone" || migration.Reason != "" || migration.MovedByteCount != 1000 || len(migration.devices) != 0 || len(migration.places) != 1 || !migration.places[0].Phone {
+			t.Fatalf("%+v", migration)
+		}
+
 		// no answer takes nothing away
 		servers.set(nil, &net.DNSError{IsTimeout: true})
 		var readErr *sidecarReadError
