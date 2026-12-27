@@ -2091,6 +2091,10 @@ type DeviceLocal struct {
 	// what the server said about the profile's exit filter, with its listeners
 	// (device_local_advanced.go). Always set by the constructor
 	exitFilterStatus *deviceLocalExitFilterStatus
+	// whether the unique exit can be rotated and what the last rotation came
+	// to, with its listeners (device_local_unique_exit_rotation.go). Always set
+	// by the constructor
+	uniqueIpRotationState *deviceLocalUniqueIpRotationState
 	// the providers the user removed, left out of the connected provider
 	// locations until the window reports them gone (device_provider_locations.go).
 	// Always set by the constructor
@@ -2880,6 +2884,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		extenderProvideMonitor:                   connect.NewMonitor(),
 		clientLimitStatusChangeListeners:         connect.NewCallbackList[ClientLimitStatusChangeListener](),
 		exitFilterStatus:                         newDeviceLocalExitFilterStatus(),
+		uniqueIpRotationState:                    newDeviceLocalUniqueIpRotationState(),
 		hotspotProxy:                             newDeviceLocalHotspotProxy(),
 		clientLimitPlanValue:                     connect.NewMonitorValue(clientLimitPlanClaims(byJwt)),
 		transportDelayChangeListeners:            connect.NewCallbackList[TransportDelayChangeListener](),
@@ -2950,6 +2955,7 @@ func newDeviceLocalWithOverridesForPlatform(
 			uniqueExitHeldStore,
 			deviceLocal.reapplyUniqueExitPin,
 			deviceLocal.uniqueExitStatusChanged,
+			deviceLocal.uniqueExitRotationStateChanged,
 		)
 	}
 	deviceLocal.postQuantumNotice = newDeviceLocalPostQuantumNotice(

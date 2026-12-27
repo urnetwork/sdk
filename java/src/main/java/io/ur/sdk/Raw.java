@@ -231,6 +231,7 @@ public interface Raw extends Library {
   interface urnet_set_network_referral_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_set_points_leaderboard_public_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_setup_new_device_cb extends Callback { byte invoke(Pointer a0, long a1, String a2); }
+  interface urnet_sign_in_methods_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sn_claim_confirmed_cb extends Callback { void invoke(Pointer a0, long a1, String a2, long a3); }
   interface urnet_sn_claim_done_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sn_claim_failed_cb extends Callback { void invoke(Pointer a0, long a1, String a2); }
@@ -299,6 +300,7 @@ public interface Raw extends Library {
   interface urnet_transport_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_trial_question_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_tunnel_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
+  interface urnet_unique_ip_rotation_state_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_unlink_referral_network_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_unpaid_byte_count_cb extends Callback { void invoke(Pointer a0, long a1); }
   interface urnet_upgrade_guest_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -392,6 +394,7 @@ public interface Raw extends Library {
   void urnet_advanced_settings_view_controller_reload_carriers(long a0);
   void urnet_advanced_settings_view_controller_remove_provider(long a0, String a1);
   void urnet_advanced_settings_view_controller_remove_slow_providers(long a0);
+  void urnet_advanced_settings_view_controller_request_new_address(long a0);
   void urnet_advanced_settings_view_controller_reset_to_defaults(long a0);
   void urnet_advanced_settings_view_controller_set_carrier(long a0, String a1, String a2);
   void urnet_advanced_settings_view_controller_set_carriers_wanted(long a0, byte a1);
@@ -854,6 +857,8 @@ public interface Raw extends Library {
   void urnet_contract_view_controller_set_window_duration_seconds(long a0, long a1);
   void urnet_contract_view_controller_start(long a0);
   void urnet_contract_view_controller_stop(long a0);
+  long urnet_crash_report_store_add_native_crash(long a0, long a1, long a2);
+  long urnet_crash_report_store_take_crash_files(long a0, String a1, String a2);
   long urnet_crash_report_view_controller_add_crash_report_listener(long a0, urnet_crash_report_cb a1, Pointer a2);
   void urnet_crash_report_view_controller_close(long a0);
   void urnet_crash_report_view_controller_dont_send(long a0);
@@ -937,6 +942,7 @@ public interface Raw extends Library {
   long urnet_device_add_transport_settings_change_listener(long a0, urnet_transport_settings_change_cb a1, Pointer a2);
   long urnet_device_add_transport_status_change_listener(long a0, urnet_transport_status_change_cb a1, Pointer a2);
   long urnet_device_add_tunnel_change_listener(long a0, urnet_tunnel_change_cb a1, Pointer a2);
+  long urnet_device_add_unique_ip_rotation_state_change_listener(long a0, urnet_unique_ip_rotation_state_change_cb a1, Pointer a2);
   long urnet_device_add_vpn_interface_while_offline_change_listener(long a0, urnet_vpn_interface_while_offline_change_cb a1, Pointer a2);
   long urnet_device_add_window_status_change_listener(long a0, urnet_window_status_change_cb a1, Pointer a2);
   void urnet_device_allow_hotspot_proxy_device(long a0, String a1);
@@ -1020,6 +1026,7 @@ public interface Raw extends Library {
   Pointer urnet_device_get_transport_settings(long a0);
   Pointer urnet_device_get_transport_status(long a0);
   byte urnet_device_get_tunnel_started(long a0);
+  Pointer urnet_device_get_unique_ip_rotation_state(long a0);
   byte urnet_device_get_vpn_interface_while_offline(long a0);
   Pointer urnet_device_get_window_status(long a0);
   void urnet_device_init_provide_secret_keys(long a0);
@@ -1678,6 +1685,7 @@ public interface Raw extends Library {
   Pointer urnet_network_space_import_extender_seed(long a0, String a1);
   Pointer urnet_network_space_import_extender_seed_data(long a0, Pointer a1, int a2);
   Pointer urnet_network_space_import_extender_seed_file(long a0, String a1);
+  long urnet_network_space_open_sign_in_methods_view_controller(long a0, String a1);
   Pointer urnet_network_space_reset_extenders(long a0);
   long urnet_network_space_reset_local_state_if_current(long a0, long a1, PointerByReference a2);
   byte urnet_network_space_same(long a0, long a1);
@@ -1940,6 +1948,11 @@ public interface Raw extends Library {
   byte urnet_session_sign_out_result_get_credential_cleared(long a0);
   Pointer urnet_session_sign_out_result_get_operation_id(long a0);
   byte urnet_session_sign_out_result_get_revocation_confirmed(long a0);
+  long urnet_sign_in_methods_view_controller_add_sign_in_methods_listener(long a0, urnet_sign_in_methods_cb a1, Pointer a2);
+  void urnet_sign_in_methods_view_controller_close(long a0);
+  Pointer urnet_sign_in_methods_view_controller_get_snapshot(long a0);
+  void urnet_sign_in_methods_view_controller_start(long a0);
+  void urnet_sign_in_methods_view_controller_stop(long a0);
   void urnet_sn_fleet_claim_advance(long a0, urnet_sn_fleet_claim_cb a1, Pointer a2);
   void urnet_sn_fleet_claim_leave(long a0, long a1, urnet_sn_fleet_device_leave_cb a2, Pointer a3);
   void urnet_sn_fleet_claim_refresh(long a0, urnet_sn_fleet_claim_cb a1, Pointer a2);

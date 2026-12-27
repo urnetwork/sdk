@@ -29,7 +29,11 @@ type testingAdvancedSettingsDevice struct {
 	advancedLock     sync.Mutex
 	connectLocation  *ConnectLocation
 	exitFilterStatus string
-	windowType       WindowType
+	rotationState    string
+	// how many rotations were asked for, and whether the device refuses to ask
+	rotations       int
+	rotationRefused bool
+	windowType      WindowType
 	// set, the profile the device has in place of one of windowType alone
 	profile *PerformanceProfile
 	// held, a read of the exit filter status waits until it is released
@@ -39,6 +43,7 @@ type testingAdvancedSettingsDevice struct {
 
 	connectLocationListeners *connect.CallbackList[ConnectLocationChangeListener]
 	exitFilterListeners      *connect.CallbackList[ExitFilterStatusChangeListener]
+	rotationListeners        *connect.CallbackList[UniqueIpRotationStateChangeListener]
 	profileListeners         *connect.CallbackList[PerformanceProfileChangeListener]
 }
 
@@ -49,6 +54,7 @@ func newTestingAdvancedSettingsDevice(providerIds ...*Id) *testingAdvancedSettin
 		windowType:               WindowTypeQuality,
 		connectLocationListeners: connect.NewCallbackList[ConnectLocationChangeListener](),
 		exitFilterListeners:      connect.NewCallbackList[ExitFilterStatusChangeListener](),
+		rotationListeners:        connect.NewCallbackList[UniqueIpRotationStateChangeListener](),
 		profileListeners:         connect.NewCallbackList[PerformanceProfileChangeListener](),
 	}
 }
@@ -103,6 +109,40 @@ func (self *testingAdvancedSettingsDevice) setExitFilterStatus(status string) {
 	}()
 	for _, listener := range self.exitFilterListeners.Get() {
 		listener.ExitFilterStatusChanged(status)
+	}
+}
+
+func (self *testingAdvancedSettingsDevice) RotateUniqueIp() bool {
+	self.advancedLock.Lock()
+	defer self.advancedLock.Unlock()
+	if self.rotationRefused {
+		return false
+	}
+	self.rotations += 1
+	return true
+}
+
+func (self *testingAdvancedSettingsDevice) GetUniqueIpRotationState() string {
+	self.advancedLock.Lock()
+	defer self.advancedLock.Unlock()
+	return self.rotationState
+}
+
+func (self *testingAdvancedSettingsDevice) AddUniqueIpRotationStateChangeListener(listener UniqueIpRotationStateChangeListener) Sub {
+	callbackId := self.rotationListeners.Add(listener)
+	return newSub(func() {
+		self.rotationListeners.Remove(callbackId)
+	})
+}
+
+func (self *testingAdvancedSettingsDevice) setRotationState(state string) {
+	func() {
+		self.advancedLock.Lock()
+		defer self.advancedLock.Unlock()
+		self.rotationState = state
+	}()
+	for _, listener := range self.rotationListeners.Get() {
+		listener.UniqueIpRotationStateChanged(state)
 	}
 }
 
@@ -161,6 +201,7 @@ func (self *testingAdvancedSettingsDevice) setWindowType(windowType WindowType) 
 func (self *testingAdvancedSettingsDevice) subscribedCount() int {
 	return len(self.connectLocationListeners.Get()) +
 		len(self.exitFilterListeners.Get()) +
+		len(self.rotationListeners.Get()) +
 		len(self.profileListeners.Get()) +
 		len(self.listeners.Get()) +
 		len(self.connectListeners.Get())

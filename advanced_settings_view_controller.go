@@ -34,6 +34,9 @@ package sdk
 //     and whether the row shows. A hosted device always runs without it
 //     (hostedSafePerformanceProfile), so its panel has no row and no chip.
 //   - The exit filter status (Device.GetExitFilterStatus).
+//   - New address, the button under Unique IP's switch while it is on: whether
+//     it can be pressed and the note under it (Device.RotateUniqueIp,
+//     Device.GetUniqueIpRotationState).
 //   - The speed check (provider_speed_check.go), which the controller holds:
 //     its state, its button, and its rows as they draw.
 //
@@ -78,6 +81,28 @@ const (
 	// Fixed IP is off, and the backup is only Fixed IP's: "Works with Fixed IP
 	// on."
 	AdvancedRowReasonFixedIpOff = "fixed_ip_off"
+)
+
+// The note under New address (AdvancedSettingsSnapshot.NewAddressNote), each
+// one line of the apps' own. Keep these untyped so gomobile exports them on
+// every app platform.
+const (
+	// nothing to say
+	AdvancedNewAddressNoteNone = ""
+	// greyed: the button works while the device is connected to a location
+	AdvancedNewAddressNoteNotConnected = "not_connected"
+	// greyed: the change runs
+	AdvancedNewAddressNoteChanging = "changing"
+	// the device has a new address
+	AdvancedNewAddressNoteChanged = "changed"
+	// the limit of once a minute and 60 times a day
+	AdvancedNewAddressNoteRateLimited = "rate_limited"
+	// no other unique exit in this location; the device keeps its own
+	AdvancedNewAddressNoteNoSupply = "no_supply"
+	// the answer was lost: it may have changed
+	AdvancedNewAddressNoteUnconfirmed = "unconfirmed"
+	// it did not change: try again in a minute
+	AdvancedNewAddressNoteFailed = "failed"
 )
 
 // A carrier the Carrier row offers.
@@ -170,6 +195,11 @@ type AdvancedSettingsSnapshot struct {
 	// residential exits only and unique IP, both Pro
 	ResidentialOnly bool
 	UniqueIp        bool
+	// New address, the button the apps show under Unique IP's switch while
+	// UniqueIp is on: whether it can be pressed (RequestNewAddress), and the
+	// note under it, an AdvancedNewAddressNote* value
+	NewAddressEnabled bool
+	NewAddressNote    string
 	// the chips of the Advanced row: the settings that differ from their
 	// defaults (LocalState.GetAdvancedSummary)
 	Chips *AdvancedSummaryItemList
@@ -234,6 +264,9 @@ type advancedSettingsDevice interface {
 	AddConnectLocationChangeListener(listener ConnectLocationChangeListener) Sub
 	GetExitFilterStatus() string
 	AddExitFilterStatusChangeListener(listener ExitFilterStatusChangeListener) Sub
+	RotateUniqueIp() bool
+	GetUniqueIpRotationState() string
+	AddUniqueIpRotationStateChangeListener(listener UniqueIpRotationStateChangeListener) Sub
 	AddPerformanceProfileChangeListener(listener PerformanceProfileChangeListener) Sub
 	postQuantumEncryptionAvailable() bool
 }
@@ -246,6 +279,7 @@ var _ advancedSettingsDevice = (*DeviceRemote)(nil)
 type advancedSettingsDirty struct {
 	settings   bool
 	exitFilter bool
+	rotation   bool
 	fixedIp    bool
 	speed      bool
 	// the connect location changed: its carriers are asked for while wanted,
@@ -256,7 +290,7 @@ type advancedSettingsDirty struct {
 }
 
 func (self advancedSettingsDirty) any() bool {
-	return self.settings || self.exitFilter || self.fixedIp || self.speed || self.location || self.askCarriers
+	return self.settings || self.exitFilter || self.rotation || self.fixedIp || self.speed || self.location || self.askCarriers
 }
 
 // What the snapshot is made of, by value, so two can be compared.
@@ -273,6 +307,8 @@ type advancedSettingsState struct {
 	// whether the device's performance profile is Fixed IP
 	fixedIp          bool
 	exitFilterStatus string
+	// the unique exit's rotation, a UniqueIpRotationState* value
+	uniqueIpRotationState string
 
 	speed advancedSpeedState
 }
@@ -394,6 +430,7 @@ func newAdvancedSettingsViewControllerWith(
 		dirty: advancedSettingsDirty{
 			settings:   true,
 			exitFilter: true,
+			rotation:   true,
 			fixedIp:    true,
 			speed:      true,
 		},
@@ -506,6 +543,23 @@ func (self *AdvancedSettingsViewController) SetResidentialOnly(residentialOnly b
 func (self *AdvancedSettingsViewController) SetUniqueIp(uniqueIp bool) {
 	self.withLocalState(func(localState *LocalState) {
 		localState.SetUniqueIp(uniqueIp)
+	})
+}
+
+// New address: moves the device's unique exit to another one
+// (Device.RotateUniqueIp). The note under the button says what it came to.
+func (self *AdvancedSettingsViewController) RequestNewAddress() {
+	self.enqueue(func() {
+		if self.device == nil {
+			return
+		}
+		if !self.device.RotateUniqueIp() {
+			// not asked for: the device has nothing to move by now, or its
+			// process did not answer. The device's next change replaces it.
+			self.changeState(func(state *advancedSettingsState) {
+				state.uniqueIpRotationState = UniqueIpRotationStateFailed
+			})
+		}
 	})
 }
 
@@ -713,6 +767,7 @@ func (self *AdvancedSettingsViewController) subscribe() {
 	}
 	self.keep(self.device.AddConnectLocationChangeListener(advancedSettingsConnectLocationListener{self}))
 	self.keep(self.device.AddExitFilterStatusChangeListener(advancedSettingsExitFilterListener{self}))
+	self.keep(self.device.AddUniqueIpRotationStateChangeListener(advancedSettingsRotationListener{self}))
 	self.keep(self.device.AddPerformanceProfileChangeListener(advancedSettingsPerformanceProfileListener{self}))
 	speedCheck := newProviderSpeedCheckViewControllerWithDevice(self.ctx, self.device, self.speedSettings)
 	opened := func() bool {
@@ -749,6 +804,14 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty,
 			status = self.device.GetExitFilterStatus()
 		}
 		exitFilterStatus = &status
+	}
+	var uniqueIpRotationState *string
+	if dirty.rotation {
+		rotationState := UniqueIpRotationStateUnavailable
+		if self.device != nil {
+			rotationState = self.device.GetUniqueIpRotationState()
+		}
+		uniqueIpRotationState = &rotationState
 	}
 	var fixedIpBackupAvailable *bool
 	var fixedIp *bool
@@ -793,6 +856,9 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty,
 		}
 		if exitFilterStatus != nil {
 			state.exitFilterStatus = *exitFilterStatus
+		}
+		if uniqueIpRotationState != nil {
+			state.uniqueIpRotationState = *uniqueIpRotationState
 		}
 		if fixedIpBackupAvailable != nil {
 			state.fixedIpBackupAvailable = *fixedIpBackupAvailable
@@ -1041,6 +1107,8 @@ func advancedSettingsSnapshotOf(state *advancedSettingsState, version uint64) *A
 	}
 	snapshot.FixedIpBackupEnabled, snapshot.FixedIpBackupReason, snapshot.CarrierEnabled, snapshot.CarrierReason =
 		advancedRowsEnabled(state.fixedIp, settings.uniqueIp)
+	snapshot.NewAddressEnabled, snapshot.NewAddressNote =
+		advancedNewAddress(settings.uniqueIp, state.exitFilterStatus, state.uniqueIpRotationState)
 	for _, chip := range settings.chips {
 		copied := chip
 		copied.FixedIpBackup = cloneConnectLocation(chip.FixedIpBackup)
@@ -1085,6 +1153,39 @@ func advancedRowsEnabled(fixedIp bool, uniqueIp bool) (backupEnabled bool, backu
 	return
 }
 
+// New address under Unique IP's switch: whether it can be pressed, and its
+// note. While Unique IP is off the button does not show. The exit filter
+// status has its own line, so the note is quiet where that line says why there
+// is no exit to change.
+func advancedNewAddress(uniqueIp bool, exitFilterStatus string, rotationState string) (enabled bool, note string) {
+	if !uniqueIp {
+		return false, AdvancedNewAddressNoteNone
+	}
+	switch rotationState {
+	case UniqueIpRotationStateReady:
+		return true, AdvancedNewAddressNoteNone
+	case UniqueIpRotationStateChanging:
+		return false, AdvancedNewAddressNoteChanging
+	case UniqueIpRotationStateChanged:
+		return true, AdvancedNewAddressNoteChanged
+	case UniqueIpRotationStateRateLimited:
+		return true, AdvancedNewAddressNoteRateLimited
+	case UniqueIpRotationStateNoSupply:
+		return true, AdvancedNewAddressNoteNoSupply
+	case UniqueIpRotationStateUnconfirmed:
+		return true, AdvancedNewAddressNoteUnconfirmed
+	case UniqueIpRotationStateFailed:
+		return true, AdvancedNewAddressNoteFailed
+	case UniqueIpRotationStateWaiting:
+		return false, AdvancedNewAddressNoteNone
+	default:
+		if exitFilterStatus == ExitFilterStatusUpgradeRequired {
+			return false, AdvancedNewAddressNoteNone
+		}
+		return false, AdvancedNewAddressNoteNotConnected
+	}
+}
+
 // The sources' listeners, each a mark of what to read again.
 
 type advancedSettingsLocalStateListener struct {
@@ -1123,6 +1224,16 @@ type advancedSettingsExitFilterListener struct {
 func (self advancedSettingsExitFilterListener) ExitFilterStatusChanged(exitFilterStatus string) {
 	self.vc.markDirty(func(dirty *advancedSettingsDirty) {
 		dirty.exitFilter = true
+	})
+}
+
+type advancedSettingsRotationListener struct {
+	vc *AdvancedSettingsViewController
+}
+
+func (self advancedSettingsRotationListener) UniqueIpRotationStateChanged(uniqueIpRotationState string) {
+	self.vc.markDirty(func(dirty *advancedSettingsDirty) {
+		dirty.rotation = true
 	})
 }
 

@@ -1011,9 +1011,20 @@ type Device interface {
 	// RotateUniqueIp moves the device's unique exit to a new one in its
 	// destination, once a minute and 60 times a day
 	// (device_local_unique_exit.go). The new exit arrives as a new connection,
-	// a refusal as the exit filter status. Returns false, doing nothing, while
-	// Unique IP is not on.
+	// and GetUniqueIpRotationState says what the rotation came to. Returns
+	// false, doing nothing, while there is no exit to move.
 	RotateUniqueIp() bool
+
+	// GetUniqueIpRotationState is whether the unique exit can be rotated now,
+	// and what the last rotation came to: one of the UniqueIpRotationState
+	// values (device_local_unique_exit_rotation.go). A remote device reads
+	// through to the device process, with the last value it answered or pushed
+	// while it cannot be reached, and UniqueIpRotationStateUnavailable from a
+	// device process too old to have it.
+	GetUniqueIpRotationState() string
+
+	// fires on every change of the rotation state, with the new value
+	AddUniqueIpRotationStateChangeListener(listener UniqueIpRotationStateChangeListener) Sub
 
 	// StopTestingConnectedProviders stops the running speed check pass at
 	// once (device_local_speed_check.go): its pings and downloads cancel, a

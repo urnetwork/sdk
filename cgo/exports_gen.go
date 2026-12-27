@@ -3559,6 +3559,20 @@ func (self *cAdapterSetupNewDeviceCallback) SetupNewDevice(device sdk.Device, pr
 	return bool(r0_)
 }
 
+type cAdapterSignInMethodsListener struct {
+	cbSignInMethodsChanged C.urnet_sign_in_methods_cb
+	userData               unsafe.Pointer
+}
+
+func (self *cAdapterSignInMethodsListener) SignInMethodsChanged(snapshot *sdk.SignInMethodsSnapshot) {
+	defer cgoGuard("urnet_sign_in_methods_cb")
+	snapshot_ := cJson(snapshot, "urnet_sign_in_methods_cb")
+	C.urnet_invoke_sign_in_methods(self.cbSignInMethodsChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterSnClaimCallback struct {
 	cbConfirmed C.urnet_sn_claim_confirmed_cb
 	cbDone      C.urnet_sn_claim_done_cb
@@ -4684,6 +4698,18 @@ func (self *cAdapterTunnelChangeListener) TunnelChanged(tunnelStarted bool) {
 	C.urnet_invoke_tunnel_change(self.cbTunnelChanged, self.userData, C.bool(bool(tunnelStarted)))
 }
 
+type cAdapterUniqueIpRotationStateChangeListener struct {
+	cbUniqueIpRotationStateChanged C.urnet_unique_ip_rotation_state_change_cb
+	userData                       unsafe.Pointer
+}
+
+func (self *cAdapterUniqueIpRotationStateChangeListener) UniqueIpRotationStateChanged(uniqueIpRotationState string) {
+	defer cgoGuard("urnet_unique_ip_rotation_state_change_cb")
+	uniqueIpRotationState_ := cString(string(uniqueIpRotationState))
+	C.urnet_invoke_unique_ip_rotation_state_change(self.cbUniqueIpRotationStateChanged, self.userData, uniqueIpRotationState_)
+	cStringFree(uniqueIpRotationState_)
+}
+
 type cAdapterUnlinkReferralNetworkCallback struct {
 	cbResult C.urnet_unlink_referral_network_cb
 	userData unsafe.Pointer
@@ -5507,6 +5533,16 @@ func urnet_advanced_settings_view_controller_remove_slow_providers(self C.uint64
 		return
 	}
 	self_.RemoveSlowProviders()
+}
+
+//export urnet_advanced_settings_view_controller_request_new_address
+func urnet_advanced_settings_view_controller_request_new_address(self C.uint64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_request_new_address")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_request_new_address")
+	if !ok {
+		return
+	}
+	self_.RequestNewAddress()
 }
 
 //export urnet_advanced_settings_view_controller_reset_to_defaults
@@ -12921,6 +12957,35 @@ func urnet_copy_dns_resolver_settings(settings *C.char) *C.char {
 	return cJson(r0, "urnet_copy_dns_resolver_settings")
 }
 
+//export urnet_crash_report_store_add_native_crash
+func urnet_crash_report_store_add_native_crash(self C.uint64_t, timeMillis C.int64_t, signal C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_crash_report_store_add_native_crash")
+	self_, ok := resolveHandle[*sdk.CrashReportStore](uint64(self), "urnet_crash_report_store_add_native_crash")
+	if !ok {
+		return 0
+	}
+	r0 := self_.AddNativeCrash(int64(timeMillis), int(int64(signal)))
+	return C.int64_t(r0)
+}
+
+//export urnet_crash_report_store_take_crash_files
+func urnet_crash_report_store_take_crash_files(self C.uint64_t, logDir *C.char, facts *C.char) C.int64_t {
+	defer cgoGuard("urnet_crash_report_store_take_crash_files")
+	self_, ok := resolveHandle[*sdk.CrashReportStore](uint64(self), "urnet_crash_report_store_take_crash_files")
+	if !ok {
+		return 0
+	}
+	var facts_ *sdk.CrashReportFacts
+	if facts != nil {
+		facts_ = &sdk.CrashReportFacts{}
+		if !goJson(facts, facts_, "urnet_crash_report_store_take_crash_files") {
+			return 0
+		}
+	}
+	r0 := self_.TakeCrashFiles(goString(logDir), facts_)
+	return C.int64_t(r0)
+}
+
 //export urnet_crash_report_view_controller_add_crash_report_listener
 func urnet_crash_report_view_controller_add_crash_report_listener(self C.uint64_t, listener_crash_report_changed C.urnet_crash_report_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_crash_report_view_controller_add_crash_report_listener")
@@ -14522,6 +14587,21 @@ func urnet_device_add_tunnel_change_listener(self C.uint64_t, listener_tunnel_ch
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_add_unique_ip_rotation_state_change_listener
+func urnet_device_add_unique_ip_rotation_state_change_listener(self C.uint64_t, listener_unique_ip_rotation_state_changed C.urnet_unique_ip_rotation_state_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_device_add_unique_ip_rotation_state_change_listener")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_add_unique_ip_rotation_state_change_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.UniqueIpRotationStateChangeListener
+	if listener_unique_ip_rotation_state_changed != nil {
+		listener_ = &cAdapterUniqueIpRotationStateChangeListener{cbUniqueIpRotationStateChanged: listener_unique_ip_rotation_state_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddUniqueIpRotationStateChangeListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_device_add_vpn_interface_while_offline_change_listener
 func urnet_device_add_vpn_interface_while_offline_change_listener(self C.uint64_t, listener_vpn_interface_while_offline_changed C.urnet_vpn_interface_while_offline_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_device_add_vpn_interface_while_offline_change_listener")
@@ -15568,6 +15648,17 @@ func urnet_device_get_tunnel_started(self C.uint64_t) C.bool {
 	}
 	r0 := self_.GetTunnelStarted()
 	return C.bool(r0)
+}
+
+//export urnet_device_get_unique_ip_rotation_state
+func urnet_device_get_unique_ip_rotation_state(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_device_get_unique_ip_rotation_state")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_get_unique_ip_rotation_state")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetUniqueIpRotationState()
+	return cString(string(r0))
 }
 
 //export urnet_device_get_vpn_interface_while_offline
@@ -25666,6 +25757,27 @@ func urnet_network_space_import_extender_seed_file(self C.uint64_t, path *C.char
 	return cJson(r0, "urnet_network_space_import_extender_seed_file")
 }
 
+//export urnet_network_space_open_sign_in_methods_view_controller
+func urnet_network_space_open_sign_in_methods_view_controller(self C.uint64_t, buildMethods *C.char) C.uint64_t {
+	defer cgoGuard("urnet_network_space_open_sign_in_methods_view_controller")
+	self_, ok := resolveHandle[*sdk.NetworkSpace](uint64(self), "urnet_network_space_open_sign_in_methods_view_controller")
+	if !ok {
+		return 0
+	}
+	var buildMethods_ *sdk.StringList
+	if buildMethods != nil {
+		buildMethods_ = &sdk.StringList{}
+		if !goJson(buildMethods, buildMethods_, "urnet_network_space_open_sign_in_methods_view_controller") {
+			return 0
+		}
+	}
+	r0 := self_.OpenSignInMethodsViewController(buildMethods_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_network_space_reset_extenders
 func urnet_network_space_reset_extenders(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_network_space_reset_extenders")
@@ -30879,6 +30991,65 @@ func urnet_sign_in_link_prompt_for(currentByJwt *C.char, linkByJwt *C.char, star
 		return nil
 	}
 	return cJson(r0, "urnet_sign_in_link_prompt_for")
+}
+
+//export urnet_sign_in_methods_view_controller_add_sign_in_methods_listener
+func urnet_sign_in_methods_view_controller_add_sign_in_methods_listener(self C.uint64_t, listener_sign_in_methods_changed C.urnet_sign_in_methods_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sign_in_methods_view_controller_add_sign_in_methods_listener")
+	self_, ok := resolveHandle[*sdk.SignInMethodsViewController](uint64(self), "urnet_sign_in_methods_view_controller_add_sign_in_methods_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SignInMethodsListener
+	if listener_sign_in_methods_changed != nil {
+		listener_ = &cAdapterSignInMethodsListener{cbSignInMethodsChanged: listener_sign_in_methods_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddSignInMethodsListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sign_in_methods_view_controller_close
+func urnet_sign_in_methods_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sign_in_methods_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SignInMethodsViewController](uint64(self), "urnet_sign_in_methods_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sign_in_methods_view_controller_get_snapshot
+func urnet_sign_in_methods_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sign_in_methods_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SignInMethodsViewController](uint64(self), "urnet_sign_in_methods_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sign_in_methods_view_controller_get_snapshot")
+}
+
+//export urnet_sign_in_methods_view_controller_start
+func urnet_sign_in_methods_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sign_in_methods_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SignInMethodsViewController](uint64(self), "urnet_sign_in_methods_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sign_in_methods_view_controller_stop
+func urnet_sign_in_methods_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sign_in_methods_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SignInMethodsViewController](uint64(self), "urnet_sign_in_methods_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
 }
 
 //export urnet_sign_in_refusal_text

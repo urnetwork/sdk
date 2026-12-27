@@ -176,6 +176,14 @@ inline constexpr const char* AccountPointsLoadFailed = "failed";
 inline constexpr const char* AccountPointsLoadLoaded = "loaded";
 inline constexpr const char* AccountPointsLoadLoading = "loading";
 inline constexpr const char* AccountPointsLoadTooLong = "too_long";
+inline constexpr const char* AdvancedNewAddressNoteChanged = "changed";
+inline constexpr const char* AdvancedNewAddressNoteChanging = "changing";
+inline constexpr const char* AdvancedNewAddressNoteFailed = "failed";
+inline constexpr const char* AdvancedNewAddressNoteNoSupply = "no_supply";
+inline constexpr const char* AdvancedNewAddressNoteNone = "";
+inline constexpr const char* AdvancedNewAddressNoteNotConnected = "not_connected";
+inline constexpr const char* AdvancedNewAddressNoteRateLimited = "rate_limited";
+inline constexpr const char* AdvancedNewAddressNoteUnconfirmed = "unconfirmed";
 inline constexpr const char* AdvancedRowReasonFixedIpOff = "fixed_ip_off";
 inline constexpr const char* AdvancedRowReasonNone = "";
 inline constexpr const char* AdvancedRowReasonUniqueIp = "unique_ip";
@@ -1478,6 +1486,15 @@ inline constexpr const char* TrialStatusMessageRenews = "trial_status_renews";
 inline constexpr const char* TrialStatusMessageThenMonthly = "trial_status_then_monthly";
 inline constexpr const char* TrialStatusMessageThenYearly = "trial_status_then_yearly";
 inline constexpr int64_t TunnelLocalPrefixLengthIpv6 = 64;
+inline constexpr const char* UniqueIpRotationStateChanged = "changed";
+inline constexpr const char* UniqueIpRotationStateChanging = "changing";
+inline constexpr const char* UniqueIpRotationStateFailed = "failed";
+inline constexpr const char* UniqueIpRotationStateNoSupply = "no_supply";
+inline constexpr const char* UniqueIpRotationStateRateLimited = "rate_limited";
+inline constexpr const char* UniqueIpRotationStateReady = "ready";
+inline constexpr const char* UniqueIpRotationStateUnavailable = "";
+inline constexpr const char* UniqueIpRotationStateUnconfirmed = "unconfirmed";
+inline constexpr const char* UniqueIpRotationStateWaiting = "waiting";
 inline constexpr const char* UpsellOfferData = "data";
 inline constexpr const char* UpsellOfferTrial = "trial";
 inline constexpr const char* UpsellOfferWelcome = "welcome";
@@ -1608,6 +1625,7 @@ class ReferralCodeViewController;
 class SessionLastUsed;
 class SessionOperationResult;
 class SessionSignOutResult;
+class SignInMethodsViewController;
 class SnFleetClaim;
 class SnFleetClaimViewController;
 class SnFleetDevice;
@@ -1770,6 +1788,7 @@ struct ContractPeerRow;
 struct ContractStats;
 struct ContractStatus;
 struct CountryMultiplier;
+struct CrashReportFacts;
 struct CrashReportSnapshot;
 struct CreateAccountWalletArgs;
 struct CreateAccountWalletResult;
@@ -2059,7 +2078,9 @@ struct SetPointsLeaderboardPublicArgs;
 struct SetPointsLeaderboardPublicError;
 struct SetPointsLeaderboardPublicResult;
 struct SignInLinkPrompt;
+struct SignInMethodRow;
 struct SignInMethodsResult;
+struct SignInMethodsSnapshot;
 struct SignUpResumeSettings;
 struct SnClaimNowResult;
 struct SnClaimRelayAccount;
@@ -2313,6 +2334,7 @@ using ReengageHighlightList = std::vector<ReengageHighlight>;
 using RegionGroupList = std::vector<RegionGroup>;
 using RegionalDnsServerList = std::vector<RegionalDnsServer>;
 using ReliabilityChartRunList = std::vector<ReliabilityChartRun>;
+using SignInMethodRowList = std::vector<SignInMethodRow>;
 using SnClaimRelayAccountList = std::vector<SnClaimRelayAccount>;
 using SnCtfClientEpochList = std::vector<SnCtfClientEpoch>;
 using SnCtfWinList = std::vector<SnCtfWin>;
@@ -2576,6 +2598,8 @@ struct AdvancedSettingsSnapshot {
 	int64_t MaxProvidersUpperBound{};
 	bool ResidentialOnly{};
 	bool UniqueIp{};
+	bool NewAddressEnabled{};
+	std::string NewAddressNote{};
 	std::optional<AdvancedSummaryItemList> Chips;
 	std::string CarrierId{};
 	std::string CarrierName{};
@@ -3581,6 +3605,13 @@ struct CountryMultiplier {
 	std::string country{};
 	std::string country_code{};
 	double reliability_multiplier{};
+};
+
+struct CrashReportFacts {
+	std::string AppVersion{};
+	std::string AppBuild{};
+	std::string OsVersion{};
+	std::string DeviceType{};
 };
 
 struct CrashReportSnapshot {
@@ -6227,8 +6258,19 @@ struct SignInLinkPrompt {
 	std::string current_network_name{};
 };
 
+struct SignInMethodRow {
+	std::string Method{};
+	bool Off{};
+};
+
 struct SignInMethodsResult {
 	std::optional<StringList> methods;
+	std::optional<StringList> off;
+};
+
+struct SignInMethodsSnapshot {
+	int64_t Version{};
+	std::optional<SignInMethodRowList> Rows;
 };
 
 struct SignUpResumeSettings {
@@ -7949,6 +7991,8 @@ inline void to_json(nlohmann::json& j, const ContractStatus& v);
 inline void from_json(const nlohmann::json& j, ContractStatus& v);
 inline void to_json(nlohmann::json& j, const CountryMultiplier& v);
 inline void from_json(const nlohmann::json& j, CountryMultiplier& v);
+inline void to_json(nlohmann::json& j, const CrashReportFacts& v);
+inline void from_json(const nlohmann::json& j, CrashReportFacts& v);
 inline void to_json(nlohmann::json& j, const CrashReportSnapshot& v);
 inline void from_json(const nlohmann::json& j, CrashReportSnapshot& v);
 inline void to_json(nlohmann::json& j, const CreateAccountWalletArgs& v);
@@ -8527,8 +8571,12 @@ inline void to_json(nlohmann::json& j, const SetPointsLeaderboardPublicResult& v
 inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicResult& v);
 inline void to_json(nlohmann::json& j, const SignInLinkPrompt& v);
 inline void from_json(const nlohmann::json& j, SignInLinkPrompt& v);
+inline void to_json(nlohmann::json& j, const SignInMethodRow& v);
+inline void from_json(const nlohmann::json& j, SignInMethodRow& v);
 inline void to_json(nlohmann::json& j, const SignInMethodsResult& v);
 inline void from_json(const nlohmann::json& j, SignInMethodsResult& v);
+inline void to_json(nlohmann::json& j, const SignInMethodsSnapshot& v);
+inline void from_json(const nlohmann::json& j, SignInMethodsSnapshot& v);
 inline void to_json(nlohmann::json& j, const SignUpResumeSettings& v);
 inline void from_json(const nlohmann::json& j, SignUpResumeSettings& v);
 inline void to_json(nlohmann::json& j, const SnClaimNowResult& v);
@@ -10000,6 +10048,8 @@ inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
 	j["MaxProvidersUpperBound"] = v.MaxProvidersUpperBound;
 	j["ResidentialOnly"] = v.ResidentialOnly;
 	j["UniqueIp"] = v.UniqueIp;
+	j["NewAddressEnabled"] = v.NewAddressEnabled;
+	j["NewAddressNote"] = v.NewAddressNote;
 	if (v.Chips) {
 		j["Chips"] = *v.Chips;
 	}
@@ -10063,6 +10113,12 @@ inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v) {
 	}
 	if (auto it = j.find("UniqueIp"); it != j.end() && !it->is_null()) {
 		it->get_to(v.UniqueIp);
+	}
+	if (auto it = j.find("NewAddressEnabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NewAddressEnabled);
+	}
+	if (auto it = j.find("NewAddressNote"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NewAddressNote);
 	}
 	if (auto it = j.find("Chips"); it != j.end() && !it->is_null()) {
 		AdvancedSummaryItemList tmp{};
@@ -14794,6 +14850,31 @@ inline void from_json(const nlohmann::json& j, CountryMultiplier& v) {
 	}
 	if (auto it = j.find("reliability_multiplier"); it != j.end() && !it->is_null()) {
 		it->get_to(v.reliability_multiplier);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CrashReportFacts& v) {
+	j = nlohmann::json::object();
+	j["AppVersion"] = v.AppVersion;
+	j["AppBuild"] = v.AppBuild;
+	j["OsVersion"] = v.OsVersion;
+	j["DeviceType"] = v.DeviceType;
+}
+inline void from_json(const nlohmann::json& j, CrashReportFacts& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("AppVersion"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppVersion);
+	}
+	if (auto it = j.find("AppBuild"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppBuild);
+	}
+	if (auto it = j.find("OsVersion"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OsVersion);
+	}
+	if (auto it = j.find("DeviceType"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DeviceType);
 	}
 }
 
@@ -26674,10 +26755,30 @@ inline void from_json(const nlohmann::json& j, SignInLinkPrompt& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SignInMethodRow& v) {
+	j = nlohmann::json::object();
+	j["Method"] = v.Method;
+	j["Off"] = v.Off;
+}
+inline void from_json(const nlohmann::json& j, SignInMethodRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Method"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Method);
+	}
+	if (auto it = j.find("Off"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Off);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SignInMethodsResult& v) {
 	j = nlohmann::json::object();
 	if (v.methods) {
 		j["methods"] = *v.methods;
+	}
+	if (v.off) {
+		j["off"] = *v.off;
 	}
 }
 inline void from_json(const nlohmann::json& j, SignInMethodsResult& v) {
@@ -26688,6 +26789,32 @@ inline void from_json(const nlohmann::json& j, SignInMethodsResult& v) {
 		StringList tmp{};
 		it->get_to(tmp);
 		v.methods = std::move(tmp);
+	}
+	if (auto it = j.find("off"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.off = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SignInMethodsSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Version"] = v.Version;
+	if (v.Rows) {
+		j["Rows"] = *v.Rows;
+	}
+}
+inline void from_json(const nlohmann::json& j, SignInMethodsSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
+	}
+	if (auto it = j.find("Rows"); it != j.end() && !it->is_null()) {
+		SignInMethodRowList tmp{};
+		it->get_to(tmp);
+		v.Rows = std::move(tmp);
 	}
 }
 
@@ -33521,6 +33648,7 @@ using SetNetworkLeaderboardPublicCallback = std::function<void(std::optional<Set
 using SetNetworkReferralCallback = std::function<void(std::optional<SetNetworkReferralResult> result, std::optional<std::string> err_param)>;
 using SetPointsLeaderboardPublicCallback = std::function<void(std::optional<SetPointsLeaderboardPublicResult> result, std::optional<std::string> err_param)>;
 using SetupNewDeviceCallback = std::function<bool(Device device, std::optional<ProxyConfigResult> proxy_config_result)>;
+using SignInMethodsListener = std::function<void(std::optional<SignInMethodsSnapshot> snapshot)>;
 struct SnClaimCallback {
 	std::function<void(int64_t epoch, std::string tx_hash, int64_t amount_rao)> confirmed;
 	std::function<void()> done;
@@ -33597,6 +33725,7 @@ using TransportSettingsChangeListener = std::function<void(std::optional<Transpo
 using TransportStatusChangeListener = std::function<void(std::optional<TransportStatus> transport_status)>;
 using TrialQuestionListener = std::function<void()>;
 using TunnelChangeListener = std::function<void(bool tunnel_started)>;
+using UniqueIpRotationStateChangeListener = std::function<void(std::string unique_ip_rotation_state)>;
 using UnlinkReferralNetworkCallback = std::function<void(std::optional<UnlinkReferralNetworkResult> result, std::optional<std::string> err_param)>;
 using UnpaidByteCountListener = std::function<void(int64_t p0)>;
 using UpgradeGuestCallback = std::function<void(std::optional<UpgradeGuestResult> result, std::optional<std::string> err_param)>;
@@ -33704,6 +33833,7 @@ public:
 	Sub addTransportSettingsChangeListener(TransportSettingsChangeListener listener) const;
 	Sub addTransportStatusChangeListener(TransportStatusChangeListener listener) const;
 	Sub addTunnelChangeListener(TunnelChangeListener listener) const;
+	Sub addUniqueIpRotationStateChangeListener(UniqueIpRotationStateChangeListener listener) const;
 	Sub addVpnInterfaceWhileOfflineChangeListener(VpnInterfaceWhileOfflineChangeListener listener) const;
 	Sub addWindowStatusChangeListener(WindowStatusChangeListener listener) const;
 	void allowHotspotProxyDevice(const std::string& device_id) const;
@@ -33787,6 +33917,7 @@ public:
 	std::optional<TransportSettings> getTransportSettings() const;
 	std::optional<TransportStatus> getTransportStatus() const;
 	bool getTunnelStarted() const;
+	std::string getUniqueIpRotationState() const;
 	bool getVpnInterfaceWhileOffline() const;
 	std::optional<WindowStatus> getWindowStatus() const;
 	void initProvideSecretKeys() const;
@@ -33910,6 +34041,7 @@ public:
 	void reloadCarriers() const;
 	void removeProvider(const std::string& client_id) const;
 	void removeSlowProviders() const;
+	void requestNewAddress() const;
 	void resetToDefaults() const;
 	void setCarrier(const std::string& carrier_id, const std::string& carrier_name) const;
 	void setCarriersWanted(bool wanted) const;
@@ -34522,6 +34654,8 @@ class CrashReportStore final : public detail::Handle {
 public:
 	CrashReportStore() = default;
 	explicit CrashReportStore(uint64_t h) : detail::Handle(h) {}
+	int64_t addNativeCrash(int64_t time_millis, int64_t signal) const;
+	int64_t takeCrashFiles(const std::string& log_dir, const std::optional<CrashReportFacts>& facts) const;
 };
 
 class CrashReportViewController final : public detail::Handle {
@@ -35363,6 +35497,7 @@ public:
 	std::optional<ExtenderSeedImportResult> importExtenderSeed(const std::string& text) const;
 	std::optional<ExtenderSeedImportResult> importExtenderSeedData(const uint8_t* data, int32_t data_len) const;
 	std::optional<ExtenderSeedImportResult> importExtenderSeedFile(const std::string& path) const;
+	SignInMethodsViewController openSignInMethodsViewController(const std::optional<StringList>& build_methods) const;
 	std::string resetExtenders() const;
 	LocalStateResetResult resetLocalStateIfCurrent(const LocalAuthStateSnapshot& snapshot) const;
 	bool same(const NetworkSpace& other) const;
@@ -35771,6 +35906,17 @@ public:
 	bool getCredentialCleared() const;
 	std::string getOperationId() const;
 	bool getRevocationConfirmed() const;
+};
+
+class SignInMethodsViewController final : public detail::Handle {
+public:
+	SignInMethodsViewController() = default;
+	explicit SignInMethodsViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addSignInMethodsListener(SignInMethodsListener listener) const;
+	void close() const;
+	std::optional<SignInMethodsSnapshot> getSnapshot() const;
+	void start() const;
+	void stop() const;
 };
 
 class SnFleetClaim final : public detail::Handle {
@@ -42412,6 +42558,34 @@ inline bool oneshot_setup_new_device(void* user_data, uint64_t device, const cha
 	return r;
 }
 
+inline void retained_sign_in_methods(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<SignInMethodsListener*>(user_data);
+	try {
+		std::optional<SignInMethodsSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<SignInMethodsSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sign_in_methods(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<SignInMethodsListener*>(user_data);
+	try {
+		std::optional<SignInMethodsSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<SignInMethodsSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_sn_claim_confirmed(void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao) {
 	auto* f = static_cast<SnClaimCallback*>(user_data);
 	try {
@@ -44317,6 +44491,26 @@ inline void oneshot_tunnel_change(void* user_data, bool tunnel_started) {
 	delete f;
 }
 
+inline void retained_unique_ip_rotation_state_change(void* user_data, const char* unique_ip_rotation_state) {
+	auto* f = static_cast<UniqueIpRotationStateChangeListener*>(user_data);
+	try {
+		(*f)(std::string(unique_ip_rotation_state ? unique_ip_rotation_state : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_unique_ip_rotation_state_change(void* user_data, const char* unique_ip_rotation_state) {
+	auto* f = static_cast<UniqueIpRotationStateChangeListener*>(user_data);
+	try {
+		(*f)(std::string(unique_ip_rotation_state ? unique_ip_rotation_state : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_unlink_referral_network(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<UnlinkReferralNetworkCallback*>(user_data);
 	try {
@@ -45528,6 +45722,17 @@ inline Sub Device::addTunnelChangeListener(TunnelChangeListener listener) const 
 	}
 	return r;
 }
+inline Sub Device::addUniqueIpRotationStateChangeListener(UniqueIpRotationStateChangeListener listener) const {
+	std::shared_ptr<UniqueIpRotationStateChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<UniqueIpRotationStateChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_unique_ip_rotation_state_change_listener(handle(), listener_fn ? &detail::retained_unique_ip_rotation_state_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub Device::addVpnInterfaceWhileOfflineChangeListener(VpnInterfaceWhileOfflineChangeListener listener) const {
 	std::shared_ptr<VpnInterfaceWhileOfflineChangeListener> listener_fn;
 	if (listener) {
@@ -46033,6 +46238,10 @@ inline bool Device::getTunnelStarted() const {
 	bool r = urnet_device_get_tunnel_started(handle());
 	return r;
 }
+inline std::string Device::getUniqueIpRotationState() const {
+	char* r_c = urnet_device_get_unique_ip_rotation_state(handle());
+	return detail::takeString(r_c);
+}
 inline bool Device::getVpnInterfaceWhileOffline() const {
 	bool r = urnet_device_get_vpn_interface_while_offline(handle());
 	return r;
@@ -46504,6 +46713,9 @@ inline void AdvancedSettingsViewController::removeProvider(const std::string& cl
 }
 inline void AdvancedSettingsViewController::removeSlowProviders() const {
 	urnet_advanced_settings_view_controller_remove_slow_providers(handle());
+}
+inline void AdvancedSettingsViewController::requestNewAddress() const {
+	urnet_advanced_settings_view_controller_request_new_address(handle());
 }
 inline void AdvancedSettingsViewController::resetToDefaults() const {
 	urnet_advanced_settings_view_controller_reset_to_defaults(handle());
@@ -49471,6 +49683,20 @@ inline void ContractViewController::start() const {
 }
 inline void ContractViewController::stop() const {
 	urnet_contract_view_controller_stop(handle());
+}
+inline int64_t CrashReportStore::addNativeCrash(int64_t time_millis, int64_t signal) const {
+	int64_t r = urnet_crash_report_store_add_native_crash(handle(), time_millis, signal);
+	return r;
+}
+inline int64_t CrashReportStore::takeCrashFiles(const std::string& log_dir, const std::optional<CrashReportFacts>& facts) const {
+	std::string facts_json;
+	const char* facts_c = nullptr;
+	if (facts) {
+		facts_json = nlohmann::json(*facts).dump();
+		facts_c = facts_json.c_str();
+	}
+	int64_t r = urnet_crash_report_store_take_crash_files(handle(), log_dir.c_str(), facts_c);
+	return r;
 }
 inline Sub CrashReportViewController::addCrashReportListener(CrashReportListener listener) const {
 	std::shared_ptr<CrashReportListener> listener_fn;
@@ -53248,6 +53474,16 @@ inline std::optional<ExtenderSeedImportResult> NetworkSpace::importExtenderSeedF
 	}
 	return detail::parseJson<ExtenderSeedImportResult>(r_s->c_str());
 }
+inline SignInMethodsViewController NetworkSpace::openSignInMethodsViewController(const std::optional<StringList>& build_methods) const {
+	std::string build_methods_json;
+	const char* build_methods_c = nullptr;
+	if (build_methods) {
+		build_methods_json = nlohmann::json(*build_methods).dump();
+		build_methods_c = build_methods_json.c_str();
+	}
+	SignInMethodsViewController r(urnet_network_space_open_sign_in_methods_view_controller(handle(), build_methods_c));
+	return r;
+}
 inline std::string NetworkSpace::resetExtenders() const {
 	char* r_c = urnet_network_space_reset_extenders(handle());
 	return detail::takeString(r_c);
@@ -54609,6 +54845,34 @@ inline std::string SessionSignOutResult::getOperationId() const {
 inline bool SessionSignOutResult::getRevocationConfirmed() const {
 	bool r = urnet_session_sign_out_result_get_revocation_confirmed(handle());
 	return r;
+}
+inline Sub SignInMethodsViewController::addSignInMethodsListener(SignInMethodsListener listener) const {
+	std::shared_ptr<SignInMethodsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SignInMethodsListener>(std::move(listener));
+	}
+	Sub r(urnet_sign_in_methods_view_controller_add_sign_in_methods_listener(handle(), listener_fn ? &detail::retained_sign_in_methods : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SignInMethodsViewController::close() const {
+	urnet_sign_in_methods_view_controller_close(handle());
+}
+inline std::optional<SignInMethodsSnapshot> SignInMethodsViewController::getSnapshot() const {
+	char* r_c = urnet_sign_in_methods_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SignInMethodsSnapshot>(r_s->c_str());
+}
+inline void SignInMethodsViewController::start() const {
+	urnet_sign_in_methods_view_controller_start(handle());
+}
+inline void SignInMethodsViewController::stop() const {
+	urnet_sign_in_methods_view_controller_stop(handle());
 }
 inline void SnFleetClaim::advance(SnFleetClaimCallback callback) const {
 	auto* callback_fn = callback ? new SnFleetClaimCallback(std::move(callback)) : nullptr;

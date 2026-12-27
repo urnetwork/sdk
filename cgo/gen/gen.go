@@ -175,6 +175,8 @@ var behavioralTypes = map[string]bool{
 	"ProFeaturesViewController":           true,
 	"ProxyViewController":                 true,
 	"WalletViewController":                true,
+	// the sign-in screen's buttons (sign_in_methods_view_controller.go)
+	"SignInMethodsViewController": true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,

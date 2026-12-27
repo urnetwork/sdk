@@ -917,6 +917,10 @@ bool urnet_invoke_setup_new_device(urnet_setup_new_device_cb cb, void* user_data
 	return cb(user_data, device, proxy_config_result_json);
 }
 
+void urnet_invoke_sign_in_methods(urnet_sign_in_methods_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_sn_claim_confirmed(urnet_sn_claim_confirmed_cb cb, void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao) {
 	cb(user_data, epoch, tx_hash, amount_rao);
 }
@@ -1187,6 +1191,10 @@ void urnet_invoke_trial_question(urnet_trial_question_cb cb, void* user_data) {
 
 void urnet_invoke_tunnel_change(urnet_tunnel_change_cb cb, void* user_data, bool tunnel_started) {
 	cb(user_data, tunnel_started);
+}
+
+void urnet_invoke_unique_ip_rotation_state_change(urnet_unique_ip_rotation_state_change_cb cb, void* user_data, const char* unique_ip_rotation_state) {
+	cb(user_data, unique_ip_rotation_state);
 }
 
 void urnet_invoke_unlink_referral_network(urnet_unlink_referral_network_cb cb, void* user_data, const char* result_json, const char* err_param) {

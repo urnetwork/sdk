@@ -122,6 +122,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_ACCOUNT_POINT_EVENT_PAYOUT_LINKED_ACCOUNT "payout_linked_account"
 #define URNET_ACCOUNT_POINT_EVENT_PAYOUT_MULTIPLIER "payout_multiplier"
 #define URNET_ACCOUNT_POINT_EVENT_PAYOUT_RELIABILITY "payout_reliability"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_CHANGED "changed"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_CHANGING "changing"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_FAILED "failed"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_NONE ""
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_NOT_CONNECTED "not_connected"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_NO_SUPPLY "no_supply"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_RATE_LIMITED "rate_limited"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_UNCONFIRMED "unconfirmed"
 #define URNET_ADVANCED_ROW_REASON_FIXED_IP_OFF "fixed_ip_off"
 #define URNET_ADVANCED_ROW_REASON_NONE ""
 #define URNET_ADVANCED_ROW_REASON_UNIQUE_IP "unique_ip"
@@ -1424,6 +1432,15 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_TRIAL_STATUS_MESSAGE_THEN_MONTHLY "trial_status_then_monthly"
 #define URNET_TRIAL_STATUS_MESSAGE_THEN_YEARLY "trial_status_then_yearly"
 #define URNET_TUNNEL_LOCAL_PREFIX_LENGTH_IPV6 64
+#define URNET_UNIQUE_IP_ROTATION_STATE_CHANGED "changed"
+#define URNET_UNIQUE_IP_ROTATION_STATE_CHANGING "changing"
+#define URNET_UNIQUE_IP_ROTATION_STATE_FAILED "failed"
+#define URNET_UNIQUE_IP_ROTATION_STATE_NO_SUPPLY "no_supply"
+#define URNET_UNIQUE_IP_ROTATION_STATE_RATE_LIMITED "rate_limited"
+#define URNET_UNIQUE_IP_ROTATION_STATE_READY "ready"
+#define URNET_UNIQUE_IP_ROTATION_STATE_UNAVAILABLE ""
+#define URNET_UNIQUE_IP_ROTATION_STATE_UNCONFIRMED "unconfirmed"
+#define URNET_UNIQUE_IP_ROTATION_STATE_WAITING "waiting"
 #define URNET_UPSELL_OFFER_DATA "data"
 #define URNET_UPSELL_OFFER_TRIAL "trial"
 #define URNET_UPSELL_OFFER_WELCOME "welcome"
@@ -1919,6 +1936,8 @@ typedef void (*urnet_set_network_referral_cb)(void* user_data, const char* resul
 typedef void (*urnet_set_points_leaderboard_public_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SetupNewDeviceCallback */
 typedef bool (*urnet_setup_new_device_cb)(void* user_data, uint64_t device, const char* proxy_config_result_json);
+/* SignInMethodsListener */
+typedef void (*urnet_sign_in_methods_cb)(void* user_data, const char* snapshot_json);
 /* SnClaimCallback */
 typedef void (*urnet_sn_claim_confirmed_cb)(void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao);
 typedef void (*urnet_sn_claim_done_cb)(void* user_data);
@@ -2046,6 +2065,8 @@ typedef void (*urnet_transport_status_change_cb)(void* user_data, const char* tr
 typedef void (*urnet_trial_question_cb)(void* user_data);
 /* TunnelChangeListener */
 typedef void (*urnet_tunnel_change_cb)(void* user_data, bool tunnel_started);
+/* UniqueIpRotationStateChangeListener */
+typedef void (*urnet_unique_ip_rotation_state_change_cb)(void* user_data, const char* unique_ip_rotation_state);
 /* UnlinkReferralNetworkCallback */
 typedef void (*urnet_unlink_referral_network_cb)(void* user_data, const char* result_json, const char* err_param);
 /* UnpaidByteCountListener */
@@ -2137,6 +2158,7 @@ char* urnet_advanced_settings_view_controller_get_snapshot(uint64_t self);
 void urnet_advanced_settings_view_controller_reload_carriers(uint64_t self);
 void urnet_advanced_settings_view_controller_remove_provider(uint64_t self, const char* client_id);
 void urnet_advanced_settings_view_controller_remove_slow_providers(uint64_t self);
+void urnet_advanced_settings_view_controller_request_new_address(uint64_t self);
 void urnet_advanced_settings_view_controller_reset_to_defaults(uint64_t self);
 void urnet_advanced_settings_view_controller_set_carrier(uint64_t self, const char* carrier_id, const char* carrier_name);
 void urnet_advanced_settings_view_controller_set_carriers_wanted(uint64_t self, bool wanted);
@@ -2672,6 +2694,11 @@ void urnet_contract_view_controller_set_window_duration_seconds(uint64_t self, i
 void urnet_contract_view_controller_start(uint64_t self);
 void urnet_contract_view_controller_stop(uint64_t self);
 
+/* ----- CrashReportStore ----- */
+
+int64_t urnet_crash_report_store_add_native_crash(uint64_t self, int64_t time_millis, int64_t signal);
+int64_t urnet_crash_report_store_take_crash_files(uint64_t self, const char* log_dir, const char* facts_json);
+
 /* ----- CrashReportViewController ----- */
 
 uint64_t urnet_crash_report_view_controller_add_crash_report_listener(uint64_t self, urnet_crash_report_cb listener_crash_report_changed, void* listener_user_data);
@@ -2766,6 +2793,7 @@ uint64_t urnet_device_add_transport_delay_change_listener(uint64_t self, urnet_t
 uint64_t urnet_device_add_transport_settings_change_listener(uint64_t self, urnet_transport_settings_change_cb listener_transport_settings_changed, void* listener_user_data);
 uint64_t urnet_device_add_transport_status_change_listener(uint64_t self, urnet_transport_status_change_cb listener_transport_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_tunnel_change_listener(uint64_t self, urnet_tunnel_change_cb listener_tunnel_changed, void* listener_user_data);
+uint64_t urnet_device_add_unique_ip_rotation_state_change_listener(uint64_t self, urnet_unique_ip_rotation_state_change_cb listener_unique_ip_rotation_state_changed, void* listener_user_data);
 uint64_t urnet_device_add_vpn_interface_while_offline_change_listener(uint64_t self, urnet_vpn_interface_while_offline_change_cb listener_vpn_interface_while_offline_changed, void* listener_user_data);
 uint64_t urnet_device_add_window_status_change_listener(uint64_t self, urnet_window_status_change_cb listener_window_status_changed, void* listener_user_data);
 void urnet_device_allow_hotspot_proxy_device(uint64_t self, const char* device_id);
@@ -2849,6 +2877,7 @@ char* urnet_device_get_transport_delay(uint64_t self);
 char* urnet_device_get_transport_settings(uint64_t self);
 char* urnet_device_get_transport_status(uint64_t self);
 bool urnet_device_get_tunnel_started(uint64_t self);
+char* urnet_device_get_unique_ip_rotation_state(uint64_t self);
 bool urnet_device_get_vpn_interface_while_offline(uint64_t self);
 char* urnet_device_get_window_status(uint64_t self);
 void urnet_device_init_provide_secret_keys(uint64_t self);
@@ -3591,6 +3620,7 @@ bool urnet_network_space_has_platform_family_urls(uint64_t self);
 char* urnet_network_space_import_extender_seed(uint64_t self, const char* text);
 char* urnet_network_space_import_extender_seed_data(uint64_t self, const uint8_t* data, int32_t data_len);
 char* urnet_network_space_import_extender_seed_file(uint64_t self, const char* path);
+uint64_t urnet_network_space_open_sign_in_methods_view_controller(uint64_t self, const char* build_methods_json);
 char* urnet_network_space_reset_extenders(uint64_t self);
 uint64_t urnet_network_space_reset_local_state_if_current(uint64_t self, uint64_t snapshot, char** out_error);
 bool urnet_network_space_same(uint64_t self, uint64_t other);
@@ -3924,6 +3954,14 @@ char* urnet_session_operation_result_get_status(uint64_t self);
 bool urnet_session_sign_out_result_get_credential_cleared(uint64_t self);
 char* urnet_session_sign_out_result_get_operation_id(uint64_t self);
 bool urnet_session_sign_out_result_get_revocation_confirmed(uint64_t self);
+
+/* ----- SignInMethodsViewController ----- */
+
+uint64_t urnet_sign_in_methods_view_controller_add_sign_in_methods_listener(uint64_t self, urnet_sign_in_methods_cb listener_sign_in_methods_changed, void* listener_user_data);
+void urnet_sign_in_methods_view_controller_close(uint64_t self);
+char* urnet_sign_in_methods_view_controller_get_snapshot(uint64_t self);
+void urnet_sign_in_methods_view_controller_start(uint64_t self);
+void urnet_sign_in_methods_view_controller_stop(uint64_t self);
 
 /* ----- SnFleetClaim ----- */
 
@@ -4814,6 +4852,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   MaxProvidersUpperBound: number
  *   ResidentialOnly: boolean
  *   UniqueIp: boolean
+ *   NewAddressEnabled: boolean
+ *   NewAddressNote: string
  *   Chips: AdvancedSummaryItemList | null
  *   CarrierId: string
  *   CarrierName: string
@@ -5778,6 +5818,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* CountryMultiplierList (json):
  *   = CountryMultiplier | null[]
+ */
+
+/* CrashReportFacts (json):
+ *   AppVersion: string
+ *   AppBuild: string
+ *   OsVersion: string
+ *   DeviceType: string
  */
 
 /* CrashReportSnapshot (json):
@@ -8740,8 +8787,23 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   current_network_name: string
  */
 
+/* SignInMethodRow (json):
+ *   Method: string
+ *   Off: boolean
+ */
+
+/* SignInMethodRowList (json):
+ *   = SignInMethodRow | null[]
+ */
+
 /* SignInMethodsResult (json):
  *   methods: StringList | null
+ *   off?: StringList | null
+ */
+
+/* SignInMethodsSnapshot (json):
+ *   Version: number
+ *   Rows: SignInMethodRowList | null
  */
 
 /* SignUpResumeSettings (json):

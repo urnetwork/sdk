@@ -463,6 +463,8 @@ typedef void (*urnet_set_points_leaderboard_public_cb)(void* user_data, const ch
 void urnet_invoke_set_points_leaderboard_public(urnet_set_points_leaderboard_public_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef bool (*urnet_setup_new_device_cb)(void* user_data, uint64_t device, const char* proxy_config_result_json);
 bool urnet_invoke_setup_new_device(urnet_setup_new_device_cb cb, void* user_data, uint64_t device, const char* proxy_config_result_json);
+typedef void (*urnet_sign_in_methods_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_sign_in_methods(urnet_sign_in_methods_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_sn_claim_confirmed_cb)(void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao);
 void urnet_invoke_sn_claim_confirmed(urnet_sn_claim_confirmed_cb cb, void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao);
 typedef void (*urnet_sn_claim_done_cb)(void* user_data);
@@ -599,6 +601,8 @@ typedef void (*urnet_trial_question_cb)(void* user_data);
 void urnet_invoke_trial_question(urnet_trial_question_cb cb, void* user_data);
 typedef void (*urnet_tunnel_change_cb)(void* user_data, bool tunnel_started);
 void urnet_invoke_tunnel_change(urnet_tunnel_change_cb cb, void* user_data, bool tunnel_started);
+typedef void (*urnet_unique_ip_rotation_state_change_cb)(void* user_data, const char* unique_ip_rotation_state);
+void urnet_invoke_unique_ip_rotation_state_change(urnet_unique_ip_rotation_state_change_cb cb, void* user_data, const char* unique_ip_rotation_state);
 typedef void (*urnet_unlink_referral_network_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_unlink_referral_network(urnet_unlink_referral_network_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_unpaid_byte_count_cb)(void* user_data, int64_t p0);
