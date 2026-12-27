@@ -52,6 +52,8 @@ type SidecarTeamInvitation struct {
 	// the address of whoever made it, "" for none known
 	InviterEmail  string `json:"inviter_email"`
 	ExpiresMillis int64  `json:"expires_millis"`
+	// when TeamName went to this network from another, 0 where it did not lately: whoever knows the name may expect the other
+	NameChangedMillis int64 `json:"name_changed_millis"`
 	// its person joined with it before. The same person may press Join again
 	Accepted bool `json:"accepted"`
 
@@ -68,8 +70,10 @@ type sidecarTeamInvitation struct {
 	role          string
 	inviterEmail  string
 	expiresMillis int64
-	accepted      bool
-	err           *sidecarTeamError
+	// 0 for not lately
+	nameChangedMillis int64
+	accepted          bool
+	err               *sidecarTeamError
 }
 
 func (self *sidecarTeamInvitation) snapshot() *SidecarTeamInvitation {
@@ -78,7 +82,7 @@ func (self *sidecarTeamInvitation) snapshot() *SidecarTeamInvitation {
 	}
 	snapshot := &SidecarTeamInvitation{
 		StateId: self.stateId, TeamName: self.teamName, RoleId: self.role, InviterEmail: self.inviterEmail,
-		ExpiresMillis: self.expiresMillis, Accepted: self.accepted,
+		ExpiresMillis: self.expiresMillis, NameChangedMillis: self.nameChangedMillis, Accepted: self.accepted,
 	}
 	if self.err != nil {
 		snapshot.ErrorId = self.err.code
@@ -143,12 +147,14 @@ func (self *SidecarTeamJoinViewController) setInvitation(invitation *sidecarTeam
 // See sidecarTeamJoinSource. No sign-in goes with it, neither the person's nor their device's.
 func (self *sidecarTeamJoinApiSource) invitation(ctx context.Context, inviteBearer string) (*sidecarTeamInvitation, error) {
 	result := &struct {
-		NetworkName  string                  `json:"network_name"`
-		InvitedRole  string                  `json:"invited_role"`
-		InviterEmail string                  `json:"inviter_email"`
-		ExpireTime   *time.Time              `json:"expire_time"`
-		Accepted     bool                    `json:"accepted"`
-		Error        *sidecarTeamJoinRefusal `json:"error"`
+		NetworkName  string     `json:"network_name"`
+		InvitedRole  string     `json:"invited_role"`
+		InviterEmail string     `json:"inviter_email"`
+		ExpireTime   *time.Time `json:"expire_time"`
+		// absent for not lately
+		NameChangedMs int64                   `json:"name_changed_ms"`
+		Accepted      bool                    `json:"accepted"`
+		Error         *sidecarTeamJoinRefusal `json:"error"`
 	}{}
 	body, err := json.Marshal(&struct {
 		InviteBearer string `json:"invite_bearer"`
@@ -170,7 +176,7 @@ func (self *sidecarTeamJoinApiSource) invitation(ctx context.Context, inviteBear
 	}
 	invitation := &sidecarTeamInvitation{
 		stateId: SidecarTeamInvitationReady, teamName: sidecarViewLine(result.NetworkName), inviterEmail: sidecarViewLine(result.InviterEmail),
-		expiresMillis: result.ExpireTime.UnixMilli(), accepted: result.Accepted,
+		expiresMillis: result.ExpireTime.UnixMilli(), nameChangedMillis: max(result.NameChangedMs, 0), accepted: result.Accepted,
 	}
 	if sidecarTeamRoleKnown(result.InvitedRole) {
 		invitation.role = result.InvitedRole

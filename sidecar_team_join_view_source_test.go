@@ -150,7 +150,7 @@ func TestSidecarTeamInviteLink(t *testing.T) {
 func TestSidecarTeamInvitationIsReadWithNoSignIn(t *testing.T) {
 	_, api := newTestApi(t, newTeamTestServer())
 	api.SetByJwt(teamTestNetworkJwt(t, credentialTestNetworkId, ""))
-	answer := `{"network_name":"acme","invited_role":"admin","inviter_email":"ada@example.com","expire_time":"2026-12-30T00:00:00Z","accepted":true}`
+	answer := `{"network_name":"acme","invited_role":"admin","inviter_email":"ada@example.com","expire_time":"2026-12-30T00:00:00Z","accepted":true,"name_changed_ms":7000}`
 	api.setHttpPostRaw(func(ctx context.Context, requestUrl string, requestBody []byte, byJwt string) ([]byte, error) {
 		if requestUrl != api.apiUrl+"/network/member-invite-read" || byJwt != "" || string(requestBody) != `{"invite_bearer":"`+testTeamInvite(7)+`"}` {
 			t.Errorf("sent %s, with a sign-in: %v", requestUrl, byJwt != "")
@@ -160,7 +160,8 @@ func TestSidecarTeamInvitationIsReadWithNoSignIn(t *testing.T) {
 	source := &sidecarTeamJoinApiSource{api: api}
 	invitation, err := source.invitation(t.Context(), testTeamInvite(7))
 	if err != nil || invitation.stateId != SidecarTeamInvitationReady || invitation.teamName != "acme" || invitation.role != SidecarTeamRoleAdmin ||
-		invitation.inviterEmail != "ada@example.com" || invitation.expiresMillis != time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC).UnixMilli() || !invitation.accepted {
+		invitation.inviterEmail != "ada@example.com" || invitation.expiresMillis != time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC).UnixMilli() || !invitation.accepted ||
+		invitation.snapshot().NameChangedMillis != 7000 {
 		t.Fatalf("%+v: %v", invitation, err)
 	}
 	answer = `{"error":{"message":"The invite is not valid.","code":"invite_invalid"}}`
