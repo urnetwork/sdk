@@ -13,6 +13,12 @@ package sdk
 // that goes to the same place, until the person has approved such a request themselves. There is no undo beside that
 // approval: a tap that takes a mark back would let a mistake widen what goes on without the person.
 
+import (
+	"context"
+	"slices"
+	"time"
+)
+
 // Where the check stands on this device (SidecarSafetyCheckState.StateId).
 const (
 	// not known: the page is loading
@@ -120,19 +126,88 @@ func (self *SidecarAutoApprovalsViewController) MarkShouldHaveAsked(rowKey strin
 	self.do(func() { self.markShouldHaveAsked(rowKey) })
 }
 
-func (self *SidecarAutoApprovalsViewController) getCheck() {}
+// How often a download that runs is looked at.
+const sidecarSafetyCheckPollInterval = time.Second
 
-func (self *SidecarAutoApprovalsViewController) cancelGetCheck() {}
+func (self *SidecarAutoApprovalsViewController) getCheck() {
+	if self.current().check.snapshot().CanGet {
+		self.sendCheck(true)
+	}
+}
 
-func (self *SidecarAutoApprovalsViewController) markShouldHaveAsked(rowKey string) {}
+func (self *SidecarAutoApprovalsViewController) cancelGetCheck() {
+	if self.current().check.snapshot().CanCancel {
+		self.sendCheck(false)
+	}
+}
+
+// Brings the check's files or stops that, and shows where it stands then.
+func (self *SidecarAutoApprovalsViewController) sendCheck(get bool) {
+	// what a read that is out answers is older than this
+	self.checkReads.drop()
+	sidecarViewSend(self.sidecarView, &self.checkSends, func(ctx context.Context) (sidecarSafetyCheck, error) {
+		return self.source.changeCheck(ctx, get)
+	}, func(check sidecarSafetyCheck, err error) {
+		self.setCheck(check, err)
+	})
+}
+
+// Reads where the check stands. A read that fails leaves what was shown: it says nothing of the check.
+func (self *SidecarAutoApprovalsViewController) readCheck() {
+	sidecarViewAsk(self.sidecarView, &self.checkReads, self.source.check, self.setCheck)
+}
+
+// Shows check, and looks again while its files come.
+func (self *SidecarAutoApprovalsViewController) setCheck(check sidecarSafetyCheck, err error) {
+	if err == nil {
+		self.change(func(state *sidecarAutoApprovalsViewState) {
+			state.check = check
+		})
+	}
+	if self.current().check.state.StateId != SidecarSafetyCheckGetting {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.checkReads, func(ctx context.Context) (sidecarSafetyCheck, error) {
+		if err := sidecarViewWait(ctx, sidecarSafetyCheckPollInterval); err != nil {
+			return sidecarSafetyCheck{}, err
+		}
+		return self.source.check(ctx)
+	}, self.setCheck)
+}
+
+func (self *SidecarAutoApprovalsViewController) markShouldHaveAsked(rowKey string) {
+	markable := slices.ContainsFunc(self.current().history.rows, func(row *SidecarAutoApprovalRow) bool {
+		return row.Key == rowKey && row.CanMark
+	})
+	if !markable || self.marking[rowKey] {
+		return
+	}
+	self.marking[rowKey] = true
+	sidecarViewSend(self.sidecarView, &self.marks, func(ctx context.Context) (bool, error) {
+		return true, self.source.mark(ctx, rowKey)
+	}, func(marked bool, err error) {
+		delete(self.marking, rowKey)
+		self.change(func(state *sidecarAutoApprovalsViewState) {
+			state.noticeId = SidecarAutoApprovalsNoticeMarked
+			if err != nil {
+				state.noticeId = SidecarAutoApprovalsNoticeMarkFailed
+			}
+		})
+		// also after an error, which can follow a mark that was saved
+		self.history.refresh(false)
+	})
+}
 
 // The check as the source gives it. The zero value is not known.
 type sidecarSafetyCheck struct {
 	state SidecarSafetyCheckState
 }
 
-// A copy for the page.
+// A copy for the page, with what can be done now.
 func (self sidecarSafetyCheck) snapshot() *SidecarSafetyCheckState {
 	state := self.state
+	state.CanGet = state.StateId == SidecarSafetyCheckNeeded || state.StateId == SidecarSafetyCheckFailed
+	state.CanCancel = state.StateId == SidecarSafetyCheckGetting
+	state.AsksHere = state.StateId == SidecarSafetyCheckNone
 	return &state
 }

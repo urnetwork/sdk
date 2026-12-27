@@ -35,3 +35,15 @@ func (self sidecarAutoApprovalsNoSource) save(ctx context.Context, proposal *sid
 func (self sidecarAutoApprovalsNoSource) history(ctx context.Context) ([]*SidecarAutoApprovalRow, bool, error) {
 	return nil, false, errSidecarViewUnavailable
 }
+
+func (self sidecarAutoApprovalsNoSource) check(ctx context.Context) (sidecarSafetyCheck, error) {
+	return sidecarSafetyCheck{}, errSidecarViewUnavailable
+}
+
+func (self sidecarAutoApprovalsNoSource) changeCheck(ctx context.Context, get bool) (sidecarSafetyCheck, error) {
+	return sidecarSafetyCheck{}, errSidecarViewUnavailable
+}
+
+func (self sidecarAutoApprovalsNoSource) mark(ctx context.Context, approvalId string) error {
+	return errSidecarViewUnavailable
+}

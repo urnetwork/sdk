@@ -197,8 +197,14 @@ type sidecarAutoApprovalsViewSource interface {
 	// saves the change that was prepared, unless anything it was prepared from
 	// changed. An error can follow a save that was made
 	save(ctx context.Context, proposal *sidecarAutoApprovalProposal) error
-	// every act the check approved; complete is whether the record was read whole
+	// every request the check decided; complete is whether the record was read whole
 	history(ctx context.Context) (rows []*SidecarAutoApprovalRow, complete bool, err error)
+	// where the check stands on the device that decides here
+	check(ctx context.Context) (sidecarSafetyCheck, error)
+	// brings the check's files, or stops that where get is false, and says where it stands then
+	changeCheck(ctx context.Context, get bool) (sidecarSafetyCheck, error)
+	// saves the person's word that this approval should have been asked. An error can follow a mark that was saved
+	mark(ctx context.Context, approvalId string) error
 }
 
 type sidecarAutoApprovalsViewState struct {
@@ -231,6 +237,11 @@ type SidecarAutoApprovalsViewController struct {
 	history  *sidecarList[sidecarAutoApprovalsViewState, SidecarAutoApprovalRow]
 	prepares sidecarViewAsks
 	saves    sidecarViewSends
+	// the check's reads and changes, and the marks with the rows they are out for
+	checkReads sidecarViewAsks
+	checkSends sidecarViewSends
+	marks      sidecarViewSends
+	marking    map[string]bool
 }
 
 func newSidecarAutoApprovalsViewController(
@@ -240,7 +251,7 @@ func newSidecarAutoApprovalsViewController(
 	settings *sidecarViewSettings,
 	listSettings *sidecarListSettings,
 ) *SidecarAutoApprovalsViewController {
-	self := &SidecarAutoApprovalsViewController{source: source}
+	self := &SidecarAutoApprovalsViewController{source: source, marking: map[string]bool{}}
 	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarAutoApprovalsViewState{}, sidecarViewHooks[sidecarAutoApprovalsViewState]{
 		member: member,
 		left: func(state *sidecarAutoApprovalsViewState) {
@@ -249,6 +260,7 @@ func newSidecarAutoApprovalsViewController(
 		},
 		start: func() {
 			self.mode.ask(false)
+			self.readCheck()
 			self.history.open()
 		},
 		// a change that was not saved does not outlive the page
@@ -259,6 +271,7 @@ func newSidecarAutoApprovalsViewController(
 			}
 			if state.read.hidden != "" {
 				state.settings = sidecarAutoApprovalSettings{}
+				state.check = sidecarSafetyCheck{}
 			}
 		},
 	})
@@ -317,6 +330,7 @@ func (self *SidecarAutoApprovalsViewController) Refresh() {
 			return
 		}
 		self.mode.ask(true)
+		self.readCheck()
 		self.history.refresh(true)
 	})
 }
