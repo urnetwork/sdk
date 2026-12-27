@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -146,6 +147,8 @@ type process struct {
 	stdin   io.WriteCloser
 	ended   chan struct{}
 	err     error
+	// it was asked what holds in it (process_test.go)
+	isAsked atomic.Bool
 
 	stateLock sync.Mutex
 	lastId    int64
@@ -302,6 +305,7 @@ var accountSignInPages = map[string]bool{"Team": true, "TeamPeople": true, "Team
 
 func (self *App) must(request *request) json.RawMessage {
 	self.t.Helper()
+	self.requireOwnProcess()
 	asks := accountOps[request.Op] || request.Op == "open" && accountSignInPages[request.Name]
 	if asks && (self.Name == "windows" || self.Name == "linux") {
 		self.signInToAccount()

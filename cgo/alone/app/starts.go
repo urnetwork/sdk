@@ -45,6 +45,8 @@ type start struct {
 	store string
 	// what the app lets its whole process use (sdk.SetMemoryLimit), before anything of the sdk opens
 	memoryByteCount int64
+	// what Android's app tells the sdk of the mobile network that the phone is in (sdk.SetNetworkCountryCode), here one at home
+	networkCountryCode string
 	// another process of the app's, its tunnel, writes the space's store of extenders
 	extendersReadOnly bool
 	// a build in a test channel, which reads the account's beta itself; no released one is (beta.go)
@@ -74,9 +76,9 @@ var starts = map[string]*start{
 	// android app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt: openHost
 	// and ui/login/NetworkServerSelector.kt: the space of a server that the person names
 	"android": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true, wallet: "solana", google: true, documents: true, fills: true,
-		deviceType: "android", memoryByteCount: 64 * mib, distribution: sdk.ClientDistributionAndroidDirect, testDistribution: sdk.ClientDistributionPlay},
+		deviceType: "android", memoryByteCount: 64 * mib, networkCountryCode: "us", distribution: sdk.ClientDistributionAndroidDirect, testDistribution: sdk.ClientDistributionPlay},
 	"android-play": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true, wallet: "solana", google: true, documents: true, fills: true,
-		deviceType: "android", memoryByteCount: 64 * mib, distribution: sdk.ClientDistributionPlay, store: "play", testDistribution: sdk.ClientDistributionPlay},
+		deviceType: "android", memoryByteCount: 64 * mib, networkCountryCode: "us", distribution: sdk.ClientDistributionPlay, store: "play", testDistribution: sdk.ClientDistributionPlay},
 	// apple app/network/Shared/Sidecar/Core/SidecarAppConnection.swift: open
 	// and ViewModels/DeviceManager.swift: prepare and applyNetworkSpace
 	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar", wallet: "circle",
@@ -102,6 +104,9 @@ func (self *start) begin() {
 	sdk.SetCountryNamer(countries{})
 	if self.extendersReadOnly {
 		sdk.SetExtenderStoreReadOnly(true)
+	}
+	if self.networkCountryCode != "" {
+		sdk.SetNetworkCountryCode(self.networkCountryCode)
 	}
 	if self.deviceType == "android" {
 		// each build of Android's shows every DNS preset
@@ -140,6 +145,7 @@ func (self *app) open() error {
 		return err
 	}
 	self.start.begin()
+	self.atStart = readProcessSettings()
 	manager := sdk.NewNetworkSpaceManager(files)
 	if self.start.sealed {
 		vault, err := newVault(filepath.Join(self.config.Directory, "keys"))

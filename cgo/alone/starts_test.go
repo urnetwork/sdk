@@ -226,6 +226,13 @@ var appStarts = []*appStart{
 		},
 	},
 	{
+		// a phone in a mobile network says its country, one in Wi-Fi none (NetworkCountryReporter.kt); a journey's is at home
+		name: "android's country", path: "android/app/app/src/main/java/com/bringyour/network/MainApplication.kt",
+		from: "private val networkCountryReporter = NetworkCountryReporter(", to: "private val networkCountryHandler",
+		setting:  regexp.MustCompile(`(?m)^\s+Sdk\.(setNetworkCountryCode)\((.*)\)$`),
+		settings: map[string]string{"setNetworkCountryCode": "countryCode"},
+	},
+	{
 		// three quarters of what the system gives an app are more than that on any phone since 2015
 		name: "android's memory", path: "android/app/app/src/main/java/com/bringyour/network/MainApplication.kt",
 		from: "internal fun processMemoryLimitMib(profile: String): Long =", to: "internal fun effectiveProcessMemoryLimitMib(",
@@ -362,9 +369,10 @@ var appStarts = []*appStart{
 // else why a journey has none. One that isn't here may change what the app does, so a journey would prove another app.
 var processSettings = map[string]string{
 	"setMemoryLimit": "", "setCountryNamer": "", "setDnsPresetsHideAdBlocking": "", "setExtenderStoreReadOnly": "", "setLogDir": "",
-	"setLogDirForProcess":            "",
-	"setNetworkCountryCode":          "the mobile network's country, and there is no mobile network here",
-	"setControlIpFamilyPolicy":       "a developer's switch, off until somebody turns it",
+	"setLogDirForProcess": "",
+	// Windows' is said by its service, which is another process than the app
+	"setNetworkCountryCode":          "",
+	"setControlIpFamilyPolicy":       "a developer's switch, off until somebody turns it, as every process says (process_test.go)",
 	"setIosMemoryPolicyForTesting":   "a debug build's",
 	"setMemoryProfileRate":           "a debug build's",
 	"setLogVerbosity":                "a developer's switch",
@@ -472,7 +480,10 @@ var sdkNames = []string{
 	"SidecarLeftData", "SidecarLeftDataCallback",
 	// what an app sets for its process and its api, and Android's device with its own store of keys for what it forwards
 	"DefaultDeviceLocalSettingsWithMemoryTarget", "NewClientInfoWithDistribution", "NewDeviceLocalWithForwardKeyStore", "SetCountryNamer",
-	"SetDnsPresetsHideAdBlocking", "SetExtenderStoreReadOnly", "SetMemoryLimit", "SidecarForwardKeyStoreFailed", "SidecarForwardKeyStoreOk",
+	"SetDnsPresetsHideAdBlocking", "SetExtenderStoreReadOnly", "SetMemoryLimit", "SetNetworkCountryCode",
+	// and what of it holds (process.go)
+	"GetControlIpFamilyPolicy", "GetExtenderStoreReadOnly",
+	"SidecarForwardKeyStoreFailed", "SidecarForwardKeyStoreOk",
 	"SidecarForwardSecret", "SidecarForwardSecretAbsent", "SidecarForwardSecretFailed", "SidecarForwardSecretPresent",
 	// the account's sign-in after a start: linux SdkHost.cpp, windows SdkHost.cpp
 	"AccountSignInKept",

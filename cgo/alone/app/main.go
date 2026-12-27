@@ -79,6 +79,8 @@ type Ask struct {
 type app struct {
 	config *Config
 	start  *start
+	// what the start set for the whole process (process.go), before anything of the sdk opened
+	atStart *processSettings
 
 	writeLock sync.Mutex
 
@@ -222,6 +224,8 @@ func (self *app) do(request *Request) (any, error) {
 		}
 		answered <- request
 		return true, nil
+	case "process":
+		return self.processSettings(), nil
 	case "sign_up":
 		return self.signUp(request.Args)
 	case "verify":
