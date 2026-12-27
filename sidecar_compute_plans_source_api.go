@@ -58,7 +58,13 @@ func sidecarComputeApiPersonOf(api *Api) sidecarComputeApiPerson {
 		text, _ := claims[name].(string)
 		return text
 	}
-	return sidecarComputeApiPerson{networkId: idOf("network_id"), userId: idOf("user_id"), memberId: idOf("member_id")}
+	person := sidecarComputeApiPerson{networkId: idOf("network_id"), userId: idOf("user_id"), memberId: idOf("member_id")}
+	if person.memberId == "" {
+		// one is named by the user alone, and the account's sign-in that comes beside a
+		// device's token may say it either way
+		person.memberId = person.userId
+	}
+	return person
 }
 
 func newSidecarComputeApiMember(ctx context.Context, api *Api) *sidecarComputeApiMember {
@@ -140,6 +146,10 @@ func (self *sidecarComputePlansApiSource) get(ctx context.Context, path string, 
 }
 
 func (self *sidecarComputePlansApiSource) post(ctx context.Context, path string, body any, answer any) error {
+	return self.postAs(ctx, self.api.computePersonJwt(), path, body, answer)
+}
+
+func (self *sidecarComputePlansApiSource) postAs(ctx context.Context, byJwt string, path string, body any, answer any) error {
 	if !self.current() {
 		return &sidecarComputeActError{id: SidecarComputeErrorFailed, refused: true}
 	}
@@ -147,11 +157,24 @@ func (self *sidecarComputePlansApiSource) post(ctx context.Context, path string,
 	if err != nil {
 		return err
 	}
-	result, err := self.api.computeApiPostAs(ctx, self.api.apiUrl+path, &ComputeApiArgs{Json: string(encoded)}, self.api.computePersonJwt())
+	result, err := self.api.computeApiPostAs(ctx, self.api.apiUrl+path, &ComputeApiArgs{Json: string(encoded)}, byJwt)
 	if err != nil {
 		return err
 	}
 	return json.Unmarshal([]byte(result.Json), answer)
+}
+
+func (self *sidecarComputeApiMember) holdsAccountSignIn() bool {
+	return self.api != nil && self.api.computeAccountSignIn() != ""
+}
+
+// Whose credential buys from shown: the account's own sign-in. Without one a
+// member's device may, where the service knows it by its token, and "" is nobody.
+func (self *sidecarComputePlansApiSource) buyer(shown *sidecarComputeCatalog) string {
+	if byJwt := self.api.computeAccountSignIn(); byJwt != "" || shown.buysSignedIn {
+		return byJwt
+	}
+	return self.api.computePersonJwt()
 }
 
 // GET /compute/tiers for one who is signed in.
@@ -159,7 +182,9 @@ type sidecarComputeTiersAnswer struct {
 	SalesOpen  *bool  `json:"sales_open"`
 	NotForSale string `json:"not_for_sale"`
 	MayBuy     *bool  `json:"may_buy"`
-	Plans      []*struct {
+	// no device's token buys for this network
+	BuysSignedIn bool `json:"buys_signed_in"`
+	Plans        []*struct {
 		Plan              string `json:"plan"`
 		Tier              string `json:"tier"`
 		Name              string `json:"name"`
@@ -208,7 +233,8 @@ func (self *sidecarComputePlansApiSource) tiers(ctx context.Context) (*sidecarCo
 		return nil, errSidecarComputeAnswer
 	}
 	catalog := &sidecarComputeCatalog{
-		networkId: self.person.networkId, networkPlan: answer.NetworkPlan, salesOpen: *answer.SalesOpen, notForSale: answer.NotForSale, mayBuy: *answer.MayBuy,
+		networkId: self.person.networkId, networkPlan: answer.NetworkPlan, salesOpen: *answer.SalesOpen, notForSale: answer.NotForSale,
+		mayBuy: *answer.MayBuy || answer.BuysSignedIn, buysSignedIn: answer.BuysSignedIn, accountFirst: answer.BuysSignedIn && !self.holdsAccountSignIn(),
 	}
 	if err := catalog.setPrices(answer.PriceList); err != nil {
 		return nil, err
@@ -337,9 +363,13 @@ func (self *sidecarComputeCheckoutAnswer) page(plan bool) *sidecarComputePage {
 	return &sidecarComputePage{url: self.Url, expiresMillis: self.ExpireTimeMs}
 }
 
-func (self *sidecarComputePlansApiSource) checkout(ctx context.Context, body map[string]int64, plan bool) (*sidecarComputePage, error) {
+func (self *sidecarComputePlansApiSource) checkout(ctx context.Context, shown *sidecarComputeCatalog, body map[string]int64, plan bool) (*sidecarComputePage, error) {
+	byJwt := self.buyer(shown)
+	if byJwt == "" {
+		return nil, errSidecarComputeAccountSignIn
+	}
 	answer := &sidecarComputeCheckoutAnswer{}
-	if err := self.post(ctx, "/compute/checkout", body, answer); err != nil {
+	if err := self.postAs(ctx, byJwt, "/compute/checkout", body, answer); err != nil {
 		return nil, sidecarComputeApiActError(err, true)
 	}
 	page := answer.page(plan)
@@ -355,22 +385,25 @@ func (self *sidecarComputePlansApiSource) subscribe(ctx context.Context, shown *
 	if err != nil {
 		return nil, sidecarComputeApiActError(err, false)
 	}
+	if !now.mayBuy {
+		return nil, &sidecarComputeActError{id: SidecarComputeErrorMayNotBuy, refused: true}
+	}
 	tier := slices.Index(sidecarComputeTiers, plan) + 1
 	if tier == 0 || !now.matchesReview(shown, plan) {
 		return nil, &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
 	}
-	return self.checkout(ctx, map[string]int64{"tier": int64(tier)}, true)
+	return self.checkout(ctx, now, map[string]int64{"tier": int64(tier)}, true)
 }
 
-func (self *sidecarComputePlansApiSource) buyCredits(ctx context.Context, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error) {
+func (self *sidecarComputePlansApiSource) buyCredits(ctx context.Context, shown *sidecarComputeCatalog, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error) {
 	if credits <= 0 || credits%sidecarComputeInvoiceStepCredits != 0 {
 		return nil, nil, &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
 	}
 	if method == sidecarComputeMethodCard {
-		page, err := self.checkout(ctx, map[string]int64{"credits": credits}, false)
+		page, err := self.checkout(ctx, shown, map[string]int64{"credits": credits}, false)
 		return page, nil, err
 	}
-	invoice, err := self.invoice(ctx, credits/sidecarComputeInvoiceStepCredits, method)
+	invoice, err := self.invoice(ctx, shown, credits/sidecarComputeInvoiceStepCredits, method)
 	return nil, invoice, err
 }
 
@@ -401,16 +434,20 @@ type sidecarComputeInvoiceBody struct {
 	} `json:"error"`
 }
 
-func (self *sidecarComputePlansApiSource) invoice(ctx context.Context, quantity int64, asset string) (*sidecarComputeInvoiceAnswer, error) {
+func (self *sidecarComputePlansApiSource) invoice(ctx context.Context, shown *sidecarComputeCatalog, quantity int64, asset string) (*sidecarComputeInvoiceAnswer, error) {
 	if !self.current() {
 		return nil, &sidecarComputeActError{id: SidecarComputeErrorFailed, refused: true}
+	}
+	byJwt := self.buyer(shown)
+	if byJwt == "" {
+		return nil, errSidecarComputeAccountSignIn
 	}
 	request, err := json.Marshal(map[string]any{"asset": asset, "item_id": sidecarComputeInvoiceItem, "quantity": quantity})
 	if err != nil {
 		return nil, err
 	}
 	post := connect.NewIdempotentOperation(self.api.idempotentOperationSettings).HttpPostRaw(self.api.getHttpPostRaw())
-	result, err := computeApiResultOf(post(ctx, self.api.apiUrl+"/pay/crypto/intent", request, self.api.GetByJwt()))
+	result, err := computeApiResultOf(post(ctx, self.api.apiUrl+"/pay/crypto/intent", request, byJwt))
 	if err != nil {
 		return nil, sidecarComputeApiActError(err, true)
 	}

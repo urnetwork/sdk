@@ -4329,6 +4329,7 @@
       "button.store_price",
       "button.charges_now",
       "button.sign_in_first",
+      "button.account_sign_in_first",
       "launch",
       "launch.read",
       "launch.read.state",

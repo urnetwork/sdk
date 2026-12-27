@@ -19,6 +19,9 @@ package sdk
 // on by itself: the plan or the amount, and the way to pay, are kept for it, over
 // a restart too. Another network's sign-in, a cancel, or another choice drops it.
 //
+// Where only the account's own sign-in buys and none is held here, a press asks for
+// it in the same way (sidecar_compute_account_sign_in.go).
+//
 // What only an app can do comes as a handoff: read the store, open the store's
 // sheet or a page, add a sign-in, finish a transaction. An app takes each one
 // once (TakeHandoff) and says how it went (HandoffDone).
@@ -97,7 +100,10 @@ type sidecarComputePlansSource interface {
 	subscribe(ctx context.Context, shown *sidecarComputeCatalog, plan string) (*sidecarComputePage, error)
 	// Opens a checkout page, or a coin's invoice, the other nil. Neither takes a
 	// payment.
-	buyCredits(ctx context.Context, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error)
+	buyCredits(ctx context.Context, shown *sidecarComputeCatalog, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error)
+	// Whether the account's own sign-in is held here (sidecar_compute_account_sign_in.go).
+	// From memory.
+	holdsAccountSignIn() bool
 	request(ctx context.Context, action string) error
 	// Stripe's page where a subscription is ended.
 	managePage(ctx context.Context) (url string, err error)
@@ -139,6 +145,9 @@ const (
 	SidecarComputeHandoffBuyInStore = "buy_in_store"
 	SidecarComputeHandoffOpenUrl    = "open_url"
 	SidecarComputeHandoffAddSignIn  = "add_sign_in"
+	// open the app's sign-in to the account (NetworkSpace.KeepAccountSignIn), then
+	// HandoffDone: SidecarComputeOutcomeDone once it was kept
+	SidecarComputeHandoffAccountSignIn = "account_sign_in"
 	// read again whether the network is a guest's, then SetGuest
 	SidecarComputeHandoffCheckGuest = "check_guest"
 	// the server is done with the proof: finish the App Store's transaction, or
@@ -742,7 +751,7 @@ func (self *sidecarComputePlansState) creditRange(method string) *sidecarCompute
 func (self *sidecarComputePlansState) payAnotherWay() {
 	self.clearFailure()
 	switch self.purchase.state {
-	case SidecarComputePurchaseInvoice, SidecarComputePurchaseSignIn:
+	case SidecarComputePurchaseInvoice, SidecarComputePurchaseSignIn, SidecarComputePurchaseAccountSignIn:
 		self.leavePurchase()
 	}
 }
@@ -833,7 +842,7 @@ func (self *sidecarComputePlansState) closeSheet() {
 	self.requestErrorId = ""
 	switch self.purchase.state {
 	case SidecarComputePurchaseDone, SidecarComputePurchaseNotPaid, SidecarComputePurchaseFailed, SidecarComputePurchaseStore,
-		SidecarComputePurchaseSignIn:
+		SidecarComputePurchaseSignIn, SidecarComputePurchaseAccountSignIn:
 		if self.purchase.unsettled() {
 			// the next sheet must not sell it again as if nothing had been pressed
 			break
@@ -1291,6 +1300,8 @@ func (self *SidecarComputePlansViewController) Proceed(offerId string) {
 			self.sendRequest()
 		case SidecarComputeActSignIn:
 			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffAddSignIn})
+		case SidecarComputeActAccountSignIn:
+			self.proceedAccount()
 		case SidecarComputeActPage:
 			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffOpenUrl, url: state.purchase.url})
 		case SidecarComputeActPlan:
@@ -1343,6 +1354,11 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 			return sidecarComputeButton{act: act, state: SidecarComputeButtonBusy}
 		}
 		return ready(SidecarComputeActSignIn)
+	case SidecarComputePurchaseAccountSignIn:
+		if self.purchase.signedIn {
+			return sidecarComputeButton{act: act, state: SidecarComputeButtonBusy}
+		}
+		return ready(SidecarComputeActAccountSignIn)
 	case SidecarComputePurchaseBrowser:
 		if self.expired {
 			// the page is gone, and whether it was paid is still to be read
@@ -1380,7 +1396,7 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 		button := ready(act)
 		button.nanoUsd = sidecarComputeCreditsNanoUsd(self.credits)
 		button.offerId = self.catalog.creditsOfferId(self.credits, self.method)
-		button.signInFirst = self.guest == SidecarComputeGuestYes
+		button.signInFirst, button.accountSignInFirst = self.guest == SidecarComputeGuestYes, self.accountFirst()
 		return button
 	}
 	switch reason := self.catalog.planReason(self.build, self.chosen); reason {
@@ -1411,7 +1427,7 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 		button.chargesNow = self.catalog.paidHere(self.build) != nil
 	}
 	button.offerId = self.catalog.planOfferId(self.chosen, button.storePrice)
-	button.signInFirst = self.guest == SidecarComputeGuestYes
+	button.signInFirst, button.accountSignInFirst = self.guest == SidecarComputeGuestYes, self.accountFirst()
 	return button
 }
 
@@ -1458,6 +1474,7 @@ func (self *SidecarComputePlansViewController) finishPurchase(purchaseId int64, 
 		purchase.url = ""
 		purchase.released = false
 		purchase.pageEnded = false
+		purchase.signedIn = false
 		if purchaseState == SidecarComputePurchaseDone {
 			now := time.Now()
 			purchase.pageOpen = slices.ContainsFunc(state.earlier, func(earlier sidecarComputeEarlier) bool { return earlier.pageOpen(now) })
@@ -1531,7 +1548,14 @@ func (self *SidecarComputePlansViewController) askSignIn(purchaseId int64) {
 // meanwhile is shown and not bought.
 func (self *SidecarComputePlansViewController) resume() {
 	state := self.current()
-	if !self.follows || state.guest != SidecarComputeGuestNo || state.purchase.state != SidecarComputePurchaseSignIn || self.purchaseAsks.asking() {
+	signedIn := false
+	switch state.purchase.state {
+	case SidecarComputePurchaseSignIn:
+		signedIn = state.guest == SidecarComputeGuestNo
+	case SidecarComputePurchaseAccountSignIn:
+		signedIn = state.purchase.signedIn
+	}
+	if !self.follows || !signedIn || self.purchaseAsks.asking() {
 		return
 	}
 	purchase := state.purchase
@@ -1560,6 +1584,7 @@ func (self *SidecarComputePlansViewController) resume() {
 		}
 		self.movePurchase(purchase.purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
 			purchase.state = SidecarComputePurchaseChecking
+			purchase.signedIn = false
 		})
 		self.pay()
 	})
@@ -1598,6 +1623,8 @@ func (self *SidecarComputePlansViewController) pay() {
 	case state.build.store():
 		self.storeWaits = true
 		self.readStore(true)
+	case state.build.asksAccount() && state.catalog.buysSignedIn && !self.source.holdsAccountSignIn():
+		self.askAccount(purchase.purchaseId, SidecarComputeErrorNone)
 	case purchase.plan != "":
 		self.payPlan(purchase.purchaseId, purchase.plan)
 	default:
@@ -1626,7 +1653,7 @@ func (self *SidecarComputePlansViewController) payPlan(purchaseId int64, plan st
 		case err == nil:
 			self.finishPurchase(purchaseId, SidecarComputePurchaseDone, SidecarComputeMoneyYes, SidecarComputeErrorNone)
 			self.refresh(false)
-		case self.refusedGuest(purchaseId, err):
+		case self.refusedGuest(purchaseId, err), self.refusedAccount(purchaseId, err):
 		default:
 			errorId, refused := sidecarComputeActErrorOf(err)
 			if inPlace && !refused {
@@ -1680,7 +1707,7 @@ func (self *SidecarComputePlansViewController) payCredits(purchaseId int64, cred
 			// an earlier payment went through: that is told before another opens
 			return bought, &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
 		}
-		page, invoice, err := self.source.buyCredits(ctx, credits, method)
+		page, invoice, err := self.source.buyCredits(ctx, bought.catalog, credits, method)
 		if err != nil {
 			return bought, err
 		}
@@ -1694,7 +1721,7 @@ func (self *SidecarComputePlansViewController) payCredits(purchaseId int64, cred
 		if bought.catalog != nil {
 			self.setCatalog(bought.catalog)
 		}
-		if self.refusedGuest(purchaseId, err) {
+		if self.refusedGuest(purchaseId, err) || self.refusedAccount(purchaseId, err) {
 			return
 		}
 		if err != nil {
@@ -2162,6 +2189,8 @@ func (self *SidecarComputePlansViewController) HandoffDone(handoffId int64, kind
 				})
 				self.resume()
 			}
+		case SidecarComputeHandoffAccountSignIn:
+			self.accountHandoffDone(outcome)
 		case SidecarComputeHandoffBuyInStore:
 			if purchase.state != SidecarComputePurchaseStore {
 				// the proof came first, or the sheet was closed
