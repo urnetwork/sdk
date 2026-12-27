@@ -159,7 +159,8 @@ type testTeamCore struct {
 	plan         *sidecarTeamRevokePlan
 	planErr      error
 	revocation   *sidecarTeamRevocation
-	signErr      error
+	holdErr      error
+	fileErr      error
 	calls        []string
 	// why this device invites nobody or keeps none; nil for one that does
 	inviterErr error
@@ -188,7 +189,8 @@ type testTeamCore struct {
 	endApprovalOf error
 	// the server whose requests a signature counts, so a test sees the denial came first
 	server             *teamTestServer
-	requestsBeforeSign int
+	requestsBeforeHold int
+	requestsBeforeFile int
 }
 
 func (self *testTeamCore) networkId() (connect.Id, bool) {
@@ -219,21 +221,56 @@ func (self *testTeamCore) planMemberRevoke(ctx context.Context, memberId sidecar
 	return self.plan, self.planErr
 }
 
-func (self *testTeamCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, planId string, loseInboxes bool) (*sidecarTeamRevocation, error) {
+func (self *testTeamCore) holdMemberRemoval(ctx context.Context, memberId sidecar.Id, planId string, loseInboxes bool) (*sidecarTeamHeldRemoval, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	sign := "sign "
+	hold := "hold "
 	if loseInboxes {
-		sign = "sign losing inboxes "
+		hold = "hold losing inboxes "
 	}
-	self.calls = append(self.calls, strings.TrimSpace(sign+memberId.String()+" "+planId))
+	self.calls = append(self.calls, strings.TrimSpace(hold+memberId.String()+" "+planId))
 	if self.server != nil {
-		self.requestsBeforeSign = len(self.server.seen())
+		self.requestsBeforeHold = len(self.server.seen())
 	}
-	if self.signErr != nil {
-		return nil, self.signErr
+	if self.holdErr != nil {
+		return nil, self.holdErr
 	}
-	return self.revocation, nil
+	held := &sidecarTeamHeldRemoval{statement: []byte("remove " + memberId.String())}
+	if errors.Is(self.planErr, sidecar.ErrMemberPlanNoMember) {
+		return held, nil
+	}
+	held.file = func(ctx context.Context) (*sidecarTeamRevocation, error) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.calls = append(self.calls, "file "+memberId.String())
+		if self.server != nil {
+			self.requestsBeforeFile = len(self.server.seen())
+		}
+		if self.fileErr != nil {
+			return nil, self.fileErr
+		}
+		return self.revocation, nil
+	}
+	return held, nil
+}
+
+func (self *testTeamCore) signMemberAct(ctx context.Context, act string, memberId sidecar.Id, clientIds []sidecar.Id) ([]byte, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	about := memberId.String()
+	if len(clientIds) != 0 {
+		about = clientIds[0].String()
+	}
+	self.calls = append(self.calls, act+" "+about)
+	if self.holdErr != nil {
+		return nil, self.holdErr
+	}
+	return []byte(act + " " + about), nil
+}
+
+// The body of a route that takes a statement of testTeamCore's.
+func teamTestSignedBody(act string, memberId string) string {
+	return `{"member_id":"` + memberId + `","statement":"` + base64.StdEncoding.EncodeToString([]byte(act+" "+memberId)) + `"}`
 }
 
 // An invite a test's core kept.
@@ -1716,8 +1753,8 @@ func TestSidecarTeamAcceptInviteSendsTheBearerAlone(t *testing.T) {
 	}
 }
 
-// A removal: the server's denial first, then the MemberRevoke on the member device, with what each did.
-func TestSidecarTeamRemoveMemberDeniesThenSignsTheMemberRevoke(t *testing.T) {
+// A removal: this device signs, the server denies by its statement, and then the MemberRevoke is filed, with what each did.
+func TestSidecarTeamRemoveMemberSignsThenDeniesThenFiles(t *testing.T) {
 	server := newTeamTestServer()
 	server.set("POST /network/member-remove", 0, `{"member_id":"`+teamTestOtherMemberId+`","deactivated_client_count":2,"revoked_auth_key_count":1,"deleted_api_key_count":1,"bundle_still_admits":true,"note":"a bundle still admits","signature_owed":true}`)
 	core := &testTeamCore{server: server, revocation: &sidecarTeamRevocation{EntryVersion: 42}}
@@ -1731,11 +1768,14 @@ func TestSidecarTeamRemoveMemberDeniesThenSignsTheMemberRevoke(t *testing.T) {
 	connect.AssertEqual(t, answer["bundle_still_admits"], true)
 	revocation, _ := answer["revocation"].(map[string]any)
 	connect.AssertEqual(t, revocation["entry_version"], float64(42))
-	connect.AssertEqual(t, core.taken(), []string{"plan " + teamTestOtherMemberId, "sign " + teamTestOtherMemberId + " shown"})
-	connect.AssertEqual(t, core.requestsBeforeSign, 1)
+	connect.AssertEqual(t, core.taken(), []string{
+		"plan " + teamTestOtherMemberId, "hold " + teamTestOtherMemberId + " shown", "file " + teamTestOtherMemberId,
+	})
+	connect.AssertEqual(t, core.requestsBeforeHold, 0)
+	connect.AssertEqual(t, core.requestsBeforeFile, 1)
 	requests := server.take()
 	connect.AssertEqual(t, teamTestRoutes(requests), []string{"POST /network/member-remove"})
-	connect.AssertEqual(t, requests[0].body, `{"member_id":"`+teamTestOtherMemberId+`"}`)
+	connect.AssertEqual(t, requests[0].body, teamTestSignedBody("remove", teamTestOtherMemberId))
 }
 
 // A removal that would take a shared inbox's keys along asks the server and the device for nothing and answers the plan,
@@ -1764,7 +1804,9 @@ func TestSidecarTeamRemoveMemberIsHeldForAnInboxsKeys(t *testing.T) {
 	answer = teamTestAnswerOf(t)(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `","lose_inboxes":true}`))
 	connect.AssertEqual(t, answer["ok"], true)
 	connect.AssertEqual(t, answer["denied"], true)
-	connect.AssertEqual(t, core.taken(), []string{"plan " + teamTestOtherMemberId, "sign losing inboxes " + teamTestOtherMemberId})
+	connect.AssertEqual(t, core.taken(), []string{
+		"plan " + teamTestOtherMemberId, "hold losing inboxes " + teamTestOtherMemberId, "file " + teamTestOtherMemberId,
+	})
 }
 
 // A device that can't look for the inboxes' keys, its daemon down or its log not verified yet, asks the server for
@@ -1807,8 +1849,8 @@ func TestSidecarTeamRemoveMemberIsHeldWhileItsPlanCannotBeRead(t *testing.T) {
 		request string
 		calls   []string
 	}{
-		{planErr: errSidecarRemoteOffline, request: losing, calls: []string{"sign losing inboxes " + teamTestOtherMemberId}},
-		{planErr: sidecar.ErrMemberPlanNoMember, request: plain, calls: []string{"plan " + teamTestOtherMemberId, "sign " + teamTestOtherMemberId}},
+		{planErr: errSidecarRemoteOffline, request: losing, calls: []string{"hold losing inboxes " + teamTestOtherMemberId, "file " + teamTestOtherMemberId}},
+		{planErr: sidecar.ErrMemberPlanNoMember, request: plain, calls: []string{"plan " + teamTestOtherMemberId, "hold " + teamTestOtherMemberId}},
 	} {
 		answer, calls, routes := removal(goesOn.planErr, goesOn.request)
 		connect.AssertEqual(t, answer["ok"], true)
@@ -1830,7 +1872,7 @@ func TestSidecarTeamRemotePlanTellsAMemberTheLogDoesNotHold(t *testing.T) {
 		if err == nil || errors.Is(err, sidecar.ErrMemberPlanNoMember) != (reply == sidecar.ErrMemberPlanNoMember) {
 			t.Errorf("the daemon's %q reads as %v", reply, err)
 		}
-		_, err = core.signMemberRevoke(t.Context(), teamTestSidecarId(t, teamTestOtherMemberId), "shown", false)
+		_, err = core.holdMemberRemoval(t.Context(), teamTestSidecarId(t, teamTestOtherMemberId), "shown", false)
 		if err == nil || errors.Is(err, sidecar.ErrMemberPlanNoMember) != (reply == sidecar.ErrMemberPlanNoMember) {
 			t.Errorf("the daemon's %q to the signature reads as %v", reply, err)
 		}
@@ -1850,14 +1892,34 @@ func TestSidecarTeamRemoveMemberDeniedAlreadyStillSigns(t *testing.T) {
 	connect.AssertEqual(t, answer["denied"], nil)
 	revocation, _ := answer["revocation"].(map[string]any)
 	connect.AssertEqual(t, revocation["proposal_id"], "ab12")
-	connect.AssertEqual(t, core.taken(), []string{"plan " + teamTestOwedMemberId, "sign " + teamTestOwedMemberId})
+	connect.AssertEqual(t, core.taken(), []string{"plan " + teamTestOwedMemberId, "hold " + teamTestOwedMemberId, "file " + teamTestOwedMemberId})
 }
 
-// A signature that fails leaves the server's denial standing and the removal owed.
-func TestSidecarTeamRemoveMemberOwesTheSignatureWhenSigningFails(t *testing.T) {
+// Without this device's signature, as when the person doesn't confirm it, the server is asked for nothing: a sign-in alone
+// ends nobody's access, and gives nobody's back.
+func TestSidecarTeamMemberActsAskTheServerNothingUnsigned(t *testing.T) {
+	server := newTeamTestServer()
+	core := &testTeamCore{holdErr: sidecar.ErrSidecarActPresence}
+	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	server.take()
+	for _, act := range []func(requestJson string) (string, error){team.RemoveMember, team.SuspendMember, team.RestoreMember} {
+		answer := teamTestAnswerOf(t)(act(`{"member_id":"` + teamTestOtherMemberId + `"}`))
+		connect.AssertEqual(t, answer["ok"], false)
+		connect.AssertEqual(t, answer["code"], sidecarTeamCodeError)
+		connect.AssertEqual(t, answer["message"], sidecar.ErrSidecarActPresence.Error())
+		connect.AssertEqual(t, answer["denied"], nil)
+	}
+	connect.AssertEqual(t, teamTestRoutes(server.take()), []string{})
+	connect.AssertEqual(t, core.taken(), []string{
+		"plan " + teamTestOtherMemberId, "hold " + teamTestOtherMemberId, "suspend " + teamTestOtherMemberId, "restore " + teamTestOtherMemberId,
+	})
+}
+
+// A MemberRevoke that can't be filed leaves the server's denial standing and the removal owed.
+func TestSidecarTeamRemoveMemberOwesTheSignatureWhenFilingFails(t *testing.T) {
 	server := newTeamTestServer()
 	server.set("POST /network/member-remove", 0, `{"member_id":"`+teamTestOtherMemberId+`","signature_owed":true}`)
-	core := &testTeamCore{signErr: sidecar.ErrSidecarActPresence}
+	core := &testTeamCore{fileErr: sidecar.ErrSidecarActPresence}
 	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
 
 	answer := teamTestAnswerOf(t)(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
@@ -1872,7 +1934,7 @@ func TestSidecarTeamRemoveMemberOwesTheSignatureWhenSigningFails(t *testing.T) {
 // the server's denial is the whole removal, and one the server denied already leaves nothing to do. Neither is owed.
 func TestSidecarTeamRemoveMemberTheLogDoesNotHoldOwesNoSignature(t *testing.T) {
 	server := newTeamTestServer()
-	core := &testTeamCore{planErr: sidecar.ErrMemberPlanNoMember, signErr: sidecar.ErrMemberPlanNoMember}
+	core := &testTeamCore{planErr: sidecar.ErrMemberPlanNoMember}
 	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
 	for _, removal := range []struct{ reply, said string }{
 		{reply: `{"member_id":"` + teamTestOtherMemberId + `","signature_owed":true,"deactivated_client_count":1}`, said: "denied"},
@@ -1890,8 +1952,8 @@ func TestSidecarTeamRemoveMemberTheLogDoesNotHoldOwesNoSignature(t *testing.T) {
 	}
 }
 
-// A removal the server refuses signs nothing: its own refusal, and the role gate's.
-func TestSidecarTeamRemoveMemberRefusedSignsNothing(t *testing.T) {
+// A removal the server refuses files nothing: its own refusal, and the role gate's.
+func TestSidecarTeamRemoveMemberRefusedFilesNothing(t *testing.T) {
 	server := newTeamTestServer()
 	server.set("POST /network/member-remove", 0, `{"error":{"message":"Only the team's Owners may remove a member of the admin set."}}`)
 	core := &testTeamCore{revocation: &sidecarTeamRevocation{EntryVersion: 1}}
@@ -1902,11 +1964,13 @@ func TestSidecarTeamRemoveMemberRefusedSignsNothing(t *testing.T) {
 	server.set("POST /network/member-remove", http.StatusForbidden, RolePermissionRefusedMessage)
 	answer = teamTestAnswerOf(t)(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
 	connect.AssertEqual(t, answer["code"], sidecarTeamCodeRole)
-	connect.AssertEqual(t, core.taken(), []string{"plan " + teamTestOtherMemberId, "plan " + teamTestOtherMemberId})
+	connect.AssertEqual(t, core.taken(), []string{
+		"plan " + teamTestOtherMemberId, "hold " + teamTestOtherMemberId, "plan " + teamTestOtherMemberId, "hold " + teamTestOtherMemberId,
+	})
 }
 
-// A removal that waits says so with the way to end the access at once, and signs nothing; that end and its return are
-// one request each, and need no core.
+// A removal that waits says so with the way to end the access at once, and files nothing; that end and its return are one
+// request each, by a statement of their own.
 func TestSidecarTeamRemovalThatWaitsOffersTheEndOfTheAccess(t *testing.T) {
 	server := newTeamTestServer()
 	server.set("POST /network/member-remove", 0, `{"error":{"code":"admins_unsigned","message":"sign first","can_suspend":true,"unsigned_member_ids":["`+teamTestOwedMemberId+`"]}}`)
@@ -1932,8 +1996,11 @@ func TestSidecarTeamRemovalThatWaitsOffersTheEndOfTheAccess(t *testing.T) {
 	connect.AssertEqual(t, len(requests), 3)
 	for i, path := range []string{"/network/member-remove", "/network/member-suspend", "/network/member-restore"} {
 		connect.AssertEqual(t, requests[i].method+" "+requests[i].path, "POST "+path)
+		connect.AssertEqual(t, requests[i].body, teamTestSignedBody(strings.TrimPrefix(path, "/network/member-"), teamTestOtherMemberId))
 	}
-	connect.AssertEqual(t, core.taken(), []string{"plan " + teamTestOtherMemberId})
+	connect.AssertEqual(t, core.taken(), []string{
+		"plan " + teamTestOtherMemberId, "hold " + teamTestOtherMemberId, "suspend " + teamTestOtherMemberId, "restore " + teamTestOtherMemberId,
+	})
 	answer = teamTestAnswerOf(t)(team.SuspendMember(`{}`))
 	connect.AssertEqual(t, answer["ok"], false)
 	connect.AssertEqual(t, len(server.take()), 0)
@@ -1968,7 +2035,7 @@ func TestSidecarTeamRemoveMemberNamesThePlanThatWasShown(t *testing.T) {
 	core.planErr, core.revocation = sidecar.ErrMemberPlanNoState, &sidecarTeamRevocation{EntryVersion: 42}
 	answer = teamTestAnswerOf(t)(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `","lose_inboxes":true}`))
 	connect.AssertEqual(t, answer["denied"], true)
-	connect.AssertEqual(t, core.taken(), []string{"sign losing inboxes " + teamTestOtherMemberId})
+	connect.AssertEqual(t, core.taken(), []string{"hold losing inboxes " + teamTestOtherMemberId, "file " + teamTestOtherMemberId})
 }
 
 // The plan comes from the member device alone, and nothing is sent.
@@ -2246,14 +2313,19 @@ func TestSidecarTeamRemoteCoreTellsWhomAChangeWaitsFor(t *testing.T) {
 	memberId := teamTestSidecarId(t, teamTestOtherMemberId)
 	act := map[string]any{"proposal_id": "ab12"}
 	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
-		sidecarControlMethodAdminMemberAct: act,
+		sidecarControlMethodAdminMemberHold: map[string]any{"hold_id": "held", "statement": []byte("signed")},
+		sidecarControlMethodAdminMemberAct:  act,
 		sidecarControlMethodApprovalsList: map[string]any{"items": []map[string]any{
 			{"approval_id": teamTestOwedMemberId, "kind": "proposal", "proposal_id": "cd34", "text": "another act", "decisions": []string{}},
 			{"approval_id": teamTestOtherMemberId, "kind": "proposal", "proposal_id": "ab12", "text": "It waits for ada@team.example.", "not_after_ms": 1700000002000, "decisions": []string{}},
 		}},
 	}}
 	core := &sidecarTeamRemoteCore{remote: daemon}
-	removal, err := core.signMemberRevoke(t.Context(), memberId, "", false)
+	held, err := core.holdMemberRemoval(t.Context(), memberId, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	removal, err := held.file(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2262,8 +2334,8 @@ func TestSidecarTeamRemoteCoreTellsWhomAChangeWaitsFor(t *testing.T) {
 	connect.AssertEqual(t, removal.ExpiresMillis, int64(1700000002000))
 }
 
-// On the remote backend the plan is the daemon's admin.members.plan, unconfirmed, and the MemberRevoke its Confirm
-// method admin.members.act, sent confirmed, each naming the member alone.
+// On the remote backend the plan is the daemon's admin.members.plan, unconfirmed, and the signing its Confirm methods, sent
+// confirmed: admin.members.hold, and admin.members.act, which files what the daemon held.
 func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 	memberId := teamTestSidecarId(t, teamTestOtherMemberId)
 	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
@@ -2271,7 +2343,9 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 			"member_id": teamTestOtherMemberId, "plan_id": "shown", "role": "member", "signatures": 1,
 			"device_ids": []string{credentialTestClientId}, "agent_ids": []string{}, "repos_rotating": []string{credentialTestNetworkId},
 		},
-		sidecarControlMethodAdminMemberAct: map[string]any{"entry_version": 9},
+		sidecarControlMethodAdminMemberHold:      map[string]any{"hold_id": "held", "statement": []byte("signed")},
+		sidecarControlMethodAdminMemberAct:       map[string]any{"entry_version": 9},
+		sidecarControlMethodAdminMemberStatement: map[string]any{"statement": []byte("signed too")},
 	}}
 	core := &sidecarTeamRemoteCore{remote: daemon}
 	if _, ok := core.networkId(); ok {
@@ -2288,24 +2362,57 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 	connect.AssertEqual(t, len(plan.DeviceIds), 1)
 	connect.AssertEqual(t, len(plan.ReposRotating), 1)
 	connect.AssertEqual(t, len(plan.AgentIds), 0)
-	revocation, err := core.signMemberRevoke(context.Background(), memberId, plan.PlanId, false)
+	held, err := core.holdMemberRemoval(context.Background(), memberId, plan.PlanId, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, string(held.statement), "signed")
+	revocation, err := held.file(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	connect.AssertEqual(t, revocation.EntryVersion, uint64(9))
 	calls := daemon.taken()
-	connect.AssertEqual(t, len(calls), 2)
-	connect.AssertEqual(t, calls[0].method, sidecarControlMethodAdminMemberPlan)
-	connect.AssertEqual(t, calls[0].confirmed, false)
-	connect.AssertEqual(t, calls[1].method, sidecarControlMethodAdminMemberAct)
-	connect.AssertEqual(t, calls[1].confirmed, true)
-	connect.AssertEqual(t, string(calls[0].params), `{"member_id":"`+teamTestOtherMemberId+`"}`)
-	connect.AssertEqual(t, string(calls[1].params), `{"member_id":"`+teamTestOtherMemberId+`","plan_id":"shown"}`)
+	connect.AssertEqual(t, len(calls), 3)
+	for i, expected := range []struct {
+		method    string
+		confirmed bool
+		params    string
+	}{
+		{sidecarControlMethodAdminMemberPlan, false, `{"member_id":"` + teamTestOtherMemberId + `"}`},
+		{sidecarControlMethodAdminMemberHold, true, `{"member_id":"` + teamTestOtherMemberId + `","plan_id":"shown"}`},
+		{sidecarControlMethodAdminMemberAct, true, `{"member_id":"` + teamTestOtherMemberId + `","plan_id":"shown","hold_id":"held"}`},
+	} {
+		connect.AssertEqual(t, calls[i].method, expected.method)
+		connect.AssertEqual(t, calls[i].confirmed, expected.confirmed)
+		connect.AssertEqual(t, string(calls[i].params), expected.params)
+	}
 
-	if _, err := core.signMemberRevoke(context.Background(), memberId, plan.PlanId, true); err != nil {
+	if _, err := core.holdMemberRemoval(context.Background(), memberId, plan.PlanId, true); err != nil {
 		t.Fatal(err)
 	}
 	connect.AssertEqual(t, string(daemon.taken()[0].params), `{"member_id":"`+teamTestOtherMemberId+`","plan_id":"shown","lose_inboxes":true}`)
+
+	// what the server asks for before the other acts
+	for _, asked := range []struct {
+		act       string
+		memberId  sidecar.Id
+		clientIds []sidecar.Id
+		params    string
+	}{
+		{sidecarTeamActSuspend, memberId, nil, `{"act":"suspend","member_id":"` + teamTestOtherMemberId + `"}`},
+		{sidecarTeamActRemoveClients, sidecar.Id{}, []sidecar.Id{memberId}, `{"act":"remove_clients","client_ids":["` + teamTestOtherMemberId + `"]}`},
+	} {
+		statement, err := core.signMemberAct(context.Background(), asked.act, asked.memberId, asked.clientIds)
+		if err != nil || string(statement) != "signed too" {
+			t.Errorf("%s: %q, %v", asked.act, statement, err)
+		}
+		calls := daemon.taken()
+		connect.AssertEqual(t, len(calls), 1)
+		connect.AssertEqual(t, calls[0].method, sidecarControlMethodAdminMemberStatement)
+		connect.AssertEqual(t, calls[0].confirmed, true)
+		connect.AssertEqual(t, string(calls[0].params), asked.params)
+	}
 
 	// whom the server lists is no removal, whatever the daemon says
 	daemon.replies[sidecarControlMethodAdminMemberOwed] = map[string]any{"member_ids": []string{teamTestOwedMemberId, teamTestOtherMemberId}}
@@ -2319,10 +2426,10 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 	connect.AssertEqual(t, string(calls[0].params), `{"member_ids":["`+teamTestOtherMemberId+`"]}`)
 
 	daemon.refusal = &sidecarControlError{Code: sidecarControlCodeFailedPrecondition, Message: "the presence check failed"}
-	if _, err := core.signMemberRevoke(context.Background(), memberId, plan.PlanId, false); err == nil {
+	if _, err := core.holdMemberRemoval(context.Background(), memberId, plan.PlanId, false); err == nil {
 		t.Error("a refusal signed")
 	}
-	if _, err := (&sidecarTeamNoCore{}).signMemberRevoke(context.Background(), memberId, "", false); !errors.Is(err, errSidecarTeamNoCore) {
+	if _, err := (&sidecarTeamNoCore{}).holdMemberRemoval(context.Background(), memberId, "", false); !errors.Is(err, errSidecarTeamNoCore) {
 		t.Errorf("a closed Sidecar's core: %v", err)
 	}
 }
@@ -2334,13 +2441,16 @@ func TestSidecarTeamRemoteMemberMethodsMatchUr(t *testing.T) {
 		sidecarControlMethodAdminMemberPlan: "urMethodAdminMemberPlan",
 		sidecarControlMethodAdminMemberAct:  "urMethodAdminMemberAct",
 		sidecarControlMethodAdminMemberOwed: "urMethodAdminMemberOwed",
+
+		sidecarControlMethodAdminMemberHold:      "urMethodAdminMemberHold",
+		sidecarControlMethodAdminMemberStatement: "urMethodAdminMemberStatement",
 	} {
 		if !strings.Contains(cli[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, cli[name])
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urMemberRevokeParams": {`json:"network,omitempty"`, `json:"member_id"`, `json:"plan_id,omitempty"`, `json:"lose_inboxes,omitempty"`},
+		"urMemberRevokeParams": {`json:"network,omitempty"`, `json:"member_id"`, `json:"plan_id,omitempty"`, `json:"lose_inboxes,omitempty"`, `json:"hold_id,omitempty"`},
 		"urMemberRevokePlanReply": {`json:"member_id"`, `json:"plan_id"`, `json:"role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"needs_owner,omitempty"`,
 			`json:"device_ids"`, `json:"agent_ids"`, `json:"repos_rotating"`, `json:"inboxes,omitempty"`},
 		"urMemberRemovalsOwed":   {`json:"network,omitempty"`, `json:"member_ids"`},
@@ -2348,6 +2458,19 @@ func TestSidecarTeamRemoteMemberMethodsMatchUr(t *testing.T) {
 	} {
 		for _, field := range fields {
 			if !strings.Contains(cli[declaration], field) {
+				t.Errorf("%s lacks %s", declaration, field)
+			}
+		}
+	}
+	statements := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "cli", "cmd_admin_member_statement.go"))
+	for declaration, fields := range map[string][]string{
+		"urMemberHoldReply":       {`json:"hold_id"`, `json:"statement"`},
+		"urMemberStatementParams": {`json:"network,omitempty"`, `json:"act"`, `json:"member_id,omitempty"`, `json:"client_ids,omitempty"`},
+		"urMemberStatementReply":  {`json:"statement"`},
+		"urMemberActs":            {strconv.Quote(sidecarTeamActSuspend), strconv.Quote(sidecarTeamActRestore), strconv.Quote(sidecarTeamActRemoveClients)},
+	} {
+		for _, field := range fields {
+			if !strings.Contains(statements[declaration], field) {
 				t.Errorf("%s lacks %s", declaration, field)
 			}
 		}

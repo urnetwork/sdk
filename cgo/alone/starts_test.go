@@ -53,7 +53,7 @@ var appStarts = []*appStart{
 		call: regexp.MustCompile(`\b(?:it\.|it::)(set\w+)`),
 		calls: map[string]string{
 			"setLocale": "", "setConnectHost": "", "setCloudKeyHost": "the system's cloud key", "setGoAppEngineHost": "the web view",
-			"setLocalInferenceHost": "the engine for local models",
+			"setLocalInferenceHost": "the engine for local models", "setSafetyClassifierHost": "",
 		},
 	},
 	{
@@ -65,9 +65,10 @@ var appStarts = []*appStart{
 			"stateRoot": "root.path", "hostClass": "SdkSidecarHostClassIos|SdkSidecarHostClassDesktop", "keepRunning": "true",
 		},
 		calls: map[string]string{
-			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setFillHost": "", "setCloudKey": "the system's cloud key",
+			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setFill": "", "setCloudKey": "the system's cloud key",
 			"setGoAppsHidden": "a build without Go apps", "setGoAppEngine": "the web view", "setLocalInference": "the engine for local models",
-			"setOffline": "the network's path", "setMetered": "the network's path",
+			"setSafetyClassifier": "",
+			"setOffline":          "the network's path", "setMetered": "the network's path",
 		},
 	},
 	{
@@ -280,7 +281,7 @@ var sdkNames = []string{
 	// the account's sign-in after a start: linux SdkHost.cpp, windows SdkHost.cpp
 	"AccountSignInKept",
 	// the Sidecar, as the app opens it
-	"CloseSidecarInApp", "DefaultSidecarAppHostSettings", "DefaultSidecarDaemonSettings", "NewSidecarAppHost", "Sidecar", "SidecarAppHost",
+	"CloseSidecarInApp", "NewSidecarSafetyChecker", "DefaultSidecarAppHostSettings", "DefaultSidecarDaemonSettings", "NewSidecarAppHost", "Sidecar", "SidecarAppHost",
 	"SidecarDaemon", "SidecarHostClassAndroid", "SidecarHostClassDesktop", "SidecarHostClassIos", "SidecarInAppCloseMillis", "SidecarResult",
 	"SidecarResultCallback", "SidecarShellViewController",
 	// the log's folder, the feedback form and its logs, and the account's end (rest.go names each app's file)

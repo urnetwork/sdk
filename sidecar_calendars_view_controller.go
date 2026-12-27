@@ -116,13 +116,10 @@ const (
 	// the user name or the password
 	SidecarCalendarErrorRejected = "rejected"
 	// no calendar is there
-	SidecarCalendarErrorAddress = "address"
-	// the address is of the person's own network, which an app reaches only over
-	// ur's daemon
-	SidecarCalendarErrorPrivateName = "private_name"
-	SidecarCalendarErrorUnanswered  = "unanswered"
-	SidecarCalendarErrorTooLarge    = "too_large"
-	SidecarCalendarErrorMaxCount    = "max_count"
+	SidecarCalendarErrorAddress    = "address"
+	SidecarCalendarErrorUnanswered = "unanswered"
+	SidecarCalendarErrorTooLarge   = "too_large"
+	SidecarCalendarErrorMaxCount   = "max_count"
 	// this device may not keep calendars
 	SidecarCalendarErrorNotAllowed = "not_allowed"
 	// the connection is missing or doesn't work on this device
@@ -1248,7 +1245,7 @@ func (self *sidecarCalendarsState) saved(adding *sidecarCalendarAdding, label st
 	}
 	next := *self.adding
 	switch errorId {
-	case SidecarCalendarErrorRejected, SidecarCalendarErrorAddress, SidecarCalendarErrorPrivateName, SidecarCalendarErrorConnection:
+	case SidecarCalendarErrorRejected, SidecarCalendarErrorAddress, SidecarCalendarErrorConnection:
 		// what was typed is wrong now
 		next.uncheck()
 	}

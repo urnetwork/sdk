@@ -12,7 +12,8 @@ package sdk
 // credentials dropped). Each says whether it is connected, when it last signed
 // in, and whether it is this device. Removing one deactivates its client on the
 // server (POST /network/remove-client): its credentials are revoked, its
-// connection closes, and its slot is free at once.
+// connection closes, and its slot is free at once. In a Team, another person's
+// device goes only with a signature of this one (api_client_removal.go).
 //
 // Authority: every request carries the network credential, the network's
 // sign-in token, never a client token. The apps keep it beside the device's
@@ -71,6 +72,10 @@ const (
 	// the removal failed and the device is still listed; RemoveDevice may
 	// try again
 	ManageDevicesErrorRemoveFailed = "remove_failed"
+	// the device is another person's of the Team, or nobody's, and this one
+	// could not sign its removal: it isn't let in to the Team, its person may
+	// not remove others' devices, or they didn't confirm it. It is still listed
+	ManageDevicesErrorRemoveUnsigned = "remove_unsigned"
 )
 
 // ManagedDevice is one client that takes a slot of the network's concurrent
@@ -397,6 +402,10 @@ func manageDevicesErrorFor(err error, failed string) string {
 	if errors.Is(err, ErrNetworkCredentialRequired) {
 		return ManageDevicesErrorSignInRequired
 	}
+	var refusal *apiClientRemovalError
+	if errors.Is(err, errApiClientRemovalUnsigned) || errors.As(err, &refusal) {
+		return ManageDevicesErrorRemoveUnsigned
+	}
 	var statusError *connect.HttpStatusError
 	if errors.As(err, &statusError) &&
 		(statusError.StatusCode == http.StatusUnauthorized || statusError.StatusCode == http.StatusForbidden) {
@@ -442,17 +451,12 @@ func (self *ManageDevicesViewController) RemoveDevice(clientId *Id) {
 		return
 	}
 	go connect.HandleError(func() {
-		ctx, cancel := context.WithTimeout(self.ctx, self.settings.RequestTimeout)
-		defer cancel()
-		// the network credential removes any client of the network; a client
-		// token would remove only its own
-		_, err := self.api.RemoveNetworkClientSyncWithContextAndJwt(
-			ctx,
-			&RemoveNetworkClientArgs{ClientId: clientId},
-			networkByJwt,
-		)
-		// a refusal in the result is a client the network no longer has: gone
-		// either way, which the reload confirms
+		// the network credential removes the person's own clients, and in a
+		// Team another person's with this device's signature
+		// (api_client_removal.go); a client token would remove only its own
+		err := self.api.removeClientSigned(self.ctx, clientId, networkByJwt, func(ctx context.Context) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, self.settings.RequestTimeout)
+		})
 		removed := err == nil
 		func() {
 			self.stateLock.Lock()

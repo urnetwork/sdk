@@ -198,9 +198,9 @@ func TestNewDeviceLocalWithForwardKeyStoreArgumentIsTheStore(t *testing.T) {
 	}
 }
 
-// With the device role's release gate closed, every forwarding call refuses and the store takes no call. An absolute
-// directory is required when the gate is open.
-func TestNewDeviceLocalWithForwardKeyStoreStaysOffBehindTheGate(t *testing.T) {
+// On a device built without the role every forwarding call refuses and the store takes no call. On every other the app's
+// store needs an absolute directory.
+func TestNewDeviceLocalWithForwardKeyStoreNeedsTheRoleAndADirectory(t *testing.T) {
 	forward := newTestingForwardDevice(t)
 	networkId := forward.role.vectors.networkId()
 	store := &testingCountingForwardKeyStore{store: forward.store}
@@ -209,10 +209,10 @@ func TestNewDeviceLocalWithForwardKeyStoreStaysOffBehindTheGate(t *testing.T) {
 	gated.setBridgeReleaseGates(false, false, false)
 	off := forward.deviceWithKeyStore(t, gated, store)
 	if off.forwardingHost() != nil {
-		t.Fatal("a device behind the gate has a forwarding host")
+		t.Fatal("a device without the role has a forwarding host")
 	}
 	if _, err := off.forwardingKeys(networkId); !errors.Is(err, errDeviceBridgeOff) {
-		t.Errorf("a device behind the gate answered a setup: %v", err)
+		t.Errorf("a device without the role answered a setup: %v", err)
 	}
 	testingJoinDeviceRole(t, off)
 
