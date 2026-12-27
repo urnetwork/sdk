@@ -33,7 +33,27 @@ func (self *sidecarTeamCoreSource) askDevice(ctx context.Context) (*sidecarTeamA
 	if err != nil {
 		return nil, sidecarTeamAskError(err, SidecarTeamErrorFailed)
 	}
+	if !state.LetIn && !state.Waits && self.askKept(ctx) {
+		if state, err = self.team.core.joinState(ctx); err != nil {
+			return nil, sidecarTeamAskError(err, SidecarTeamErrorFailed)
+		}
+	}
 	return &sidecarTeamAskDevice{letIn: state.LetIn, waits: state.Waits, safetyNumber: state.SafetyNumber}, nil
+}
+
+// Asks by the invite that the person accepted in this app, where it still waits for this device: the app may have
+// stopped since. True once it asked. A store or a device that can't now leaves it for the next look, and a link into
+// another team than this network's is no use to anybody.
+func (self *sidecarTeamCoreSource) askKept(ctx context.Context) bool {
+	invite, err := self.team.keptJoin()
+	if err != nil || !self.wholeInvite(invite) {
+		return false
+	}
+	err = self.ask(ctx, invite)
+	if refusal := sidecarTeamErrorOf(err); refusal != nil && refusal.code == SidecarTeamAskOtherTeam {
+		self.team.dropJoin()
+	}
+	return err == nil
 }
 
 // See sidecarTeamAskSource: as the membership the person signed in with.
@@ -49,7 +69,11 @@ func (self *sidecarTeamCoreSource) ask(ctx context.Context, invite string) error
 	if memberId == nil {
 		return &sidecarTeamError{code: SidecarTeamErrorWrongNetwork}
 	}
-	return sidecarTeamAskError(self.team.core.askToJoin(ctx, invite, sidecar.Id(memberId.id)), SidecarTeamErrorUnknown)
+	if err := self.team.core.askToJoin(ctx, invite, sidecar.Id(memberId.id)); err != nil {
+		return sidecarTeamAskError(err, SidecarTeamErrorUnknown)
+	}
+	self.team.dropJoin()
+	return nil
 }
 
 // What a failure of the member device's says, nil for none; other is the id of one

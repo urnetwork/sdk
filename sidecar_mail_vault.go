@@ -339,6 +339,7 @@ type sidecarControlMailVaultPutParams struct {
 	Title     *string                      `json:"title,omitempty"`
 	Username  *string                      `json:"username,omitempty"`
 	Password  *string                      `json:"password,omitempty"`
+	Rotate    bool                         `json:"rotate,omitempty"`
 	Urls      *[]string                    `json:"urls,omitempty"`
 	Notes     *string                      `json:"notes,omitempty"`
 	Totp      *sidecarControlMailVaultTotp `json:"totp,omitempty"`
@@ -442,11 +443,12 @@ func (self *sidecarMailRemoteBackend) vaultEntry(ctx context.Context, entryId si
 	return reply.Entry.bound(), nil
 }
 
-// See sidecarMailBackend: mail.vault.put, sent confirmed, carrying only the fields the update names.
+// See sidecarMailBackend: mail.vault.put, sent confirmed, carrying only the fields the update names. On a session of its own,
+// as a send is and as mail.vault.rm below, since the daemon's request may wait for a key's log.
 func (self *sidecarMailRemoteBackend) updateVaultEntry(ctx context.Context, update *sidecar.MailVaultEntryUpdate) (*SidecarVaultEntry, error) {
 	params := &sidecarControlMailVaultPutParams{
 		Network: self.network(), Address: update.Address, Title: update.Title, Username: update.Username,
-		Password: update.Password, Urls: update.Urls, Notes: update.Notes, ClearTotp: update.ClearTotp,
+		Password: update.Password, Rotate: update.Rotate, Urls: update.Urls, Notes: update.Notes, ClearTotp: update.ClearTotp,
 	}
 	if update.EntryId != (sidecar.Id{}) {
 		params.EntryId = newId([16]byte(update.EntryId))
@@ -457,7 +459,7 @@ func (self *sidecarMailRemoteBackend) updateVaultEntry(ctx context.Context, upda
 		}
 	}
 	reply := &sidecarControlMailVaultEntryReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodMailVaultPut, params, true, reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodMailVaultPut, params, true, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "write a vault entry through its daemon")
 	}
 	if reply.Entry == nil {
@@ -469,7 +471,7 @@ func (self *sidecarMailRemoteBackend) updateVaultEntry(ctx context.Context, upda
 // See sidecarMailBackend: mail.vault.rm, sent confirmed.
 func (self *sidecarMailRemoteBackend) deleteVaultEntry(ctx context.Context, entryId sidecar.Id) error {
 	params := &sidecarControlMailEntryParams{Network: self.network(), EntryId: newId([16]byte(entryId))}
-	if err := self.remote.call(ctx, sidecarControlMethodMailVaultRemove, params, true, nil); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodMailVaultRemove, params, true, nil); err != nil {
 		return sidecarMailRemoteErr(err, "delete a vault entry through its daemon")
 	}
 	return nil

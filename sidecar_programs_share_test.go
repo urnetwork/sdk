@@ -62,8 +62,8 @@ func TestProgramsShareWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	review := &sidecar.DaemonProgramShareReviewParams{}
-	strict("review", &sidecarControlProgramShareReviewParams{Network: "n", Program: "p", Goal: "g", History: true, Audience: "anyone"}, review)
-	if review.Network != "n" || review.Program != "p" || review.Goal != "g" || !review.History || review.Audience != "anyone" {
+	strict("review", &sidecarControlProgramShareReviewParams{Network: "n", Program: "p", Goal: "g", History: true, Audience: "anyone", Description: "d"}, review)
+	if review.Network != "n" || review.Program != "p" || review.Goal != "g" || !review.History || review.Audience != "anyone" || review.Description != "d" {
 		t.Errorf("review's params read %+v", review)
 	}
 	share := &sidecar.DaemonProgramShareParams{}
@@ -114,7 +114,7 @@ func TestProgramsShareOverDaemon(t *testing.T) {
 				return nil, sidecar.ErrProgramShareGoalUnbuilt
 			}
 			return &sidecar.ProgramShareReview{ReviewId: "synthetic-review", ProgramId: program, ShareId: "synthetic-share",
-				Link: "https://programs-abcdefgh.example.test/synthetic-share"}, nil
+				Link: "https://programs-abcdefgh.example.test/synthetic-share", Description: review.Description}, nil
 		case sidecar.DaemonMethodProgramShare:
 			share := &sidecar.DaemonProgramShareParams{}
 			if err := decoder.Decode(share); err != nil {
@@ -153,6 +153,13 @@ func TestProgramsShareOverDaemon(t *testing.T) {
 	sheet := &sidecar.ProgramShareReview{}
 	if err := json.Unmarshal([]byte(sheetJson), sheet); err != nil || sheet.ReviewId != "synthetic-review" {
 		t.Fatalf("the sheet: %s, %v", sheetJson, err)
+	}
+	described, err := remote.ReviewShare(program.String(), `{"description":"Folds our sheets."}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(described), sheet); err != nil || sheet.Description != "Folds our sheets." {
+		t.Fatalf("the described sheet: %s, %v", described, err)
 	}
 	for options, want := range map[string]error{
 		`{"history":true}`: sidecar.ErrProgramExportHistoryUnbuilt,

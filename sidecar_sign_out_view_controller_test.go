@@ -30,6 +30,8 @@ type testSignOutSource struct {
 	// what the sign-outs answer, the last one from then on
 	results []*SidecarResult
 	calls   []string
+	// what the person had been shown at the last sign-out
+	shown *sidecarSignOutLosses
 	// whether the app may sign out by now
 	may bool
 }
@@ -69,9 +71,10 @@ func (self *testSignOutSource) read(ctx context.Context) (*sidecarSignOutRead, e
 	return &read, nil
 }
 
-func (self *testSignOutSource) signOut(ctx context.Context, deleteStorage bool, keepUnreadableStorage bool) (*SidecarResult, error) {
+func (self *testSignOutSource) signOut(ctx context.Context, shown *sidecarSignOutLosses, deleteStorage bool, keepUnreadableStorage bool) (*SidecarResult, error) {
 	wait := time.Duration(0)
 	self.set(func() {
+		self.shown = shown
 		self.calls = append(self.calls, fmt.Sprintf("sign_out(%t,%t)", deleteStorage, keepUnreadableStorage))
 		wait = self.wait
 	})
@@ -116,7 +119,7 @@ func (self *testSignOutView) step() string {
 }
 
 func testSignOutRead(stateId string) sidecarSignOutRead {
-	return sidecarSignOutRead{unsaved: &sidecarUnsavedSessions{}, storage: &SidecarSignOutStorage{StateId: stateId}}
+	return sidecarSignOutRead{unsaved: &sidecarUnsavedSessions{}, storage: &SidecarSignOutStorage{StateId: stateId}, losses: &sidecarSignOutLosses{review: "ab"}}
 }
 
 func testSignOutOthers(others ...*SidecarSignOutOther) *SidecarSignOutOtherList {
@@ -130,6 +133,8 @@ func TestSidecarSignOutAsksForWhatGoes(t *testing.T) {
 		source := &testSignOutSource{now: testSignOutRead(SidecarSignOutStorageNone)}
 		source.now.unsaved = &sidecarUnsavedSessions{sessionCount: 2, unreadCount: 1, changeCount: 3, changesUnread: true}
 		source.now.where = &SidecarStorageWhere{Id: SidecarStorageWhereIndexer, HolderName: "nas"}
+		inbox := SidecarInboxKeysLoss{KindId: SidecarInboxKindAdmin, RepoId: "a", KeysId: SidecarInboxKeysNobody, Notice: "Nobody else reads it.", Holds: true}
+		source.now.losses = &sidecarSignOutLosses{review: "ab", inboxes: sidecarInboxKeysLosses{inbox}}
 		view := openTestSignOutView(t, ownerCtx, source)
 		connect.AssertEqual(t, view.step(), SidecarSignOutStepNone)
 		connect.AssertEqual(t, source.called(), "")
@@ -142,6 +147,8 @@ func TestSidecarSignOutAsksForWhatGoes(t *testing.T) {
 		connect.AssertEqual(t, snapshot.UnsavedChangeCount, 3)
 		connect.AssertEqual(t, snapshot.ChangesUnread, true)
 		connect.AssertEqual(t, snapshot.Where.HolderName, "nas")
+		connect.AssertEqual(t, snapshot.LostInboxes.getAll(), []*SidecarInboxKeysLoss{&inbox})
+		connect.AssertEqual(t, snapshot.LossesUnread, false)
 
 		// no yes yet, and a yes for the storage or to an older page is none to this
 		view.DeleteStorageAndSignOut(snapshot.Version)
@@ -153,17 +160,22 @@ func TestSidecarSignOutAsksForWhatGoes(t *testing.T) {
 		connect.AssertEqual(t, view.step(), SidecarSignOutStepNone)
 
 		// what couldn't be checked is never said to be saved
-		source.set(func() { source.now.unsaved, source.now.lastDevice = nil, true })
+		source.set(func() {
+			source.now.unsaved, source.now.lastDevice, source.now.losses = nil, true, &sidecarSignOutLosses{}
+		})
 		view.Ask()
 		connect.AssertEqual(t, view.step(), SidecarSignOutStepAsk)
 		snapshot = view.GetSnapshot()
 		connect.AssertEqual(t, snapshot.UnsavedId, SidecarSignOutUnsavedUnknown)
 		connect.AssertEqual(t, snapshot.LastDevice, true)
+		connect.AssertEqual(t, snapshot.LostInboxes.Len(), 0)
+		connect.AssertEqual(t, snapshot.LossesUnread, true)
 		source.called()
 		view.SignOut(snapshot.Version)
 		view.SignOut(snapshot.Version)
 		connect.AssertEqual(t, view.step(), SidecarSignOutStepDone)
 		connect.AssertEqual(t, source.called(), "sign_out(false,false)")
+		source.set(func() { connect.AssertEqual(t, source.shown, source.now.losses) })
 		view.Cancel()
 		view.Ask()
 		connect.AssertEqual(t, view.step(), SidecarSignOutStepDone)
@@ -436,6 +448,14 @@ func TestSidecarSignOutAsksOnlyWhereSomethingIsLost(t *testing.T) {
 			{now: read(func(read *sidecarSignOutRead) { read.unsaved.changesUnread = true }), stepId: SidecarSignOutStepAsk},
 			{now: read(func(read *sidecarSignOutRead) { read.unsaved = nil }), stepId: SidecarSignOutStepAsk},
 			{now: read(func(read *sidecarSignOutRead) { read.lastDevice = true }), stepId: SidecarSignOutStepAsk},
+			{now: read(func(read *sidecarSignOutRead) { read.losses = &sidecarSignOutLosses{} }), stepId: SidecarSignOutStepAsk},
+			{now: read(func(read *sidecarSignOutRead) { read.losses = &sidecarSignOutLosses{review: "ab", waiting: true} }), stepId: SidecarSignOutStepAsk},
+			{now: read(func(read *sidecarSignOutRead) {
+				read.losses = &sidecarSignOutLosses{review: "ab", repoIds: []string{"a"}}
+			}), stepId: SidecarSignOutStepAsk},
+			{now: read(func(read *sidecarSignOutRead) {
+				read.losses = &sidecarSignOutLosses{review: "ab", inboxes: sidecarInboxKeysLosses{{}}}
+			}), stepId: SidecarSignOutStepAsk},
 		} {
 			source := &testSignOutSource{now: lost.now}
 			view := openTestSignOutView(t, ownerCtx, source)

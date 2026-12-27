@@ -53,6 +53,7 @@ func deviceForwardCommunityReaders(
 		ConfigRepoId: configRepoId,
 		Store:        store,
 		Settings:     role.settings.Community,
+		Clock:        clock,
 	})
 	if err != nil {
 		return nil, err
@@ -112,6 +113,7 @@ func (self *deviceLocalForwardingHost) community(page *DeviceRemoteForwardingCom
 // The call's page as the feed takes it.
 func deviceForwardCommunityPageOf(page *DeviceRemoteForwardingCommunity) *sidecar.ForwarderCommunityPage {
 	return &sidecar.ForwarderCommunityPage{
+		GenesisSha256: page.GenesisSha256,
 		SignedGenesis: page.SignedGenesis,
 		Entries:       page.Entries,
 		Rows:          page.Rows,
@@ -126,6 +128,7 @@ func deviceForwardCommunityPageOf(page *DeviceRemoteForwardingCommunity) *sideca
 func deviceRemoteForwardingCommunityOf(networkId connect.Id, page *sidecar.ForwarderCommunityPage) *DeviceRemoteForwardingCommunity {
 	return &DeviceRemoteForwardingCommunity{
 		NetworkId:     networkId,
+		GenesisSha256: page.GenesisSha256,
 		SignedGenesis: page.SignedGenesis,
 		Entries:       page.Entries,
 		Rows:          page.Rows,

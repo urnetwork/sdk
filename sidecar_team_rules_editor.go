@@ -158,6 +158,9 @@ type SidecarTeamRuleEditor struct {
 	Approvers         *SidecarTeamRulePartList `json:"approvers"`
 	ApproverCount     int64                    `json:"approver_count"`
 	MaxDurationMillis int64                    `json:"max_duration_millis"`
+	// how long a permission can last, shortest first, MaxDurationMillis among them; none for
+	// a rule that asks nobody
+	MaxDurationChoices *Int64List `json:"max_duration_choices"`
 
 	// what the policy says of it beside these, which stays: the comment above it,
 	// and the names of its other keys
@@ -327,10 +330,14 @@ func (self *sidecarTeamAccessBook) editor(writer sidecarTeamRulesWriter, state *
 		Id: state.id, KindId: state.kind, Name: fields.name, Note: fields.note, From: self.parts(fields.from), To: self.parts(fields.to),
 		Ways: &SidecarTeamRuleWayList{}, Ports: self.parts(fields.ports), Via: self.parts(fields.via), ExpiresMillis: fields.expiresMillis,
 		Approvers: self.parts(fields.approvers), ApproverCount: fields.approverCount, MaxDurationMillis: fields.maxMillis, KeptKeys: NewStringList(),
-		ChoiceFieldId: state.choiceField, ChoiceQuery: state.query, Problem: state.refused, Changed: state.changed(),
+		MaxDurationChoices: NewInt64List(),
+		ChoiceFieldId:      state.choiceField, ChoiceQuery: state.query, Problem: state.refused, Changed: state.changed(),
 	}
 	for _, way := range writer.ruleWords(state.kind, SidecarTeamRuleFieldAllow) {
 		shown.Ways.Add(&SidecarTeamRuleWay{WayId: way, On: slices.Contains(fields.allow, way)})
+	}
+	if state.kind == SidecarTeamAccessRuleRequest {
+		shown.MaxDurationChoices.addAll(sidecarTeamDurationChoices(fields.maxMillis)...)
 	}
 	if entry := state.entry; entry != nil {
 		shown.RowKey = entry.key()

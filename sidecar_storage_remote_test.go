@@ -13,6 +13,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -60,10 +62,20 @@ func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
 		sidecarStorageFolder:                     sidecar.StorageRefusalFolder,
 		sidecarStorageModeHosted:                 string(sidecar.StorageModeHosted),
 		sidecarStorageModeIsland:                 string(sidecar.StorageModeIsland),
+		sidecarMethodStorageKeepOffline:          sidecar.DaemonMethodStorageKeepOffline,
+		sidecarControlMethodStorageFormat2:       sidecar.DaemonMethodStorageFormat2,
+		sidecarControlMethodStorageLeftExport:    sidecar.DaemonMethodStorageLeftExport,
+		sidecarControlMethodStorageJoinStatus:    sidecar.DaemonMethodStorageJoinStatus,
+		sidecarControlMethodStorageJoin:          sidecar.DaemonMethodStorageJoin,
 	} {
 		if local != root {
 			t.Errorf("the sdk says %q where the root says %q", local, root)
 		}
+	}
+	// the words of format 2's switch are the root's
+	if sidecarControlStorageFormat2On != sidecar.DaemonStorageFormat2On || sidecarControlStorageFormat2Off != sidecar.DaemonStorageFormat2Off {
+		t.Errorf("the sdk switches format 2 with %q and %q, the root with %q and %q", sidecarControlStorageFormat2On, sidecarControlStorageFormat2Off,
+			sidecar.DaemonStorageFormat2On, sidecar.DaemonStorageFormat2Off)
 	}
 }
 
@@ -165,12 +177,12 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 
 	// status: plain, the root's state decoding into the app's
 	daemon.on(sidecar.DaemonMethodStorageStatus, &sidecar.DaemonStorageReply{Storage: sidecar.NewDaemonStorageState(&sidecar.SidecarStorageState{
-		Mode: "island", Holder: "desk", HolderId: &holderId, HolderThis: true, CapBytes: 7, Queued: 2, Paired: 1,
+		Mode: "island", Holder: "desk", HolderId: &holderId, HolderThis: true, CapBytes: 7, Queued: 2, Left: 4, Paired: 1,
 	})})
 	status := newTestEvsCallback[*SidecarStorageStatus]()
 	storage.Status(status)
 	if answered, err := status.await(t); err != nil || answered.Mode != "island" || answered.HolderId == nil ||
-		answered.HolderId.id != holderId || answered.CapByteCount != 7 || answered.QueuedCount != 2 || answered.PairedCount != 1 {
+		answered.HolderId.id != holderId || answered.CapByteCount != 7 || answered.QueuedCount != 2 || answered.LeftCount != 4 || answered.PairedCount != 1 {
 		t.Fatalf("status: %+v %v", answered, err)
 	}
 	daemon.last(t, sidecar.DaemonMethodStorageStatus, false, &sidecar.DaemonStorageStatusParams{})
@@ -189,6 +201,27 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	if result := act(func(callback SidecarResultCallback) { storage.SetCap(0, callback) }); result.Ok || result.Code != sidecar.StorageRefusalNotDriver {
 		t.Fatalf("a refused cap: %+v", result)
 	}
+	// format 2: confirmed, the whole choice in each call
+	for _, c := range []struct {
+		on, purge, drop bool
+		want            sidecar.DaemonStorageFormat2Params
+	}{
+		{on: true, want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2On}},
+		{on: true, purge: true, want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2On, Purge: true}},
+		{on: true, drop: true, want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2On, Drop: true}},
+		{want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2Off}},
+	} {
+		daemon.on(sidecar.DaemonMethodStorageFormat2, &sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "island"}})
+		if result := act(func(callback SidecarResultCallback) { storage.SetFormat2(c.on, c.purge, c.drop, callback) }); !result.Ok {
+			t.Fatalf("format 2 %+v: %+v", c.want, result)
+		}
+		format2Params := &sidecar.DaemonStorageFormat2Params{}
+		daemon.last(t, sidecar.DaemonMethodStorageFormat2, true, format2Params)
+		format2Params.Network = ""
+		if *format2Params != c.want {
+			t.Fatalf("format 2 params %+v, want %+v", format2Params, c.want)
+		}
+	}
 	daemon.on(sidecar.DaemonMethodStorageCache, &sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "network"}})
 	if result := act(func(callback SidecarResultCallback) { storage.SetCacheCap(-1, callback) }); !result.Ok {
 		t.Fatalf("cache: %+v", result)
@@ -197,6 +230,23 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	daemon.last(t, sidecar.DaemonMethodStorageCache, false, cacheParams)
 	if cacheParams.Cache != "default" || cacheParams.ByteCount != 0 {
 		t.Fatalf("cache params %+v", cacheParams)
+	}
+
+	// a repo kept offline: plain, the reply saying whether it is
+	repoId := NewId()
+	daemon.on(sidecar.DaemonMethodStorageKeepOffline,
+		&sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "network"}, KeptOffline: []sidecar.Id{sidecar.NewId(), sidecar.Id(repoId.id)}},
+		&sidecar.DaemonStorageReply{Refusal: &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalRefused, Message: "no such repo"}})
+	if result := act(func(callback SidecarResultCallback) { storage.SetKeepOffline(repoId, true, callback) }); !result.Ok || result.Value != "true" {
+		t.Fatalf("keep offline: %+v", result)
+	}
+	keepParams := &sidecar.DaemonStorageKeepOfflineParams{}
+	daemon.last(t, sidecar.DaemonMethodStorageKeepOffline, false, keepParams)
+	if keepParams.RepoId != sidecar.Id(repoId.id) || keepParams.Keep == nil || !*keepParams.Keep {
+		t.Fatalf("keep params %+v", keepParams)
+	}
+	if result := act(func(callback SidecarResultCallback) { storage.KeepsOffline(repoId, callback) }); result.Ok || result.Code != sidecar.StorageRefusalRefused {
+		t.Fatalf("a refused repo: %+v", result)
 	}
 
 	// the store indexer: confirmed, naming its subject
@@ -209,6 +259,16 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	daemon.last(t, sidecar.DaemonMethodStorageDesignate, true, designate)
 	if designate.Subject != subjectId.String() || designate.Enclave != "" {
 		t.Fatalf("designate params %+v", designate)
+	}
+	// its removal, confirmed, which names no subject
+	daemon.on(sidecar.DaemonMethodStorageDesignate, &sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "network"}})
+	if result := act(func(callback SidecarResultCallback) { storage.SetStoreIndexer(nil, nil, callback) }); !result.Ok {
+		t.Fatalf("remove: %+v", result)
+	}
+	removal := &sidecar.DaemonStorageDesignateParams{}
+	daemon.last(t, sidecar.DaemonMethodStorageDesignate, true, removal)
+	if !removal.Remove || removal.Subject != "" || removal.Enclave != "" {
+		t.Fatalf("remove params %+v", removal)
 	}
 
 	// a phone's backup switch has no daemon method: refused, nothing sent
@@ -247,7 +307,116 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	if result := act(func(callback SidecarResultCallback) { storage.Import("/x", callback) }); result.Ok || result.Code != sidecar.StorageRefusalRefused {
 		t.Fatalf("import: %+v", result)
 	}
-	daemon.last(t, sidecar.DaemonMethodStorageImport, true, &sidecar.DaemonStorageFolderParams{})
+	imported := &sidecar.DaemonStorageImportParams{}
+	if daemon.last(t, sidecar.DaemonMethodStorageImport, true, imported); imported.Dir != "/x" || imported.GiveUp {
+		t.Fatalf("import asked %+v", imported)
+	}
+	// one that brought a store back names what it waits for, and it can be given up
+	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{
+		Import: &sidecar.DaemonStorageImportCheck{Directory: "export-1", RepoCount: 2}, Restored: sidecar.StorageRestoredWords,
+	})
+	if result := act(func(callback SidecarResultCallback) { storage.Import("/x", callback) }); !result.Ok || result.Value != sidecar.StorageRestoredWords {
+		t.Fatalf("an import that brought a store back: %+v", result)
+	}
+	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{})
+	if result := act(storage.GiveUpImport); !result.Ok {
+		t.Fatalf("giving it up: %+v", result)
+	}
+	givenUp := &sidecar.DaemonStorageImportParams{}
+	if daemon.last(t, sidecar.DaemonMethodStorageImport, true, givenUp); !givenUp.GiveUp || givenUp.Dir != "" {
+		t.Fatalf("giving up asked %+v", givenUp)
+	}
+}
+
+// An import and its giving up run as long as the export is large: neither is under the bound of the app's other calls,
+// which here every one of them passes at once.
+func TestSidecarStorageRemoteImportHasNoCallBound(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	fake := newTestRemoteDaemon(t, socketPath)
+	daemon := &testStorageDaemon{answers: map[string][]any{}}
+	fake.answer = daemon.answer
+	fake.start()
+	remoteSettings := defaultSidecarRemoteSettings()
+	remoteSettings.CallTimeout = time.Nanosecond
+	remote, err := newSidecarRemote(context.Background(), nil, DefaultSidecarSettings(), &sidecarRemoteOptions{
+		dial: sidecarDaemonSocketDial(socketPath, testRemoteDaemonVersion), remoteSettings: remoteSettings, noStatusPoll: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { testingCloseAndJoin(t, "remote", remote) })
+	storage := &sidecarStorageRemoteBackend{remote: remote.remote, after: testStorageNow}
+	if _, err := storage.status(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a call under the bound: %v", err)
+	}
+	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{
+		Import: &sidecar.DaemonStorageImportCheck{Directory: "export-1"}, Restored: sidecar.StorageRestoredWords,
+	}, &sidecar.DaemonStorageImportReply{})
+	if restored, err := storage.importExport(t.Context(), "/x", nil); err != nil || restored != sidecar.StorageRestoredWords {
+		t.Fatalf("the import: %q, %v", restored, err)
+	}
+	if err := storage.giveUpImport(t.Context()); err != nil {
+		t.Fatalf("the giving up: %v", err)
+	}
+}
+
+// ST7's first step in a remote-mode app: the join is read as the daemon answers it, and only the person's word on a store
+// is a confirmed call, with the number they compared or their no.
+func TestSidecarStorageRemoteJoinsThroughTheDaemon(t *testing.T) {
+	storage, daemon := openTestStorageRemote(t)
+	holderId, deviceId, number := sidecar.NewId(), sidecar.NewId(), strings.Repeat("12345", 12)
+	report := &sidecar.StoreJoinReport{SidecarId: deviceId, Stage: string(sidecar.StorageJoinCompare), Lists: 1,
+		Candidates: []*sidecar.StoreJoinReportCandidate{{Holder: holderId, SafetyNumber: number, Hosted: true}}}
+	act := func(call func(callback SidecarResultCallback)) *SidecarResult {
+		t.Helper()
+		callback := newTestEvsCallback[*SidecarResult]()
+		call(callback)
+		result, err := callback.await(t)
+		if err != nil {
+			t.Fatalf("a fault: %v", err)
+		}
+		return result
+	}
+	daemon.on(sidecar.DaemonMethodStorageJoinStatus, report)
+	result := act(func(callback SidecarResultCallback) { storage.GetStoreJoin(true, callback) })
+	read := &sidecar.StoreJoinReport{}
+	if !result.Ok || json.Unmarshal([]byte(result.Value), read) != nil || !reflect.DeepEqual(read, report) {
+		t.Fatalf("the join reads %+v", result)
+	}
+	asked := &sidecar.DaemonStorageJoinParams{}
+	if daemon.last(t, sidecar.DaemonMethodStorageJoinStatus, false, asked); !asked.Refresh || asked.Holder != nil {
+		t.Fatalf("the read asked %+v", asked)
+	}
+	holder, err := ParseId(holderId.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		call    func(callback SidecarResultCallback)
+		number  string
+		decline bool
+	}{
+		{call: func(callback SidecarResultCallback) { storage.ConfirmStoreJoin(holder, number, callback) }, number: number},
+		{call: func(callback SidecarResultCallback) { storage.DeclineStoreJoin(holder, callback) }, decline: true},
+	} {
+		daemon.on(sidecar.DaemonMethodStorageJoin, report)
+		if result := act(c.call); !result.Ok || !strings.Contains(result.Value, holderId.String()) {
+			t.Fatalf("the person's word: %+v", result)
+		}
+		judged := &sidecar.DaemonStorageJoinParams{}
+		if daemon.last(t, sidecar.DaemonMethodStorageJoin, true, judged); judged.Holder == nil || *judged.Holder != holderId || judged.Number != c.number || judged.Decline != c.decline {
+			t.Fatalf("the person's word asked %+v", judged)
+		}
+	}
+	for _, call := range []func(callback SidecarResultCallback){
+		func(callback SidecarResultCallback) { storage.ConfirmStoreJoin(nil, number, callback) },
+		func(callback SidecarResultCallback) { storage.ConfirmStoreJoin(holder, "", callback) },
+		func(callback SidecarResultCallback) { storage.DeclineStoreJoin(nil, callback) },
+	} {
+		if result := act(call); result.Ok || result.Code != SidecarCodeInvalidArgument {
+			t.Fatalf("a word on no store: %+v", result)
+		}
+	}
 }
 
 // The second device's yes says whom the person read, and what comes back still asking
@@ -333,7 +502,7 @@ func TestSidecarStorageRemoteMigrationsDecodeTheDaemons(t *testing.T) {
 		Choices: []sidecar.DaemonStorageStore{{Mode: "network", HolderId: &destinationId, Name: "indexer"}},
 		Driver:  &driverId,
 		Repos: []*sidecar.DaemonStorageMigrationRepo{{RepoId: repoId, Name: "notes", Kind: "general", ObjectCount: 2, ByteCount: 10,
-			Admin: true, Step: "done", Finished: true}},
+			Admin: true, JoinsAdmins: true, Step: "done", Finished: true}},
 		Clashes: []*sidecar.DaemonStorageMigrationClash{{Clash: clashId.String(), Detected: true, RepoId: repoId, Reason: "name",
 			Choices: []string{"keep-both", "merge", "skip"}, KeepBothName: "notes (phone)", Order: 1, Open: true}},
 		ByteCount: 10, RoomByteCount: -1, FinishedByteCount: 10,
@@ -351,7 +520,7 @@ func TestSidecarStorageRemoteMigrationsDecodeTheDaemons(t *testing.T) {
 	if migration.MigrationId.id != migrationId || !migration.Driver || migration.Source != "island" || migration.SourceName != "phone" ||
 		migration.Choices.Len() != 1 || migration.Choices.Get(0).SidecarId.id != destinationId || migration.MovedByteCount != 10 ||
 		migration.RoomByteCount != -1 || clash.ClashId.id != clashId || clash.Choices.Len() != 3 || !clash.Open ||
-		repo.ClashId == nil || repo.ClashId.id != clashId || !repo.Finished {
+		repo.ClashId == nil || repo.ClashId.id != clashId || !repo.Finished || !repo.JoinsAdmins {
 		t.Fatalf("the migration: %+v", migration)
 	}
 
@@ -388,6 +557,22 @@ func TestSidecarStorageRemoteMigrationsDecodeTheDaemons(t *testing.T) {
 	daemon.last(t, sidecar.DaemonMethodStorageMigrate, true, migrate)
 	if migrate.Clash != clashId.String() || migrate.Choice != "keep-both" || migrate.Destination != "" {
 		t.Fatalf("resolve params %+v", migrate)
+	}
+	// ApproveSettings: the clash and its review's items, none as good an answer as some
+	for _, approved := range [][]string{{"tag tag:ci"}, {}} {
+		items := NewStringList()
+		items.addAll(approved...)
+		daemon.on(sidecar.DaemonMethodStorageMigrate, running)
+		if answered := result(func(callback SidecarResultCallback) {
+			storage.Migrations().ApproveSettings(newId(clashId), items, callback)
+		}); !answered.Ok {
+			t.Fatalf("approve: %+v", answered)
+		}
+		migrate = &sidecar.DaemonStorageMigrateParams{}
+		daemon.last(t, sidecar.DaemonMethodStorageMigrate, true, migrate)
+		if migrate.Clash != clashId.String() || migrate.Choice != "" || !migrate.Approve || !slices.Equal(migrate.Approved, approved) {
+			t.Fatalf("approve params %+v", migrate)
+		}
 	}
 	// Pause and Resume: confirmed, the migration named; a refusal is the answer
 	daemon.on(sidecar.DaemonMethodStoragePause, &sidecar.DaemonStorageMigrateReply{Refusal: &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalRefused, Message: "ended"}})

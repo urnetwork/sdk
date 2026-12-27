@@ -24,12 +24,17 @@ package sdk
 // this phone up again while the app still has the sign-in. It also goes on with what
 // an app's end cut short.
 //
+// ReviewSignOut says besides which repos have their only copy here and which shared
+// inboxes' keys may go with this device (QD-1767). SignOutDevice takes that review,
+// and refuses where the device would lose something else by then.
+//
 // A computer signs out by its services' own call (sidecar_daemon_sign_out.go), and one
 // whose person runs ur by ur logout, so the calls here answer SidecarSignOutNotHere for
 // an app that is paired with a daemon.
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/urnetwork/sidecar"
@@ -61,6 +66,8 @@ const (
 	// this device started new and isn't let in again yet: it has nothing to leave with until then
 	SidecarSignOutStartOver = "sign_out_start_over"
 	SidecarSignOutFailed    = "sign_out_failed"
+	// what the device would lose has changed since the person saw it: review again
+	SidecarSignOutChanged = "sign_out_changed"
 	// the ur services on this computer don't answer, so nobody can say what is here
 	SidecarSignOutNoAnswer = "sign_out_no_answer"
 	// no such storage is kept here
@@ -224,7 +231,9 @@ func newSidecarSignOutResult(err error) *SidecarResult {
 		code = SidecarSignOutAsksShared
 	case errors.Is(err, sidecar.ErrSidecarLogoutStorageUnknown):
 		code = SidecarSignOutAsksUnknown
-	case errors.Is(err, sidecar.ErrSidecarNoIdentity):
+	case errors.Is(err, sidecar.ErrSidecarLogoutReviewStale):
+		code = SidecarSignOutChanged
+	case errors.Is(err, sidecar.ErrSidecarNoIdentity), errors.Is(err, sidecar.ErrSidecarDevicesPrecondition):
 		code = SidecarSignOutNotEnrolled
 	case errors.Is(err, errSidecarSignOutNotHere):
 		code = SidecarSignOutNotHere
@@ -240,7 +249,9 @@ func newSidecarSignOutResult(err error) *SidecarResult {
 		code = SidecarSignOutLocked
 	case errors.Is(err, sidecar.ErrSidecarStartOverPending):
 		code = SidecarSignOutStartOver
-	case errors.Is(err, sidecar.ErrSidecarLogoutPending), errors.Is(err, sidecar.ErrSidecarLogoutUnverified):
+	case errors.Is(err, sidecar.ErrSidecarLogoutPending), errors.Is(err, sidecar.ErrSidecarLogoutUnverified),
+		errors.Is(err, sidecar.ErrSidecarActNoAuthority):
+		// the sign-out that is signed goes again with the next one; what an unverified device would lose isn't known
 		code = SidecarSignOutOffline
 	}
 	return &SidecarResult{Code: code, Message: err.Error()}
@@ -288,16 +299,83 @@ func (self *Sidecar) readStorage(callback SidecarSignOutStorageCallback, read fu
 // person's yes to that. keepUnreadableStorage is their yes to leaving storage here
 // that can't be read. Neither stands for the other. networkId is the network of the
 // app's sign-in: where this device never got into it, what its cut-off enrollment
-// left goes. SidecarAppHost.SignOut's alone.
-func (self *Sidecar) signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
+// left goes. review is what the person was shown of what else it loses
+// (sidecar_sign_out_losses.go). SidecarAppHost.SignOut's alone.
+func (self *Sidecar) signOut(networkId string, review string, deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
 	self.signOutAct(callback, func(ctx context.Context, core *sidecar.Sidecar) error {
 		// the zero Id for one that doesn't parse, which names none
 		signedInId, _ := sidecar.ParseId(networkId)
-		return core.LogoutWith(ctx, &sidecar.SidecarLogoutArgs{
-			NetworkId:     signedInId,
+		args := &sidecar.SidecarLogoutArgs{
+			NetworkId: signedInId, ReviewSha256: review,
 			DeleteStorage: deleteStorage, KeepUnreadableStorage: keepUnreadableStorage, Origin: sidecar.SidecarActConfirmed,
-		})
+		}
+		err := core.LogoutReviewed(ctx, args)
+		if review == "" && (errors.Is(err, sidecar.ErrSidecarDevicesPrecondition) || errors.Is(err, sidecar.ErrSidecarActNoAuthority)) {
+			// it still can't tell what it would lose, as the person was told
+			return core.LogoutWith(ctx, args)
+		}
+		return err
 	})
+}
+
+// ReviewSignOut's answer, json in the result's Value.
+type sidecarSignOutReview struct {
+	SidecarId string `json:"sidecar_id"`
+	// Repos no other store holds a copy of. An app shows each by its directory name.
+	OnlyCopies []sidecarSignOutRepo `json:"only_copies"`
+	// Changes written here that the network's store does not have yet.
+	Queued int `json:"queued"`
+	// The app offers to move the only copies before it asks for the confirmation.
+	OfferMove bool `json:"offer_move"`
+	// The shared inboxes whose keys may go with the device, none in most sign-outs: the app shows each one's notice.
+	Inboxes []*sidecarTeamRevokeInbox `json:"inboxes,omitempty"`
+	// What SignOutDevice takes.
+	Review string `json:"review"`
+}
+
+type sidecarSignOutRepo struct {
+	RepoId string `json:"repo_id"`
+	Kind   string `json:"kind"`
+}
+
+// What signing this device out would lose, as json in the result's Value: sidecar_id, only_copies (each a repo_id and
+// kind), queued, offer_move, inboxes and review. It changes nothing but the inbox keys that it hands on.
+func (self *Sidecar) ReviewSignOut(callback SidecarResultCallback) {
+	self.signOutActValue(callback, func(ctx context.Context, core *sidecar.Sidecar) (string, error) {
+		review, err := core.ReviewLogout()
+		if err != nil {
+			return "", err
+		}
+		return sidecarSignOutReviewOf(review)
+	})
+}
+
+// Signs this device out of its network, once the person has confirmed the review that ReviewSignOut answered.
+// deleteStorage is their yes to losing the storage that only this device uses, which the review doesn't stand for. The
+// state listeners then read unenrolled. An app with a SidecarAppHost calls the host's SignOut: this one leaves the app
+// signed in, and a host would set the device up again.
+func (self *Sidecar) SignOutDevice(review string, deleteStorage bool, callback SidecarResultCallback) {
+	self.signOutAct(callback, func(ctx context.Context, core *sidecar.Sidecar) error {
+		// one at a time with EnrollWithDevice, which enrolls this device again
+		self.enrollmentLock.Lock()
+		defer self.enrollmentLock.Unlock()
+		return core.LogoutReviewed(ctx, &sidecar.SidecarLogoutArgs{ReviewSha256: review, DeleteStorage: deleteStorage, Origin: sidecar.SidecarActConfirmed})
+	})
+}
+
+func sidecarSignOutReviewOf(review *sidecar.SidecarLogoutReview) (string, error) {
+	bound := &sidecarSignOutReview{
+		SidecarId: review.SidecarId.String(), OnlyCopies: []sidecarSignOutRepo{}, Queued: review.Queued,
+		OfferMove: 0 < len(review.OnlyCopies), Review: review.ReviewSha256,
+	}
+	for _, repo := range review.OnlyCopies {
+		bound.OnlyCopies = append(bound.OnlyCopies, sidecarSignOutRepo{RepoId: repo.RepoId.String(), Kind: repo.Kind.String()})
+	}
+	for _, inbox := range review.Inboxes {
+		bound.Inboxes = append(bound.Inboxes, sidecarTeamRevokeInboxOf(inbox))
+	}
+	encoded, err := json.Marshal(bound)
+	return string(encoded), err
 }
 
 // Which storage this device goes on in after it started over: SidecarStorageStartOwn or
@@ -360,6 +438,11 @@ func (self *Sidecar) DeleteKeptStorageByKey(key string, callback SidecarResultCa
 }
 
 func (self *Sidecar) signOutAct(callback SidecarResultCallback, act func(ctx context.Context, core *sidecar.Sidecar) error) {
+	self.signOutActValue(callback, func(ctx context.Context, core *sidecar.Sidecar) (string, error) { return "", act(ctx, core) })
+}
+
+// signOutAct, whose answer has a value where nothing is refused.
+func (self *Sidecar) signOutActValue(callback SidecarResultCallback, act func(ctx context.Context, core *sidecar.Sidecar) (string, error)) {
 	go func() {
 		result, err := traceWithReturnError(func() (*SidecarResult, error) {
 			core, done, err := self.signOutCore()
@@ -367,7 +450,12 @@ func (self *Sidecar) signOutAct(callback SidecarResultCallback, act func(ctx con
 				return newSidecarSignOutResult(err), nil
 			}
 			defer done()
-			return newSidecarSignOutResult(act(self.ctx, core)), nil
+			value, err := act(self.ctx, core)
+			result := newSidecarSignOutResult(err)
+			if err == nil {
+				result.Value = value
+			}
+			return result, nil
 		})
 		if callback != nil {
 			callback.Result(result, err)

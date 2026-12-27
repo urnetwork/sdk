@@ -38,9 +38,9 @@ type start struct {
 	documents bool
 	// how the build reached the device, which decides what it sells
 	distribution string
-	// a build in a test channel, which reads the account's beta itself; no released one is (beta.go)
+	// a store's test build, which that store charges nothing for
 	testChannel bool
-	// how the app's beta build reaches the device, "" where there is none
+	// how the app's test build reaches the device, "" where there is none
 	testDistribution string
 	// the app keeps the account's own sign-in for the session only, and after a restart has its client's alone
 	sessionOnly bool
@@ -53,6 +53,17 @@ type start struct {
 	menu string
 	// the system asks this app for the sign-in on a site's form, and for the site's passkey (desktop.go)
 	fills bool
+	// who answers a browser on the computer that asks for a login (browsers.go): the app itself, the daemon, "" for nobody
+	browsers string
+}
+
+// The app as its store's test build.
+func (self start) testing() (*start, error) {
+	if self.testDistribution == "" {
+		return nil, errors.New("the app has no test build")
+	}
+	self.testChannel, self.distribution = true, self.testDistribution
+	return &self, nil
 }
 
 var starts = map[string]*start{
@@ -65,12 +76,12 @@ var starts = map[string]*start{
 	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar", wallet: "circle",
 		distribution: sdk.ClientDistributionAppStore, testDistribution: sdk.ClientDistributionAppStore},
 	"mac": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
-		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect, menu: "sidecar",
+		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect, menu: "sidecar", browsers: "app",
 		testDistribution: sdk.ClientDistributionAppStore},
 	// windows app/src/App/SdkHost.cpp: OpenSidecarDaemon, and app/src/Common/NetworkSpaceStartup.h: ServerSpaceValuesOver
-	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows, menu: "sidecar"},
+	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows, menu: "sidecar", browsers: "daemon"},
 	// linux app/src/SdkHost.cpp: OpenDaemon, and app/src/NetworkSpaceBootstrap.hpp: UrNetworkSpaceValuesOver
-	"linux": {adminRefused: true, sessionOnly: true, wallet: "circle", distribution: sdk.ClientDistributionLinux, menu: "daemon"},
+	"linux": {adminRefused: true, sessionOnly: true, wallet: "circle", distribution: sdk.ClientDistributionLinux, menu: "daemon", browsers: "daemon"},
 }
 
 // The Sidecar as the app holds it.
@@ -348,7 +359,7 @@ func (self *app) signedIn() error {
 	// A build that people have has no developer switch, so the shell opens by the server's word alone
 	shell := api.OpenSidecarShellViewController()
 	shell.AddListener(self)
-	shell.SetBuild(false, self.start.testChannel)
+	shell.SetBuild(false)
 	shell.SetForeground(!self.config.Behind)
 	shell.Start()
 	shell.RefreshAvailability()
@@ -366,9 +377,6 @@ func (self *app) signedIn() error {
 	defer self.stateLock.Unlock()
 	self.device, self.shell, self.running = device, shell, running
 	self.ShellChanged()
-	if self.start.testChannel {
-		go self.readBeta()
-	}
 	return nil
 }
 
@@ -407,7 +415,13 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	if self.start.personUnlock {
 		host.SetPersonUnlock(presence)
 	}
+	self.serveBrowsers(host)
 	host.SetConnectHost(&connectBrowser{app: self})
+	check, err := openSafetyCheck()
+	if err != nil {
+		return nil, err
+	}
+	host.SetSafetyClassifierHost(check)
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
@@ -577,9 +591,6 @@ func (self *app) foreground(on bool) {
 	if running != nil && on {
 		// android SidecarAppGate.kt: follow, apple SidecarShell.swift: setForeground, windows Sidecar/Core/Gate.h, linux MainWindow.cpp
 		shell.RefreshAvailability()
-		if self.start.testChannel {
-			go self.readBeta()
-		}
 	}
 }
 

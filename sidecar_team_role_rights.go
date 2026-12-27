@@ -243,7 +243,10 @@ func (self *sidecarTeamAccessBook) rightHolders(entry *sidecarTeamOwnRoleEntry) 
 			MemberId: memberId, Email: sidecarViewLine(email), Me: memberId == self.memberId, InRole: inRole, On: on, Chosen: on,
 			HasAccessOnly: inRole && !on && len(rights.rights) != 0, AddressId: self.addressId(memberId, email),
 		}
-		if self.deviceCounts[memberId] == 0 {
+		switch {
+		case holder.AddressId != "":
+			holder.ReasonId = SidecarTeamErrorAddressUnconfirmed
+		case self.deviceCounts[memberId] == 0:
 			holder.ReasonId = SidecarTeamRightNoDevice
 		}
 		holders = append(holders, holder)

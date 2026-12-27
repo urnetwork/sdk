@@ -31,6 +31,8 @@ type SidecarTeamChangeSign struct {
 	StateId string `json:"state_id"`
 	// the change is in force once the person signs
 	Completes bool `json:"completes"`
+	// how many signatures it still takes once the person signed, 0 for none and where it completes
+	MissingAfter int64 `json:"missing_after"`
 	// a SidecarTeamSignature* value
 	SignatureId string `json:"signature_id"`
 	ErrorId     string `json:"error_id"`
@@ -80,8 +82,8 @@ func (self *sidecarTeamAccessProposal) notSignable(signs bool) string {
 	switch self.change {
 	case SidecarTeamChangeDeviceAdmit, SidecarTeamChangeDeviceRevoke:
 		return SidecarTeamChangeOnApprovals
-	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove, SidecarTeamChangeRecoveryCode,
-		SidecarTeamChangeEnclaveAdmit:
+	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeRoleFollow, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove,
+		SidecarTeamChangeRecoveryCode, SidecarTeamChangeEnclaveAdmit:
 		if self.digest == "" {
 			// an older daemon says what it does and not what a signature names
 			return SidecarViewUpdateRequired
@@ -89,6 +91,29 @@ func (self *sidecarTeamAccessProposal) notSignable(signs bool) string {
 		return ""
 	}
 	return SidecarViewNotBuilt
+}
+
+// The same for the page: somebody the change gives more, whose address the server's list
+// and the Team's rules don't agree on, is signed by nobody, as the core has it
+// (Sidecar.CosignTeamProposal). A change that takes a role or a right away is.
+func (self *sidecarTeamAccessBook) whyNotSignable(proposal *sidecarTeamAccessProposal, signs bool) string {
+	reasonId := proposal.notSignable(signs)
+	if reasonId == "" && slices.ContainsFunc(proposal.gaining, func(memberId string) bool {
+		return self.addressId(memberId, self.emails[memberId]) != ""
+	}) {
+		return SidecarTeamErrorAddressUnconfirmed
+	}
+	return reasonId
+}
+
+// The same on this page, where a signature of the person's may have got no answer: it can
+// be there all the same, so it isn't asked for again before the page is opened anew.
+func (self *sidecarTeamRulesState) notSignable(proposal *sidecarTeamAccessProposal) string {
+	reasonId := self.book.whyNotSignable(proposal, self.signsChanges())
+	if reasonId == "" && slices.Contains(self.unanswered, proposal.id) {
+		return SidecarTeamChangeNoAnswer
+	}
+	return reasonId
 }
 
 // The member ids of the people the change is about.
@@ -145,7 +170,7 @@ func (self *SidecarTeamRulesViewController) OpenSign(key string) {
 			return
 		}
 		i := slices.IndexFunc(state.book.proposals, func(proposal *sidecarTeamAccessProposal) bool { return proposal.id == key })
-		if i < 0 || state.book.proposals[i].notSignable(state.signsChanges()) != "" {
+		if i < 0 || state.notSignable(state.book.proposals[i]) != "" {
 			return
 		}
 		self.nextSignId += 1
@@ -180,6 +205,11 @@ func (self *SidecarTeamRulesViewController) ConfirmSign(id int64) {
 			if err != nil {
 				next.step, next.signed, next.err = SidecarTeamStepFailed, nil, sidecarTeamErrorOf(err)
 			}
+			if next.err != nil && next.err.code == SidecarTeamErrorUnknown {
+				self.change(func(state *sidecarTeamRulesState) {
+					state.unanswered = append(slices.Clone(state.unanswered), next.proposal.id)
+				})
+			}
 			self.setSign(&next)
 			// the list says what waits now, whatever became of the signature
 			self.reading.refresh(self.current().facts)
@@ -210,6 +240,9 @@ func (self *sidecarTeamSignState) snapshot() *SidecarTeamChangeSign {
 	snapshot := &SidecarTeamChangeSign{
 		Id: self.id, Key: self.proposal.id, StateId: self.step, Completes: self.proposal.completes, SignatureId: SidecarTeamSignatureNone,
 		PresenceId: self.err.presence(),
+	}
+	if !self.proposal.completes {
+		snapshot.MissingAfter = max(self.proposal.needed-self.proposal.counted-1, 0)
 	}
 	if self.signed != nil {
 		snapshot.SignatureId = self.signed.signature

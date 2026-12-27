@@ -102,7 +102,7 @@ func (self *sidecarAppSignOutSource) read(ctx context.Context) (*sidecarSignOutR
 			return nil, err
 		}
 		return newSidecarSignOutStorage(held), nil
-	})
+	}, func(ctx context.Context) (*sidecarSignOutLosses, error) { return readSidecarSignOutLosses(core) })
 	if err != nil {
 		return nil, err
 	}
@@ -111,10 +111,25 @@ func (self *sidecarAppSignOutSource) read(ctx context.Context) (*sidecarSignOutR
 	return read, nil
 }
 
-func (self *sidecarAppSignOutSource) signOut(ctx context.Context, deleteStorage bool, keepUnreadableStorage bool) (*SidecarResult, error) {
-	return awaitSidecarSignOutResult(ctx, func(callback SidecarResultCallback) {
-		self.host.SignOut(deleteStorage, keepUnreadableStorage, callback)
+func (self *sidecarAppSignOutSource) signOut(ctx context.Context, shown *sidecarSignOutLosses, deleteStorage bool, keepUnreadableStorage bool) (*SidecarResult, error) {
+	return sidecarSignOutAsShown(ctx, shown, self.losses, func(ctx context.Context, review string) (*SidecarResult, error) {
+		return awaitSidecarSignOutResult(ctx, func(callback SidecarResultCallback) {
+			self.host.SignOut(review, deleteStorage, keepUnreadableStorage, callback)
+		})
 	})
+}
+
+func (self *sidecarAppSignOutSource) losses(ctx context.Context) (*sidecarSignOutLosses, error) {
+	owner, err := self.owner(ctx)
+	if err != nil {
+		return nil, err
+	}
+	core, done, err := owner.signOutCore()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	return readSidecarSignOutLosses(core)
 }
 
 type sidecarSignOutAnswer func(result *SidecarResult, err error)

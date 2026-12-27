@@ -243,3 +243,122 @@ func TestProgramsPackRetryAndPull(t *testing.T) {
 		}
 	}
 }
+
+// A failed setup's page offers its Retry alone: the answer is the installed import, of the same review in an enclave.
+func TestProgramsPackRetrySetup(t *testing.T) {
+	review := sidecar.ProgramSha256{45}
+	body := `{"input":"sample","action":"retry","review":"` + review.String() + `"}`
+	failed := func() *sidecar.ProgramImportProgress {
+		card := testPackCard()
+		card.Reference.Enclave, card.Reference.Snapshot = "", ""
+		card.Phase, card.MonthSpentNanoUsd = "failed", 0
+		card.SetupLog = []sidecar.ProgramImportLogLine{{Phase: "setup", Text: "Ran the pack's setup."}}
+		card.Live = &sidecar.ProgramImportLive{SetupStep: "setup", Log: "The approved setup did not finish.", Actions: []sidecar.ProgramImportAction{{Action: "retry", Review: review}}}
+		return card
+	}
+	for name, sample := range map[string]struct {
+		before func(*sidecar.ProgramImportProgress)
+		after  func(*sidecar.ProgramImportProgress)
+		writes int
+	}{
+		"installed":      {writes: 1},
+		"another commit": {writes: 1, after: func(card *sidecar.ProgramImportProgress) { card.Reference.Fields.Commit = "other" }},
+		"another budget": {writes: 1, after: func(card *sidecar.ProgramImportProgress) { card.Reference.Fields.BudgetMonth++ }},
+		"still failed":   {writes: 1, after: func(card *sidecar.ProgramImportProgress) { *card = *failed() }},
+		"a page with a month": {before: func(card *sidecar.ProgramImportProgress) {
+			card.Live.Budget = &sidecar.ProgramImportBudget{Period: "2026-12", LimitNanoUsd: 17}
+		}},
+		"a page with an enclave": {before: func(card *sidecar.ProgramImportProgress) { card.Reference.Enclave = sidecar.NewId().String() }},
+		"a page to talk to":      {before: func(card *sidecar.ProgramImportProgress) { card.Live.Talk = true }},
+	} {
+		b := &testPackBackend{card: failed(), networkName: "paired"}
+		if sample.before != nil {
+			sample.before(b.card)
+		}
+		b.control = func() error {
+			b.card = testPackCard()
+			if sample.after != nil {
+				sample.after(b.card)
+			}
+			return nil
+		}
+		p := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: b})
+		_, err := p.ControlPack(body)
+		if (err == nil) != (name == "installed") || b.writes != sample.writes {
+			t.Errorf("%s: %d writes, %v", name, b.writes, err)
+		}
+	}
+	// nothing else of a failed setup's page acts, and it is no import to talk to
+	b := &testPackBackend{card: failed(), networkName: "paired"}
+	p := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: b})
+	for _, action := range []string{"stop", "wake", "setup", "pull"} {
+		if _, err := p.ControlPack(strings.Replace(body, "retry", action, 1)); err == nil || b.writes != 0 {
+			t.Errorf("a failed setup took %s", action)
+		}
+	}
+	if _, err := p.reviewedPack("sample", "paired"); err == nil {
+		t.Error("a failed setup reads as an installation")
+	}
+}
+
+// Set up again answers the same import at the same commit in another enclave, and nothing else.
+func TestProgramsPackSetupAgain(t *testing.T) {
+	review := sidecar.ProgramSha256{46}
+	body := `{"input":"sample","action":"setup","review":"` + review.String() + `"}`
+	for name, change := range map[string]func(*sidecar.ProgramImportReference){
+		"set up":                 nil,
+		"the same enclave":       func(reference *sidecar.ProgramImportReference) { reference.Fields.UpdateOf = "pin" },
+		"another commit":         func(reference *sidecar.ProgramImportReference) { reference.Fields.Commit = "other" },
+		"another model":          func(reference *sidecar.ProgramImportReference) { reference.Fields.Model = "other" },
+		"of no commit before it": func(reference *sidecar.ProgramImportReference) { reference.Fields.UpdateOf = "" },
+	} {
+		b := &testPackBackend{card: testPackCard(), networkName: "paired"}
+		b.card.Phase, b.card.Reference.Fields.Commit = "failed", "pin"
+		b.card.Live.Actions = []sidecar.ProgramImportAction{{Action: "retry", Review: sidecar.ProgramSha256{47}}, {Action: "setup", Review: review}}
+		b.control = func() error {
+			b.card.Phase, b.card.Live.Actions = "ready", nil
+			if name != "the same enclave" {
+				b.card.Reference.Enclave, b.card.Reference.Snapshot = sidecar.NewId().String(), strings.Repeat("b", 64)
+			}
+			b.card.Reference.Fields.UpdateOf = "pin"
+			if change != nil {
+				change(b.card.Reference)
+			}
+			return nil
+		}
+		p := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: b})
+		if _, err := p.ControlPack(body); (err == nil) != (change == nil) || b.writes != 1 {
+			t.Errorf("%s: %d writes, %v", name, b.writes, err)
+		}
+	}
+}
+
+// A Start the plan's running enclaves refuse answers the stopped import with another one to stop first.
+func TestProgramsPackStopFirst(t *testing.T) {
+	review := sidecar.ProgramSha256{48}
+	body := `{"input":"sample","action":"wake","review":"` + review.String() + `"}`
+	for name, sample := range map[string]struct {
+		first *sidecar.ProgramImportStopFirst
+		log   string
+		ok    bool
+	}{
+		"another import":  {first: &sidecar.ProgramImportStopFirst{Input: "other", Review: sidecar.ProgramSha256{3}}, log: "the plan's enclaves all run", ok: true},
+		"no reason":       {first: &sidecar.ProgramImportStopFirst{Input: "other", Review: sidecar.ProgramSha256{3}}},
+		"no review":       {first: &sidecar.ProgramImportStopFirst{Input: "other"}, log: "the plan's enclaves all run"},
+		"itself":          {first: &sidecar.ProgramImportStopFirst{Input: "sample", Review: sidecar.ProgramSha256{3}}, log: "the plan's enclaves all run"},
+		"nothing to stop": {log: "the plan's enclaves all run"},
+	} {
+		b := &testPackBackend{card: testPackCard(), networkName: "paired"}
+		b.card.Phase = "stopped"
+		b.card.Live.Actions = []sidecar.ProgramImportAction{{Action: "wake", Review: review}}
+		b.control = func() error {
+			b.card.Live.Actions = []sidecar.ProgramImportAction{{Action: "wake", Review: sidecar.ProgramSha256{49}}}
+			b.card.Live.StopFirst, b.card.Live.Log = sample.first, sample.log
+			return nil
+		}
+		p := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: b})
+		if _, err := p.ControlPack(body); (err == nil) != sample.ok || b.writes != 1 {
+			t.Errorf("%s: %d writes, %v", name, b.writes, err)
+		}
+	}
+}

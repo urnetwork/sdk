@@ -21,7 +21,7 @@ import (
 	"strings"
 )
 
-var root = func() string { _, f, _, _ := runtime.Caller(0); return filepath.Dir(filepath.Dir(f)) }()
+var root = func() string { _, f, _, _ := runtime.Caller(0); return sourceRoot(f) }()
 var versionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$`)
 var files = map[string]string{"darwin": "libURnetworkSdk.dylib", "linux": "libURnetworkSdk.so", "windows": "URnetworkSdk.dll"}
 var nativePaths = map[string]string{"python": "src/urnetwork/native", "ruby": "lib/urnetwork/native", "java": "src/main/resources/native", "rust": "native", "csharp": "runtimes"}
@@ -59,6 +59,18 @@ type inventory struct {
 }
 type checked struct {
 	ManifestSHA256 string `json:"manifest_sha256"`
+}
+
+// The SDK root above the packaging source file f. A build with -trimpath names
+// its files by import path, which is no place on this disk; the package's
+// folder is then the one both `go -C packaging run .` and `go test` start in.
+func sourceRoot(f string) string {
+	if !filepath.IsAbs(f) {
+		dir, err := os.Getwd()
+		must(err)
+		return filepath.Dir(dir)
+	}
+	return filepath.Dir(filepath.Dir(f))
 }
 
 func must(err error) {

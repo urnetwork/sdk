@@ -53,7 +53,7 @@ var appStarts = []*appStart{
 		call: regexp.MustCompile(`\b(?:it\.|it::)(set\w+)`),
 		calls: map[string]string{
 			"setLocale": "", "setConnectHost": "", "setCloudKeyHost": "the system's cloud key", "setGoAppEngineHost": "the web view",
-			"setLocalInferenceHost": "the engine for local models",
+			"setLocalInferenceHost": "the engine for local models", "setSafetyClassifierHost": "",
 		},
 	},
 	{
@@ -67,7 +67,8 @@ var appStarts = []*appStart{
 		calls: map[string]string{
 			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setCloudKey": "the system's cloud key",
 			"setGoAppsHidden": "a build without Go apps", "setGoAppEngine": "the web view", "setLocalInference": "the engine for local models",
-			"setOffline": "the network's path", "setMetered": "the network's path",
+			"setSafetyClassifier": "",
+			"setOffline":          "the network's path", "setMetered": "the network's path",
 		},
 	},
 	{
@@ -111,7 +112,7 @@ var appStarts = []*appStart{
 		name: "android's shell", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarShell.kt",
 		from: "    init {", to: "\n    }\n",
 		setting:  regexp.MustCompile(`(?m)\bcontroller\.(\w+)\((.*)\)$`),
-		settings: map[string]string{"setBuild": "developerSwitchAllowed, testChannel", "start": ""},
+		settings: map[string]string{"setBuild": "developerSwitchAllowed", "start": ""},
 	},
 	{
 		name: "android's build", path: "android/app/app/build.gradle",
@@ -130,7 +131,7 @@ var appStarts = []*appStart{
 		from: "init?(api: SdkApi) {", to: "\n    }\n",
 		setting: regexp.MustCompile(`(?m)\bshell\.(\w+)\((.*)\)$`),
 		settings: map[string]string{
-			"setBuild": "SidecarShellBuild.hasDeveloperSwitch, testChannel: BetaChannel.testChannelBuild", "setDeveloperShell": "SidecarShellBuild.isDeveloperShellOn",
+			"setBuild": "SidecarShellBuild.hasDeveloperSwitch", "setDeveloperShell": "SidecarShellBuild.isDeveloperShellOn",
 		},
 	},
 	{
@@ -280,7 +281,7 @@ var sdkNames = []string{
 	// the account's sign-in after a start: linux SdkHost.cpp, windows SdkHost.cpp
 	"AccountSignInKept",
 	// the Sidecar, as the app opens it
-	"CloseSidecarInApp", "DefaultSidecarAppHostSettings", "DefaultSidecarDaemonSettings", "NewSidecarAppHost", "Sidecar", "SidecarAppHost",
+	"CloseSidecarInApp", "NewSidecarSafetyChecker", "DefaultSidecarAppHostSettings", "DefaultSidecarDaemonSettings", "NewSidecarAppHost", "Sidecar", "SidecarAppHost",
 	"SidecarDaemon", "SidecarHostClassAndroid", "SidecarHostClassDesktop", "SidecarHostClassIos", "SidecarInAppCloseMillis", "SidecarResult",
 	"SidecarResultCallback", "SidecarShellViewController",
 	// the log's folder, the feedback form and its logs, and the account's end (rest.go names each app's file)
@@ -308,9 +309,7 @@ var sdkNames = []string{
 	// the end of a Team, and the API keys (account.go names each app's file)
 	"CreateApiKeyArgs", "CreateApiKeyResult", "DeleteApiKeyArgs", "DeleteApiKeyResult", "Id", "ListApiKeysResult",
 	"SidecarTeamDeletedListener", "SidecarTeamLeftListener",
-	// the beta's card, and what the shell is told of it
-	"EarlyAccessArgs", "EarlyAccessProgramSidecar", "EarlyAccessResult", "EarlyAccessSnapshot", "EarlyAccessViewHidden",
-	"NewEarlyAccessSnapshot", "SidecarShellBetaMember", "SidecarShellBetaNone", "SidecarShellBetaOffered", "SubscriptionBalanceResult",
+	"SubscriptionBalanceResult",
 	// UR Pro and the compute plans, as each app sells them (buy.go names each app's file)
 	"BuildInlineCheckoutBridgeUrl", "BuildPaySheetUrl", "NewSubscriptionBalanceViewController", "PlanMonthly", "SidecarComputePlansViewController", "SidecarComputeViewController",
 	"StripeCreateCheckoutSessionArgs", "StripeCreateCheckoutSessionResult", "StripeCreateCustomerPortalArgs", "StripeCreateCustomerPortalResult",

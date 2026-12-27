@@ -30,6 +30,7 @@ var sidecarHostGoesWithout = map[string]string{
 	"call FollowBridgeNameZones":            "followForwardingNameZones follows them, over an interface, and hands them to the VPN's program (sidecar_forward_setup.go)",
 	"call InstallGroupRevokeEffects":        "OpenMemberReplica's replica installs it over its own group client",
 	"call InstallNetworkRecovery":           "FollowConfig's connect half installs it for a member replica",
+	"call InstallServiceEgressOverlay":      "InstallAppServiceOverlay installs it, over the core's own windows to the network's devices",
 	"call InstallSidecarEgressExitDialer":   "InstallAppModelExits installs it, over the app's one link for models",
 	"call InstallSshRoster":                 "InstallAppSshRoster",
 	"call NewEnclaveSshDial":                "InstallAppSshRoster dials by the app's own link",
@@ -48,9 +49,6 @@ var sidecarHostGoesWithout = map[string]string{
 	"call StartEnclaveIndexer":                                         "a cloud computer's own daemon",
 	"call NewCloudAwsAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
 	"call NewCloudGcpAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
-
-	// what no app's own core can do yet
-	"call InstallServiceEgressOverlay": "GAP: a calendar or service of one's own under a private name of the network can't be connected there, and is refused; it is after the release",
 }
 
 // What a phone goes without besides, and the settings that the page does.

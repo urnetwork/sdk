@@ -17,15 +17,17 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// How long one signature may take, with the person's unlock in it.
+// How long one signature may take, with the person's unlock in it, apart from what the
+// daemon says it waits for.
 const sidecarTeamSignTimeout = 2 * time.Minute
 
 // The member device's side, apart from sidecarTeamCore as sidecarTeamAccessCore is.
 type sidecarTeamRoleCore interface {
 	sidecarTeamAccessCore
 	planRole(ctx context.Context, memberId sidecar.Id, role string, address string) (*sidecar.SidecarRolePlan, error)
-	// signs the plan that digest names, as the person confirmed it
-	signRole(ctx context.Context, memberId sidecar.Id, role string, address string, digest string) (*sidecarControlTeamRoleReply, error)
+	// signs the plan that digest names, as the person confirmed it, with losesKeys though
+	// it loses what the plan's inboxes name
+	signRole(ctx context.Context, memberId sidecar.Id, role string, address string, digest string, losesKeys bool) (*sidecarControlTeamRoleReply, error)
 	// signs a waiting change by the digest it was read with. change is what it does,
 	// for the person's unlock
 	signTeamChange(ctx context.Context, proposalId string, change string, addresses map[sidecar.Id]string, digest string) (*sidecarControlTeamRoleReply, error)
@@ -35,12 +37,14 @@ type sidecarTeamRoleCore interface {
 }
 
 func (self *sidecarTeamLocalCore) planRole(ctx context.Context, memberId sidecar.Id, role string, address string) (*sidecar.SidecarRolePlan, error) {
-	return self.local.PlanRoleChange(memberId, sidecar.TeamAccessRoleOf(role), address)
+	return self.local.PlanRoleChangeWithKeys(ctx, memberId, sidecar.TeamAccessRoleOf(role), address)
 }
 
-func (self *sidecarTeamLocalCore) signRole(ctx context.Context, memberId sidecar.Id, role string, address string, digest string) (*sidecarControlTeamRoleReply, error) {
-	return sidecarTeamRoleReplyOf(self.local.SignRoleChange(ctx, memberId, sidecar.TeamAccessRoleOf(role), address, digest, sidecar.SidecarActConfirmed,
-		sidecarActCheckOf(self.presenceSigner, SidecarPresenceActChangeRole, role)))
+func (self *sidecarTeamLocalCore) signRole(ctx context.Context, memberId sidecar.Id, role string, address string, digest string, losesKeys bool) (*sidecarControlTeamRoleReply, error) {
+	return sidecarTeamRoleReplyOf(self.local.SignRoleChangeWith(ctx, &sidecar.SidecarRoleChangeArgs{
+		MemberId: memberId, Role: sidecar.TeamAccessRoleOf(role), Address: address, Digest: digest, Origin: sidecar.SidecarActConfirmed,
+		Check: sidecarActCheckOf(self.presenceSigner, SidecarPresenceActChangeRole, role), LoseInboxes: losesKeys,
+	}))
 }
 
 func (self *sidecarTeamLocalCore) signTeamChange(ctx context.Context, proposalId string, change string, addresses map[sidecar.Id]string, digest string) (*sidecarControlTeamRoleReply, error) {
@@ -94,6 +98,8 @@ type sidecarControlTeamRoleParams struct {
 	// always said: the daemon refuses a change that doesn't say whom it showed
 	Address string `json:"address"`
 	Digest  string `json:"digest,omitempty"`
+	// the change's alone
+	LoseInboxes bool `json:"lose_inboxes,omitempty"`
 }
 
 // Of all methods of a role's rights; the change's have a digest.
@@ -139,8 +145,8 @@ func (self *sidecarTeamRemoteCore) planRole(ctx context.Context, memberId sideca
 	return plan, nil
 }
 
-func (self *sidecarTeamRemoteCore) signRole(ctx context.Context, memberId sidecar.Id, role string, address string, digest string) (*sidecarControlTeamRoleReply, error) {
-	params := &sidecarControlTeamRoleParams{Network: self.network(), MemberId: memberId, Role: role, Address: address, Digest: digest}
+func (self *sidecarTeamRemoteCore) signRole(ctx context.Context, memberId sidecar.Id, role string, address string, digest string, losesKeys bool) (*sidecarControlTeamRoleReply, error) {
+	params := &sidecarControlTeamRoleParams{Network: self.network(), MemberId: memberId, Role: role, Address: address, Digest: digest, LoseInboxes: losesKeys}
 	return self.presenceAct(ctx, params.Network, sidecarControlMethodTeamRolesChangeBegin, params, sidecarControlMethodTeamRolesChangeFinish)
 }
 
@@ -223,7 +229,7 @@ func (self *sidecarTeamCoreSource) planRole(ctx context.Context, asked sidecarTe
 }
 
 // See sidecarTeamRoleSource.
-func (self *sidecarTeamCoreSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string) (*sidecarTeamSigned, error) {
+func (self *sidecarTeamCoreSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string, losesKeys bool) (*sidecarTeamSigned, error) {
 	core, err := self.roleCore()
 	if err != nil {
 		return nil, err
@@ -232,9 +238,9 @@ func (self *sidecarTeamCoreSource) changeRole(ctx context.Context, asked sidecar
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, sidecarTeamSignTimeout)
+	ctx, cancel := sidecarTeamTimeoutCtx(ctx, sidecarTeamSignTimeout)
 	defer cancel()
-	reply, err := core.signRole(ctx, sidecar.Id(memberId), asked.role, asked.address, digest)
+	reply, err := core.signRole(ctx, sidecar.Id(memberId), asked.role, asked.address, digest, losesKeys)
 	if err != nil {
 		return nil, sidecarTeamSignError(err)
 	}
@@ -270,7 +276,7 @@ func (self *sidecarTeamCoreSource) signRights(ctx context.Context, asked *sideca
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, sidecarTeamSignTimeout)
+	ctx, cancel := sidecarTeamTimeoutCtx(ctx, sidecarTeamSignTimeout)
 	defer cancel()
 	reply, err := core.signRoleRights(ctx, rights, digest)
 	if err != nil {
@@ -289,7 +295,7 @@ func (self *sidecarTeamCoreSource) signChange(ctx context.Context, proposal *sid
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, sidecarTeamSignTimeout)
+	ctx, cancel := sidecarTeamTimeoutCtx(ctx, sidecarTeamSignTimeout)
 	defer cancel()
 	reply, err := core.signTeamChange(ctx, proposal.id, proposal.change, named, proposal.digest)
 	if err != nil {

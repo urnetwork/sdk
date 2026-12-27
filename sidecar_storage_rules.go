@@ -268,9 +268,15 @@ func sidecarStorageConflictCountOf(status *SidecarStorageStatus) int64 {
 	return status.ConflictCount
 }
 
-// The holder's connection is lost. While this device changes over to that store it has none yet, which is no loss.
+// The holder's connection is lost. While this device changes over to that store it has none yet, which is no loss, and one
+// that nobody asked yet, as while the app starts, isn't known to be.
 func (self *SidecarStorageStatus) holderAway() bool {
-	return !self.HolderReachable && !self.Switching
+	return !self.HolderReachable && !self.Switching && !self.HolderUnasked
+}
+
+// What waits goes to the holder: while this device changes over to that store, only once it answers.
+func (self *SidecarStorageStatus) holderTakes() bool {
+	return 0 < self.QueuedCount && (self.HolderReachable || !self.Switching)
 }
 
 // The sync status's line: nil while nothing waits and the holder answers, and on
@@ -278,7 +284,7 @@ func (self *SidecarStorageStatus) holderAway() bool {
 // has its own line (sidecarStorageMovingOf), so there it's never "offline".
 func sidecarStorageSyncOf(status *SidecarStorageStatus) *SidecarStorageSync {
 	if status == nil || status.Mode != SidecarStorageStoreNetwork || status.HolderThis || status.QueuedCount < 0 ||
-		!status.holderAway() && (!status.HolderReachable || status.QueuedCount == 0) {
+		!status.holderAway() && !status.holderTakes() {
 		return nil
 	}
 	sync := &SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: sidecarShownName(status.Holder), QueuedCount: int64(status.QueuedCount), WaitsId: status.QueueWaitsId}

@@ -408,6 +408,32 @@ func (self *SidecarHarness) Launch(harness string, specJson string) (string, err
 	})
 }
 
+// What a managed host may run for one type of work (DESIGN-COMPUTE §40.16), as
+// Models().Picker answers it for this device: options is {task, all}. The
+// host's own settings, hardware and local model decide the rows, and only the
+// view that manages the host reads them.
+func (self *SidecarHarness) RemoteModels(harness string, optionsJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		var options sidecar.HarnessRemoteModels
+		if !sidecarManagedDecode(optionsJson, &options) || sidecar.PickerTask(options.Task).Label() == "" {
+			return "", errSidecarHarnessRequest
+		}
+		view := self.management().active(harness)
+		if view == nil || view.session != "" {
+			return "", errSidecarHarnessAgent
+		}
+		response, err := self.managedCall(view.life, view, "models", &options)
+		if err != nil {
+			return "", err
+		}
+		if response.Picker == nil || response.Picker.Task != sidecar.PickerTask(options.Task) {
+			return "", errSidecarHarnessRequest
+		}
+		data, err := json.Marshal(response.Picker)
+		return string(data), err
+	})
+}
+
 // Route only a managed id.
 func (self *SidecarHarness) sendManaged(id, mode, text string) (bool, error) {
 	self.stateLock.Lock()
@@ -417,6 +443,37 @@ func (self *SidecarHarness) sendManaged(id, mode, text string) (bool, error) {
 		return false, nil
 	}
 	return self.caller().tell(id, mode, text)
+}
+
+// Sends a person's own act on a managed run to the device that holds it and
+// decodes the reading. known is false for an agent of this device.
+func (self *SidecarHarness) managedAct(id, operation string, params, reading any) (known bool, err error) {
+	self.stateLock.Lock()
+	state := self.managed
+	self.stateLock.Unlock()
+	if state == nil {
+		return false, nil
+	}
+	view, known := state.managingViewOf(id)
+	if !known {
+		return false, nil
+	}
+	// a session the person only joined belongs to someone else's run
+	if view == nil || view.life.Err() != nil || view.joined || view.pack {
+		return true, errSidecarHarnessAgent
+	}
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return true, errSidecarHarnessRequest
+	}
+	reply, err := self.managedCall(view.life, view, operation, &sidecar.HarnessRemotePersonAct{Agent: id, Params: raw})
+	if err != nil || reading == nil {
+		return true, err
+	}
+	if json.Unmarshal(reply.Reading, reading) != nil {
+		return true, errSidecarHarnessAgent
+	}
+	return true, nil
 }
 
 func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) (bool, error) {
@@ -461,6 +518,33 @@ func (self *Sidecar) harnessCaller(member sidecarViewMember) (*sidecarHarnessCal
 	caller := harness.caller()
 	caller.member = sidecarHarnessMemberOf(member)
 	return caller, nil
+}
+
+// What a managed agent still asks on its run, through the view that shows it, once the person's response, if any, is
+// sent. False for an agent of this device's own.
+func (self *SidecarHarness) managedQuestions(agentId, runId sidecar.Id, response *sidecar.HarnessQuestionResponse) ([]*sidecar.HarnessQuestionRequest, bool, error) {
+	self.stateLock.Lock()
+	state := self.managed
+	self.stateLock.Unlock()
+	if state == nil {
+		return nil, false, nil
+	}
+	view, known := state.managingViewOf(agentId.String())
+	if !known {
+		return nil, false, nil
+	}
+	if view == nil || view.life.Err() != nil || view.joined {
+		return nil, true, errSidecarHarnessAgent
+	}
+	operation := "questions"
+	if response != nil {
+		operation = "answer_question"
+	}
+	reply, err := self.managedCall(view.life, view, operation, &sidecar.HarnessRemoteQuestion{Agent: agentId, Run: runId, Response: response})
+	if err != nil {
+		return nil, true, err
+	}
+	return reply.Questions, true, nil
 }
 
 // Open one event reader for this view. A subsequent selection replaces
@@ -518,12 +602,21 @@ func (self *SidecarHarness) managedEvent(event *sidecar.HarnessEvent) {
 
 // The local transport labels attachment state. A peer cannot supply it.
 func (self *SidecarHarness) managedStatus(view *sidecarManagedHarness, status string) {
+	self.managedStatusOver(view, status, false)
+}
+
+// As managedStatus. gap says that the host no longer has all that its agents did while the link was down, so what is
+// drawn of them is not all of it.
+func (self *SidecarHarness) managedStatusOver(view *sidecarManagedHarness, status string, gap bool) {
 	mode := "manage"
 	if view.session != "" {
 		mode = "session"
 	}
 	event := sidecar.NewHarnessAttachStatusEvent(status, view.name, mode)
 	event.Agent, event.Enclave = view.agent, view.name
+	if gap {
+		event.SetField("gap", true)
+	}
 	self.managedEvent(event)
 }
 
@@ -610,17 +703,14 @@ func (self *SidecarHarness) watchManaged(state *sidecarManagedHarnesses, view *s
 		if response.Reconnecting != reconnecting {
 			reconnecting = response.Reconnecting
 			if reconnecting {
-				state.lock.Lock()
-				for id, target := range state.dialogs {
-					if target == view {
-						state.dialogs[id] = nil
-					}
-				}
-				state.lock.Unlock()
+				// the dialogs the person was shown stay answerable: their agents wait for the answer over the next link too
 				self.managedStatus(view, "reconnecting")
 			} else {
-				self.managedStatus(view, "attached")
+				self.managedStatusOver(view, "attached", response.Gap)
 			}
+		} else if response.Gap {
+			// an act of the person's dialed the host before this reader found the link down
+			self.managedStatusOver(view, "attached", true)
 		}
 		for _, raw := range response.Events {
 			var event sidecar.HarnessEvent
@@ -719,6 +809,31 @@ func (self *SidecarHarness) PreviewRemoteKey() (string, error) {
 			return "", errSidecarHarnessRequest
 		}
 		raw, err := json.Marshal(reply.Key)
+		return string(raw), err
+	})
+}
+
+// Ask another member to let this person manage the agents on the device of
+// that sidecar id until expiresMillis, or only read where the request stands
+// for 0. The UI must have the person confirm the device and the end first.
+// Return JSON containing device, state, expires_ms and approval_id. The state
+// is waiting, approved, granted, refused, no_rule or none. Call it again to go
+// on: an open request is never filed twice, and an owner's approval is taken
+// up by the next call. When granted, Manage takes the name device:<id>.
+func (self *SidecarHarness) RequestManagement(device string, expiresMillis int64) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		id, err := sidecar.ParseId(device)
+		if err != nil || id == (sidecar.Id{}) || id.String() != device || expiresMillis < 0 {
+			return "", errSidecarHarnessRequest
+		}
+		reply, err := self.managedCall(self.ctx(), nil, sidecar.HarnessRemoteRequestManage, &sidecar.HarnessManagementAsk{Device: device, ExpiresMs: expiresMillis})
+		if err != nil {
+			return "", err
+		}
+		if reply.Request == nil || reply.Request.Device != device || reply.Request.State == "" {
+			return "", errSidecarHarnessRequest
+		}
+		raw, err := json.Marshal(reply.Request)
 		return string(raw), err
 	})
 }

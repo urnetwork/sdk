@@ -25,6 +25,21 @@ var (
 	bytesFromJs    = pageworker.BytesFromJs
 )
 
+// What call answers, an error the browser throws at once answered as one: for what is no method of a value, as a
+// constructor is.
+func tryBrowser(call func() js.Value) (result js.Value, err error) {
+	defer func() {
+		switch thrown := recover().(type) {
+		case nil:
+		case js.Error:
+			result, err = js.Undefined(), browserError(thrown.Value)
+		default:
+			panic(thrown)
+		}
+	}()
+	return call(), nil
+}
+
 // One answer from a callback: the value it carried, or the failure.
 type browserAnswer struct {
 	value js.Value

@@ -136,6 +136,8 @@ type sidecarTeamAdmission struct {
 	// what is said before a browser is let in: the note's id and its English, "" for a device that is none
 	browserNoteId   string
 	browserNoteText string
+	// which browsers letting this one in signs out (sidecarTeamSignsOutText), "" for none
+	signsOut string
 	// the invite of this device that let the person ask, "" for none: the address
 	// as it was typed, its end, the role it names, the role approving gives, and
 	// whether the person is in the Team already
@@ -237,6 +239,14 @@ type SidecarTeamWaitingRequest struct {
 	// until then. "" for any other device
 	BrowserNoteId   string `json:"browser_note_id"`
 	BrowserNoteText string `json:"browser_note_text"`
+	// the browsers that approving also signs out, said before the yes beside the sentence above, which CanApprove waits
+	// for in the same way: a SidecarApprovalNoteSignsOut* id, "" for none, whose words are approval_note_<id>, and its
+	// English. The words take the name and last use of the only one of SignsOutBrowsers, or how many there are and
+	// SignsOutDays, with a line for each below
+	SignsOutNoteId   string                           `json:"signs_out_note_id"`
+	SignsOutNoteText string                           `json:"signs_out_note_text"`
+	SignsOutDays     int64                            `json:"signs_out_days"`
+	SignsOutBrowsers *SidecarTeamSignedOutBrowserList `json:"signs_out_browsers"`
 	// SidecarTeamStepConfirm, SidecarTeamStepSending, SidecarTeamStepFailed, or
 	// SidecarTeamStepMismatch: the device shows another number, and the page only
 	// warns. Nothing was refused, and it still waits. SidecarTeamStepRefuse asks
@@ -287,8 +297,8 @@ type sidecarTeamWaitingSource interface {
 	listenAdmissions(changed func(admissions []sidecarTeamAdmission)) Sub
 	// What waits now.
 	admissions(ctx context.Context) ([]sidecarTeamAdmission, error)
-	// Signs the admission of id, once.
-	approve(ctx context.Context, id string) error
+	// Signs the admission as the person was shown it, once.
+	approve(ctx context.Context, admission *sidecarTeamAdmission) error
 	// Takes the waiting device off the Team's list, once. It signs nothing.
 	refuse(ctx context.Context, sidecarId string) error
 	// Whether the verified log has sidecarId as a live device of the person's;
@@ -415,7 +425,7 @@ func (self *sidecarTeamAdmission) reads() string {
 func (self *sidecarTeamAdmission) comparesAs(later *sidecarTeamAdmission) bool {
 	return self.safetyNumber == later.safetyNumber && self.sidecarId == later.sidecarId &&
 		self.memberId == later.memberId && self.memberEmail == later.memberEmail && self.mine == later.mine &&
-		self.browserNoteId == later.browserNoteId &&
+		self.browserNoteId == later.browserNoteId && self.signsOut == later.signsOut &&
 		self.inviteId == later.inviteId && self.inviteEmail == later.inviteEmail &&
 		self.inviteRole == later.inviteRole && self.inviteGives == later.inviteGives && self.inviteStands == later.inviteStands
 }
@@ -791,11 +801,12 @@ func (self *SidecarTeamWaitingViewController) SayMismatch(id int64) {
 	})
 }
 
-// The page shows the person the sentence of the request id on what a browser can do
-// (BrowserNoteId), which its yes asks for. Nothing for any other device.
+// The page shows the person what the request id says of letting in a browser: what it
+// can do (BrowserNoteId) and which ones it signs out (SignsOutNoteId), which its yes
+// asks for. Nothing for any other device.
 func (self *SidecarTeamWaitingViewController) SayBrowserNoteShown(id int64) {
 	self.do(func() {
-		if request := self.current().request; request != nil && request.id == id && request.admission.browserNoteId != "" && !request.browserNoteShown {
+		if request := self.current().request; request != nil && request.id == id && request.admission.saysBefore() && !request.browserNoteShown {
 			next := *request
 			next.browserNoteShown = true
 			self.setRequest(&next)
@@ -805,7 +816,7 @@ func (self *SidecarTeamWaitingViewController) SayBrowserNoteShown(id int64) {
 
 func (self *sidecarTeamWaitingState) canApprove() bool {
 	return self.request != nil && !self.request.mismatched && self.request.step != SidecarTeamStepSending &&
-		(self.request.browserNoteShown || self.request.admission.browserNoteId == "") &&
+		(self.request.browserNoteShown || !self.request.admission.saysBefore()) &&
 		self.request.step != SidecarTeamStepRefuse && self.requestReason() == ""
 }
 
@@ -919,7 +930,7 @@ func (self *SidecarTeamWaitingViewController) Approve(id int64) {
 			if !slices.Contains(admissions, expected) {
 				return admissions, &sidecarTeamError{code: SidecarTeamErrorChanged}
 			}
-			if err := self.source.approve(ctx, expected.id); err != nil {
+			if err := self.source.approve(ctx, &expected); err != nil {
 				return nil, err
 			}
 			// a read that fails says nothing of what was signed
@@ -982,6 +993,7 @@ func (self *sidecarTeamWaitingState) requestSnapshot() *SidecarTeamWaitingReques
 		Refusing:  self.request.refusing,
 	}
 	request.SafetyNumber.addAll(sidecarSafetyNumberGroups(self.request.admission.safetyNumber)...)
+	request.setSignsOut(self.request.admission.signedOut())
 	request.ErrorId, request.ErrorMessage = self.request.err.snapshot()
 	return request
 }

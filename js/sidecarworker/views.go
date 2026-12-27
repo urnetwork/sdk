@@ -32,7 +32,8 @@ const (
 	CodeInvalid = "invalid"
 	// No such operation.
 	CodeUnknownOperation = "unknown_operation"
-	// Not on this Worker, or not reachable now: enroll and admission_status, a service that refused for now, a read
+	// Not on this Worker, or not reachable now: enroll and admission_status, a service that refused for now or whose
+	// answer was lost (sidecar.StoreUnanswered), a read
 	// whose head another of the Worker's reads raised the pin past each time it was read (ErrEvsReadStale), and an
 	// operation while no answer has named the browser's TLS group (tls_group.go).
 	CodeUnavailable = "unavailable"
@@ -116,6 +117,20 @@ type AdmissionView struct {
 	Expired bool `json:"expired,omitempty"`
 	// Where this browser stands with the network's first record, "" for a network that has one (sidecar.SidecarNetworkStart).
 	NetworkStart string `json:"network_start,omitempty"`
+	// The stores of its Community network a waiting browser found on other devices, which it may join (sidecar
+	// D-SOCK-18).
+	Stores []*AdmissionStore `json:"stores,omitempty"`
+	// This browser gives a waiting page no files to keep an island of its own in (sidecar DESIGN §18.8's Islands), so
+	// only a store another device holds can admit it.
+	NoIsland bool `json:"no_island,omitempty"`
+}
+
+// A store another device of the network holds, by the number the person compares with the one that device shows for this
+// browser, and nothing of who holds it.
+type AdmissionStore struct {
+	Number string `json:"number"`
+	// The person said it is the same, and the store has yet to admit this browser.
+	Confirmed bool `json:"confirmed,omitempty"`
 }
 
 // One request's answer.
@@ -170,12 +185,18 @@ func errorReply(err error) *Reply {
 
 // err's code. Its text goes nowhere.
 func codeOf(err error) string {
+	// a store too slow for a request's own time ends it with a cancel that nobody asked for; what an error beside it says
+	// of a statement that did not check still comes first
+	unanswered := errors.Is(err, sidecar.ErrEvsReplyCut) || errors.Is(err, sidecar.ErrEvsReplyLate)
 	switch {
+	case sidecar.EvsForkFound(err):
+		// whatever ended the read beside it
+		return CodeUnverified
 	case errors.Is(err, ErrTlsGroupWeak):
 		return CodeUpdateBrowser
 	case errors.Is(err, ErrTlsGroupUnread):
 		return CodeUnavailable
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+	case !unanswered && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)):
 		return CodeCancelled
 	case errors.Is(err, errWorkerTooLarge):
 		return CodeTooLarge
@@ -196,13 +217,12 @@ func codeOf(err error) string {
 	case errors.Is(err, sidecar.ErrEvsUnauthorized), errors.Is(err, sidecar.ErrRecordNotReader), errors.Is(err, sidecar.ErrDirectoryReadLost),
 		errors.Is(err, sidecar.ErrSidecarOtherMember):
 		return CodeRefused
-	case errors.Is(err, sidecar.ErrEvsPinLower), errors.Is(err, sidecar.ErrEvsPinFork), errors.Is(err, sidecar.ErrEvsChainBroken),
-		errors.Is(err, sidecar.ErrEvsHeadForked), errors.Is(err, sidecar.ErrEvsStatementRefused), errors.Is(err, sidecar.ErrEvsEntryRefused),
+	case errors.Is(err, sidecar.ErrEvsStatementRefused), errors.Is(err, sidecar.ErrEvsEntryRefused),
 		errors.Is(err, sidecar.ErrEvsSealInvalid), errors.Is(err, sidecar.ErrEvsVersionRule), errors.Is(err, sidecar.ErrEvsReplyInvalid):
 		return CodeUnverified
 	case errors.Is(err, sidecar.ErrEvsFormatUnsupported):
 		return CodeUnsupported
-	case errors.Is(err, sidecar.ErrGkmUnavailable), errors.Is(err, sidecar.ErrConfigHeadUnavailable), errors.Is(err, sidecar.ErrEvsNoConfig), errors.Is(err, sidecar.ErrRecordStreamsUnavailable),
+	case unanswered, errors.Is(err, sidecar.ErrGkmUnavailable), errors.Is(err, sidecar.ErrConfigHeadUnavailable), errors.Is(err, sidecar.ErrEvsNoConfig), errors.Is(err, sidecar.ErrRecordStreamsUnavailable),
 		errors.Is(err, sidecar.ErrEvsReceiptGate), errors.Is(err, sidecar.ErrSidecarClosed), errors.Is(err, sidecar.ErrDirectoryCardsUnavailable),
 		errors.Is(err, sidecar.ErrEvsReadStale):
 		return CodeUnavailable
@@ -224,6 +244,9 @@ func codeOf(err error) string {
 		case http.StatusRequestEntityTooLarge:
 			return CodeTooLarge
 		}
+	}
+	if sidecar.StoreUnanswered(err) {
+		return CodeUnavailable
 	}
 	return CodeFailed
 }

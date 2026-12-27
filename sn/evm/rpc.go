@@ -79,7 +79,11 @@ func NewClient(urls []string, timeout time.Duration) *Client {
 	}
 	return &Client{
 		urls: append([]string(nil), urls...),
-		http: &http.Client{Timeout: timeout},
+		http: &http.Client{
+			Timeout: timeout,
+			// an endpoint's path may hold its provider's key, which net/http names to a redirect's target as the Referer
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 	}
 }
 

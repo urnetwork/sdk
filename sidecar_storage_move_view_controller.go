@@ -409,7 +409,7 @@ type SidecarStorageMove struct {
 	// it costs a month out of the credit, 0 for nothing or not known
 	IncludedByteCount int64 `json:"included_byte_count"`
 	MonthNanoUsd      int64 `json:"month_nano_usd"`
-	// the credit that is missing
+	// the credit that is missing, in whole cents and rounded up: to add what is said is enough
 	NeedNanoUsd int64 `json:"need_nano_usd"`
 	// lost: changes to the network could be missing too, and not files alone
 	LostChanges bool `json:"lost_changes"`
@@ -965,7 +965,7 @@ func (self *sidecarMoveReading) setTeam() {
 		}
 		self.devices = append(self.devices, row)
 	}
-	move.NeedNanoUsd = migration.NeedNanoUsd
+	move.NeedNanoUsd = sidecarNanoUsdInCents(migration.NeedNanoUsd)
 	move.LostChanges = migration.LostChanges
 	if migration.DriverName != "" {
 		move.DoneByName = sidecarShownName(migration.DriverName)

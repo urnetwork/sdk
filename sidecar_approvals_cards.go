@@ -24,8 +24,11 @@ func (self *SidecarApprovalDetail) row() SidecarApprovalRow {
 		EventCount: int64(self.Events.Len()),
 		Refused:    self.Reasons.Len() != 0,
 		Retired:    self.Retired,
-		CanDecide:  self.CanApprove || self.CanDeny || self.CanRevoke,
-		rank:       sidecarApprovalRank(self.KindId),
+
+		AnswerUnsent: self.AnswerUnsent,
+
+		CanDecide: self.CanApprove || self.CanDeny || self.CanRevoke,
+		rank:      sidecarApprovalRank(self.KindId),
 	}
 }
 
@@ -45,6 +48,87 @@ func (self *SidecarApprovalFieldList) addText(labelId string, text string) {
 
 func (self *SidecarApprovalDetail) addField(labelId string, text string) {
 	self.Fields.addText(labelId, text)
+}
+
+// One file of a waiting message. json in the C ABI and js.
+type SidecarApprovalFileCard struct {
+	// Its place in the message, which ReadFile takes.
+	Index int64 `json:"index"`
+	// Escaped as untrusted text.
+	Name string `json:"name"`
+	// text, png or jpeg.
+	Type      string `json:"type"`
+	ByteCount int64  `json:"byte_count"`
+	// The hash the request signed, in hex.
+	Sha256 string `json:"sha256"`
+	// The item's Text holds it whole.
+	InText bool `json:"in_text,omitempty"`
+}
+
+// A message's files, in its order.
+type SidecarApprovalFileCardList struct {
+	exportedList[*SidecarApprovalFileCard]
+}
+
+// An empty list.
+func NewSidecarApprovalFileCardList() *SidecarApprovalFileCardList {
+	return &SidecarApprovalFileCardList{
+		exportedList: *newExportedList[*SidecarApprovalFileCard](),
+	}
+}
+
+// The files of a waiting message as this device can show them.
+type SidecarApprovalFiles struct {
+	Files *SidecarApprovalFileCardList `json:"files"`
+	// Why this device takes no approval of them; empty where it holds each whole.
+	Withheld string `json:"withheld,omitempty"`
+}
+
+// The core's cards as the app binds them; nil for none.
+func sidecarApprovalFilesOf(cards *sidecar.SupportFileCards) *SidecarApprovalFiles {
+	if cards == nil {
+		return nil
+	}
+	bound := &SidecarApprovalFiles{Files: NewSidecarApprovalFileCardList(), Withheld: cards.Withheld}
+	for _, card := range cards.Files {
+		bound.Files.Add(&SidecarApprovalFileCard{
+			Index: int64(card.Index), Name: card.Name, Type: card.Type, ByteCount: card.Bytes, Sha256: card.Sha256, InText: card.InText,
+		})
+	}
+	return bound
+}
+
+// A list of its own: the app could write to it.
+func (self *SidecarApprovalFiles) copied() *SidecarApprovalFiles {
+	if self == nil {
+		return nil
+	}
+	copied := &SidecarApprovalFiles{Files: NewSidecarApprovalFileCardList(), Withheld: self.Withheld}
+	for _, card := range self.Files.getAll() {
+		shown := *card
+		copied.Files.Add(&shown)
+	}
+	return copied
+}
+
+// Shows the files that the message names. Where this device can't show one, it takes no approval of the message.
+func (self *SidecarApprovalDetail) showFiles(files *SidecarApprovalFiles) {
+	self.Files = files
+	if files == nil || files.Withheld == "" {
+		return
+	}
+	self.CanApprove = false
+	if self.Reasons.Len() == 0 {
+		self.Reasons.Add(&SidecarApprovalNote{Id: SidecarApprovalNoteSupportFiles, Text: sidecarShownText(files.Withheld), Values: NewSidecarApprovalNoteValueList()})
+	}
+}
+
+// Offers nothing of a request that this device's person answered already.
+func (self *SidecarApprovalDetail) showUnsent(answerUnsent bool) {
+	self.AnswerUnsent = answerUnsent
+	if answerUnsent {
+		self.CanApprove, self.CanDeny, self.CanRevoke = false, false, false
+	}
 }
 
 // A change's values before it, on its card.

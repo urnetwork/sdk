@@ -12,10 +12,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -38,7 +40,9 @@ type testStorageBackend struct {
 	exportSteps []*sidecarStorageExport
 	exportHeld  chan struct{}
 	exportEnded *sidecarStorageExport
-	backups     []bool
+	// how many items an export of a left store could not read
+	unwritten int
+	backups   []bool
 }
 
 func newTestStorageBackend() *testStorageBackend {
@@ -50,13 +54,24 @@ func newTestStorageBackend() *testStorageBackend {
 	}
 }
 
-// Records call and answers its error, if the test set one.
+// Records call and answers its error, if the test set one, or panics with it where it is a testStoragePanic.
 func (self *testStorageBackend) record(call string) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.calls = append(self.calls, call)
 	name, _, _ := strings.Cut(call, " ")
-	return self.errs[name]
+	err := self.errs[name]
+	if _, panics := err.(testStoragePanic); panics {
+		panic(err)
+	}
+	return err
+}
+
+// An error that a testStorageBackend's call panics with.
+type testStoragePanic struct{}
+
+func (self testStoragePanic) Error() string {
+	return "a synthetic panic"
 }
 
 func (self *testStorageBackend) setErr(name string, err error) {
@@ -105,11 +120,29 @@ func (self *testStorageBackend) setCap(ctx context.Context, choice string, byteC
 	return self.currentStatus(), nil
 }
 
+func (self *testStorageBackend) setFormat2(ctx context.Context, format2 sidecarStorageFormat2) (*SidecarStorageStatus, error) {
+	if err := self.record(fmt.Sprintf("format2 %t purge %t drop %t", format2.on, format2.purge, format2.drop)); err != nil {
+		return nil, err
+	}
+	return self.currentStatus(), nil
+}
+
 func (self *testStorageBackend) setCache(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error) {
 	if err := self.record("cache " + choice + " " + testStorageCount(byteCount)); err != nil {
 		return nil, err
 	}
 	return self.currentStatus(), nil
+}
+
+func (self *testStorageBackend) keepOffline(ctx context.Context, repoId *Id, keep *bool) (bool, error) {
+	call := "kept"
+	if keep != nil {
+		call = "keep " + strconv.FormatBool(*keep)
+	}
+	if err := self.record(call); err != nil {
+		return false, err
+	}
+	return keep == nil || *keep, nil
 }
 
 func (self *testStorageBackend) setBackup(ctx context.Context, enabled bool) (*SidecarStorageStatus, error) {
@@ -155,11 +188,19 @@ func (self *testStorageBackend) export(ctx context.Context, dir string, folders 
 	return ended, nil
 }
 
-func (self *testStorageBackend) importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error {
+func (self *testStorageBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
 	if folders != nil {
 		dir = "seam:" + dir
 	}
-	return self.record("import " + dir)
+	return "words", self.record("import " + dir)
+}
+
+func (self *testStorageBackend) giveUpImport(ctx context.Context) error {
+	return self.record("give up")
+}
+
+func (self *testStorageBackend) exportLeft(ctx context.Context, dir string) (sidecarStorageLeft, error) {
+	return sidecarStorageLeft{dir: dir + "/kept", unwritten: self.unwritten}, self.record("export left " + dir)
 }
 
 func (self *testStorageBackend) migrations(ctx context.Context) ([]*SidecarMigration, error) {
@@ -410,6 +451,38 @@ func TestSidecarStorageStateReadsEveryPartAndHearsStorageEvents(t *testing.T) {
 	}
 }
 
+// What could not be read of a left store is not in the folder, and the person who asked for it is told so.
+func TestSidecarStorageExportLeftSaysWhatIsNotThere(t *testing.T) {
+	backend := newTestStorageBackend()
+	storage := newTestStorage(t, backend, nil)
+	for unwritten, message := range map[int]string{
+		0: "",
+		1: "1 item could not be read and is not in the folder. Its index.jsonl says why.",
+		3: "3 items could not be read and are not in the folder. Its index.jsonl says why.",
+	} {
+		backend.unwritten = unwritten
+		callback := newTestEvsCallback[*SidecarResult]()
+		storage.ExportLeft("/x", callback)
+		if result, err := callback.await(t); err != nil || !result.Ok || result.Value != "/x/kept" || result.Message != message {
+			t.Errorf("%d not read: %+v, %v", unwritten, result, err)
+		}
+	}
+	backend.setErr("export", &sidecarStorageRefusal{code: sidecarStorageFolder, message: "no such folder"})
+	callback := newTestEvsCallback[*SidecarResult]()
+	storage.ExportLeft("/x", callback)
+	if result, err := callback.await(t); err != nil || result.Ok || result.Code != sidecarStorageFolder || result.Message != "no such folder" {
+		t.Errorf("a refused folder: %+v, %v", result, err)
+	}
+}
+
+// The store of this device's own core says it as a daemon's reply does.
+func TestSidecarStorageLeftOfTheCoreSaysWhatIsNotThere(t *testing.T) {
+	left := sidecarStorageLeftExportOf(&sidecar.StorageLeftExport{Dir: "/x/kept", UnwrittenCount: 2})
+	if left.dir != "/x/kept" || left.message() != "2 items could not be read and are not in the folder. Its index.jsonl says why." {
+		t.Errorf("the core's export of what is left: %+v, %q", left, left.message())
+	}
+}
+
 func TestSidecarStorageActsMapCountsAndRefusals(t *testing.T) {
 	backend := newTestStorageBackend()
 	storage := newTestStorage(t, backend, nil)
@@ -426,16 +499,24 @@ func TestSidecarStorageActsMapCountsAndRefusals(t *testing.T) {
 
 	// §18.5's counts: a cap 0 none; a cache cap 0 none and -1 the class's default; any other negative refused unsent
 	for _, c := range []struct {
-		act  func(callback SidecarResultCallback)
-		call string
+		act   func(callback SidecarResultCallback)
+		call  string
+		value string
 	}{
 		{act: func(callback SidecarResultCallback) { storage.SetCap(0, callback) }, call: "cap none 0"},
 		{act: func(callback SidecarResultCallback) { storage.SetCap(5<<30, callback) }, call: "cap bytes 5368709120"},
+		{act: func(callback SidecarResultCallback) { storage.SetFormat2(true, false, false, callback) }, call: "format2 true purge false drop false"},
+		{act: func(callback SidecarResultCallback) { storage.SetFormat2(true, true, false, callback) }, call: "format2 true purge true drop false"},
+		{act: func(callback SidecarResultCallback) { storage.SetFormat2(true, false, true, callback) }, call: "format2 true purge false drop true"},
+		{act: func(callback SidecarResultCallback) { storage.SetFormat2(false, false, false, callback) }, call: "format2 false purge false drop false"},
 		{act: func(callback SidecarResultCallback) { storage.SetCacheCap(0, callback) }, call: "cache none 0"},
 		{act: func(callback SidecarResultCallback) { storage.SetCacheCap(-1, callback) }, call: "cache default 0"},
 		{act: func(callback SidecarResultCallback) { storage.SetCacheCap(1<<30, callback) }, call: "cache bytes 1073741824"},
+		{act: func(callback SidecarResultCallback) { storage.SetKeepOffline(NewId(), true, callback) }, call: "keep true", value: "true"},
+		{act: func(callback SidecarResultCallback) { storage.SetKeepOffline(NewId(), false, callback) }, call: "keep false", value: "false"},
+		{act: func(callback SidecarResultCallback) { storage.KeepsOffline(NewId(), callback) }, call: "kept", value: "true"},
 	} {
-		if result := resultOf(c.act); !result.Ok {
+		if result := resultOf(c.act); !result.Ok || result.Value != c.value {
 			t.Errorf("%s: %+v", c.call, result)
 		}
 		if acts := backend.acts(); len(acts) == 0 || acts[len(acts)-1] != c.call {
@@ -445,7 +526,10 @@ func TestSidecarStorageActsMapCountsAndRefusals(t *testing.T) {
 	sent := len(backend.acts())
 	for _, act := range []func(callback SidecarResultCallback){
 		func(callback SidecarResultCallback) { storage.SetCap(-1, callback) },
+		func(callback SidecarResultCallback) { storage.SetFormat2(false, true, false, callback) },
+		func(callback SidecarResultCallback) { storage.SetFormat2(false, false, true, callback) },
 		func(callback SidecarResultCallback) { storage.SetCacheCap(-2, callback) },
+		func(callback SidecarResultCallback) { storage.SetKeepOffline(nil, true, callback) },
 		func(callback SidecarResultCallback) { storage.SetStoreIndexer(NewId(), NewId(), callback) },
 		func(callback SidecarResultCallback) { storage.Migrations().Start(nil, nil, callback) },
 		func(callback SidecarResultCallback) { storage.Migrations().Resolve(NewId(), "", callback) },
@@ -454,10 +538,6 @@ func TestSidecarStorageActsMapCountsAndRefusals(t *testing.T) {
 		if result := resultOf(act); result.Ok || result.Code != SidecarCodeInvalidArgument {
 			t.Errorf("a malformed act: %+v", result)
 		}
-	}
-	// the store indexer's removal is not built: refused, nothing sent
-	if result := resultOf(func(callback SidecarResultCallback) { storage.SetStoreIndexer(nil, nil, callback) }); result.Ok || result.Code != sidecarStorageRefused {
-		t.Errorf("a removal: %+v", result)
 	}
 	if acts := backend.acts(); len(acts) != sent {
 		t.Fatalf("a refused act was sent: %v", acts[sent:])
@@ -552,6 +632,185 @@ func TestSidecarStorageExportReportsProgressOneAtATime(t *testing.T) {
 	}
 }
 
+// A backend whose acts on files panic.
+type testPanickingStorageBackend struct {
+	*testStorageBackend
+}
+
+func (self *testPanickingStorageBackend) export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
+	panic(errors.New("a synthetic panic"))
+}
+
+func (self *testPanickingStorageBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
+	panic(errors.New("a synthetic panic"))
+}
+
+func (self *testPanickingStorageBackend) exportLeft(ctx context.Context, dir string) (sidecarStorageLeft, error) {
+	panic(errors.New("a synthetic panic"))
+}
+
+// An act on files that panics is answered as a fault, and the app goes on: an export is told as failed, and the next one
+// runs.
+func TestSidecarStorageAnswersAFileActThatPanics(t *testing.T) {
+	storage := newTestStorage(t, &testPanickingStorageBackend{testStorageBackend: newTestStorageBackend()}, nil)
+	for name, act := range map[string]func(dir string, callback SidecarResultCallback){
+		"import": storage.Import, "export of a left store": storage.ExportLeft, "export": storage.Export, "next export": storage.Export,
+	} {
+		callback := newTestEvsCallback[*SidecarResult]()
+		act("/x", callback)
+		if result, err := callback.await(t); err == nil || result != nil || err.Error() != "a synthetic panic" {
+			t.Errorf("%s: %+v, %v", name, result, err)
+		}
+	}
+	if state := testStorageStateOf(t, storage); state.Export == nil || state.Export.State != sidecarStorageExportFailed {
+		t.Errorf("the export's state: %s", storage.State())
+	}
+}
+
+// Whether act answers its callback with the panic its call ended in, and nothing else.
+func requireTestStorageFault[T any](t *testing.T, name string, act func(callback *testEvsCallback[*T])) {
+	t.Helper()
+	callback := newTestEvsCallback[*T]()
+	act(callback)
+	if result, err := callback.await(t); result != nil || !errors.Is(err, testStoragePanic{}) {
+		t.Errorf("%s: %+v, %v", name, result, err)
+	}
+}
+
+// Every call of a storage that panics is answered as the fault it is, so no screen waits for an answer that never comes.
+func TestSidecarStorageAnswersEveryCallThatPanics(t *testing.T) {
+	backend := newTestStorageBackend()
+	for _, name := range []string{
+		"status", "cap", "format2", "cache", "keep", "kept", "backup", "designate", "give",
+		"migrations", "migrate", "pause", "resume", "pairings", "open", "start", "confirm", "unpair",
+	} {
+		backend.setErr(name, testStoragePanic{})
+	}
+	storage := newSidecarStorageIdle(context.Background(), backend, nil, testStorageSettings())
+	t.Cleanup(storage.close)
+	migrations, pairings, id := storage.Migrations(), storage.Pairings(), NewId()
+	for name, act := range map[string]func(callback SidecarResultCallback){
+		"cap":               func(callback SidecarResultCallback) { storage.SetCap(1<<20, callback) },
+		"format 2":          func(callback SidecarResultCallback) { storage.SetFormat2(true, false, false, callback) },
+		"cache cap":         func(callback SidecarResultCallback) { storage.SetCacheCap(1<<20, callback) },
+		"keep offline":      func(callback SidecarResultCallback) { storage.SetKeepOffline(id, true, callback) },
+		"kept offline":      func(callback SidecarResultCallback) { storage.KeepsOffline(id, callback) },
+		"backup":            func(callback SidecarResultCallback) { storage.SetBackup(true, callback) },
+		"store indexer":     func(callback SidecarResultCallback) { storage.SetStoreIndexer(id, nil, callback) },
+		"give an import up": storage.GiveUpImport,
+		"migration":         func(callback SidecarResultCallback) { migrations.Start(id, nil, callback) },
+		"migration's pause": func(callback SidecarResultCallback) { migrations.Pause(id, callback) },
+		"migration resumed": func(callback SidecarResultCallback) { migrations.Resume(id, callback) },
+		"pairing opened":    pairings.Open,
+		"pairing confirmed": func(callback SidecarResultCallback) { pairings.Confirm(id, true, callback) },
+		"unpair":            func(callback SidecarResultCallback) { pairings.Unpair(id, callback) },
+	} {
+		requireTestStorageFault(t, name, func(callback *testEvsCallback[*SidecarResult]) { act(callback) })
+	}
+	requireTestStorageFault(t, "status", func(callback *testEvsCallback[*SidecarStorageStatus]) { storage.Status(callback) })
+	requireTestStorageFault(t, "migrations", func(callback *testEvsCallback[*SidecarMigrationList]) { migrations.List(callback) })
+	requireTestStorageFault(t, "candidates", func(callback *testEvsCallback[*SidecarDeviceList]) { pairings.Candidates(callback) })
+	requireTestStorageFault(t, "pairings", func(callback *testEvsCallback[*SidecarPairingList]) { pairings.List(callback) })
+	requireTestStorageFault(t, "pairing begun", func(callback *testEvsCallback[*SidecarPairing]) { pairings.Start(id, callback) })
+}
+
+// An act that panics may have gone, as the state read after it says: a screen does not go on showing what was before it.
+func TestSidecarStorageReadsAgainAfterAnActThatPanics(t *testing.T) {
+	backend := newTestStorageBackend()
+	storage := newTestStorage(t, backend, nil)
+	listener := newTestStorageListener()
+	storage.AddListener(listener)
+	storage.Refresh()
+	listener.awaitState(t, storage, func(state *testStorageState) bool { return state.Status != nil && state.Status.Holder == "phone" })
+	backend.setErr("unpair", testStoragePanic{})
+	// what the act did before it panicked
+	backend.setStatus(&SidecarStorageStatus{Mode: sidecarStorageModeIsland, Holder: "tablet"})
+	requireTestStorageFault(t, "unpair", func(callback *testEvsCallback[*SidecarResult]) { storage.Pairings().Unpair(NewId(), callback) })
+	listener.awaitState(t, storage, func(state *testStorageState) bool { return state.Status != nil && state.Status.Holder == "tablet" })
+}
+
+// A pairing begun by an act that panicked may stand, so the state is read again after it too. A read that panics changed
+// nothing, and nothing is read again after it: a screen that reads at each change would go round for as long as it panics.
+func TestSidecarStorageReadsNothingAgainAfterAReadThatPanics(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		call  func(storage *SidecarStorage)
+		reads bool
+	}{
+		{"status", func(storage *SidecarStorage) { storage.Status(newTestEvsCallback[*SidecarStorageStatus]()) }, false},
+		{"migrations", func(storage *SidecarStorage) { storage.Migrations().List(newTestEvsCallback[*SidecarMigrationList]()) }, false},
+		{"pairings", func(storage *SidecarStorage) { storage.Pairings().List(newTestEvsCallback[*SidecarPairingList]()) }, false},
+		{"start", func(storage *SidecarStorage) {
+			storage.Pairings().Start(NewId(), newTestEvsCallback[*SidecarPairing]())
+		}, true},
+		{"unpair", func(storage *SidecarStorage) {
+			storage.Pairings().Unpair(NewId(), newTestEvsCallback[*SidecarResult]())
+		}, true},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			backend := newTestStorageBackend()
+			backend.setErr(test.name, testStoragePanic{})
+			// no reader runs, so a read asked for stays asked for
+			storage := newSidecarStorageIdle(t.Context(), backend, nil, testStorageSettings())
+			defer storage.close()
+			test.call(storage)
+			// the call's goroutine has ended
+			synctest.Wait()
+			if asked := len(storage.wake) != 0; asked != test.reads {
+				t.Errorf("%s panicked: the state is read again %t, want %t", test.name, asked, test.reads)
+			}
+		})
+	}
+}
+
+// While a migration waits for its review, the person's answer for one of its repos, which no clash names, reaches that
+// migration (D-UI-5). Once it is reviewed no answer goes by the repo alone.
+func TestSidecarStorageResolveNamesTheMigrationOfAReviewedRepo(t *testing.T) {
+	for _, reviewed := range []bool{false, true} {
+		migrationId, repoId := NewId(), NewId()
+		repos := NewSidecarMigrationRepoList()
+		repos.Add(&SidecarMigrationRepo{RepoId: repoId, Name: "notes"})
+		backend := newTestStorageBackend()
+		backend.migrationList = []*SidecarMigration{{MigrationId: migrationId, Reason: "designated", State: "inventory", NeedsReview: true, Reviewed: reviewed,
+			Choices: NewSidecarDeviceList(), Repos: repos, Clashes: NewSidecarMigrationClashList(), Readmit: NewSidecarDeviceList()}}
+		storage := newTestStorage(t, backend, nil)
+		listener := newTestStorageListener()
+		storage.AddListener(listener)
+		storage.Refresh()
+		listener.awaitState(t, storage, func(state *testStorageState) bool { return len(state.Migrations) == 1 })
+		callback := newTestEvsCallback[*SidecarResult]()
+		storage.Migrations().Resolve(repoId, SidecarMigrationSkip, callback)
+		if result, err := callback.await(t); err != nil || !result.Ok {
+			t.Fatalf("reviewed %t: %+v, %v", reviewed, result, err)
+		}
+		backend.stateLock.Lock()
+		args := backend.migrateArgs[0]
+		backend.stateLock.Unlock()
+		if named := args.migrationId != nil && args.migrationId.id == migrationId.id; named == reviewed || args.clashId.id != repoId.id {
+			t.Errorf("reviewed %t: the answer went as %+v", reviewed, args)
+		}
+	}
+}
+
+// A part whose read panics is unavailable, as one whose read fails, and the next read finds it again.
+func TestSidecarStorageReadsOnPastAPartThatPanics(t *testing.T) {
+	for _, part := range []string{sidecarStoragePartStatus, sidecarStoragePartMigrations, sidecarStoragePartPairings} {
+		backend := newTestStorageBackend()
+		backend.setErr(part, testStoragePanic{})
+		storage := newTestStorage(t, backend, nil)
+		listener := newTestStorageListener()
+		storage.AddListener(listener)
+		storage.Refresh()
+		state := listener.awaitState(t, storage, func(state *testStorageState) bool { return state.unavailable(part) != nil })
+		if row := state.unavailable(part); len(state.Unavailable) != 1 || row.Message != (testStoragePanic{}).Error() {
+			t.Fatalf("%s: %s", part, storage.State())
+		}
+		backend.setErr(part, nil)
+		storage.Refresh()
+		listener.awaitState(t, storage, func(state *testStorageState) bool { return state.Status != nil && len(state.Unavailable) == 0 })
+	}
+}
+
 // A folder seam that refuses every call.
 type testStorageFolders struct{}
 
@@ -618,6 +877,16 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 	if result, err := backup.await(t); err != nil || result.Ok || result.Code != sidecarStorageRefused {
 		t.Fatalf("a desktop's backup switch: %+v %v", result, err)
 	}
+	// format 2 is the act of whoever holds a store: a desktop that holds none yet, whose store reads as the hosted one
+	// before enrollment, turns nothing on
+	format2 := newTestEvsCallback[*SidecarResult]()
+	storage.SetFormat2(true, true, true, format2)
+	if result, err := format2.await(t); err != nil || result.Ok || result.Code != sidecarStorageRefused {
+		t.Fatalf("format 2 on a desktop that holds no store: %+v %v", result, err)
+	}
+	if state := local.Core().StorageStatus(); state.Format2 || state.Format2Purge || state.Format2Drop {
+		t.Fatalf("a refused act turned format 2 on: %+v", state)
+	}
 	// a choice the core does not take is the caller's
 	if _, err := (&sidecarStorageLocalBackend{sidecarStorageMoveRunner: sidecarStorageMoveRunner{local: local.Core()}}).setCache(context.Background(), "lots", 0); !sidecarStorageIsRefusal(err, SidecarCodeInvalidArgument) {
 		t.Fatalf("a choice the core does not take: %v", err)
@@ -628,7 +897,7 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 	if migrations, err := list.await(t); err != nil || migrations == nil || migrations.Len() != 0 {
 		t.Fatalf("migrations: %v %v", migrations, err)
 	}
-	// an app's migration act is not built: UNAVAILABLE, nothing moved
+	// before enrollment there is no store to move from: UNAVAILABLE, nothing moved
 	start := newTestEvsCallback[*SidecarResult]()
 	storage.Migrations().Start(NewId(), nil, start)
 	if result, err := start.await(t); err != nil || result.Ok || result.Code != SidecarCodeUnavailable {
@@ -646,8 +915,46 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 	}
 }
 
+// A move whose store showed two histories says so, also where the other store is out of reach beside it, and one whose
+// store is only out of reach says that there is none open to move from.
+func TestSidecarStorageMigrationHidesNoFork(t *testing.T) {
+	for _, beside := range []error{sidecar.ErrStorageStoreUnreachable, sidecar.ErrSidecarNoIdentity} {
+		if _, err := sidecarStorageMigrationAnswer(nil, beside); !sidecarStorageIsRefusal(err, SidecarCodeUnavailable) {
+			t.Errorf("%v alone is told as %v", beside, err)
+		}
+		if migration, err := sidecarStorageMigrationAnswer(nil, errors.Join(beside, sidecar.ErrEvsHeadForked)); migration != nil || !errors.Is(err, sidecar.ErrEvsHeadForked) {
+			t.Errorf("a fork beside %v is told as %v", beside, err)
+		}
+	}
+}
+
 // Whether err is a refusal with code.
 func sidecarStorageIsRefusal(err error, code string) bool {
 	var refusal *sidecarStorageRefusal
 	return errors.As(err, &refusal) && refusal.code == code
+}
+
+// The network's store is exported by the device that holds it and through it by another; an island's by its own device
+// alone, and a hosted store by none (§11.13.1).
+func TestSidecarStorageExportsTheNetworksStoreAnotherDeviceHolds(t *testing.T) {
+	for _, test := range []struct {
+		mode   string
+		holder bool
+		code   string
+	}{
+		{mode: "network", holder: true},
+		{mode: "network"},
+		{mode: sidecarStorageModeIsland, holder: true},
+		{mode: sidecarStorageModeIsland, code: sidecarStorageNotDriver},
+		{mode: sidecarStorageModeHosted, code: sidecarStorageRefused},
+		{mode: sidecarStorageModeHosted, holder: true, code: sidecarStorageRefused},
+	} {
+		code := ""
+		if refusal := sidecarStorageExportRefusal(test.mode, test.holder); refusal != nil {
+			code = refusal.code
+		}
+		if code != test.code {
+			t.Errorf("a store in mode %s, held here %t: refused %q, want %q", test.mode, test.holder, code, test.code)
+		}
+	}
 }

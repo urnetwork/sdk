@@ -88,6 +88,13 @@ func (self *pageSupportTestClock) AfterFunc(time.Duration, func()) func() bool {
 // The tests use a local enrollment fixture and the real sealed IndexedDB backend.
 func testEnrolledPageSupportStore(t *testing.T) (*pageNetwork, string) {
 	t.Helper()
+	return testEnrolledPage(t, &pageOpenConfig{NetworkId: sidecar.NewId().String(), Urls: testPageServiceUrls()}, nil)
+}
+
+// A page Worker that opened config and enrolled there, beside a fake api that answers the enrollment's bind and what
+// answer gives, 404 for the rest; answer may be nil. With the name of the network's database.
+func testEnrolledPage(t *testing.T, config *pageOpenConfig, answer func(request *http.Request) (string, bool)) (*pageNetwork, string) {
+	t.Helper()
 	previousTransport := http.DefaultTransport
 	http.DefaultTransport = pageFixtureRoundTrip(func(request *http.Request) (*http.Response, error) {
 		if request.URL.Hostname() != "api.pagetest.example" {
@@ -96,16 +103,28 @@ func testEnrolledPageSupportStore(t *testing.T) (*pageNetwork, string) {
 		status, body := http.StatusNotFound, `{}`
 		if request.Method == http.MethodPost && request.URL.Path == "/sidecar/bind" {
 			status, body = http.StatusOK, `{"generation":1}`
+		} else if answer != nil {
+			if answered, ok := answer(request); ok {
+				status, body = http.StatusOK, answered
+			}
 		}
 		// every answer names the group of the connection, as the lb's do, so the page's TLS group gate opens its keychain
 		header := http.Header{"Content-Type": {"application/json"}, sidecarworker.TlsGroupHeader: {sidecarworker.TlsGroupRequired}}
 		return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
 	t.Cleanup(func() { http.DefaultTransport = previousTransport })
+	if config.MemberId == "" {
+		config.MemberId = testMemberId.String()
+	}
 	worker := testPageWorker(t)
-	networkId, clientId := sidecar.NewId(), sidecar.NewId()
-	testOpenNetwork(t, worker, networkId)
-	network := worker.current()
+	networkId, err := sidecar.ParseId(config.NetworkId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := worker.open(config); err != nil {
+		t.Fatal(err)
+	}
+	network, clientId := worker.current(), sidecar.NewId()
 	now := time.Now()
 	claims := fmt.Sprintf(`{"network_id":%q,"client_id":%q,"device_id":%q,"iat":%d,"exp":%d,"strict_exp":true,"admin_refused":true,"declares_no_egress":true}`,
 		networkId, clientId, sidecar.NewId(), now.Unix(), now.Add(7*24*time.Hour).Unix())

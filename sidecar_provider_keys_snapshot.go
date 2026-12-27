@@ -106,6 +106,8 @@ type SidecarProviderKeyRow struct {
 	State string `json:"state"`
 	// SidecarProviderKeyNotice* values, the most urgent first.
 	Notices *StringList `json:"notices"`
+	// how many of them ask for the person, and don't only tell of something: a key with one has the mark for attention
+	AsksCount int `json:"asks_count"`
 	// For AnswerChoices and KeepKey.
 	Revision string `json:"revision"`
 
@@ -344,6 +346,10 @@ func sidecarProviderKeyRowOf(key *sidecar.ProviderKeyView, tierId string) *Sidec
 	} {
 		if notice.is {
 			row.Notices.Add(notice.id)
+			switch notice.id {
+			case SidecarProviderKeyNoticeTypeAgain, SidecarProviderKeyNoticeRefused, SidecarProviderKeyNoticeChoices, SidecarProviderKeyNoticeFormer:
+				row.AsksCount += 1
+			}
 		}
 	}
 	return row
