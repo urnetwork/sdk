@@ -143,7 +143,7 @@ func sidecarStorageRepositoryAnswerOf(name string, reply *sidecar.DaemonGitRepos
 func sidecarStorageRepositoryRefusalOf(code string) string {
 	switch code {
 	case SidecarRepositoryRefusedTaken, SidecarRepositoryRefusedElsewhere, SidecarRepositoryRefusedUnfinished, SidecarRepositoryRefusedName,
-		SidecarRepositoryRefusedNoTeam, SidecarRepositoryRefusedDirectory, SidecarRepositoryRefusedFull, SidecarRepositoryRefusedHolderOffline,
+		SidecarRepositoryRefusedNoTeam, SidecarRepositoryRefusedNotConfirmed, SidecarRepositoryRefusedDirectory, SidecarRepositoryRefusedFull, SidecarRepositoryRefusedHolderOffline,
 		SidecarRepositoryRefusedUnreachable, SidecarRepositoryRefusedMaxCount, SidecarRepositoryRefusedDevice, SidecarRepositoryRefusedCantRead,
 		SidecarRepositoryRefusedNotEnrolled, SidecarRepositoryRefusedUnavailable:
 		return code
