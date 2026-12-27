@@ -159,6 +159,10 @@ func (self *sidecarMoveWriter) ownOffer() {
 		self.device("storage_device_offer_enclave_restart", SidecarStorageLineToneNone, move.To.Name)
 		self.device("storage_device_offer_enclave", SidecarStorageLineToneCaution, move.To.Name)
 		self.device("storage_device_offer_enclave_locks", SidecarStorageLineToneCaution, move.To.Name)
+		self.line("storage_device_offer_enclave_two_devices", SidecarStorageLineToneCaution)
+		if 0 < move.To.EndsAtMillis {
+			self.device("storage_device_offer_enclave_ends", SidecarStorageLineToneCaution, move.To.Name).AtMillis = move.To.EndsAtMillis
+		}
 	case !servers:
 		// what one device alone means, before the yes
 		if here {
@@ -187,7 +191,20 @@ func (self *sidecarMoveWriter) ownOffer() {
 	if move.NeedsSecond {
 		self.line("storage_move_offer_second", SidecarStorageLineToneNone)
 	}
-	self.button(SidecarStorageActionStart, "storage_move_title", true, move.CanStart).AsksPresence = move.KeepOpen
+	start := self.button(SidecarStorageActionStart, "storage_move_title", true, move.CanStart)
+	start.AsksPresence = move.KeepOpen
+	if enclave {
+		if 0 < move.To.EndsAtMillis {
+			// a yes of its own to this sentence, beside the one to the move
+			start.confirm(
+				&SidecarStorageLine{WordId: "storage_device_offer_enclave_ends_title", ToneId: SidecarStorageLineToneTitle, AtMillis: move.To.EndsAtMillis},
+				&SidecarStorageLine{WordId: "storage_device_offer_enclave_ends", ToneId: SidecarStorageLineToneCaution, Name: move.To.Name, AtMillis: move.To.EndsAtMillis},
+			)
+		}
+		// either one lessens what a lost device costs
+		self.button(SidecarStorageActionOpenDevices, "storage_device_offer_enclave_add_device", false, true)
+		self.button(SidecarStorageActionOpenExport, "storage_home_second_export", false, true)
+	}
 	self.button(SidecarStorageActionLeave, "not_now", false, true)
 }
 

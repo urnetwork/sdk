@@ -381,6 +381,7 @@ type sidecarControlStorageMigrateParams struct {
 	Network     string   `json:"network,omitempty"`
 	Migration   string   `json:"migration,omitempty"`
 	Destination string   `json:"destination,omitempty"`
+	EndsMs      int64    `json:"ends_ms,omitempty"`
 	Clash       string   `json:"clash,omitempty"`
 	Choice      string   `json:"choice,omitempty"`
 	Approve     bool     `json:"approve,omitempty"`
@@ -699,7 +700,7 @@ func (self *sidecarStorageRemoteBackend) migrate(ctx context.Context, args *side
 	if args.hosted {
 		params.Destination = SidecarStorageStoreHosted
 	} else if args.destinationId != nil {
-		params.Destination = args.destinationId.String()
+		params.Destination, params.EndsMs = args.destinationId.String(), args.endsMillis
 	}
 	if args.clashId != nil {
 		params.Clash = args.clashId.String()

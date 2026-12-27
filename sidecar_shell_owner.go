@@ -97,6 +97,8 @@ func (self *sidecarShellCoreOwner) warning() string {
 		return SidecarShellWarningOnlyDevice
 	case sidecar.SidecarOnlyDeviceStore:
 		return SidecarShellWarningOnlyStore
+	case sidecar.SidecarOnlyDeviceEnclave:
+		return SidecarShellWarningOnlyEnclave
 	}
 	return SidecarShellWarningNone
 }

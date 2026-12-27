@@ -217,6 +217,8 @@ type SidecarStorageMovePlace struct {
 	BlockedId string `json:"blocked_id"`
 	// when our servers last heard from it, 0 for not known and for this device
 	HeardAtMillis int64 `json:"heard_at_millis"`
+	// the last day of a storage in that enclave, 0 where it has none: the lines say so, and Start asks once more
+	EndsAtMillis int64 `json:"ends_at_millis"`
 }
 
 // Whether it is the device that the app runs on, named or not.

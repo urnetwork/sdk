@@ -74,8 +74,17 @@ func TestStorageMoveWordsBeforeTheYes(t *testing.T) {
 			name: "to a cloud computer",
 			move: &SidecarStorageMove{DirectionId: SidecarStorageMoveDirectionEnclave, To: &SidecarStorageMovePlace{Key: "b", Name: "Cloud", Enclave: true}, CanStart: true},
 			lines: []string{"title storage_device_row", "storage_device_offer_enclave_keep_on", "storage_device_offer_enclave_restart",
-				"caution storage_device_offer_enclave", "caution storage_device_offer_enclave_locks", "storage_home_offer_proof"},
-			buttons: []string{"start", "leave"},
+				"caution storage_device_offer_enclave", "caution storage_device_offer_enclave_locks",
+				"caution storage_device_offer_enclave_two_devices", "storage_home_offer_proof"},
+			buttons: []string{"start", "open_devices", "open_export", "leave"},
+		},
+		{
+			name: "to a cloud computer that the storage has to leave again",
+			move: &SidecarStorageMove{DirectionId: SidecarStorageMoveDirectionEnclave, To: &SidecarStorageMovePlace{Key: "b", Name: "Cloud", Enclave: true, EndsAtMillis: 7}, CanStart: true},
+			lines: []string{"title storage_device_row", "storage_device_offer_enclave_keep_on", "storage_device_offer_enclave_restart",
+				"caution storage_device_offer_enclave", "caution storage_device_offer_enclave_locks",
+				"caution storage_device_offer_enclave_two_devices", "caution storage_device_offer_enclave_ends", "storage_home_offer_proof"},
+			buttons: []string{"start", "open_devices", "open_export", "leave"},
 		},
 		{
 			// out of a cloud computer: it comes here first, and one yes is enough
@@ -90,6 +99,20 @@ func TestStorageMoveWordsBeforeTheYes(t *testing.T) {
 			lines, buttons := testMoveWords(c.move)
 			connect.AssertEqual(t, c.lines, lines)
 			connect.AssertEqual(t, c.buttons, buttons)
+			// a day by which the storage has to leave again is a question of its own, with the day in it
+			asked, endsMillis := []string{}, int64(0)
+			if c.move.To != nil {
+				endsMillis = c.move.To.EndsAtMillis
+			}
+			for _, line := range c.move.Buttons.Get(0).ConfirmLines.getAll() {
+				asked = append(asked, line.WordId)
+				connect.AssertEqual(t, endsMillis, line.AtMillis)
+			}
+			want := []string{}
+			if 0 < endsMillis {
+				want = []string{"storage_device_offer_enclave_ends_title", "storage_device_offer_enclave_ends"}
+			}
+			connect.AssertEqual(t, want, asked)
 		})
 	}
 	for _, c := range []struct {
