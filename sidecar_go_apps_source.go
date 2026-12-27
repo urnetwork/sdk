@@ -2,11 +2,8 @@
 
 package sdk
 
-// sidecar_go_apps_source.go -- the Go apps where no core answers for them.
-//
-// TODO This isn't available yet: a daemon answers nothing of Go apps. Once it does
-// (DESIGN-COMPUTE.md §58.5 and §58.6), its calls stand in for sidecarGoAppsCore's.
-// Until then every read says so, and nothing can be asked for.
+// sidecar_go_apps_source.go -- the Go apps where neither a core nor a daemon answers for
+// them: every read says so, and nothing can be asked for.
 
 import (
 	"context"

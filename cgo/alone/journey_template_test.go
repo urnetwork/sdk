@@ -6,7 +6,7 @@ package alone
 // repositories, refused, installed, its checks and its report read, and an update of it taken.
 //
 // A template runs in a cloud computer of the person's own, and none gets to run in the server of these journeys (world_computers_test.go).
-// The page of ur.io installs none, and says "This isn't available yet." in place of the plan (D-UI-131).
+// Every app installs one by the same steps, and so does the page of ur.io, in its Worker.
 
 import (
 	"strings"

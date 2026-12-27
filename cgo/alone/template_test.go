@@ -17,7 +17,7 @@ import (
 // journeys gives none: what runs inside of one needs a machine of its own.
 const computerRuns = "runs"
 
-// In place of a review or an install that nobody can make yet (D-UI-131).
+// What a core without the part for it says in place of a review or an install. No app has such a core.
 const notYet = "not_yet"
 
 // A repository of the network's own: what a template and an agent know it by.
