@@ -35,10 +35,13 @@ type testTeamJoinSource struct {
 	joined        []string
 	joinErr       error
 	waits         bool
-	opened        []string
-	openErr       error
-	secret        *sidecarTeamSecret
-	delay         time.Duration
+	// the network this device is signed in to, and the Team that a refusal names
+	here    string
+	refuses *sidecarTeamJoined
+	opened  []string
+	openErr error
+	secret  *sidecarTeamSecret
+	delay   time.Duration
 }
 
 func newTestTeamJoinSource() *testTeamJoinSource {
@@ -77,9 +80,13 @@ func (self *testTeamJoinSource) join(ctx context.Context, inviteBearer string) (
 		return nil, err
 	}
 	if joinErr != nil {
-		return nil, joinErr
+		return self.refuses, joinErr
 	}
 	return &sidecarTeamJoined{networkId: testTeamNetworkId, role: SidecarTeamRoleAuditor, waitingForSeat: waits}, nil
+}
+
+func (self *testTeamJoinSource) networkId() string {
+	return self.here
 }
 
 func (self *testTeamJoinSource) open(ctx context.Context, networkId string) (*sidecarTeamSecret, error) {
@@ -289,6 +296,25 @@ func TestSidecarTeamJoinJoinsTheTeamShown(t *testing.T) {
 		view.Join("https://ur.io/c#" + shown)
 		if snapshot := view.shown(); !slices.Equal(source.joined, []string{shown}) || snapshot.StateId != SidecarTeamStepDone {
 			t.Fatalf("the one shown joined %v: %s", source.joined, sidecarTestJson(t, snapshot))
+		}
+	})
+}
+
+// An invitation of the Team that the person is in already opens nothing: they would only be signed out and in again.
+func TestSidecarTeamJoinOfThisTeam(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamJoinSource()
+		source.here = testTeamNetworkId
+		view := openTestTeamJoinView(t, ownerCtx, source)
+		view.SetInvite(testTeamInvite(7))
+		view.shown()
+		view.Join(testTeamInvite(7))
+		if snapshot := view.shown(); snapshot.StateId != SidecarTeamStepFailed || snapshot.ErrorId != SidecarTeamErrorInviteHere {
+			t.Fatalf("joined this Team: %s", sidecarTestJson(t, snapshot))
+		}
+		view.OpenTeam()
+		if snapshot := view.shown(); len(source.opened) != 0 || snapshot.Opening != nil {
+			t.Fatalf("opened %v: %s", source.opened, sidecarTestJson(t, snapshot))
 		}
 	})
 }

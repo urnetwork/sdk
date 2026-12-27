@@ -13,7 +13,9 @@ import (
 
 // The person gives their network another name. One that somebody has stays theirs.
 func TestJourneyRenamesTheNetwork(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		before := app.NetworkName()
 		other := app.Beside(app.next())
@@ -25,7 +27,7 @@ func TestJourneyRenamesTheNetwork(t *testing.T) {
 		if now := app.NetworkName(); now != before {
 			t.Fatalf("%s lost the network's name: %s", app.Name, now)
 		}
-		name := "harbor-" + strings.ToLower(app.Name) + strings.TrimPrefix(before, "dana")
+		name := "harbor-" + strings.TrimPrefix(before, "dana")
 		if said := app.RenameNetwork(name); said != "" {
 			t.Fatalf("%s doesn't take %s: %s", app.Name, name, said)
 		}
@@ -39,7 +41,9 @@ func TestJourneyRenamesTheNetwork(t *testing.T) {
 // A server on the person's computer is listed in Bridge on each of their devices, with the label they gave it, until they
 // hide it. ur opens and closes a port at an address of the network itself.
 func TestJourneyShowsAPort(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()
@@ -82,7 +86,9 @@ func TestJourneyShowsAPort(t *testing.T) {
 // BR4 and TM6: a colleague's server is closed to the Owner until they add the one rule that opens it, and closed again once
 // they take it away. In each app the Owner reads which rule that is; ur names it itself.
 func TestJourneyOpensAPort(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside("linux")
 		app.TakeIn(member, "member")
@@ -115,7 +121,9 @@ func TestJourneyOpensAPort(t *testing.T) {
 // ST7 to ST13: a network whose device holds its storage pays for a plan with ours, and moves there. What it had is there after
 // it, on this device and on the next.
 func TestJourneyMovesItsStorage(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUpWithCode()
 		app.MakeRepository("recipes")

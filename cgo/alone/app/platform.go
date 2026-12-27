@@ -81,6 +81,41 @@ func (self *keyStore) DeleteSecret(name string) int32 {
 	return sdk.SidecarKeyStoreOk
 }
 
+// See sdk.SidecarForwardKeyStore: files of its own under a key of Android's Keystore (AndroidForwardKeyStore.kt).
+type forwardKeys struct {
+	*vault
+}
+
+func newForwardKeys(directory string) (*forwardKeys, error) {
+	vault, err := newVault(directory)
+	return &forwardKeys{vault: vault}, err
+}
+
+func (self *forwardKeys) PutSecret(name string, valueBase64 string) int32 {
+	if err := self.put(name, []byte(valueBase64)); err != nil {
+		return sdk.SidecarForwardKeyStoreFailed
+	}
+	return sdk.SidecarForwardKeyStoreOk
+}
+
+func (self *forwardKeys) GetSecret(name string) *sdk.SidecarForwardSecret {
+	value, err := os.ReadFile(self.path(name))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return &sdk.SidecarForwardSecret{Status: sdk.SidecarForwardSecretAbsent}
+	case err != nil:
+		return &sdk.SidecarForwardSecret{Status: sdk.SidecarForwardSecretFailed}
+	}
+	return &sdk.SidecarForwardSecret{Status: sdk.SidecarForwardSecretPresent, ValueBase64: string(value)}
+}
+
+func (self *forwardKeys) DeleteSecret(name string) int32 {
+	if err := os.Remove(self.path(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return sdk.SidecarForwardKeyStoreFailed
+	}
+	return sdk.SidecarForwardKeyStoreOk
+}
+
 // See sdk.LocalStateSealer: the Mac's Keychain, which holds the key that seals the app's own sign-in.
 type sealer struct {
 	*vault
@@ -221,4 +256,17 @@ func openSafetyCheck() (sdk.SidecarSafetyClassifierHost, error) {
 		return nil, err
 	}
 	return sdk.NewSidecarSafetyChecker(filepath.Join(filepath.Dir(program), "libonnxruntime.so"), 0)
+}
+
+// The memory of a person's phone or Mac.
+const deviceMemoryByteCount = 8 * 1024 * mib
+
+// The library of the engine for models of the device, which lies in the app's bundle: here beside the program, from ../engine.
+// apple SidecarLocalEngine.swift, android SidecarLocalEngine.kt, whose own process for the engine is a part of the platform.
+func openLocalEngine() (sdk.SidecarLocalInferenceHost, error) {
+	program, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return sdk.NewSidecarLocalEngine(filepath.Join(filepath.Dir(program), "liblitert-lm.so"), deviceMemoryByteCount)
 }

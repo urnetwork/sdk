@@ -144,6 +144,23 @@ func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan, edits []*sidecarTea
 		conflict:  len(read.Conflicts) != 0, departed: read.Departed, effectCount: read.EffectCount, repoCount: int64(read.RepoCount),
 		addresses: sidecarTeamAddressMovesOf(read.AddressMoves),
 	}
+	for _, repo := range read.Repos {
+		if repo != nil {
+			plan.repos = append(plan.repos, &SidecarTeamRulesRepo{
+				RepoId: repo.RepoId.String(), AddedCount: int64(repo.AddedCount), RemovedCount: int64(repo.RemovedCount), UnseatedCount: int64(repo.UnseatedCount),
+			})
+		}
+	}
+	for _, check := range read.EnclaveChecks {
+		if check == nil {
+			continue
+		}
+		for _, name := range check.Dst {
+			if !slices.Contains(plan.closedEnclaves, name) {
+				plan.closedEnclaves = append(plan.closedEnclaves, name)
+			}
+		}
+	}
 	for _, change := range read.Changes {
 		if change == nil {
 			continue
@@ -421,6 +438,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			access.devices = append(access.devices, &sidecarTeamAccessDevice{
 				id: sidecarTeamAccessIdOf(&device.SidecarId), memberId: sidecarTeamAccessIdOf(device.MemberId), sponsorId: sidecarTeamAccessIdOf(device.SponsorId),
 				name: device.Name, tags: device.Tags, ephemeral: device.Ephemeral, address: device.Address, state: device.State,
+				letIn: sidecarDeviceLetInOf(device.LetIn),
 			})
 		}
 	}
@@ -507,6 +525,7 @@ func sidecarTeamRightsPlanOf(read *sidecar.SidecarRightsPlan, asked *sidecarTeam
 	return &sidecarTeamRightsPlan{
 		digest: read.Digest, before: read.Before, after: read.After, people: sidecarTeamRightsMovedOf(read.People),
 		signaturesNeeded: int64(read.Needed), needsOwner: read.NeedsOwner, replaces: len(read.Waiting) != 0,
+		followsGroup: read.FollowsGroup,
 	}, nil
 }
 

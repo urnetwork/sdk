@@ -13,6 +13,7 @@ import (
 )
 
 func TestJourneyRestoresFromAnExport(t *testing.T) {
+	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
 		words := app.SetUpWithCode()
@@ -26,7 +27,7 @@ func TestJourneyRestoresFromAnExport(t *testing.T) {
 		app.Export(export)
 		app.Lose()
 
-		back := app.Beside(app.Name)
+		back := app.Beside(app.kind)
 		if back.ur != nil {
 			back.takeAccount(app)
 			urRestores(t, back, export, words)
@@ -96,11 +97,12 @@ func TestJourneyRestoresFromAnExport(t *testing.T) {
 // it could be let in by the restored log, so the restore ends with "Create a new code", and until then the storage serves this
 // device alone (decision 1421).
 func TestJourneyRestoresWithAnotherAttemptOpen(t *testing.T) {
+	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
 		words := app.SetUpWithCode()
 		app.MakeRepository("recipes")
-		asks := app.Beside(app.Name)
+		asks := app.Beside(app.kind)
 		asks.SignIn(app)
 		asks.AwaitWaiting()
 		if asks.ur != nil {
@@ -121,7 +123,7 @@ func TestJourneyRestoresWithAnotherAttemptOpen(t *testing.T) {
 		app.Lose()
 		asks.Lose()
 
-		back := app.Beside(app.Name)
+		back := app.Beside(app.kind)
 		if back.ur != nil {
 			back.takeAccount(app)
 			back.UrRestore(export, words)

@@ -198,6 +198,8 @@ type sidecarFeedMessage struct {
 	trust    string
 	// its sender is who it says
 	verified bool
+	// what verifies its sender was not read yet: a later read may show it verified
+	senderUnread bool
 	// "" for every agent
 	toName  string
 	subject string
@@ -216,14 +218,25 @@ type sidecarFeedThread struct {
 	id       string
 	closed   bool
 	messages []sidecarFeedMessage
+	// of a read: the messages that aren't of the sender they name
+	refusedIds []string
 	// how many after the first one were let go of
 	droppedCount int
 }
 
-// Whether message was new to the thread, which holds messageCount at the most.
+// Whether message changed the thread, which holds messageCount at the most. One it holds stays as it was first shown,
+// but for one whose sender was not read, which gives way to a read that has the sender.
 func (self *sidecarFeedThread) add(message sidecarFeedMessage, messageCount int) bool {
+	if held := slices.IndexFunc(self.messages, func(held sidecarFeedMessage) bool { return held.id == message.id }); 0 <= held {
+		if !self.messages[held].senderUnread || message.senderUnread {
+			return false
+		}
+		self.messages[held] = message
+		slices.SortFunc(self.messages, compareSidecarFeedMessages)
+		return true
+	}
 	i, held := slices.BinarySearchFunc(self.messages, message, compareSidecarFeedMessages)
-	if held || slices.ContainsFunc(self.messages, func(held sidecarFeedMessage) bool { return held.id == message.id }) {
+	if held {
 		return false
 	}
 	if 0 < self.droppedCount && i == 1 {
@@ -237,6 +250,11 @@ func (self *sidecarFeedThread) add(message sidecarFeedMessage, messageCount int)
 		self.droppedCount += 1
 	}
 	return true
+}
+
+// Takes the message of id away, once what verifies its sender was read and says that it isn't theirs.
+func (self *sidecarFeedThread) refuse(id string) {
+	self.messages = slices.DeleteFunc(self.messages, func(held sidecarFeedMessage) bool { return held.id == id && held.senderUnread })
 }
 
 func (self *sidecarFeedThread) atMillis() int64 {

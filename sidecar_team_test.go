@@ -14,12 +14,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/base32"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -173,8 +173,9 @@ type testTeamCore struct {
 	joinsTaken [][]*sidecar.SidecarMemberJoin
 	joined     *sidecar.SidecarJoinState
 	// the config's auth key names, nil for a core that files none, and what filing one answers
-	keyNames   map[sidecar.Id]string
-	keyNameErr error
+	keyNames       map[sidecar.Id]string
+	keyNameErr     error
+	keyDelegations map[sidecar.Id][]byte
 	// why no key can be pre-approved, the bundle's text a pre-approval joins, and its failure
 	preApprovalErr error
 	bundle         string
@@ -370,10 +371,14 @@ func (self *testTeamCore) savePolicy(ctx context.Context, request *sidecar.AclPo
 	return nil, errSidecarTeamNoCore
 }
 
-func (self *testTeamCore) authKeyNames(ctx context.Context) map[sidecar.Id]string {
+func (self *testTeamCore) authKeyNames(ctx context.Context) map[sidecar.Id]sidecarTeamKeyNamed {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return maps.Clone(self.keyNames)
+	named := map[sidecar.Id]sidecarTeamKeyNamed{}
+	for authKeyId, name := range self.keyNames {
+		named[authKeyId] = sidecarTeamKeyNamed{name: name, delegationId: self.keyDelegations[authKeyId]}
+	}
+	return named
 }
 
 func (self *testTeamCore) authKeyNameRefusal(ctx context.Context) error {
@@ -385,7 +390,7 @@ func (self *testTeamCore) authKeyNameRefusal(ctx context.Context) error {
 	return nil
 }
 
-func (self *testTeamCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
+func (self *testTeamCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, delegationId []byte, name string) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.calls = append(self.calls, "name "+authKeyId.String()+" "+name)
@@ -395,10 +400,13 @@ func (self *testTeamCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id,
 	if self.keyNames[authKeyId] = name; name == "" {
 		delete(self.keyNames, authKeyId)
 	}
+	if len(delegationId) != 0 {
+		self.keyDelegations = map[sidecar.Id][]byte{authKeyId: delegationId}
+	}
 	return nil
 }
 
-func (self *testTeamCore) preApprovalRefusal(tagIds []sidecar.Id) error {
+func (self *testTeamCore) preApprovalRefusal(ctx context.Context, tagIds []sidecar.Id) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.preApprovalErr
@@ -414,7 +422,7 @@ func (self *testTeamCore) preApproveAuthKey(ctx context.Context, args *sidecar.P
 	return args.AuthKey + "#" + self.bundle, teamTestDelegationId(1), nil
 }
 
-func (self *testTeamCore) preApprovals() []*sidecar.DelegationState {
+func (self *testTeamCore) preApprovals(ctx context.Context) []*sidecar.DelegationState {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return slices.Clone(self.delegations)
@@ -1253,6 +1261,12 @@ func TestSidecarTeamPlansAndRemovesAnIdp(t *testing.T) {
 			open.ReauthDeadlineMillis != time.Date(2026, time.December, 7, 12, 0, 0, 0, time.UTC).UnixMilli() || over.Access != "over" || over.Email != "" {
 			t.Fatalf("the members: %s", answerJson)
 		}
+		// as the page of the sign-in shows it
+		shown := sidecarTeamProviderEffectOf(answer).snapshot()
+		if shown.OpenCount != 2 || shown.BoundedCount != 0 || shown.OverCount != 1 || !shown.HasMoreOpen || !shown.EndsSync || shown.Open.Len() != 1 ||
+			*shown.Open.Get(0) != (SidecarTeamOpenPerson{MemberId: teamTestOtherMemberId, Email: "priya@team-test.example", RoleId: SidecarTeamRoleMember}) {
+			t.Fatalf("shown as %+v", shown)
+		}
 	}
 	server.take()
 
@@ -1462,7 +1476,7 @@ func TestSidecarTeamAuthKeyNameStaysInTheConfig(t *testing.T) {
 	connect.AssertEqual(t, answer["ok"], true)
 	connect.AssertEqual(t, answer["auth_key"], "ur-authkey-testbearer")
 	connect.AssertEqual(t, answer["name_unsaved"], nil)
-	connect.AssertEqual(t, core.authKeyNames(t.Context())[keyId], keyName)
+	connect.AssertEqual(t, core.authKeyNames(t.Context())[keyId].name, keyName)
 	sent := 0
 	for _, request := range server.take() {
 		if request.method+" "+request.path == "POST /network/auth-keys" {
@@ -1568,8 +1582,7 @@ func TestSidecarTeamPreApprovedKeyCarriesItsBundle(t *testing.T) {
 	}{
 		{err: fmt.Errorf("%w: no such tag of yours", sidecar.ErrPreApprovalRefused), code: sidecarTeamCodeRefused},
 		{err: sidecar.ErrPreApprovalUnavailable, code: sidecarTeamCodeError},
-		{err: (&sidecarTeamRemoteCore{}).preApprovalRefusal(nil), code: sidecarTeamCodeNotBuilt},
-		{err: (&sidecarTeamNoCore{}).preApprovalRefusal(nil), code: sidecarTeamCodeClosed},
+		{err: (&sidecarTeamNoCore{}).preApprovalRefusal(t.Context(), nil), code: sidecarTeamCodeClosed},
 	} {
 		core.preApprovalErr = refused.err
 		answer := teamTestAnswerOf(t)(team.CreateAuthKey(create))
@@ -1683,7 +1696,6 @@ func TestSidecarTeamRevokesAPreApprovedKeysDelegation(t *testing.T) {
 func TestSidecarTeamRemoteCoreEndsADelegation(t *testing.T) {
 	daemon := &testAuthFeaturesDaemon{replies: map[string]any{sidecarControlMethodAdminDelegationRevoke: map[string]any{}}}
 	core := &sidecarTeamRemoteCore{remote: daemon}
-	connect.AssertEqual(t, len(core.preApprovals()), 0)
 	pending, err := core.endPreApproval(context.Background(), teamTestDelegationId(1))
 	if err != nil || pending {
 		t.Fatal(pending, err)

@@ -162,10 +162,12 @@ type SidecarStorageBringBackSnapshot struct {
 	HasRoom       bool  `json:"has_room"`
 
 	// what the buttons may do
-	CanPick   bool `json:"can_pick"`
-	CanOpen   bool `json:"can_open"`
-	CanBring  bool `json:"can_bring"`
-	CanCancel bool `json:"can_cancel"`
+	CanPick bool `json:"can_pick"`
+	// "Use the copy on this device": it has changes that the storage doesn't have (CheckCopy)
+	CanPickCopy bool `json:"can_pick_copy"`
+	CanOpen     bool `json:"can_open"`
+	CanBring    bool `json:"can_bring"`
+	CanCancel   bool `json:"can_cancel"`
 	// a bringing that stopped, or a checked file, is let go of: what came in already stays
 	CanGiveUp bool `json:"can_give_up"`
 	CanDone   bool `json:"can_done"`
@@ -192,6 +194,8 @@ type sidecarStorageBringBackSource interface {
 	sidecarStorageAskedSource[sidecar.StorageBringBackPage]
 	// begins the check of what the person picked, and answers once it began
 	check(ctx context.Context, file string) (*SidecarResult, error)
+	// the same with this device's own full copy
+	checkCopy(ctx context.Context) (*SidecarResult, error)
 	// opens it with the person's words, and erases them
 	open(ctx context.Context, code *sidecar.RecoveryCode) (*SidecarResult, error)
 	// chooses the rows of keys, or lets them go
@@ -252,6 +256,19 @@ func (self *SidecarStorageBringBackViewController) Check(file string) {
 			return self.source.check(ctx, file)
 		})
 	})
+}
+
+// Checks this device's own full copy in place of picked files. All that follows is as with an export, and the copy stays.
+func (self *SidecarStorageBringBackViewController) CheckCopy() {
+	self.do(func() {
+		self.act(SidecarStorageBringBackActCheck, "", sidecarStorageBringBackPicksCopy, func(ctx context.Context) (*SidecarResult, error) {
+			return self.source.checkCopy(ctx)
+		})
+	})
+}
+
+func sidecarStorageBringBackPicksCopy(reading *sidecar.StorageBringBackPage) bool {
+	return reading.CanPickCopy && sidecarStorageBringBackPicks(reading)
 }
 
 func sidecarStorageBringBackPicks(reading *sidecar.StorageBringBackPage) bool {
@@ -401,12 +418,13 @@ func (self *SidecarStorageBringBackViewController) GetSnapshotSince(version int6
 		FreeByteCount:  reading.FreeByteCount,
 		HasRoom:        sidecarStorageBringBackFits(reading),
 
-		CanPick:   mayAct && sidecarStorageBringBackPicks(reading),
-		CanOpen:   mayAct && reading.Stage == sidecar.StorageBringBackWords,
-		CanBring:  mayAct && sidecarStorageBringBackBrings(reading),
-		CanCancel: mayAct && sidecarStorageBringBackCancels(reading),
-		CanGiveUp: mayAct && sidecarStorageBringBackGivesUp(reading),
-		CanDone:   mayAct && reading.Stage == sidecar.StorageBringBackDone,
+		CanPick:     mayAct && sidecarStorageBringBackPicks(reading),
+		CanPickCopy: mayAct && sidecarStorageBringBackPicksCopy(reading),
+		CanOpen:     mayAct && reading.Stage == sidecar.StorageBringBackWords,
+		CanBring:    mayAct && sidecarStorageBringBackBrings(reading),
+		CanCancel:   mayAct && sidecarStorageBringBackCancels(reading),
+		CanGiveUp:   mayAct && sidecarStorageBringBackGivesUp(reading),
+		CanDone:     mayAct && reading.Stage == sidecar.StorageBringBackDone,
 
 		DoneByteCount:  min(reading.Progress.DoneByteCount, reading.Progress.ByteCount),
 		TotalByteCount: reading.Progress.ByteCount,

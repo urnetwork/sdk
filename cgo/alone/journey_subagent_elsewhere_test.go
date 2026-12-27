@@ -14,7 +14,9 @@ import (
 // Claude Code on the person's computer asks for a run on another of their computers. Nothing reaches the other one before the
 // person's yes, which names the task. After it the same call starts the run, whose answer comes back to Claude Code.
 func TestJourneyAnAgentStartsWorkOnAnotherDevice(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()

@@ -261,8 +261,12 @@ func (self *sidecarTeamNoSource) renewSecret(ctx context.Context, providerId str
 	return errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) removeProvider(ctx context.Context, providerId string) error {
-	return errSidecarTeamNotBuilt()
+func (self *sidecarTeamNoSource) planRemoveProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) removeProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error) {
+	return nil, errSidecarTeamNotBuilt()
 }
 
 func (self *sidecarTeamNoSource) setRequired(ctx context.Context, required bool) error {

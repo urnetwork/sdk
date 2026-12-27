@@ -98,7 +98,8 @@ type SidecarStorageLine struct {
 	// {count}, which also chooses the plural
 	Count int64 `json:"count"`
 	// {device} and {name}: written by a person, so text only and isolated. "" for a device
-	// without a name, whose text is remote_harnesses_unnamed
+	// without a name, whose text is remote_harnesses_unnamed. {place} is where the move comes
+	// from (SidecarStorageMove.From)
 	Name string `json:"name"`
 	// {names}, joined as the platform joins a list, each as Name
 	Names *StringList `json:"names"`
@@ -347,20 +348,22 @@ func sidecarMoveIsOwn(directionId string) bool {
 
 // A device that can hold the storage, as the core names it.
 type sidecarMigrationPlace struct {
-	ClientId  *Id    `json:"client_id"`
-	Name      string `json:"name,omitempty"`
-	This      bool   `json:"this,omitempty"`
-	Phone     bool   `json:"phone,omitempty"`
-	Browser   bool   `json:"browser,omitempty"`
-	Enclave   bool   `json:"enclave,omitempty"`
-	Blocked   string `json:"blocked,omitempty"`
-	HeardAtMs int64  `json:"heard_at_ms,omitempty"`
+	ClientId *Id    `json:"client_id"`
+	Name     string `json:"name,omitempty"`
+	This     bool   `json:"this,omitempty"`
+	Phone    bool   `json:"phone,omitempty"`
+	Browser  bool   `json:"browser,omitempty"`
+	Enclave  bool   `json:"enclave,omitempty"`
+	// the move makes it an admin of what only the person's other devices administer
+	JoinsAdmins bool   `json:"joins_admins,omitempty"`
+	Blocked     string `json:"blocked,omitempty"`
+	HeardAtMs   int64  `json:"heard_at_ms,omitempty"`
 }
 
 func (self *sidecarMigrationPlace) place() *SidecarStorageMovePlace {
 	place := sidecarMovePlaceOf(SidecarStorageStoreNetwork, self.ClientId, self.Name)
 	place.ThisDevice, place.Phone, place.Browser, place.Enclave = self.This, self.Phone, self.Browser, self.Enclave
-	place.BlockedId, place.HeardAtMillis = self.Blocked, self.HeardAtMs
+	place.JoinsAdmins, place.BlockedId, place.HeardAtMillis = self.JoinsAdmins, self.Blocked, self.HeardAtMs
 	return place
 }
 
@@ -543,4 +546,12 @@ func (self *SidecarStorageMoveViewController) Press(planVersion int64, key strin
 	case SidecarStorageActionGoOnWithout:
 		self.GoOnWithout(planVersion)
 	}
+}
+
+// Unix milliseconds, 0 for the zero time.
+func sidecarMillisOf(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
 }

@@ -117,7 +117,9 @@ func (self *App) RemoveOwnKey(name string) {
 
 // T60, DESIGN-THIRD-PASS 56.6. The network has no compute balance here, so nothing but the key could have paid.
 func TestJourneyLimitsAKeyOfItsOwn(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()

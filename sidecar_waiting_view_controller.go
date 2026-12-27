@@ -506,7 +506,7 @@ func (self *SidecarWaitingViewController) GetSnapshot() *SidecarWaitingSnapshot 
 	if snapshot.SafetyNumber = sidecarSafetyNumberLines(state.read.safetyNumber); snapshot.SafetyNumber != "" {
 		snapshot.UrCommand = "ur approve device " + state.read.sidecarId
 	}
-	snapshot.HasOldDevice = state.read.hasOldDevice
+	snapshot.HasOldDevice, snapshot.KeyRefused = state.read.hasOldDevice, state.read.waiting.KeyRefused
 	snapshot.ById = sidecarWaitingById(state.read.waiting.Admission)
 	if admission := state.read.waiting.Admission; admission != nil {
 		snapshot.CodeWaitHours, snapshot.CodeNeedsAdmin = int(admission.CodeWait/time.Hour), admission.CodeNeeded

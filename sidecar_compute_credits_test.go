@@ -168,7 +168,12 @@ func TestSidecarComputeViewCredits(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestComputeViewSource()
 		source.creditCount = 45
-		vc, _ := openTestComputeView(ownerCtx, t, source)
+		vc, app := openTestComputeView(ownerCtx, t, source)
+		given := func() []sidecarTestGiven[SidecarComputeViewSnapshot] {
+			app.lock.Lock()
+			defer app.lock.Unlock()
+			return slices.Clone(app.given)
+		}
 		sidecarViewSettle()
 		connect.AssertEqual(t, source.counted("credits"), 0)
 		connect.AssertEqual(t, vc.GetSnapshot().CreditRead.State, SidecarReadLoading)
@@ -177,11 +182,17 @@ func TestSidecarComputeViewCredits(t *testing.T) {
 		snapshot := vc.GetSnapshot()
 		connect.AssertEqual(t, []any{snapshot.CreditRead.State, snapshot.Credits.Len(), source.counted("credits")}, []any{SidecarReadContent, 20, 1})
 		connect.AssertEqual(t, snapshot.Credits.Get(0).Key, testComputeCredit(44).Key)
-		held := snapshot.Version
+		heldCount := len(given())
 		vc.LoadOlderCredits()
 		sidecarViewSettle()
-		// what crosses is the older page alone
-		connect.AssertEqual(t, vc.GetSnapshotSince(held).Credits.Len(), 20)
+		// What crosses to the app is the older page alone, in however many snapshots. It is the app that is looked at: a
+		// controller has one reader, and forgets what a second one held once the first has something newer.
+		crossed := 0
+		for _, one := range given()[heldCount:] {
+			crossed += one.snapshot.Credits.Len()
+			connect.AssertEqual(t, one.snapshot.CreditList.Reset, false)
+		}
+		connect.AssertEqual(t, crossed, 20)
 		vc.LoadOlderCredits()
 		sidecarViewSettle()
 		snapshot = vc.GetSnapshot()

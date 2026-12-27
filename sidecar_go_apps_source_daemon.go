@@ -43,11 +43,13 @@ func newSidecarGoAppsDaemon(owner *Sidecar) sidecarGoAppsCore {
 	return &sidecarGoAppsDaemon{remote: remote}
 }
 
+// What a daemon of an earlier version, which has no Go apps, answers every read and act.
+var errSidecarGoAppsDaemonOlder = errSidecarViewUpdateRequired()
+
 // The answer, or why the daemon did nothing as the core's own error.
 func sidecarGoAppsDaemonAnswer(reply *sidecar.DaemonGoAppsReply, err error) (*sidecar.DaemonGoAppsReply, error) {
 	if err := sidecarRemoteError(err); errors.Is(err, errSidecarRemoteNoMethod) {
-		// a daemon of an earlier version, which has no Go apps
-		return nil, sidecar.ErrGoAppNoEngine
+		return nil, errSidecarGoAppsDaemonOlder
 	} else if err != nil {
 		return nil, err
 	}
@@ -122,7 +124,7 @@ func (self *sidecarGoAppsDaemon) Follow(changed func(key string, logOnly bool)) 
 				return &sidecar.DaemonGoAppsWatchParams{Network: network, Cursor: cursor}
 			})
 			switch {
-			case ctx.Err() != nil || errors.Is(err, sidecar.ErrGoAppNoEngine):
+			case ctx.Err() != nil || errors.Is(err, errSidecarGoAppsDaemonOlder):
 				return
 			case err != nil:
 				if sidecarViewWait(ctx, retryWait) != nil {
@@ -167,14 +169,14 @@ func (self *sidecarGoAppsDaemon) Page(ctx context.Context, key string) (*sidecar
 	return reply.Page, nil
 }
 
-func (self *sidecarGoAppsDaemon) Log(ctx context.Context, key string, deviceId *sidecar.Id, search string, beforeSeq uint64, limit int) ([]*sidecar.GoAppLogLine, bool, error) {
+func (self *sidecarGoAppsDaemon) LogPage(ctx context.Context, args *sidecar.GoAppLogArgs) (*sidecar.GoAppLogPage, error) {
 	reply, err := self.call(ctx, sidecar.DaemonMethodGoAppsLog, false, func(network string) any {
-		return &sidecar.DaemonGoAppsLogParams{Network: network, Key: key, DeviceId: deviceId, Search: search, BeforeSeq: beforeSeq, Limit: limit}
+		return &sidecar.DaemonGoAppsLogParams{Network: network, Key: args.Key, DeviceId: args.DeviceId, Search: args.Search, BeforeSeq: args.BeforeSeq, Limit: args.Limit}
 	})
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	return reply.Lines, reply.More, nil
+	return &sidecar.GoAppLogPage{Lines: reply.Lines, More: reply.More, AsOfMillis: reply.AsOfMillis}, nil
 }
 
 func (self *sidecarGoAppsDaemon) New(ctx context.Context, name string) (string, error) {
@@ -288,7 +290,7 @@ func (self *sidecarGoAppsDaemon) Places(ctx context.Context, key string) (*sidec
 
 // RunOn asks again until the other device started it or did not. The check is not
 // used: the daemon asks for what it needs by itself.
-func (self *sidecarGoAppsDaemon) RunOn(ctx context.Context, key string, deviceId sidecar.Id, digest string, check sidecar.SidecarPresenceCheck) error {
+func (self *sidecarGoAppsDaemon) RunOn(ctx context.Context, key string, deviceId sidecar.Id, digest string, permissionKeys []string, check sidecar.SidecarPresenceCheck) error {
 	var poll *sidecarHarnessRemotePoll
 	defer func() {
 		if poll != nil {
@@ -297,7 +299,7 @@ func (self *sidecarGoAppsDaemon) RunOn(ctx context.Context, key string, deviceId
 	}()
 	for {
 		reply, err := self.wait(ctx, &poll, sidecar.DaemonMethodGoAppsRunOn, func(network string) any {
-			return &sidecar.DaemonGoAppsRunOnParams{Network: network, Key: key, DeviceId: deviceId, Digest: digest}
+			return &sidecar.DaemonGoAppsRunOnParams{Network: network, Key: key, DeviceId: deviceId, Digest: digest, PermissionKeys: permissionKeys}
 		})
 		if err != nil || !reply.Waiting {
 			return err

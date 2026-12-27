@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -28,29 +29,39 @@ import (
 // How long a journey waits for one thing.
 const waitTimeout = 3 * time.Minute
 
-// An app, and the program that stands for it. No app is left out of a journey: one without its program fails.
+// An app as people get it, and the program that stands for it. No app is left out of a journey: one without its program fails.
 type appKind struct {
-	name    string
+	// android and mac are the builds from our own site, android-play and mac-store those that a store sells
+	name string
+	// what a journey calls it, the same for both builds: App.Name
+	app     string
 	program string
 }
 
 var appKinds = []appKind{
-	{name: "ios", program: "app-ios"},
-	{name: "android", program: "app-android"},
-	{name: "mac", program: "app-mac"},
-	{name: "windows", program: "app-desktop"},
-	{name: "linux", program: "app-desktop"},
+	{name: "ios", app: "ios", program: "app-ios"},
+	{name: "android", app: "android", program: "app-android"},
+	{name: "android-play", app: "android", program: "app-android"},
+	{name: "mac", app: "mac", program: "app-mac"},
+	{name: "mac-store", app: "mac", program: "app-mac"},
+	{name: "windows", app: "windows", program: "app-desktop"},
+	{name: "linux", app: "linux", program: "app-desktop"},
 	// the page's Worker in a real Chromium (browser/page.mjs)
-	{name: "browser", program: "app-browser"},
-	{name: "ur", program: "ur"},
+	{name: "browser", app: "browser", program: "app-browser"},
+	{name: "ur", app: "ur", program: "ur"},
+}
+
+// The app on an empty device with nobody signed in, not started yet. home is where its person lives.
+func (self appKind) on(t *testing.T, world *World, home string) *App {
+	return &App{t: t, Name: self.app, kind: self.name, world: world, directory: t.TempDir(), home: home,
+		program: filepath.Join(os.Getenv(programsEnv), self.program), Person: func(ask Ask) bool { return true }}
 }
 
 // Runs journey in every app, each with an empty device and no account yet.
 func forEachApp(t *testing.T, journey func(t *testing.T, app *App)) {
 	for _, kind := range appKinds {
 		t.Run(kind.name, func(t *testing.T) {
-			app := &App{t: t, Name: kind.name, world: openWorld(t), directory: t.TempDir(),
-				home: newHome(), program: filepath.Join(os.Getenv(programsEnv), kind.program), Person: func(ask Ask) bool { return true }}
+			app := kind.on(t, openWorld(t), newHome())
 			app.start()
 			t.Cleanup(app.end)
 			journey(t, app)
@@ -63,6 +74,8 @@ type App struct {
 	t *testing.T
 	// ios, android, mac, windows, linux, browser or ur
 	Name string
+	// its build, one of appKinds' names
+	kind string
 	// Answers a prompt of the platform's: yes, unless a journey sets another person.
 	Person func(ask Ask) bool
 	// Goes to the page that the app opens in the person's browser: back is the address by which it returns to the app, "" where
@@ -136,6 +149,8 @@ type process struct {
 	stdin   io.WriteCloser
 	ended   chan struct{}
 	err     error
+	// it was asked what holds in it (process_test.go)
+	isAsked atomic.Bool
 
 	stateLock sync.Mutex
 	lastId    int64
@@ -176,7 +191,7 @@ func (self *App) start() {
 		self.startUr()
 		return
 	}
-	config, err := json.Marshal(map[string]any{"app": self.Name, "directory": self.directory, "host_name": self.world.HostName,
+	config, err := json.Marshal(map[string]any{"app": self.Name, "start": self.kind, "directory": self.directory, "host_name": self.world.HostName,
 		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl, "testing": self.testing, "behind": self.behind})
 	if err != nil {
 		self.t.Fatal(err)
@@ -292,6 +307,7 @@ var accountSignInPages = map[string]bool{"Team": true, "TeamPeople": true, "Team
 
 func (self *App) must(request *request) json.RawMessage {
 	self.t.Helper()
+	self.requireOwnProcess()
 	asks := accountOps[request.Op] || request.Op == "open" && accountSignInPages[request.Name]
 	if asks && (self.Name == "windows" || self.Name == "linux") {
 		self.signInToAccount()
@@ -347,6 +363,7 @@ func (self *App) end() {
 			self.t.Logf("%s shows %v %.4000s", view.name, err, page)
 		}
 		self.t.Logf("the end of the app's log:\n%s", logEnd(self.logPath()))
+		self.keepLog()
 	}
 	if self.ur != nil {
 		self.ur.kill()
@@ -369,6 +386,23 @@ func (self *App) kill() {
 		}
 	}
 	<-self.process.ended
+}
+
+// The app's whole log, where the run asks for those of the journeys that failed.
+func (self *App) keepLog() {
+	folder := os.Getenv(logsEnv)
+	if folder == "" {
+		return
+	}
+	text, err := os.ReadFile(self.logPath())
+	if err == nil {
+		// a journey has several devices, also of one kind
+		name := strings.ReplaceAll(self.t.Name(), "/", "-") + "-" + self.kind + "-" + rand.Text()[:4] + ".log"
+		err = os.WriteFile(filepath.Join(folder, name), text, 0o600)
+	}
+	if err != nil {
+		self.t.Logf("the app's log isn't kept: %v", err)
+	}
 }
 
 func logEnd(path string) string {
@@ -440,7 +474,7 @@ func (self *App) Pay(plan Plan) {
 	self.world.pay(self.t, self.NetworkId, plan)
 }
 
-// How the app itself stands: SidecarAppHostSnapshot or SidecarDaemonSnapshot.
+// How the app itself stands: SidecarAppHostSnapshot, SidecarDesktopHostSnapshot, or the browser's connection.js.
 func (self *App) awaitStanding(what string, is func(standing Snapshot) bool) Snapshot {
 	self.t.Helper()
 	return self.await(what, &request{Op: "standing"}, is)
@@ -453,6 +487,11 @@ func isSetUpDue(standing Snapshot) bool {
 func isOnline(standing Snapshot) bool {
 	return standing.Text("state_id") == "online" && standing.Text("reason_id") == "" ||
 		standing.Text("state") == "ready" && standing.Text("network_start") == "started" && !standing.Bool("waiting")
+}
+
+// The app is not in the network, and offers to be let in (SidecarDaemonReasonNotPaired).
+func isNotPaired(standing Snapshot) bool {
+	return standing.Text("reason_id") == "not_paired" && standing.Text("busy_id") == "" || standing.Text("reason") == "not_paired"
 }
 
 // Waits until the app is in the person's network and works.
@@ -469,9 +508,9 @@ func (self *App) AwaitOnline() {
 func (self *App) awaitSetUpDue() {
 	self.t.Helper()
 	standing := self.awaitStanding("to offer the set-up", func(standing Snapshot) bool {
-		return isSetUpDue(standing) || standing.Text("reason") == "not_paired" && standing.Text("busy") == ""
+		return isSetUpDue(standing) || isNotPaired(standing)
 	})
-	if standing.Text("reason") == "not_paired" {
+	if isNotPaired(standing) {
 		self.must(&request{Op: "act", On: "app", Name: "Pair"})
 		self.awaitStanding("to offer the set-up", isSetUpDue)
 	}
@@ -481,7 +520,7 @@ func (self *App) awaitSetUpDue() {
 func (self *App) OpenWords() (page *View, words []string) {
 	self.t.Helper()
 	standing := self.awaitStanding("to be set up, or to offer it", func(standing Snapshot) bool {
-		return isOnline(standing) || isSetUpDue(standing) || standing.Text("reason") == "not_paired"
+		return isOnline(standing) || isSetUpDue(standing) || isNotPaired(standing)
 	})
 	if !isOnline(standing) {
 		self.awaitSetUpDue()

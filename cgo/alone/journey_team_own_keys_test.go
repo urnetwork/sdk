@@ -153,7 +153,9 @@ func (self *App) startOwnKeyBot() *bot {
 }
 
 func TestJourneySwitchesTheMembersOwnKeys(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		app.StartRules()
 		member := app.Beside(app.colleague())

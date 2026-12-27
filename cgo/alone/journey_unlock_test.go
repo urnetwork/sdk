@@ -6,8 +6,6 @@ package alone
 // person comes back, with what this app alone has for it. DESIGN.md §5.9 (auto-lock, owner decision 284).
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,11 +16,12 @@ const idleTime = 11 * time.Minute
 
 // All apps at once, since each waits.
 func TestJourneyUnlocksAfterAWhile(t *testing.T) {
+	// Alone on its server: its apps stand still beside each other.
 	apps := map[string]*App{}
 	for _, kind := range appKinds {
 		t.Run("before/"+kind.name, func(sub *testing.T) {
-			app := &App{t: sub, Name: kind.name, world: openWorld(sub), directory: t.TempDir(),
-				home: newHome(), program: filepath.Join(os.Getenv(programsEnv), kind.program), Person: func(ask Ask) bool { return true }}
+			app := kind.on(t, openWorld(sub), newHome())
+			app.t = sub
 			app.start()
 			t.Cleanup(func() { app.t = t; app.end() })
 			app.SignUp()
@@ -51,7 +50,9 @@ func TestJourneyUnlocksAfterAWhile(t *testing.T) {
 
 // Its keys are locked as it starts, and ur has a command to lock them at once.
 func TestJourneyUnlocksAtItsStart(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()

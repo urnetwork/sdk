@@ -8,7 +8,6 @@ package sdk
 import (
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -80,6 +79,7 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		JoinStays:       state.JoinStays,
 		CopiesOffered:   state.CopiesOffered,
 		Copies:          state.Copies,
+		CopyStays:       state.CopyStays,
 		Restored:        state.Restored,
 	}
 	if !state.RestoredExport.IsZero() {
@@ -97,14 +97,6 @@ func sidecarIdOf(id *sidecar.Id) *Id {
 		return nil
 	}
 	return newId([16]byte(*id))
-}
-
-// Unix milliseconds, 0 for the zero time.
-func sidecarMillisOf(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.UnixMilli()
 }
 
 // A copy, nil for none.

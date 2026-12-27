@@ -210,6 +210,10 @@ func (self *sidecarStorageBringBackCoreSource) check(ctx context.Context, file s
 	return sidecarStoragePageResult(self.backend.bringBackAct(ctx, &sidecar.StorageBringBackAct{Act: sidecar.StorageBringBackActCheck}, file))
 }
 
+func (self *sidecarStorageBringBackCoreSource) checkCopy(ctx context.Context) (*SidecarResult, error) {
+	return self.act(ctx, sidecar.StorageBringBackActCheckCopy)
+}
+
 func (self *sidecarStorageBringBackCoreSource) open(ctx context.Context, code *sidecar.RecoveryCode) (*SidecarResult, error) {
 	return sidecarStoragePageResult(self.backend.bringBackAct(ctx, &sidecar.StorageBringBackAct{Act: sidecar.StorageBringBackActOpen, Code: code}, ""))
 }
@@ -257,6 +261,10 @@ func (self *sidecarStorageCopiesCoreSource) setCopy(ctx context.Context, sidecar
 		act = sidecar.StorageCopiesActAdd
 	}
 	return sidecarStoragePageResult(self.backend.copiesAct(ctx, &sidecar.StorageCopiesAct{Act: act, SidecarId: &sidecarId}))
+}
+
+func (self *sidecarStorageCopiesCoreSource) deleteCopy(ctx context.Context, sidecarId sidecar.Id) (*SidecarResult, error) {
+	return sidecarStoragePageResult(self.backend.copiesAct(ctx, &sidecar.StorageCopiesAct{Act: sidecar.StorageCopiesActDelete, SidecarId: &sidecarId}))
 }
 
 func (self *sidecarStorageCopiesCoreSource) takeOver(ctx context.Context, sidecarId sidecar.Id, missingMark string) (*SidecarResult, error) {

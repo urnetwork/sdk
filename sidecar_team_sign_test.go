@@ -103,6 +103,41 @@ func TestSidecarTeamSign(t *testing.T) {
 	})
 }
 
+// A second admin reads who loses the role before they can sign that it follows a group, and signs nothing where the groups can't be read.
+func TestSidecarTeamSignNamesWhoLosesTheRole(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source, groups := newTestTeamAccessSource(), newTestTeamGroupsSource()
+		itAdmin := SidecarTeamAccessBuiltIn + ":" + SidecarTeamRoleItAdmin
+		groups.groups.groups[1].roleKey, groups.groups.groups[1].source = itAdmin, SidecarTeamGroupBySignIn
+		groups.groups.losing = map[string][]*sidecarTeamGroupPerson{itAdmin: groups.groups.leaving[:1]}
+		source.policy.proposals = append(source.policy.proposals, &sidecarTeamAccessProposal{
+			id: "proposal-2", change: SidecarTeamChangeRoleFollow, shown: true, maySign: true, completes: true, digest: "it follows", needed: 2, counted: 1,
+			role: SidecarTeamRoleItAdmin, follows: true, followGroup: "IT",
+		})
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		view.groups = groups
+		view.OpenSign("proposal-2")
+		sidecarViewSettle()
+		sign := view.GetSnapshot().Sign
+		if sign == nil || sign.StateId != SidecarTeamStepConfirm || testTeamGroupPersonNames(sign.Losing) != "dee" || !sign.BySignIn {
+			t.Fatalf("the question: %+v", sign)
+		}
+		view.CancelSign(sign.Id)
+		groups.set(func(*testTeamSource) { groups.groupsErr = &sidecarTeamError{code: SidecarTeamErrorFailed} })
+		view.OpenSign("proposal-2")
+		sidecarViewSettle()
+		sign = view.GetSnapshot().Sign
+		if sign == nil || sign.StateId != SidecarTeamStepFailed || sign.ErrorId != SidecarTeamErrorFailed {
+			t.Fatalf("without the groups: %+v", sign)
+		}
+		view.ConfirmSign(sign.Id)
+		sidecarViewSettle()
+		if len(source.signed) != 0 {
+			t.Fatalf("signed %q unread", source.signed)
+		}
+	})
+}
+
 // Each refusal says which, and nothing is signed again by itself.
 func TestSidecarTeamSignRefusals(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

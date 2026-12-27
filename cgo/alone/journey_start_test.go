@@ -10,11 +10,19 @@ import (
 )
 
 func TestJourneyStartOnCommunity(t *testing.T) {
-	forEachApp(t, func(t *testing.T, app *App) { journeyStart(t, app, Community) })
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		journeyStart(t, app, Community)
+	})
 }
 
 func TestJourneyStartOnPro(t *testing.T) {
-	forEachApp(t, func(t *testing.T, app *App) { journeyStart(t, app, Pro) })
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		journeyStart(t, app, Pro)
+	})
 }
 
 func journeyStart(t *testing.T, app *App, plan Plan) {

@@ -27,7 +27,7 @@ func TestSidecarComputePaymentInTheBrowserSurvivesARestart(t *testing.T) {
 		source := newTestComputePlansSource(testComputeCatalog())
 		source.subscribeAnswer = testComputePageAnswer("https://checkout.example/plan")
 		first := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
-		connect.AssertEqual(t, first.vc.SavedState(), "")
+		connect.AssertEqual(t, first.saved(), "")
 		first.vc.Open(SidecarComputeSheetPlans, "search")
 		first.ready(SidecarComputeActPlan)
 		first.vc.Choose("pro")
@@ -36,8 +36,8 @@ func TestSidecarComputePaymentInTheBrowserSurvivesARestart(t *testing.T) {
 		}).Button.OfferId)
 		first.take(SidecarComputeHandoffOpenUrl)
 		first.purchase(SidecarComputePurchaseBrowser)
-		saved := first.vc.SavedState()
-		connect.AssertEqual(t, saved, first.vc.SavedState())
+		saved := first.saved()
+		connect.AssertEqual(t, saved, first.saved())
 		first.vc.Close()
 
 		time.Sleep(5 * time.Minute)
@@ -52,14 +52,14 @@ func TestSidecarComputePaymentInTheBrowserSurvivesARestart(t *testing.T) {
 		snapshot = second.purchase(SidecarComputePurchaseDone)
 		connect.AssertEqual(t, []string{snapshot.Purchase.MoneyMoved, snapshot.Purchase.Plan}, []string{SidecarComputeMoneyUnknown, "pro"})
 		connect.AssertEqual(t, source.counted("subscribe"), 1)
-		connect.AssertEqual(t, second.vc.SavedState(), "")
+		connect.AssertEqual(t, second.saved(), "")
 	})
 }
 
 // An hour later the payment is still waited for, but its sheet does not open
 // over what the person does now. A day later nothing is left of it, and neither
 // is anything of another network or of a text that is not one.
-func TestSidecarComputeSavedPaymentAges(t *testing.T) {
+func TestSidecarComputeKeptPaymentAges(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestComputePlansSource(testComputeCatalog())
 		source.subscribeAnswer = testComputePageAnswer("https://checkout.example/plan")
@@ -67,7 +67,7 @@ func TestSidecarComputeSavedPaymentAges(t *testing.T) {
 		first.vc.Open(SidecarComputeSheetPlans, "enclave")
 		first.vc.Proceed(first.ready(SidecarComputeActPlan).Button.OfferId)
 		first.purchase(SidecarComputePurchaseBrowser)
-		saved := first.vc.SavedState()
+		saved := first.saved()
 
 		other := newTestComputePlansSource(testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) {
 			catalog.networkId = "network-b"
@@ -76,17 +76,21 @@ func TestSidecarComputeSavedPaymentAges(t *testing.T) {
 		sidecarViewSettle()
 		snapshot := elsewhere.vc.GetSnapshot()
 		connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Sheet}, []string{SidecarComputePurchaseNone, SidecarComputeSheetNone})
-		connect.AssertEqual(t, elsewhere.vc.SavedState(), "")
+		connect.AssertEqual(t, elsewhere.saved(), "")
 
 		time.Sleep(time.Hour)
 		later := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
 		connect.AssertEqual(t, later.purchase(SidecarComputePurchaseBrowser).Sheet, SidecarComputeSheetNone)
 
 		time.Sleep(24 * time.Hour)
-		for _, text := range []string{saved, "not a state", "null", `{"payment":{"state":"done"}}`, `{"payment":{"state":"browser","start_millis":1}}`} {
+		for _, text := range []string{
+			saved, "compute-a\tnot a state\n", "compute-a\tnull\n", "compute-a\t" + `{"payment":{"state":"done"}}` + "\n",
+			"compute-a\t" + `{"payment":{"state":"browser","start_millis":1}}` + "\n",
+		} {
 			holder := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, text)
 			sidecarViewSettle()
 			connect.AssertEqual(t, holder.vc.GetSnapshot().Purchase.State, SidecarComputePurchaseNone)
+			connect.AssertEqual(t, holder.saved(), "")
 		}
 	})
 }
@@ -111,7 +115,7 @@ func TestSidecarComputeInvoiceSurvivesARestart(t *testing.T) {
 			return snapshot.Credits == 25 && snapshot.CreditsMethod == CryptoAssetTao
 		}).Button.OfferId)
 		shown := first.purchase(SidecarComputePurchaseInvoice)
-		saved := first.vc.SavedState()
+		saved := first.saved()
 		first.vc.Close()
 
 		second := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
@@ -139,7 +143,7 @@ func TestSidecarComputeClosedBeforeTheAnswerIsUnknown(t *testing.T) {
 		}
 		first := openTestComputePlans(ownerCtx, t, ClientDistributionPlay, source)
 		first.openStoreSheet()
-		saved := first.vc.SavedState()
+		saved := first.saved()
 		first.vc.Close()
 
 		second := reopenTestComputePlans(ownerCtx, t, ClientDistributionPlay, source, saved)
@@ -161,7 +165,7 @@ func TestSidecarComputeClosedBeforeTheAnswerIsUnknown(t *testing.T) {
 		third.vc.Proceed(third.ready(SidecarComputeActPlan).Button.OfferId)
 		third.purchase(SidecarComputePurchaseChecking)
 		third.settle()
-		saved = third.vc.SavedState()
+		saved = third.saved()
 		close(answered)
 		fourth := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, changing, saved)
 		connect.AssertEqual(t, fourth.purchase(SidecarComputePurchaseFailed).Purchase.MoneyMoved, SidecarComputeMoneyUnknown)
@@ -215,7 +219,7 @@ func TestSidecarComputeDraftSurvivesARestart(t *testing.T) {
 		first.openTask()
 		first.vc.ChooseSeller("tee-b")
 		first.ready(SidecarComputeActReview)
-		saved := first.vc.SavedState()
+		saved := first.saved()
 		second := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, testComputeEnclaveSource(), saved)
 		second.vc.OpenEnclave(SidecarComputeSheetTask)
 		snapshot := second.ready(SidecarComputeActReview)

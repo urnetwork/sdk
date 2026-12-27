@@ -56,7 +56,9 @@ func (self *App) installTemplate(key string, repository ownRepository, reviewer 
 
 // T50, T51, T52, T53, T69, kind 29: the no leaves nothing, the yes a program whose checks and report the person reads.
 func TestJourneyInstallsATemplate(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		repository := app.startTemplate("guardrails", "gofumpt")
 
 		refused := app.PlanTemplate("guardrails", repository)
@@ -92,7 +94,9 @@ func TestJourneyInstallsATemplate(t *testing.T) {
 // T51: an update shows what it changes against the version that is there, and waits for a yes as the install did. Every app of these
 // journeys is of one release, and a release has one version of each template: an older one is what is missing here.
 func TestJourneyUpdatesATemplate(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		repository := app.startTemplate("guardrails", "gofumpt")
 		installed := app.installTemplate("guardrails", repository, "")
 		installed.AwaitCheck("gofumpt")

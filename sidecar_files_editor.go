@@ -109,7 +109,7 @@ func (self *SidecarFiles) Card(requestJson string) (string, error) {
 		if err := sidecarComputeDecode(requestJson, &args); err != nil || !args.SelectsCard() || args.DraftId != "" || args.Restore {
 			return "", errors.New("invalid card selection")
 		}
-		answer, err := self.call("files.card", &sidecar.FileEditorCall{FileOpenArgs: args})
+		answer, err := self.call("files.card", &sidecar.FileEditorCall{FileOpenArgs: args, Documents: true})
 		if err != nil {
 			return "", err
 		}
@@ -144,6 +144,34 @@ func (self *SidecarFiles) Open(requestJson string) (string, error) {
 func (self *SidecarFiles) Save(sessionId, text, choice string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		return self.edit("files.save", &sidecar.FileEditorCall{SessionId: sessionId, Text: text, Choice: choice})
+	})
+}
+
+// Opens a file whatever it is, with its bytes where it isn't text.
+func (self *SidecarFiles) openDocument(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		var args sidecar.FileOpenArgs
+		if err := sidecarComputeDecode(requestJson, &args); err != nil || args.Path == "" || args.Query != "" {
+			return "", errors.New("invalid file selection")
+		}
+		return self.edit("files.open", &sidecar.FileEditorCall{FileOpenArgs: args, Documents: true})
+	})
+}
+
+func (self *SidecarFiles) draftDocument(sessionId string, change *fileViewChange) error {
+	_, err := traceWithReturnError(func() (string, error) {
+		_, err := self.call("files.draft", &sidecar.FileEditorCall{SessionId: sessionId, Documents: true, Steps: change.steps, Content: change.content})
+		if err == nil {
+			self.notify(sessionId, "draft")
+		}
+		return "", err
+	})
+	return err
+}
+
+func (self *SidecarFiles) saveDocument(sessionId string, change *fileViewChange, choice string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		return self.edit("files.save", &sidecar.FileEditorCall{SessionId: sessionId, Documents: true, Steps: change.steps, Content: change.content, Name: change.name, Choice: choice})
 	})
 }
 
@@ -219,7 +247,7 @@ func (self *SidecarFiles) Export(sessionId, action string) (string, error) {
 // An editor can bind its own picker without replacing another active screen's.
 func (self *SidecarFiles) exportWithHost(sessionId, action string, host SidecarFileHost) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		if host == nil || action != "share" && action != "export" {
+		if host == nil || action != "share" && action != "export" && action != "open" {
 			return "", sidecar.ErrFileExportCanceled
 		}
 		answer, err := self.call("files.export", &sidecar.FileEditorCall{SessionId: sessionId, Choice: action})

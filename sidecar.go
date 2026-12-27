@@ -37,6 +37,7 @@ import (
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/filedoc"
 )
 
 // What a test adjusts in a local Sidecar. Production passes the zero value.
@@ -301,6 +302,7 @@ func newSidecarLocal(
 
 	coreSettings := sidecar.DefaultSidecarSettings()
 	coreSettings.Instance = settings.Instance
+	coreSettings.FileDocuments = filedoc.NewTools(nil)
 	hostClass, err := applySidecarHostClass(settings, coreSettings)
 	if err != nil {
 		return nil, err

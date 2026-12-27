@@ -258,7 +258,7 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 			return err
 		}),
 		sidecarControlMethodAdminAuthKeyName: inTeam(func(ctx context.Context) error {
-			return teamCore.nameAuthKey(ctx, sidecar.NewId(), "CI runners")
+			return teamCore.nameAuthKey(ctx, sidecar.NewId(), nil, "CI runners")
 		}),
 		sidecarControlMethodAclPush: inTeam(func(ctx context.Context) error {
 			_, err := teamCore.savePolicy(ctx, &sidecar.AclPolicyRequest{})

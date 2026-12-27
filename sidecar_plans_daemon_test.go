@@ -48,9 +48,9 @@ func TestPlansDaemonRefusalKeepsItsReason(t *testing.T) {
 		message string
 		want    error
 	}{
-		{message: sidecar.ErrPlanTierRefused.Error(), want: sidecar.ErrPlanTierRefused},
+		{message: sidecar.ErrPlanNotEligible.Error(), want: sidecar.ErrPlanNotEligible},
 		{message: sidecar.ErrPlanSigninUnanswered.Error(), want: sidecar.ErrPlanSigninUnanswered},
-		{message: sidecar.ErrPlanSigninDark.Error(), want: sidecar.ErrPlanSigninDark},
+		{message: sidecar.ErrPlanCompanyRefused.Error(), want: sidecar.ErrPlanCompanyRefused},
 		{message: "a provider text containing a credential", want: sidecar.ErrPlanSigninRefused},
 	} {
 		daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanDisconnect: {&sidecarControlError{Message: c.message}}})

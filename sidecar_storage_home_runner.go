@@ -33,7 +33,7 @@ func (self *sidecarStorageMoveRunner) homeOfCore(record *sidecar.SidecarMigratio
 	migration := sidecarStorageMigrationOfCore(record, true)
 	migration.Direction, migration.Phase = sidecarMigrationDirectionOf(record), string(record.Home.Stage)
 	migration.WaitsFor, migration.Running, migration.InApp = string(view.WaitsFor), view.Active, true
-	migration.CanCancel = record.HomeCancels()
+	migration.CanCancel = record.Cancels()
 	migration.RepoCount, migration.ByteCount = int64(len(record.Repos)), record.ByteCount
 	migration.MovedRepoCount, migration.MovedByteCount = record.HomeProgress()
 	return migration
@@ -58,7 +58,7 @@ func (self *sidecarStorageMoveRunner) lookForHome(ctx context.Context, direction
 	for _, place := range look.Places {
 		row := &sidecarMigrationPlace{
 			ClientId: sidecarIdOfValue(place.ClientId), Name: place.Name, This: place.This, Phone: place.Phone,
-			Browser: place.Browser, Enclave: place.Enclave, Blocked: place.Blocked,
+			Browser: place.Browser, Enclave: place.Enclave, JoinsAdmins: place.JoinsAdmins, Blocked: place.Blocked,
 		}
 		if !place.HeardAt.IsZero() {
 			row.HeardAtMs = place.HeardAt.UnixMilli()

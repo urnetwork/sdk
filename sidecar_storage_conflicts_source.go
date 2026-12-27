@@ -118,8 +118,7 @@ func (self *sidecarStorageConflictsCoreSource) refused(refusal *sidecarStorageCo
 	case errors.As(err, &core):
 		return &sidecarStorageConflictRefusal{id: sidecarStorageConflictErrorOfCode(core.Code)}
 	case sidecarGitMissing(err):
-		// a daemon of an earlier version
-		return errSidecarViewNotBuilt()
+		return errSidecarViewUpdateRequired()
 	case err != nil:
 		if self.owner.GetState() == sidecarRemoteStateOffline {
 			return &sidecarReadError{offline: true, cause: err}

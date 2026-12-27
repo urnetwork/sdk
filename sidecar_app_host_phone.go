@@ -29,6 +29,11 @@ func newSidecarAppPhone(settings *SidecarAppHostSettings, keyStore SidecarKeySto
 	return &sidecarAppPhone{settings: settings, keyStore: keyStore, signers: signers}
 }
 
+// See sidecarAppPlatform. The store that every Sidecar of this app is opened with, so each finds them there.
+func (self *sidecarAppPhone) teamJoins() *sidecarTeamJoins {
+	return newSidecarTeamJoins(newSidecarKeyStoreAdapter(self.keyStore), defaultSidecarTeamJoinsSettings())
+}
+
 // Who the device is signed in as, nil while it holds no credential or its account asks for a new sign-in.
 func (self *sidecarAppPhone) account(device Device) *sidecarAppAccount {
 	account, _ := traceWithReturn(func() *sidecarAppAccount {
@@ -411,8 +416,12 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 		// it ends a cloud sign-in that is under way
 		self.owner.CloudSetup().SetCloudKeyHost(services.cloudKeyHost)
 	}
-	if services.goAppEngines != served.goAppEngines {
-		self.owner.SetGoAppEngineHost(services.goAppEngines)
+	if services.goAppEngines != served.goAppEngines || services.goAppsDownload != served.goAppsDownload {
+		if services.goAppsDownload {
+			self.owner.SetGoAppEngineHostWithDownload(services.goAppEngines)
+		} else {
+			self.owner.SetGoAppEngineHost(services.goAppEngines)
+		}
 	}
 	if services.givenFolders != served.givenFolders {
 		self.owner.SetGivenFolderHost(services.givenFolders)

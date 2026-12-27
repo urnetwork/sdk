@@ -257,6 +257,7 @@ func (self *sidecarStorageMoveRunner) moveOfCore(ctx context.Context, record *si
 	migration.PartId, migration.InApp = sidecarMigrationPartOf(string(record.Stage), view.LogStep(record.Stage)), true
 	migration.planId = moves.Plan()
 	migration.WaitsFor, migration.WaitsForName = string(view.WaitsFor), view.WaitsForName
+	migration.CanCancel = record.Cancels()
 	migration.closedName = view.ClosedName
 	migration.NeedNanoUsd, migration.Running = view.NeedNanoUsd, view.Active
 	migration.Phase = sidecarMigrationPhaseOf(string(record.Stage))
@@ -274,10 +275,15 @@ func (self *sidecarStorageMoveRunner) moveOfCore(ctx context.Context, record *si
 // The network's move where this device has no part in it, nil for none.
 func (self *sidecarStorageMoveRunner) moveElsewhere(ctx context.Context) *SidecarMigration {
 	moves := self.local.StorageMoves()
-	if moves.ElsewhereShown() == nil {
+	move := moves.ElsewhereShown()
+	if move == nil {
 		return nil
 	}
-	return sidecarMigrationElsewhereOf(moves.Elsewhere(), moves.Devices(ctx, nil), moves.Plan(), time.Now())
+	migration := sidecarMigrationElsewhereOf(moves.Elsewhere(), moves.Devices(ctx, nil), moves.Plan(), time.Now())
+	if migration != nil {
+		migration.SignOutHintId = moves.LostSignOut(ctx, move)
+	}
+	return migration
 }
 
 func (self *sidecarStorageMoveRunner) startMove(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {

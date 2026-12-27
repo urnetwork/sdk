@@ -12,7 +12,9 @@ import (
 
 // A server joins with a key that works once. The used key lets no second one in, and one that was ended lets nobody in.
 func TestJourneyBringsADeviceInByAKey(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		server, late := app.Beside("ur"), app.Beside("ur")
 		ended, id := app.MakeAuthKey()
@@ -39,7 +41,9 @@ func TestJourneyBringsADeviceInByAKey(t *testing.T) {
 // Nobody reaches a colleague's port before a rule says so. The rule that the Owner writes opens it for the one it names, and for
 // nobody else, and nobody once it is gone.
 func TestJourneyChangesTheRules(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		host, guest := app.Beside("linux"), app.Beside("android")
 		app.TakeIn(host, "member")
@@ -81,7 +85,9 @@ func TestJourneyChangesTheRules(t *testing.T) {
 
 // The domain is theirs only once its record stands. A no keeps it, and nobody else can have it meanwhile.
 func TestJourneyAddsTheTeamsDomain(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		domain := strings.ToLower("team-" + app.NetworkId[:8] + ".example")
 		records := app.addDomain(domain)
@@ -98,7 +104,9 @@ func TestJourneyAddsTheTeamsDomain(t *testing.T) {
 
 // The record names what was done and who did it.
 func TestJourneySeesWhatHappened(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
 		app.TakeIn(member, "member")
@@ -117,7 +125,9 @@ func TestJourneySeesWhatHappened(t *testing.T) {
 
 // It is over for everybody in it, and each of them still has their own account.
 func TestJourneyClosesATeam(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
 		app.TakeIn(member, "member")

@@ -152,6 +152,9 @@ type Api struct {
 	// the LocalState that keeps the other-plan notice the user closed
 	// (local_state_other_plan.go); guarded by mutex
 	closedOtherPlanNoticeStore *LocalState
+	// where the purchases that are under way are kept (local_state_kept_purchases.go),
+	// nil for nowhere; guarded by mutex
+	keptPurchases keptPurchaseStore
 	// the operations whose POSTs carry an idempotency key: one per call of a
 	// keyed route, which the app makes for each action it starts; inside the
 	// call, a request whose outcome is unknown is retried with the call's key

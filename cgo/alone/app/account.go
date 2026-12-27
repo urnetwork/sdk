@@ -34,7 +34,14 @@ func (self teamEnd) end(networkId string) {
 	}
 }
 
-// The network whose sign-in the app has to end now.
+func (self teamEnd) forget() {
+	select {
+	case <-self:
+	default:
+	}
+}
+
+// The network whose sign-in the app has to end now, or ended.
 func (self teamEnd) take() (any, error) {
 	select {
 	case networkId := <-self:

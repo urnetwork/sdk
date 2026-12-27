@@ -21,7 +21,7 @@ func TestJourneyLeavesAListRotatesAndBurns(t *testing.T) {
 		app.AllowReceiving()
 		app.AwaitOnline()
 
-		offer := &letter{From: "offers", To: address, Subject: "This week's offers", Text: "Ten percent off.", List: app.Name + "-offers"}
+		offer := &letter{From: "offers", To: address, Subject: "This week's offers", Text: "Ten percent off.", List: app.kind + "-offers"}
 		app.world.deliver(t, offer)
 		app.Unsubscribe(app.AwaitMail(offer.Subject))
 		if left := app.world.left(t, offer.List); left != 1 {
@@ -55,7 +55,7 @@ func TestJourneyARuleWithNoModelLeavesNoList(t *testing.T) {
 		address := app.MakeAddress("dana")
 		app.AllowReceiving()
 		for _, subject := range []string{"Monday's offers", "Tuesday's offers", "Wednesday's offers", "Thursday's offers"} {
-			app.world.deliver(t, &letter{From: "offers", To: address, Subject: subject, Text: "Ten percent off.", List: app.Name + "-unopened"})
+			app.world.deliver(t, &letter{From: "offers", To: address, Subject: subject, Text: "Ten percent off.", List: app.kind + "-unopened"})
 			app.AwaitMail(subject)
 		}
 		requireOff := func() {
@@ -81,7 +81,7 @@ func TestJourneyARuleWithNoModelLeavesNoList(t *testing.T) {
 		app.Restart()
 		app.AwaitOnline()
 		requireOff()
-		if left := app.world.left(t, app.Name+"-unopened"); left != 0 {
+		if left := app.world.left(t, app.kind+"-unopened"); left != 0 {
 			t.Fatalf("%s left a list that no rule may leave", app.Name)
 		}
 	})
@@ -135,7 +135,7 @@ func TestJourneyARuleLeavesTheListsNobodyOpens(t *testing.T) {
 		app.startMail()
 		address := app.MakeAddress("dana")
 		app.AllowReceiving()
-		list := func(name string) string { return app.Name + "-rule-" + name }
+		list := func(name string) string { return app.kind + "-rule-" + name }
 		for _, name := range []string{"offers", "news"} {
 			for _, day := range []string{"Monday", "Tuesday", "Wednesday", "Thursday"} {
 				message := &letter{From: name, To: address, Subject: "The " + name + " of " + day, Text: "Read more on our page.", List: list(name)}

@@ -213,7 +213,7 @@ func TestSidecarGitOverAnOlderDaemon(t *testing.T) {
 		return nil, &sidecar.DaemonRpcError{Code: sidecarControlCodeMethodNotFound, Message: "no such method"}
 	})
 	var readError *sidecarReadError
-	if _, err := source.git(t.Context()); !errors.As(err, &readError) || *readError != (sidecarReadError{state: SidecarReadUnavailable, id: SidecarViewNotBuilt}) {
+	if _, err := source.git(t.Context()); !errors.As(err, &readError) || *readError != (sidecarReadError{state: SidecarReadUnavailable, id: SidecarViewUpdateRequired}) {
 		t.Errorf("%v", err)
 	}
 	if end, err := source.saveKey(t.Context(), "", "phone", nil, nil); err != nil || end.refusalId != SidecarGitRefusedUnavailable {

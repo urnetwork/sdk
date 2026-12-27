@@ -535,6 +535,14 @@ var skipTypes = map[string]string{
 	"SidecarPersonUnlock":       "a Mac app's prompt for the computer's unlock (gomobile only)",
 	"SidecarPersonUnlockAnswer": "a Mac app's prompt for the computer's unlock (gomobile only)",
 	"SidecarPersonUnlockPrompt": "a Mac app's prompt for the computer's unlock (gomobile only)",
+	// what Apple's AutoFill extension fills from (sidecar_app_host_fill.go), and the settings page over it. On Windows and
+	// Linux browsers ask the app or ur itself
+	"SidecarFillHost":                   "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillIdentity":               "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillIdentityList":           "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsViewController": "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsViewListener":   "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsSnapshot":       "Apple's AutoFill extension (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -656,7 +664,9 @@ var skipMethods = map[string]string{
 	"Sidecar.SetGivenFolderHost":             "a phone's folder picker for the agents' folders; a computer's are named by path (DESIGN-COMPUTE §16.3)",
 	"Sidecar.OpenGivenFoldersViewController": "a phone's Settings > Agents > Folders on this phone, see Sidecar.SetGivenFolderHost",
 	// a Go app's engine: the phones', the Macs' and ur.io's is a web engine of the app's, and a desktop's is ur's own
-	"Sidecar.SetGoAppEngineHost": "the iOS, macOS and Android apps' web engines; Windows and Linux run Go apps in the core's own engine (DESIGN-COMPUTE §58.4)",
+	"Sidecar.SetGoAppEngineHost":             "the iOS, macOS and Android apps' web engines; Windows and Linux run Go apps in the core's own engine (DESIGN-COMPUTE §58.4)",
+	"Sidecar.SetGoAppEngineHostWithDownload": "the Android app's from F-Droid and our own page, which downloads the Go compiler; Windows and Linux carry it (DESIGN-COMPUTE §58.3)",
+	"Sidecar.GoToolchainPackPath":            "where the Android app's web engine reads the downloaded Go compiler; Windows and Linux carry it (DESIGN-COMPUTE §58.3)",
 	// The storage hosts' seams (sidecar §18.7's storage hosts): a phone's folder picker and its island's OS backup,
 	// whose answers no c callback carries; a desktop app reaches its daemon's folders by path and holds no island.
 	"Sidecar.SetStorageFolders":    "a phone's folder picker, before its store is open too; desktops name a folder by path (sidecar §18.7's storage hosts)",
@@ -677,6 +687,8 @@ var skipMethods = map[string]string{
 	"RenderIdenticonPng":                                     "manual export urnet_render_identicon_png",
 	"Device.GetPublicIdentityKey":                            "manual export urnet_device_get_public_identity_key",
 	"PostQuantumIdentityViewController.GetPublicIdentityKey": "device-level key; manual export urnet_device_get_public_identity_key",
+	"FileEditorViewController.GetFile":                       "manual export urnet_file_editor_view_controller_get_file",
+	"FileEditorViewController.GetPicture":                    "manual export urnet_file_editor_view_controller_get_picture",
 	"PostQuantumIdentityViewController.GetIdenticonPng":      "manual export urnet_post_quantum_identity_view_controller_get_identicon_png",
 
 	// the hotspot package attaches its proxy in go; a desktop device process
@@ -2633,6 +2645,12 @@ bool urnet_device_get_public_identity_key(uint64_t self, uint8_t* out, int32_t* 
  * caller's thread: empty (*inout_len 0) until rendered. The first ask queues
  * the render, and the controller's listener is told once it is ready. */
 bool urnet_post_quantum_identity_view_controller_get_identicon_png(uint64_t self, const uint8_t* public_key, int32_t public_key_len, int32_t size, uint8_t* out, int32_t* inout_len);
+
+/* the file editor's open picture or PDF file as it is drawn from, and a picture
+ * of a page by its row's key: empty (*inout_len 0) where there is none. Ask for
+ * them again when the view's file revision rises. */
+bool urnet_file_editor_view_controller_get_file(uint64_t self, uint8_t* out, int32_t* inout_len);
+bool urnet_file_editor_view_controller_get_picture(uint64_t self, const char* key, uint8_t* out, int32_t* inout_len);
 
 /* one borrowed packet from a receive batch */
 bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t* inout_len);

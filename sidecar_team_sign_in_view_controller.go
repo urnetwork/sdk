@@ -250,6 +250,8 @@ type SidecarTeamSignInViewController struct {
 	nextId       int64
 	groupsReader *sidecarReader[sidecarTeamSignInState, int64]
 	groupsPace   sidecarViewPace
+	// what a removal would do
+	plans sidecarViewAsks
 }
 
 // The sign-in of the Team of the person signed in to api. Close it with the
@@ -265,7 +267,11 @@ func newSidecarTeamSignInViewController(ctx context.Context, source sidecarTeamS
 		left: func(state *sidecarTeamSignInState) {
 			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
 		},
-		start: func() { self.reading.start() },
+		start: func() {
+			self.reading.start()
+			// a read that ended with the screen before is made again
+			self.planRemoval()
+		},
 		// no secret outlives its screen, and the rest of the form does
 		forget: func(state *sidecarTeamSignInState) {
 			if state.form != nil && state.form.step != SidecarTeamStepSending {
