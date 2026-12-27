@@ -353,6 +353,25 @@ func TestPublishedCallsAnswerThroughPromises(t *testing.T) {
 	}
 }
 
+// A call whose work panics is rejected with the generic message, never the panic's own words, and the next call is
+// answered.
+func TestPageCallThatPanicsIsRejected(t *testing.T) {
+	// awaitPromise keeps a rejection's name alone, so the script reads its message
+	settled := js.Global().Get("Function").New("promise", `return promise.then(() => "answered", (reason) => reason.message)`)
+	message, err := awaitPromise(settled.Invoke(newBrowserPromise(func() (js.Value, error) {
+		panic("a synthetic panic")
+	})))
+	if err != nil || message.String() != string(errPageCallFailed) {
+		t.Fatalf("a call that panicked: %v, %v", message, err)
+	}
+	value, err := awaitPromise(newBrowserPromise(func() (js.Value, error) {
+		return js.ValueOf("answered"), nil
+	}))
+	if err != nil || value.String() != "answered" {
+		t.Fatalf("the call after it: %v, %v", value, err)
+	}
+}
+
 // A record log of many entries, verified as a reader would hold them.
 type testPageRecords struct {
 	entries []*sidecar.RecordReadEntry

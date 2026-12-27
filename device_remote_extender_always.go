@@ -56,7 +56,7 @@ func (self *DeviceRemote) SetAlwaysUseExtenders(alwaysUseExtenders bool) {
 	// the app process's own api calls follow it as well
 	// (NetworkSpace.followAlwaysUseExtenders)
 	if self.networkSpace != nil && self.networkSpace.clientStrategy != nil {
-		self.networkSpace.clientStrategy.SetAlwaysUseExtenders(alwaysUseExtenders)
+		self.networkSpace.setAlwaysUseExtenders(alwaysUseExtenders)
 	}
 }
 

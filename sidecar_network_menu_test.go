@@ -92,6 +92,63 @@ func TestNetworkMenuDesktopDaemon(t *testing.T) {
 	}
 }
 
+// A desktop opens its sidecar as its token is renewed, and not once another device or network signed in meanwhile.
+func TestDesktopSidecarOpensAcrossATokenRenewal(t *testing.T) {
+	networkId, clientId, deviceId := sidecar.NewId().String(), NewId().String(), sidecar.NewId().String()
+	token := func(network, client, device, issued string) string {
+		t.Helper()
+		signed, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, gojwt.MapClaims{
+			"network_id": network, "client_id": client, "device_id": device, "jti": issued,
+		}).SignedString([]byte("synthetic-network-menu-key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signed
+	}
+	for _, c := range []struct {
+		name  string
+		next  string
+		opens bool
+	}{
+		{name: "the same token", next: token(networkId, clientId, deviceId, "first"), opens: true},
+		{name: "a renewed token", next: token(networkId, clientId, deviceId, "second"), opens: true},
+		{name: "another client", next: token(networkId, NewId().String(), deviceId, "second")},
+		{name: "another device", next: token(networkId, clientId, sidecar.NewId().String(), "second")},
+		{name: "another network", next: token(sidecar.NewId().String(), clientId, deviceId, "second")},
+		{name: "signed out", next: ""},
+	} {
+		api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+		holds := func(byJwt string) {
+			api.mutex.Lock()
+			defer api.mutex.Unlock()
+			api.byJwt = byJwt
+		}
+		holds(token(networkId, clientId, deviceId, "first"))
+		daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+		id, err := sidecar.ParseId(networkId)
+		if err != nil {
+			t.Fatal(err)
+		}
+		daemon.networkId = id
+		daemon.set("online", "", 1)
+		daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+			if request.Method == sidecarControlMethodStatus {
+				holds(c.next)
+			}
+			return nil, nil, false
+		}
+		daemon.start()
+		app := api.openDesktopSidecar(t.Context(), nil, nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
+		opened := app != nil
+		if opened {
+			app.Close()
+		}
+		if opened != c.opens {
+			t.Errorf("%s: opened %t, want %t", c.name, opened, c.opens)
+		}
+	}
+}
+
 // The daemon's first network can belong to a different signed-in account.
 // Wait for the actual admission attempt before checking its refusal.
 func TestNetworkMenuDesktopDaemonWrongNetwork(t *testing.T) {
@@ -125,6 +182,8 @@ func TestNetworkMenuStorageReadout(t *testing.T) {
 		{state: `{"status":{"mode":"network","holder":"test store","queued_count":2,"switching":true}}`},
 		{state: `{"status":{"mode":"network","holder":"test store","switching":true,"switching_waits":true}}`},
 		{state: `{"status":{"mode":"network","holder":"test store","holder_reachable":true,"queued_count":2,"switching":true}}`, want: networkMenuStorage{showSync: true, holder: "test store", waitingCount: 2}},
+		{state: `{"status":{"mode":"network","holder":"test store","holder_unasked":true,"queued_count":2}}`, want: networkMenuStorage{showSync: true, holder: "test store", waitingCount: 2}},
+		{state: `{"status":{"mode":"network","holder":"test store","holder_unasked":true}}`},
 		{state: `{"status":{"mode":"network","holder":"test store","holder_this":true}}`},
 		{state: `{"status":{"mode":"hosted","holder":"test store","queued_count":1}}`},
 		{state: `{"status":{"mode":"island","holder_this":true},"unavailable":[{"part":"status"}]}`},
@@ -235,6 +294,19 @@ func TestNetworkMenuDesktopRestoredDevice(t *testing.T) {
 	}
 }
 
+// Both backends carry that a pairing waits for its admission to land, and that it never did.
+func TestSidecarPairingCarriesItsFiling(t *testing.T) {
+	for _, filed := range []bool{false, true} {
+		local := sidecarStoragePairingOfCore(&sidecar.IslandPairing{PairingId: sidecar.NewId(), PeerId: sidecar.NewId(), FilingPending: !filed, NotFiled: filed, NotFiledByPeer: filed})
+		remote := (&sidecarControlStoragePairing{PairingId: NewId(), PeerId: NewId(), FilingPending: !filed, NotFiled: filed, NotFiledByPeer: filed}).bound()
+		for _, pairing := range []*SidecarPairing{local, remote} {
+			if pairing.FilingPending == filed || pairing.NotFiled != filed || pairing.NotFiledByPeer != filed {
+				t.Fatalf("filed %t: %+v", filed, pairing)
+			}
+		}
+	}
+}
+
 // The app reads its choices from Storage. No pending or stale row can
 // offer a number comparison after the pairing window closes.
 func TestNetworkMenuPairedDevicesControls(t *testing.T) {
@@ -279,10 +351,18 @@ func TestNetworkMenuPairedDevicesControls(t *testing.T) {
 	}
 	pair.Confirmed = true
 	check(9, "")
+	// both persons confirmed, and this island's admission has not landed: nothing is left to answer, and they are not paired
+	pair.PeerConfirmed, pair.FilingPending, pair.Number = true, true, ""
+	check(9, "")
+	pair.FilingPending = false
 	pair.State = sidecar.IslandPairingPaired
 	check(10, "unpair")
 	pair.State = sidecar.IslandPairingEnded
 	check(10, "")
+	// it never landed, which the person reads and takes away
+	pair.NotFiled = true
+	check(10, "unpair")
+	pair.NotFiled = false
 	pair.UnpairedByPeer = true
 	check(10, "unpair")
 	pair.UnpairedByPeer = false

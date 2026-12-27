@@ -165,7 +165,7 @@ func (self *sidecarSearchRemoteBackend) openSession(ctx context.Context) (sideca
 	}
 	channel, err := remote.dial(ctx)
 	if err != nil {
-		return nil, errors.Join(errSidecarRemoteOffline, err)
+		return nil, sidecarSessionEndedErr(remote, err)
 	}
 	return channel, nil
 }
@@ -292,7 +292,7 @@ func (self *sidecarSearchRemoteSource) next(ctx context.Context) ([]*SidecarSear
 			// the session is gone, and its cursor with it
 			self.session.close()
 			self.session = nil
-			err = errors.Join(errSidecarRemoteOffline, err)
+			err = sidecarSessionEndedErr(self.backend.remote, err)
 		}
 		return nil, nil, false, err
 	}

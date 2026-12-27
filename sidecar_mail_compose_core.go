@@ -35,7 +35,7 @@ func sidecarDraftOf(draft *sidecarDeskDraft) *SidecarDraft {
 	}
 	return &SidecarDraft{
 		From: draft.from, To: list(draft.to), Cc: list(draft.cc), Bcc: list(draft.bcc), Subject: draft.subject, Body: draft.text,
-		InReplyTo: draft.inReplyTo, References: list(draft.references), ReplySubject: draft.replySubject, key: draft.key, files: draft.files,
+		InReplyTo: draft.inReplyTo, References: list(draft.references), ReplySubject: draft.replySubject, category: draft.category, key: draft.key, files: draft.files,
 	}
 }
 
@@ -85,7 +85,8 @@ func (self *sidecarMailOwnerSource) sendMail(ctx context.Context, draft *sidecar
 		if 0 < len(draft.files) {
 			timeout = mail.settings.SendFilesTimeout
 		}
-		callCtx, cancel := context.WithTimeout(ctx, timeout)
+		// the daemon's own bound stands still while the write waits for a key's log, and so does this one
+		callCtx, cancel := sidecar.WithRequestTimeout(ctx, nil, timeout)
 		defer cancel()
 		return mail.backend.send(callCtx, sidecarDraftOf(draft))
 	}()

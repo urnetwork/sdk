@@ -47,7 +47,7 @@ func (self *Sidecar) startNetwork(ctx context.Context, deviceApi *Api) error {
 	description := sidecarDeviceNameOf(ctx, deviceApi)
 	return self.bindOnSession(local, deviceApi, func(session *sidecarApiSession) error {
 		return local.StartNetwork(ctx, sidecar.SidecarActConfirmed, func(ctx context.Context) (*sidecar.SidecarAuthClientResult, error) {
-			result, err := mintSidecarClient(ctx, deviceApi, byJwt, nil, description)
+			result, err := mintSidecarClient(ctx, deviceApi, byJwt, nil, description, nil)
 			if err != nil {
 				return nil, err
 			}
@@ -68,7 +68,7 @@ func sidecarDeviceNameOf(ctx context.Context, deviceApi *Api) string {
 	if err != nil {
 		return sidecarChildDescription
 	}
-	clients, err := deviceApi.readNetworkClients(ctx, byJwt)
+	clients, err := deviceApi.readNetworkClient(ctx, newId(clientId), byJwt)
 	if err != nil || clients == nil {
 		return sidecarChildDescription
 	}

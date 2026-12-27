@@ -55,7 +55,7 @@ func sidecarMailAddPeople(memberIds []string, add func(memberId sidecar.Id) erro
 
 // See sidecarMailGroupSource.
 func (self *sidecarMailOwnerSource) addPeople(ctx context.Context, group sidecarDeskGroupRef, memberIds []string) ([]sidecarDeskPersonAnswer, error) {
-	return sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) ([]sidecarDeskPersonAnswer, error) {
+	return sidecarMailOwnerSign(self, ctx, len(memberIds), func(ctx context.Context, mail *SidecarMail) ([]sidecarDeskPersonAnswer, error) {
 		repoId, err := group.id()
 		if err != nil {
 			return nil, err
@@ -68,7 +68,7 @@ func (self *sidecarMailOwnerSource) addPeople(ctx context.Context, group sidecar
 
 // See sidecarMailGroupSource.
 func (self *sidecarMailOwnerSource) removePerson(ctx context.Context, group sidecarDeskGroupRef, memberId string) error {
-	_, err := sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (bool, error) {
+	_, err := sidecarMailOwnerSign(self, ctx, 1, func(ctx context.Context, mail *SidecarMail) (bool, error) {
 		repoId, err := group.id()
 		if err != nil {
 			return false, err
@@ -96,7 +96,7 @@ func (self *sidecarMailOwnerSource) deleteGroup(ctx context.Context, group sidec
 
 // See sidecarNewGroupSource.
 func (self *sidecarMailOwnerSource) createGroup(ctx context.Context, group *sidecarDeskNewGroup) (*sidecarDeskCreatedGroup, error) {
-	return sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskCreatedGroup, error) {
+	return sidecarMailOwnerSign(self, ctx, 1+len(group.memberIds), func(ctx context.Context, mail *SidecarMail) (*sidecarDeskCreatedGroup, error) {
 		repoId, err := mail.backend.createGroup(ctx, group.localPart, group.name, group.private)
 		if err != nil {
 			return nil, err

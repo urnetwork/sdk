@@ -122,6 +122,8 @@ type SidecarStorageConflict struct {
 	CanTakeBoth   bool `json:"can_take_both"`
 	CanTakeAgain  bool `json:"can_take_again"`
 	CanDelete     bool `json:"can_delete"`
+	// the same as the page lists them, each with the question before it (sidecar_storage_conflict_choices.go)
+	Choices *SidecarStorageConflictChoiceList `json:"choices"`
 	// there is a version to write as a file
 	CanSave bool `json:"can_save"`
 	// what is being done, a SidecarStorageConflictTake* value, "" for nothing

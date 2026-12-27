@@ -180,6 +180,10 @@ type SidecarThreadRow struct {
 	Untrusted bool `json:"untrusted"`
 	// a SidecarThreadGone* reason for a row with no text, else ""
 	Gone string `json:"gone"`
+	// the files that a finished answer names, in its order and each once, for
+	// FileEditorViewController's Show; nil for none. Untrusted: the text stays
+	// text, and a person opens one by a row of its own
+	Files *StringList `json:"files"`
 
 	// the one its Kind names; the others are nil
 	Tool     *SidecarThreadToolView     `json:"tool"`
@@ -905,6 +909,24 @@ func sidecarThreadLinkOf(address string) string {
 }
 
 // A row's own copy to change, since a row that was handed on never changes.
+// Fills Files. A path that is no ur:// link is in the agent's folder, and with no
+// agent it has no place.
+func (self *SidecarThreadRow) nameFiles(agentId string) {
+	self.Files = nil
+	if self.Kind != SidecarThreadAnswer || self.Writing {
+		return
+	}
+	files := NewStringList()
+	for _, path := range FileMentions(self.text.from(0), fileNamedCount).getAll() {
+		if fileMentionHasPlace(path, agentId) {
+			files.Add(path)
+		}
+	}
+	if 0 < files.Len() {
+		self.Files = files
+	}
+}
+
 func (self *SidecarThreadRow) copied() *SidecarThreadRow {
 	row := *self
 	return &row

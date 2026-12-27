@@ -63,6 +63,9 @@ type SidecarTeamSignInChange struct {
 	// readmit: whom, and once it is done how many of them were let in
 	People     *SidecarTeamLatePersonList `json:"people"`
 	LetInCount int64                      `json:"let_in_count"`
+	// use_key: the key was made less than a day ago, so a provider that reads the
+	// address can still have the one before
+	KeyFresh bool `json:"key_fresh"`
 
 	CanSend      bool   `json:"can_send"`
 	ErrorId      string `json:"error_id"`
@@ -83,6 +86,8 @@ type sidecarTeamSignInChange struct {
 	secretByteCount int
 	people          []SidecarTeamLatePerson
 	letInCount      int
+	keyId           string
+	keyFresh        bool
 
 	target sidecarTeamTarget
 	err    *sidecarTeamError
@@ -147,6 +152,7 @@ func (self *sidecarTeamSignInChange) snapshot(settings *sidecarTeamSignInSetting
 		Id: self.id, ActId: self.act, StateId: self.step, ProviderId: self.providerId, Issuer: self.issuer,
 		NeedsSecret: self.act == SidecarTeamSignInRenew, HasSecret: 0 < self.secretByteCount, EndsRequired: self.endsRequired,
 		People: sidecarTeamLatePersonListOf(self.people), LetInCount: int64(self.letInCount), CanSend: notNow == "" && self.whole(settings),
+		KeyFresh: self.keyFresh,
 	}
 	change.ErrorId, change.ErrorMessage = self.err.snapshot()
 	return change
@@ -167,6 +173,7 @@ type sidecarTeamSignInChanger interface {
 	removeProvider(ctx context.Context, providerId string) error
 	setRequired(ctx context.Context, required bool) error
 	readmit(ctx context.Context, memberIds []string) (int, error)
+	sidecarTeamKeyChanger
 }
 
 func (self *sidecarTeamSignInChange) send(ctx context.Context, changer sidecarTeamSignInChanger) (int, error) {
@@ -179,6 +186,10 @@ func (self *sidecarTeamSignInChange) send(ctx context.Context, changer sidecarTe
 		return 0, changer.removeProvider(ctx, self.providerId)
 	case SidecarTeamSignInRequire, SidecarTeamSignInNotRequire:
 		return 0, changer.setRequired(ctx, self.act == SidecarTeamSignInRequire)
+	case SidecarTeamSignInMakeKey, SidecarTeamSignInNewKey:
+		return 0, changer.makeKey(ctx, self.act == SidecarTeamSignInNewKey)
+	case SidecarTeamSignInUseKey:
+		return 0, changer.useKey(ctx, self.keyId)
 	case SidecarTeamSignInReadmit:
 		memberIds := []string{}
 		for i := range self.people {
@@ -374,24 +385,33 @@ func (self *SidecarTeamSignInViewController) CloseChange(id int64) {
 // Makes the change, once.
 func (self *SidecarTeamSignInViewController) ConfirmChange(id int64) {
 	self.do(func() {
-		state := self.current()
-		change := state.change
-		if change == nil || change.id != id || !change.whole(self.settings) || state.notChangeableBy(change.act) != "" || change.target != state.facts.target() {
-			return
-		}
-		sending := change.sending()
-		self.setChange(sending)
-		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (int, error) {
-			return sending.send(ctx, self.source)
-		}, func(letInCount int, err error) {
-			sent := sending.sent(letInCount, err)
-			self.change(func(state *sidecarTeamSignInState) {
-				if sent.act == SidecarTeamSignInReadmit && err == nil {
-					state.chosen = nil
-				}
-				state.change = sent
-			})
-			self.source.refresh()
+		self.confirmChange(id)
+	})
+}
+
+// ConfirmChange on the controller's goroutine.
+func (self *SidecarTeamSignInViewController) confirmChange(id int64) {
+	state := self.current()
+	change := state.change
+	if change == nil || change.id != id || !change.whole(self.settings) || state.notChangeableBy(change.act) != "" || change.target != state.facts.target() {
+		return
+	}
+	sending := change.sending()
+	self.setChange(sending)
+	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (int, error) {
+		return sending.send(ctx, self.source)
+	}, func(letInCount int, err error) {
+		sent := sending.sent(letInCount, err)
+		self.change(func(state *sidecarTeamSignInState) {
+			if sent.act == SidecarTeamSignInReadmit && err == nil {
+				state.chosen = nil
+			}
+			state.change = sent
+			if sent.act == SidecarTeamSignInMakeKey && err == nil {
+				// the key itself is shown, so there is nothing to close
+				state.change = nil
+			}
 		})
+		self.source.refresh()
 	})
 }

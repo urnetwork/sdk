@@ -25,6 +25,7 @@ var (
 	errOpfsCleared      = pageworker.ErrDiskCleared
 	newOpfsFs           = pageworker.NewDisk
 	defaultOpfsSettings = pageworker.DefaultDiskSettings
+	browserHoldsNoStore = pageworker.HoldsNoDisk
 )
 
 // Removes every store that this browser holds for the instance, none of them open. One that another tab still has open keeps

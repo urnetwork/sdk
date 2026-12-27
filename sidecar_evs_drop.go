@@ -37,6 +37,7 @@
 //	EVS_DROP_NOT_PENDING      a cancel of no pending drop
 //	EVS_DROP_STATE            a cancel within 60 s of the drop's not_before, or evs's 409 DROP_STATE
 //	EVS_DROP_LIST_MISMATCH    the dry run's list differs from evs's resolve of it: nothing signed
+//	EVS_DROP_PREVIEW_FAILED   evs ended the dry run without an answer, as under an unsure clock: preview again later
 //	EVS_DROP_UNLINKED         a lineage evs cannot follow
 //	EVS_DROP_TOO_LARGE        a drop past one command's bounds, or a head-mode walk past 4 MiB
 //	EVS_DROP_PATH             a path a drop cannot name: a directory, a reserved name, follow
@@ -69,6 +70,7 @@ const (
 	sidecarEvsCodeDropNotPending     = "EVS_DROP_NOT_PENDING"
 	sidecarEvsCodeDropState          = "EVS_DROP_STATE"
 	sidecarEvsCodeDropListMismatch   = "EVS_DROP_LIST_MISMATCH"
+	sidecarEvsCodeDropPreviewFailed  = "EVS_DROP_PREVIEW_FAILED"
 	sidecarEvsCodeDropUnlinked       = "EVS_DROP_UNLINKED"
 	sidecarEvsCodeDropTooLarge       = "EVS_DROP_TOO_LARGE"
 	sidecarEvsCodeDropPath           = "EVS_DROP_PATH"
@@ -88,6 +90,7 @@ var sidecarEvsFormat2Codes = []struct {
 	{err: sidecar.ErrEvsDropNotPending, code: sidecarEvsCodeDropNotPending},
 	{err: sidecar.ErrEvsDropState, code: sidecarEvsCodeDropState},
 	{err: sidecar.ErrEvsDropListMismatch, code: sidecarEvsCodeDropListMismatch},
+	{err: sidecar.ErrEvsDropPreviewFailed, code: sidecarEvsCodeDropPreviewFailed},
 	{err: sidecar.ErrEvsDropUnlinked, code: sidecarEvsCodeDropUnlinked},
 	{err: sidecar.ErrEvsDropTooLarge, code: sidecarEvsCodeDropTooLarge},
 	{err: sidecar.ErrEvsDropPath, code: sidecarEvsCodeDropPath},

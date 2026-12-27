@@ -282,6 +282,7 @@ const (
 	SidecarApprovalWordProgramNew      = "program_not_trusted"
 	SidecarApprovalWordFromContainer   = "from_container"
 	SidecarApprovalWordFromEnclave     = "from_enclave"
+	SidecarApprovalWordFromAssistant   = "from_assistant"
 	SidecarApprovalWordReadsUnseen     = "reads_unseen"
 	// The same line of a program's request that needs no reason but its schedule.
 	SidecarApprovalWordScheduled = "scheduled"

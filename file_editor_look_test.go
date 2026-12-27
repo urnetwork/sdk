@@ -314,6 +314,19 @@ func TestFileViewCardsSayWhyAndWho(t *testing.T) {
 	}
 }
 
+// A file that is no text has its kind, and its Share and Export where the editor can't
+// take it. The person's own editor is named on one line, with its device.
+func TestFileViewCardsSayWhereTheFileIsOpen(t *testing.T) {
+	cards := newFileViewCards([]byte(`{"cards":[
+		{"path":"map.png","kind":"image/png","hand_over":true,"open_in":"vi\u202em","open_on":"Kim's\nlaptop"},
+		{"path":"a.md"}]}`), "").cards
+	image, text := cards.Get(0), cards.Get(1)
+	connect.AssertEqual(t, []string{image.Kind, image.OpenIn, image.OpenOn}, []string{"image/png", "vim", "Kim's laptop"})
+	connect.AssertEqual(t, image.HandOver, true)
+	connect.AssertEqual(t, []string{text.Kind, text.OpenIn, text.OpenOn}, []string{"", "", ""})
+	connect.AssertEqual(t, text.HandOver, false)
+}
+
 // The open file and a conflict name who changed it as a card does.
 func TestFileViewNamesWhoChangedTheOpenFile(t *testing.T) {
 	editor := &fileViewEditor{fileViewState: fileViewState{

@@ -17,8 +17,10 @@ package sdk
 // sidecar/compute_client_api.go) and a gomobile binding needs none of theirs. A GET's one query value is an argument,
 // sent only when set. A POST's body that is no JSON object is refused before it is sent (ErrComputeApiArgs), as the
 // route would refuse it. A refusal whose body names a code is a *ComputeApiError; any other failure is connect's
-// error as it came. These are the routes' raw calls: an app's screens bind the sdk's compute surface (Compute(),
-// BAL-M12-19), which reads them through the sidecar's typed client.
+// error as it came. On a network whose log is on its own devices the calls api takes from its owner alone go out with
+// the owner's own sign-in once it has refused the client's jwt (api_compute_sign_in.go). These are the routes' raw
+// calls: an app's screens bind the sdk's compute surface (Compute(), BAL-M12-19), which reads them through the
+// sidecar's typed client.
 //
 // The model routes (api_compute_models.go) take no credential and are not these.
 
@@ -59,6 +61,8 @@ type ComputeApiError struct {
 	// For a purchase past a limit, the most that can be bought now; 0 when none
 	// was said.
 	MaxNanoUsd int64
+	// api takes the network owner's own sign-in in the refused client token's place
+	ownerSignIn bool
 }
 
 // See sidecarServerAnswer.
@@ -322,17 +326,22 @@ func (self *Api) computePersonJwt() string {
 	return self.GetByJwt()
 }
 
-// One GET of a compute route, with the client's jwt.
+// One GET of a compute route, with the client's jwt, and with the owner's own sign-in where api asks for that in its
+// place (api_compute_sign_in.go).
 func (self *Api) computeApiGet(ctx context.Context, requestUrl string) (*ComputeApiResult, error) {
 	return self.computeApiGetAs(ctx, requestUrl, self.GetByJwt())
 }
 
 func (self *Api) computeApiGetAs(ctx context.Context, requestUrl string, byJwt string) (*ComputeApiResult, error) {
 	body, err := self.getHttpGetRaw()(ctx, requestUrl, byJwt)
-	return computeApiResultOf(body, err)
+	result, err := computeApiResultOf(body, err)
+	if session := self.computeSignInFor(ctx, byJwt, err); session != nil {
+		return session.sendCompute(ctx, requestUrl, nil)
+	}
+	return result, err
 }
 
-// One POST of a compute route, args's JSON object as its body, with the client's jwt.
+// One POST of a compute route, args's JSON object as its body, its credential as computeApiGet's.
 func (self *Api) computeApiPost(ctx context.Context, requestUrl string, args *ComputeApiArgs) (*ComputeApiResult, error) {
 	return self.computeApiPostAs(ctx, requestUrl, args, self.GetByJwt())
 }
@@ -346,7 +355,11 @@ func (self *Api) computeApiPostAs(ctx context.Context, requestUrl string, args *
 		}
 	}
 	body, err := self.getHttpPostRaw()(ctx, requestUrl, requestBody, byJwt)
-	return computeApiResultOf(body, err)
+	result, err := computeApiResultOf(body, err)
+	if session := self.computeSignInFor(ctx, byJwt, err); session != nil {
+		return session.sendCompute(ctx, requestUrl, requestBody)
+	}
+	return result, err
 }
 
 // The answer of a compute route: its JSON, or its refusal as a *ComputeApiError where its body names a code.
@@ -358,9 +371,13 @@ func computeApiResultOf(body []byte, err error) (*ComputeApiResult, error) {
 				Code         string `json:"code"`
 				RetryAfterMs int64  `json:"retry_after_ms"`
 				MaxNanoUsd   int64  `json:"max_nano_usd"`
+				OwnerSignIn  bool   `json:"owner_sign_in"`
 			}{}
 			if json.Unmarshal(statusErr.Body, &refusal) == nil && refusal.Code != "" {
-				return nil, &ComputeApiError{StatusCode: statusErr.StatusCode, Code: refusal.Code, RetryAfterMs: max(refusal.RetryAfterMs, 0), MaxNanoUsd: max(refusal.MaxNanoUsd, 0)}
+				return nil, &ComputeApiError{
+					StatusCode: statusErr.StatusCode, Code: refusal.Code, RetryAfterMs: max(refusal.RetryAfterMs, 0),
+					MaxNanoUsd: max(refusal.MaxNanoUsd, 0), ownerSignIn: refusal.OwnerSignIn,
+				}
 			}
 		}
 		return nil, err

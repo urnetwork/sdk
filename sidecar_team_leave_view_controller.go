@@ -96,6 +96,8 @@ type sidecarTeamLeaveSource interface {
 	stillIn(ctx context.Context, target sidecarTeamTarget) (bool, error)
 	// Until release, the end of the sign-in with the membership is told to nobody.
 	holdSignIn() (release func())
+	// The person left target: whoever keeps the sign-in ends it.
+	teamLeft(target sidecarTeamTarget)
 }
 
 // What the confirmation is about. Another value is another confirmation.
@@ -288,8 +290,11 @@ func (self *SidecarTeamLeaveViewController) settle(target sidecarTeamTarget, act
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (struct{}, error) {
 		defer self.source.holdSignIn()()
 		err := act(ctx)
-		if err == nil && listener != nil {
-			listener.TeamLeft(target.networkId)
+		if err == nil {
+			self.source.teamLeft(target)
+			if listener != nil {
+				listener.TeamLeft(target.networkId)
+			}
 		}
 		return struct{}{}, err
 	}, func(_ struct{}, err error) {

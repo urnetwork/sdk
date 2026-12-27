@@ -78,6 +78,14 @@ func (self *testTeamSignInSource) readmit(ctx context.Context, memberIds []strin
 	return len(memberIds), self.changed("readmit " + strings.Join(memberIds, " "))
 }
 
+func (self *testTeamSignInSource) makeKey(ctx context.Context, next bool) error {
+	return self.changed("make key, next " + strconv.FormatBool(next))
+}
+
+func (self *testTeamSignInSource) useKey(ctx context.Context, keyId string) error {
+	return self.changed("use key " + keyId)
+}
+
 func (self *testTeamSignInSource) turnSyncOff(ctx context.Context) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -135,8 +143,8 @@ func TestSidecarTeamSignInForEachRole(t *testing.T) {
 			view.OpenConnect()
 			view.OpenNewToken()
 			snapshot := view.settled()
-			if snapshot.Read.State != want.state || snapshot.ChangeReasonId != want.reason || snapshot.GroupsReasonId != SidecarViewNotBuilt {
-				t.Fatalf("%s: %+v, %q", role, snapshot.Read, snapshot.ChangeReasonId)
+			if snapshot.Read.State != want.state || snapshot.ChangeReasonId != want.reason || (snapshot.GroupsReasonId == "") != (want.state == SidecarReadContent) {
+				t.Fatalf("%s: %+v, %q, %q", role, snapshot.Read, snapshot.ChangeReasonId, snapshot.GroupsReasonId)
 			}
 			if (snapshot.Providers.Len() == 1) != (want.state == SidecarReadContent) || (snapshot.Form != nil) != (want.reason == "") || (snapshot.Sync != nil) != (want.reason == "") {
 				t.Fatalf("%s sees %+v", role, snapshot)
@@ -228,6 +236,9 @@ func TestSidecarTeamSignInConnects(t *testing.T) {
 			t.Fatalf("refused: %+v after %v", form, source.connected)
 		}
 		source.set(func(*testTeamSource) { source.connectErr = nil })
+		source.move(func(facts *sidecarTeamFacts) {
+			facts.signInFacts.keys = []SidecarTeamSignInKey{{Id: "key", StateId: SidecarTeamKeyUsed}}
+		}, false)
 		view.SetAuth(id, "future")
 		view.SetAuth(id, SidecarTeamAuthPrivateKeyJwt)
 		if form := view.settled().Form; form.NeedsSecret || !form.CanSend {

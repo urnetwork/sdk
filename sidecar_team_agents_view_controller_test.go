@@ -590,18 +590,26 @@ func TestSidecarTeamAgentsPage(t *testing.T) {
 			t.Fatalf("it had ended: %+v, %+v", ended.Page, ended.Notice)
 		}
 
-		// another maker's harness, whose cost no limit holds
+		// another maker's harness: a copy is worked on, which is said before it is shown, and what it got once it is
 		screen.source.set(func(source *testTeamAgentsSource) {
 			other := testTeamAgentPage()
-			other.showReasonId = SidecarAgentShowHarness
+			other.harnessName, other.copied, other.copiedCount, other.leftOutCount = "Claude Code", true, 7, 2
 			source.page = other
+			source.acted = func(source *testTeamAgentsSource) {
+				now := *other
+				now.shown = true
+				source.page = &now
+			}
 		})
 		screen.source.tell()
-		if other := screen.shows("", "").Page; other.CanShow || other.ShowReasonId != SidecarAgentShowHarness {
-			t.Fatalf("one that can't be shown: %+v", other)
+		if other := screen.shows("", "").Page; !other.CanShow || !other.IsCopied || other.HarnessName != "Claude Code" || other.CopiedFileCount != 0 || other.LeftOutFileCount != 0 {
+			t.Fatalf("a session of another harness: %+v", other)
 		}
 		screen.SetShown(true)
-		screen.shows("", "")
+		if other := screen.shows("show b true", "").Page; !other.Shown || !other.IsCopied || other.CopiedFileCount != 7 || other.LeftOutFileCount != 2 {
+			t.Fatalf("its copy is shown: %+v", other)
+		}
+		screen.source.set(func(source *testTeamAgentsSource) { source.acted = nil })
 		// one that isn't open now can't be shown, and nothing is said of it; one that the rules let nobody ask for says so
 		for reasonId, change := range map[string]func(source *testTeamAgentsSource){
 			"":                     func(source *testTeamAgentsSource) { source.page.notOpen = true },

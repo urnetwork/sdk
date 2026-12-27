@@ -121,6 +121,8 @@ type SidecarLostKeysSnapshot struct {
 	// the phone has no network, or the server did not answer. Goes by itself
 	Offline     bool `json:"offline"`
 	CanStartNew bool `json:"can_start_new"`
+	// starting new stands on the page: not where nobody could let the new device in. It is CanStartNew that allows it
+	OffersStartNew bool `json:"offers_start_new"`
 	// the recovery code lets the new device in by itself, and after how long
 	CodeAdmits      bool  `json:"code_admits"`
 	CodeWaitSeconds int64 `json:"code_wait_seconds"`
@@ -495,6 +497,7 @@ func (self *SidecarLostKeysViewController) GetSnapshot() *SidecarLostKeysSnapsho
 		snapshot.RetryAfterSeconds = int64((state.lost.nextTryIn + time.Second - 1) / time.Second)
 	}
 	snapshot.AdmitterId = state.admitterId()
+	snapshot.OffersStartNew = snapshot.AdmitterId != SidecarLostKeysAdmitterNobody
 	if admission := state.admission; admission != nil && state.hasCodePage {
 		snapshot.CodeAdmits = admission.Code
 		snapshot.CodeNeeded = admission.CodeNeeded

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -40,9 +41,13 @@ func TestProgramsRunTargetInputs(t *testing.T) {
 // wrapper cannot start again, change backends, or answer another run.
 func TestProgramsRunInEnclave(t *testing.T) {
 	id := sidecar.NewId()
+	schedule := sidecar.NewId()
 	request := `{"enclave":"build-box","inputs":{"goal":"review"}}`
 	for _, reply := range []*sidecar.ProgramRunResult{
 		{Program: id, Agent: sidecar.NewId(), Run: sidecar.NewId(), Model: "example", Name: "entry"},
+		// an installed template's run names its schedule: its checks come before any agent
+		{Program: id, Run: sidecar.NewId(), Schedule: &schedule, Enclave: "build-box"},
+		{Program: id, Run: sidecar.NewId()},
 		{Program: sidecar.NewId(), Agent: sidecar.NewId(), Run: sidecar.NewId()},
 		{Program: id}, nil,
 	} {
@@ -62,13 +67,13 @@ func TestProgramsRunInEnclave(t *testing.T) {
 			params.Enclave != "build-box" || len(params.Inputs) != 1 || params.Inputs["goal"] != "review" {
 			t.Fatal("changed request")
 		}
-		if reply == nil || reply.Program != id || reply.Run == (sidecar.Id{}) {
+		if reply == nil || reply.Program != id || reply.Run == (sidecar.Id{}) || reply.Agent == (sidecar.Id{}) && reply.Schedule == nil {
 			if err == nil || result != "" {
 				t.Fatal("accepted missing or substituted answer")
 			}
 		} else {
 			var got sidecar.ProgramRunResult
-			if err != nil || json.Unmarshal([]byte(result), &got) != nil || got != *reply {
+			if err != nil || json.Unmarshal([]byte(result), &got) != nil || !reflect.DeepEqual(&got, reply) {
 				t.Fatal("confirmed answer", err)
 			}
 		}

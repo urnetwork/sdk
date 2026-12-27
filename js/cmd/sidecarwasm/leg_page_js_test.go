@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -66,6 +67,9 @@ type testPageTlsGroupSent struct {
 	authorization string
 	proof         string
 	body          bool
+	// what the browser's fetch was told of redirects and of the page's cookies
+	redirect    string
+	credentials string
 }
 
 // The fake api of one test: each answer names its group, none where it is empty, and each request is recorded.
@@ -88,6 +92,8 @@ func installTestPageTlsGroupApi(t *testing.T, group string) *testPageTlsGroupApi
 			authorization: r.Header.Get("Authorization"),
 			proof:         r.Header.Get("DPoP"),
 			body:          r.Body != nil && r.Body != http.NoBody,
+			redirect:      r.Header.Get("js.fetch:redirect"),
+			credentials:   r.Header.Get("js.fetch:credentials"),
 		}
 		header := http.Header{"Content-Type": {"application/json"}}
 		func() {
@@ -447,7 +453,7 @@ type testPageTlsGroupPlatform struct {
 }
 
 func (self *testPageTlsGroupPlatform) ApiTransport() http.RoundTripper {
-	return pageFetchTransport{}
+	return newPageFetchTransport(defaultPageFetchSettings())
 }
 
 func (self *testPageTlsGroupPlatform) OpenClient(ctx context.Context, args *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {
@@ -527,8 +533,8 @@ func TestPageCarrierAndGenerationWaitForTheGroup(t *testing.T) {
 }
 
 // An opened network's Sidecar is behind its gate: its platform carries api through the gate's transport around the
-// browser's fetch, and the connect part's carrier is the gate's around the browser's WebSocket; a quick burner's keeps
-// this leg's platform, behind the gate, and has no carrier. A platform that carries no api transport is refused.
+// browser's fetch, and the connect part's carrier is the gate's around the browser's WebSocket; a quick burner's are the
+// same, with no engine, no disk and no part but its stores'. A platform that carries no api transport is refused.
 func TestPageSidecarIsBehindTheGate(t *testing.T) {
 	installTestPageWebSocket(t)
 	worker := testPageWorker(t)
@@ -558,8 +564,15 @@ func TestPageSidecarIsBehindTheGate(t *testing.T) {
 	if !ok {
 		t.Fatalf("the burner's platform is %T", burnerSettings.Platform)
 	}
-	if _, ok := burnerPlatform.platform.(pageFetchPlatform); !ok || burnerSettings.ClientStrategySettings.WebSocketCarrier != nil {
+	burnerCarrier, ok := burnerSettings.ClientStrategySettings.WebSocketCarrier.(*pageTlsGroupCarrier)
+	if _, unset := burnerPlatform.platform.(pageFetchPlatform); unset || !ok || burnerCarrier.carrier == nil || burnerCarrier.gate != burnerPlatform.gate {
 		t.Errorf("the burner's platform is around %T, its carrier %T", burnerPlatform.platform, burnerSettings.ClientStrategySettings.WebSocketCarrier)
+	}
+	if burnerSettings.StorageEngines != nil || burnerSettings.StorageKeeper != nil || burnerSettings.StorageFs != nil {
+		t.Error("the burner may hold a store")
+	}
+	if entries := burner.current().components; len(entries) != 1 || entries[0].name != pageSocketsPartName || !entries[0].started {
+		t.Errorf("the burner runs %+v", pageComponentViews(entries))
 	}
 
 	settings := newPageSettings()
@@ -568,6 +581,36 @@ func TestPageSidecarIsBehindTheGate(t *testing.T) {
 	settings.Connect = &connectOnly
 	if _, _, err := newPageSidecar(t.Context(), nil, settings); !errors.Is(err, errPageNoApiTransport) {
 		t.Errorf("a platform with no api transport: %v", err)
+	}
+}
+
+// Where no part configured a platform, the gate is around this leg's own, whose api goes by the browser's fetch too: a
+// large body is no copy in the Worker's heap there either.
+func TestPageWithNoConfiguredPlatformIsBehindTheGate(t *testing.T) {
+	settings := newPageSettings()
+	if err := applyPageServiceUrls(settings, testPageServiceUrls()); err != nil {
+		t.Fatal(err)
+	}
+	if settings.Connect.Platform != nil {
+		t.Fatalf("a page's settings name the platform %T before any part", settings.Connect.Platform)
+	}
+	instance, err := newBurnerInstance(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer instance.Close()
+	local, gate, err := newPageSidecar(t.Context(), &pageHost{instance: instance}, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer local.Close()
+	platform, ok := settings.Connect.Platform.(*pageTlsGroupPlatform)
+	if !ok || platform.gate != gate {
+		t.Fatalf("the network's platform is %T", settings.Connect.Platform)
+	}
+	transport := platform.platform.ApiTransport()
+	if _, ok := transport.(pageFetchTransport); !ok {
+		t.Errorf("the gate's platform sends by %T", transport)
 	}
 }
 
@@ -635,6 +678,61 @@ func TestPageComputeBrokerIsBehindTheGate(t *testing.T) {
 	}
 	if gated := pageTlsGroupServiceUrls(table); gated[len(gated)-1] != list.ComputeUrl() {
 		t.Errorf("the gate does not read the table's broker: %v", gated)
+	}
+}
+
+// The key origin's policy lets a page connect to no host of the compute policy's but the key origin itself (§18.8), so the
+// page Worker fetches the policy and its tickets from its own origin, by the browser's fetch behind the gate, with no
+// token, no cookie and no redirect followed. A Worker with no https origin keeps the apps' path.
+func TestPageFetchesThePolicyFromItsOwnOrigin(t *testing.T) {
+	const origin = "https://sidecar.pagetest.example"
+	installTestPageWebSocket(t)
+	api := installTestPageTlsGroupApi(t, sidecarworker.TlsGroupRequired)
+	previous := js.Global().Get("location")
+	defer func() {
+		if previous.IsUndefined() {
+			js.Global().Delete("location")
+			return
+		}
+		js.Global().Set("location", previous)
+	}()
+	apps := sidecar.DefaultAttestSettings().FetchBaseUrls
+	for _, elsewhere := range []any{js.Undefined(), "https://text.example", map[string]any{}, map[string]any{"origin": "null"}, map[string]any{"origin": "http://127.0.0.1"}} {
+		js.Global().Set("location", elsewhere)
+		if fetched := newPageSettings().Attest.FetchBaseUrls; !slices.Equal(fetched, apps) {
+			t.Errorf("a Worker at %v fetches the policy from %v", elsewhere, fetched)
+		}
+	}
+
+	js.Global().Set("location", map[string]any{"origin": origin})
+	worker := testPageWorker(t)
+	testOpenNetwork(t, worker, sidecar.NewId())
+	gate, err := worker.current().local.ComputePolicyGate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(api.sentRequests())
+	// nothing serves a policy here, so the Worker asks for the days' tickets and the first version, and holds none
+	if _, err := gate.FetchCurrent(t.Context()); !errors.Is(err, sidecar.ErrComputePolicyNotCurrent) {
+		t.Fatalf("a policy nobody serves: %v", err)
+	}
+	asked := []string{}
+	for _, sent := range api.sentRequests()[before:] {
+		// the network's own requests to api go out beside these
+		if !strings.Contains(sent.url, "/compute/policy/") {
+			continue
+		}
+		if !strings.HasPrefix(sent.url, origin+"/compute/policy/v1/") {
+			t.Errorf("the Worker asked %s", sent.url)
+			continue
+		}
+		asked = append(asked, strings.TrimPrefix(sent.url, origin+"/compute/policy/v1/"))
+		if sent.method != http.MethodGet || sent.authorization != "" || sent.proof != "" || sent.body || sent.redirect != "error" || sent.credentials != "omit" {
+			t.Errorf("the Worker's request for the policy: %+v", sent)
+		}
+	}
+	if !slices.Contains(asked, sidecar.ComputePolicyFileName(1)) || !slices.ContainsFunc(asked, func(name string) bool { return strings.HasPrefix(name, "tickets/") }) {
+		t.Errorf("the Worker asked its origin for %v", asked)
 	}
 }
 

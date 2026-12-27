@@ -82,6 +82,11 @@ const (
 	SidecarBotCommandTemplates = "templates"
 )
 
+// What "/open" with words after it asks for (SidecarBotRunOpen.Id): the person's file
+// of that path or those words, which FileEditorViewController's Show finds. The
+// command alone opens the sessions.
+const SidecarBotOpenFile = "file"
+
 func sidecarBotCommands() []string {
 	return []string{
 		SidecarBotCommandNew, SidecarBotCommandCompact, SidecarBotCommandModel, SidecarBotCommandOpen,
@@ -258,7 +263,7 @@ type SidecarBotRunCompact struct {
 
 // Another screen that a command asked for: the app opens it and calls ScreenOpened.
 type SidecarBotRunOpen struct {
-	// SidecarBotCommandModel, Open, Skills or Templates
+	// SidecarBotCommandModel, Open, Skills or Templates, or SidecarBotOpenFile
 	Id string `json:"id"`
 	// what is looked for
 	Text string `json:"text"`
@@ -1279,6 +1284,9 @@ func (self *SidecarBotRunViewController) runCommand(command string, words string
 		}
 		fallthrough
 	default:
+		if command == SidecarBotCommandOpen && words != "" {
+			command = SidecarBotOpenFile
+		}
 		self.change(func(state *sidecarBotRunState) { state.open = SidecarBotRunOpen{Id: command, Text: words} })
 	}
 }

@@ -16,11 +16,11 @@ func newSidecarTemplateResultsSource(owner *Sidecar, api *Api) sidecarTemplateRe
 }
 
 func (self *sidecarTemplateResultsCoreSource) checks(ctx context.Context, programId string) ([]byte, error) {
-	return sidecarProgramsAnswer(self.programs.templateReviewWithCtx(ctx, programId, false))
+	return sidecarProgramsAnswer(self.programs.templateReviewWithCtx(ctx, programId, false, ""))
 }
 
 func (self *sidecarTemplateResultsCoreSource) report(ctx context.Context, programId string) ([]byte, error) {
-	return sidecarProgramsAnswer(self.programs.templateReviewWithCtx(ctx, programId, true))
+	return sidecarProgramsAnswer(self.programs.templateReviewWithCtx(ctx, programId, true, ""))
 }
 
 func (self *sidecarTemplateResultsCoreSource) mark(ctx context.Context, request []byte) error {

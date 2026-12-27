@@ -325,12 +325,13 @@ func (self *SidecarThreads) watch(ctx context.Context, listener SidecarThreadsLi
 	cursor := ""
 	available := false
 	first := true
+	readCtx := ctx
 	for ctx.Err() == nil {
 		method := sidecar.ThreadDaemonList
 		if self.local != nil && available {
 			method = sidecar.ThreadDaemonWatch
 		}
-		text, err := self.request(ctx, method, &sidecar.ThreadDaemonParams{After: cursor}, false)
+		text, err := self.request(readCtx, method, &sidecar.ThreadDaemonParams{After: cursor}, false)
 		if ctx.Err() != nil {
 			return
 		}
@@ -358,6 +359,8 @@ func (self *SidecarThreads) watch(ctx context.Context, listener SidecarThreadsLi
 			timer.Stop()
 			return
 		case <-timer.C:
+			// the next reads are this watch's own (sidecar.WithoutHolderWait)
+			readCtx = sidecar.WithoutHolderWait(ctx)
 		}
 	}
 }

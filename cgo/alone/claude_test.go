@@ -47,6 +47,8 @@ type claudeKeys struct {
 	Answer string `json:"answer,omitempty"`
 	// a tool of ur's that it calls in the midst of its turn
 	Tool *call `json:"tool,omitempty"`
+	// the name that it takes among the person's agents, as ur's skill tells it to
+	Name string `json:"name,omitempty"`
 }
 
 type claudeShows struct {
@@ -62,6 +64,7 @@ const (
 	claudeRefused  = "refused" // somebody said no to the command
 	claudeAsksHere = "asks"    // it asks for the command at its own window
 	claudeCalled   = "called"  // ur's tool answered it with Text
+	claudeNamed    = "named"   // it goes by the name in Text
 	claudeFailed   = "failed"  // it can't go on, for Text
 )
 
@@ -86,6 +89,8 @@ type claudeProgram struct {
 	tools      int
 	// calls a tool of ur's MCP server, and gives its answer as it came
 	callTool func(tool *call) (string, error)
+	// calls a tool of ur's MCP server
+	call func(tool string, arguments map[string]any) (json.RawMessage, error)
 }
 
 // ~/.claude.json and ~/.claude/settings.json, as far as they are read here.
@@ -184,6 +189,17 @@ func (self *claudeProgram) run(ctx context.Context, keys io.Reader) error {
 				return err
 			}
 			self.show(claudeCalled, said)
+		}
+		if typed.Name != "" {
+			answer, err := self.call(sidecar.AgentToolRegister, map[string]any{"name": typed.Name})
+			if err != nil {
+				return err
+			}
+			registered := sidecar.AgentRegisterToolResult{}
+			if err := json.Unmarshal(answer, &registered); err != nil || registered.Name == "" {
+				return fmt.Errorf("ur gives the session no name: %s", answer)
+			}
+			self.show(claudeNamed, registered.Name)
 		}
 		if typed.Answer != "" {
 			if err := self.endTurn(ctx, typed.Answer); err != nil {
@@ -289,6 +305,25 @@ func (self *claudeProgram) connect(ctx context.Context, command string, args []s
 		said := json.RawMessage{}
 		err := ask(calls, "tools/call", map[string]any{"name": tool.Name, "arguments": tool.Arguments}, &said)
 		return string(said), err
+	}
+	self.call = func(tool string, arguments map[string]any) (json.RawMessage, error) {
+		calls++
+		said := struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+			StructuredContent struct {
+				Data json.RawMessage `json:"data"`
+			} `json:"structuredContent"`
+			IsError bool `json:"isError"`
+		}{}
+		if err := ask(calls, "tools/call", map[string]any{"name": tool, "arguments": arguments}, &said); err != nil {
+			return nil, err
+		}
+		if said.IsError {
+			return nil, fmt.Errorf("ur refuses %s: %+v", tool, said.Content)
+		}
+		return said.StructuredContent.Data, nil
 	}
 	return stop, nil
 }

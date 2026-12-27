@@ -106,8 +106,20 @@ func newTestEnrolledSidecar(t *testing.T) *Sidecar {
 	return newTestSidecarWorld(t).enrolled(t, nil)
 }
 
+// newTestEnrolledSidecar that calls built, when it is set, once the components that waited for the identity are built.
+func newTestEnrolledSidecarWith(t *testing.T, built func()) *Sidecar {
+	t.Helper()
+	return newTestSidecarWorld(t).enrolledWith(t, nil, built)
+}
+
 // The world's Sidecar, enrolled, whose core has the default settings after adjust, nil for none.
 func (self *testSidecarWorld) enrolled(t *testing.T, adjust func(settings *sidecar.SidecarSettings)) *Sidecar {
+	t.Helper()
+	return self.enrolledWith(t, adjust, nil)
+}
+
+// enrolled that calls built, when it is set, once the components that waited for the identity are built.
+func (self *testSidecarWorld) enrolledWith(t *testing.T, adjust func(settings *sidecar.SidecarSettings), built func()) *Sidecar {
 	t.Helper()
 	childClientId := sidecar.NewId()
 	coreUrl := newTestTlsCoreServer(t, childClientId.String())
@@ -134,6 +146,7 @@ func (self *testSidecarWorld) enrolled(t *testing.T, adjust func(settings *sidec
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore {
 			return nil
 		},
+		deferredComponentsBuilt: built,
 	})
 	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
 	if _, err := local.enrollWithDeviceApi(ctx, deviceApi); err != nil {

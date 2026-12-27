@@ -266,6 +266,13 @@ func TestSidecarTeamMemberBoundKeepsCredentialOutOfRefusals(t *testing.T) {
 			code:     sidecarTeamCodeUpgrade,
 			limitKey: "team",
 		},
+		{
+			name:         "known limit's key",
+			err:          &connect.HttpStatusError{StatusCode: http.StatusTooManyRequests, Body: []byte(`{"limit_key":"dns_changes_per_hour","limit":60,"used":60,"retry_after_ms":42}`)},
+			code:         sidecarTeamCodeRateLimited,
+			limitKey:     "dns_changes_per_hour",
+			retryAfterMs: 42,
+		},
 	} {
 		for _, action := range teamMemberTestActions(t) {
 			api.SetByJwt(memberJwt)

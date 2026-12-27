@@ -13,10 +13,13 @@ import (
 	"github.com/urnetwork/connect"
 )
 
+// What the person was shown of the sign-out.
+const testAppSignOutReview = "ab"
+
 // Signs out, and answers what the app hears.
 func (self *testAppHost) signsOut(deleteStorage bool, keepUnreadableStorage bool) chan *SidecarResult {
 	callback, results := testSidecarResultCallback()
-	self.SignOut(deleteStorage, keepUnreadableStorage, callback)
+	self.SignOut(testAppSignOutReview, deleteStorage, keepUnreadableStorage, callback)
 	return results
 }
 

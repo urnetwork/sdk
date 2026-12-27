@@ -462,6 +462,45 @@ func TestSendCopyText(t *testing.T) {
 	}
 }
 
+// A message that waits because the network has used up a daily limit says which, ahead of when it goes. A daemon's
+// answer carries the limit to a paired app the same.
+func TestSendCopyNamesTheDayLimitThatHoldsAMessage(t *testing.T) {
+	now := time.Date(2026, time.November, 15, 18, 0, 0, 0, time.UTC)
+	const again = "Sending again at Nov 16 00:00 UTC."
+	for _, testCase := range []struct {
+		limit *sidecar.SmtpDayLimit
+		want  string
+	}{
+		{limit: &sidecar.SmtpDayLimit{Key: sidecar.SmtpDayLimitConnections, Count: 5}, want: "Your network has reached its plan's limit of 5 sends a day. " + again},
+		{limit: &sidecar.SmtpDayLimit{Key: sidecar.SmtpDayLimitConnections, Count: 1}, want: "Your network has reached its plan's limit of 1 send a day. " + again},
+		{limit: &sidecar.SmtpDayLimit{Key: sidecar.SmtpDayLimitRecipients, Count: 100}, want: "Your network has reached its plan's limit of 100 recipients a day. " + again},
+		{limit: &sidecar.SmtpDayLimit{Key: sidecar.SmtpDayLimitBytes, Count: 50_000_000}, want: "Your network has reached its plan's limit of 50.0 MB of mail a day. " + again},
+		{limit: &sidecar.SmtpDayLimit{Key: "smtp_messages_per_moon", Count: 3}, want: again},
+		{want: again},
+	} {
+		outcome := &sidecar.SmtpDomainOutcome{Domain: "plain.example", Outcome: sidecar.SmtpOutcomeDeferred, RetryAfter: 6 * time.Hour, UpdateTime: now, DayLimit: testCase.limit}
+		domain := sidecarSendResultDomainsOf(&sidecar.SmtpSendResult{Domains: []*sidecar.SmtpDomainOutcome{outcome}}, now).Get(0)
+		if domain.Copy != testCase.want {
+			t.Errorf("%+v reads %q, not %q", testCase.limit, domain.Copy, testCase.want)
+		}
+		// an app words it in the person's language, with when it ends
+		if named := testCase.want != again; named != (domain.Limit != nil) || named && (domain.Limit.FactKey == "" || domain.Limit.Limit != testCase.limit.Count || domain.Limit.UntilMillis == 0) {
+			t.Errorf("%+v is told as %+v", testCase.limit, domain.Limit)
+		}
+		outcome.Outcome = sidecar.SmtpOutcomeFailed
+		if got := sidecarSendResultDomainsOf(&sidecar.SmtpSendResult{Domains: []*sidecar.SmtpDomainOutcome{outcome}}, now).Get(0).Copy; got != "Couldn't send to plain.example." {
+			t.Errorf("a failed send with %+v reads %q", testCase.limit, got)
+		}
+	}
+	reply := &sidecarControlMailSendResultReply{}
+	if err := json.Unmarshal([]byte(`{"domains":[{"domain":"plain.example","outcome":3,"retry_after_ms":1000,"day_limit":{"key":"smtp_connections_per_day","count":5}}]}`), reply); err != nil {
+		t.Fatal(err)
+	}
+	if limit := reply.smtpSendResult().Domains[0].DayLimit; limit == nil || *limit != (sidecar.SmtpDayLimit{Key: sidecar.SmtpDayLimitConnections, Count: 5}) {
+		t.Errorf("the daemon's answer carries %+v", limit)
+	}
+}
+
 // Every send copy line, compose and results, names no indexer, receiver or coverage setting, which are inbound
 // (§18.5's never row, §14.5's copy rule, FS-123 as QD-277 reads it): of the results only too_large cites the cap, each
 // line that names a domain names that one alone, and GetReceiverCoverage's copy says nothing of sending.
