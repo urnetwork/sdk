@@ -276,8 +276,8 @@ func TestSidecarRunRequestsConfirmTypeAndCancel(t *testing.T) {
 		screen := openTestRunRequests(t, ownerCtx, testRunRequest("a", SidecarRunRequestConfirm), testRunRequest("b", SidecarRunRequestInput),
 			testRunRequest("c", SidecarRunRequestSelect, "x"), testRunRequest("d", SidecarRunRequestConnect))
 		snapshot := screen.shows("read one", "a, b, c, d")
-		if input, connection := snapshot.Requests.Get(1), snapshot.Requests.Get(3); input.CanAnswer || connection.CanAnswer || connection.CanCancel {
-			t.Fatalf("an empty input %+v or a connection %+v can be answered", *input, *connection)
+		if input, connection := snapshot.Requests.Get(1), snapshot.Requests.Get(3); input.CanAnswer || connection.CanAnswer || !connection.CanCancel {
+			t.Fatalf("an empty input %+v or a connection %+v can be answered, or the connection not declined", *input, *connection)
 		}
 		screen.Confirm("a", false)
 		screen.shows("a confirmed false", "b, c, d")
@@ -298,7 +298,7 @@ func TestSidecarRunRequestsConfirmTypeAndCancel(t *testing.T) {
 		screen.SendText("b")
 		screen.Cancel("c")
 		screen.Cancel("d")
-		screen.shows("b text  words , c canceled", "d")
+		screen.shows("b text  words , c canceled, d canceled", "")
 	})
 }
 

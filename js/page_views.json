@@ -77,7 +77,7 @@
   },
   "connections": {
     "unversioned": [
-      "refresh", "loadOlder", "loadNewer", "chooseService", "closeService", "setFeatureOn", "connect", "addFeature", "useHere", "reconnect", "replace",
+      "refresh", "loadOlder", "loadNewer", "chooseService", "chooseAsked", "closeService", "setFeatureOn", "connect", "addFeature", "useHere", "reconnect", "replace",
       "continueSignIn", "cancelSignIn", "askDisconnect", "keepConnection", "dismissNotice", "dismissReplace"
     ],
     "left_out": {

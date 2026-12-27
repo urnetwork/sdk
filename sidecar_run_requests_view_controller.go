@@ -40,7 +40,7 @@ const (
 	// the page of the privacy tiers (SidecarModelTiersViewController), whose accepting ends it by itself, here or on
 	// another device. It waits also while nobody watches the run. Cancel is Not now
 	SidecarRunRequestModelTiers = "model_tiers"
-	// on the screen that connects a service. It ends here by itself
+	// the person connects Connect on the page of the connections, and their sign-in answers it. Cancel declines it
 	SidecarRunRequestConnect = "connect"
 )
 
@@ -155,6 +155,8 @@ type SidecarRunRequest struct {
 
 	Options     *SidecarRunRequestOptionList `json:"options"`
 	Placeholder string                       `json:"placeholder"`
+	// of a connect request, the service it asks for; nil for another, and where it can't be read
+	Connect *SidecarRunRequestService `json:"connect"`
 	// what the person has typed
 	Text string `json:"text"`
 
@@ -255,6 +257,7 @@ type sidecarRunRequestAsked struct {
 	options []*SidecarRunRequestOption
 	// what an empty text shows
 	placeholder string
+	connect     *SidecarRunRequestService
 
 	model        string
 	provider     string
@@ -305,6 +308,8 @@ type sidecarRunRequestAnswer struct {
 	confirmed *bool
 	text      *string
 	canceled  bool
+	// canceled, of a connect request, which the harness's own dialogs know nothing of
+	declinesConnection bool
 	// what option says is confirmed, and is saved before the run is told so
 	settings []*sidecar.MemberHarnessConfigUnconfirmed
 }
@@ -523,9 +528,10 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 		PlanCompany:  sidecarPersonalPlanCompany(request.plan),
 		PlanRevision: request.planRevision,
 		Review:       request.review,
+		Connect:      request.connect,
 		Settings:     NewSidecarSettingToConfirmList(),
 		// a review has Stop
-		CanCancel:    !entry.sending && request.kind != SidecarRunRequestConnect && request.purpose != SidecarRunPurposeDeliveryReview,
+		CanCancel:    !entry.sending && request.purpose != SidecarRunPurposeDeliveryReview,
 		Sending:      entry.sending,
 		FailedReason: entry.failedReason,
 	}
@@ -637,10 +643,7 @@ func (self *SidecarRunRequestsViewController) SendText(key string) {
 // Declines a request: Cancel, and for a disclosure Not now.
 func (self *SidecarRunRequestsViewController) Cancel(key string) {
 	self.answer(key, "", func(entry *sidecarRunRequestEntry) *sidecarRunRequestAnswer {
-		if entry.request.kind == SidecarRunRequestConnect {
-			return nil
-		}
-		return &sidecarRunRequestAnswer{canceled: true}
+		return &sidecarRunRequestAnswer{canceled: true, declinesConnection: entry.request.kind == SidecarRunRequestConnect}
 	})
 }
 
