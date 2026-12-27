@@ -51,6 +51,12 @@ func (self *sidecarComputeCatalog) creditRange(build sidecarComputeBuild, method
 	}
 }
 
+// Whether credits are sold while no compute plan is, since the enclave a plan
+// promises can't run yet. What needs compute leads to credits then.
+func (self *sidecarComputeCatalog) creditsAlone(build sidecarComputeBuild) bool {
+	return !self.salesOpen && self.notForSale == "" && self.creditRange(build, sidecarComputeMethodCard) != nil
+}
+
 func sidecarComputeBuildOf(distribution string, beta bool) sidecarComputeBuild {
 	switch distribution {
 	case ClientDistributionPlay:

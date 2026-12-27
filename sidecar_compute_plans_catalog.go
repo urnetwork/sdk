@@ -334,12 +334,6 @@ func (self *sidecarComputeCreditRange) lowered(credits int64) int64 {
 // The most steps a credit range may have. A catalog past it is not one of ours.
 const sidecarComputeCreditStepMaxCount = 100
 
-// Whether credits are sold while no compute plan is, since the enclave a plan
-// promises can't run yet. What needs compute leads to credits then.
-func (self *sidecarComputeCatalog) creditsAlone(build sidecarComputeBuild) bool {
-	return !self.salesOpen && self.notForSale == "" && self.creditRange(build, sidecarComputeMethodCard) != nil
-}
-
 // What a store's build has of pay as you go, which our own service bills. None of
 // these turns it on, says how, or leads to where that is done or paid (D-TIER-9).
 type sidecarComputeStorePaygo int
