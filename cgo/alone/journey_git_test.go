@@ -21,6 +21,7 @@ func write(path string, content string) []call {
 
 // T78, T79, T80, T83, kind 34: clone, commit, a push with a yes and one with a no.
 func TestJourneyPushesWithThePersonsKey(t *testing.T) {
+	// Alone on its server: it reads every key that the Git host heard of.
 	forEachApp(t, func(t *testing.T, app *App) {
 		bot := app.StartBot()
 		app.AddApprovalKey()
@@ -69,6 +70,7 @@ func TestJourneyPushesWithThePersonsKey(t *testing.T) {
 
 // T83, kind 33: a repository that isn't on the list is asked about when the agent wants it: no, and then yes.
 func TestJourneyAnAgentAsksForARepository(t *testing.T) {
+	// Alone on its server: it reads every key that the Git host heard of.
 	forEachApp(t, func(t *testing.T, app *App) {
 		bot := app.StartBot()
 		app.AddApprovalKey()

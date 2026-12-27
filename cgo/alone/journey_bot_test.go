@@ -12,7 +12,9 @@ import (
 
 // T1, T4, T86: the first message, on a model whose answers nobody else can read, and the agent's own files.
 func TestJourneyTalksWithTheBot(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(
 			turn{After: "say", Think: "A list is a file.", Text: "I write it down.", Calls: []call{{Name: "write", Arguments: map[string]any{"path": "list.txt", "content": "flour\nsalt\n"}}}},
@@ -44,7 +46,9 @@ func askHowMany(why string) call {
 
 // T32: the agent asks its person, who answers with a choice and later in their own words.
 func TestJourneyAnswersItsBot(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(
 			turn{After: "say", Has: "Plan the dinner", Calls: []call{askHowMany("The room depends on it.")}},
@@ -67,7 +71,9 @@ func TestJourneyAnswersItsBot(t *testing.T) {
 
 // T32, T9: a question still waits after the app has ended, and its answer is taken.
 func TestJourneyAnswersItsBotAfterARestart(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(turn{After: "say", Calls: []call{askHowMany("The room depends on it.")}}, waitsForAnswer())
 		bot.Say("Plan the dinner.")
@@ -85,7 +91,9 @@ func TestJourneyAnswersItsBotAfterARestart(t *testing.T) {
 
 // T1: Stop ends an answer in the middle; what was said stays, and the next message is answered.
 func TestJourneyStopsTheBot(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(turn{After: "say", Text: "First the long part. ", Hold: true, Calls: []call{{Name: "write", Arguments: map[string]any{"path": "never.txt", "content": "never"}}}})
 		bot.Say("Tell me all of it.")
@@ -108,7 +116,9 @@ func TestJourneyStopsTheBot(t *testing.T) {
 // T1, T9: the app ends with no word in the middle of an answer. The session is in the list, says that it was cut off, and
 // goes on.
 func TestJourneyGoesOnWithTheBot(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(
 			turn{After: "say", Text: "The first chapter is done."},

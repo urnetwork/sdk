@@ -9,9 +9,11 @@ import "testing"
 
 // The person signs up, sees Burner and Bot while the app runs on, and sets this device up. So does the person beside them.
 func TestJourneyHasBurnerAndBotAtOnce(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
-		other := app.Beside(app.Name)
+		other := app.Beside(app.kind)
 		other.SignUp()
 		app.SetUp()
 		app.AwaitOnline()

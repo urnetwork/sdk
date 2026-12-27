@@ -28,7 +28,7 @@ func TestJourneyReadsWhyAProgramDoesNotStart(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		other := app.Beside(app.Name)
+		other := app.Beside(app.kind)
 		other.SignUp()
 		other.Pay(Pro)
 		other.SetUp()

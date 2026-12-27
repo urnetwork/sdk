@@ -130,17 +130,16 @@ func (self *App) left() (networks []leftNetwork) {
 		return networks
 	}
 	left := struct {
-		Some     bool          `json:"some"`
-		OtherUr  bool          `json:"other_ur"`
-		Networks []leftNetwork `json:"networks"`
+		StateId string        `json:"state_id"`
+		Rows    []leftNetwork `json:"rows"`
 	}{}
 	if err := json.Unmarshal(answer, &left); err != nil {
 		self.t.Fatalf("%v: %s", err, answer)
 	}
-	if left.OtherUr || left.Some != (0 < len(left.Networks)) {
+	if offered := left.StateId == "offer"; !offered && left.StateId != "" || offered != (0 < len(left.Rows)) {
 		self.t.Fatalf("%s doesn't name what is left: %s", self.Name, answer)
 	}
-	return left.Networks
+	return left.Rows
 }
 
 // The network's name, as its person chose it at the sign-up.
@@ -180,10 +179,9 @@ func (self *App) eraseLeft(account *App) {
 		return
 	}
 	erased := struct {
-		Ok   bool   `json:"ok"`
-		Code string `json:"code"`
+		StateId string `json:"state_id"`
 	}{}
-	if err := json.Unmarshal(answer, &erased); err != nil || !erased.Ok {
+	if err := json.Unmarshal(answer, &erased); err != nil || erased.StateId != "erased" {
 		self.t.Fatalf("%s doesn't erase what %s left: %s (%v)", self.Name, account.networkName(), answer, err)
 	}
 }

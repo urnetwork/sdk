@@ -37,7 +37,6 @@ type SidecarDesktopHostSettings struct {
 	Daemon *SidecarDaemonSettings `json:"daemon,omitempty"`
 	// SidecarShellViewController.SetBuild's
 	DeveloperSwitchAllowed bool `json:"developer_switch_allowed,omitempty"`
-	TestChannel            bool `json:"test_channel,omitempty"`
 }
 
 // The defaults: the services run in the app's own process.
@@ -343,7 +342,7 @@ func (self *SidecarDesktopHost) setSpace(api *Api, localState *LocalState) {
 		shell := self.platform.newShell(api)
 		self.setShell(shell)
 		self.spaceSubs = append(self.spaceSubs, shell.AddListener(sidecarDesktopShellListener(func() { self.do(func() {}) })))
-		shell.SetBuild(self.settings.DeveloperSwitchAllowed, self.settings.TestChannel)
+		shell.SetBuild(self.settings.DeveloperSwitchAllowed)
 		shell.SetForeground(self.foreground)
 		shell.Start()
 		self.readSignIn()
@@ -450,7 +449,9 @@ func (self *SidecarDesktopHost) pairPaidTeam() {
 
 type sidecarDesktopTeamPlanListener func(networkId string, on bool)
 
-func (self sidecarDesktopTeamPlanListener) teamPlanRead(networkId string, on bool) { self(networkId, on) }
+func (self sidecarDesktopTeamPlanListener) teamPlanRead(networkId string, on bool) {
+	self(networkId, on)
+}
 
 // The app's window, over which the system's password prompt opens while the app is in front: Windows' HWND, 0 for none.
 func (self *SidecarDesktopHost) SetWindow(handle int64) {

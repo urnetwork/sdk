@@ -95,7 +95,9 @@ func (self *App) requireNoRoom(name string) {
 // ST4, HOME-5. At the cap nothing more is stored, and what is there stays readable, also after a restart. Nothing is deleted to
 // make room, and with the cap lifted the same step goes through.
 func TestJourneyCapsItsStorage(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUpWithCode()
 		app.CapStorage(smallestCap, "fits")

@@ -13,7 +13,9 @@ import (
 // A port of the person's computer gets an address that everybody can open, from whichever app they have. A port where nothing
 // answers gets none, nor does a name that is given already. The name ends as the computer starts anew, and is given again.
 func TestJourneyGivesAPortAName(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()
@@ -44,7 +46,9 @@ func TestJourneyGivesAPortAName(t *testing.T) {
 // A name is up only after the person's yes. Whoever they invite signs in and gets in, somebody else with an account of ours
 // doesn't, and nobody does once the name is stopped.
 func TestJourneySignsPeopleInToAName(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()
@@ -81,7 +85,9 @@ func TestJourneySignsPeopleInToAName(t *testing.T) {
 // One path is opened to everybody by a yes of its own, a no leaves it shut, and the rest of the name asks as before. The name
 // stays up through all of it, and with the last invitation gone nobody gets in.
 func TestJourneyChangesANamesRules(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()
@@ -128,7 +134,9 @@ func TestJourneyChangesANamesRules(t *testing.T) {
 // A name for whoever has the link: the address alone lets nobody in, the link does, a new link ends the one before with whoever
 // came by it, and with the name's end none is worth anything.
 func TestJourneyGivesALinkToAName(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()
@@ -169,7 +177,9 @@ func TestJourneyGivesALinkToAName(t *testing.T) {
 
 // The person sees in their app which site they signed in to with URnetwork, and has it forgotten.
 func TestJourneyLeavesASite(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		host := app.Beside("linux")

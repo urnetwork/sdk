@@ -97,7 +97,7 @@ func TestJourneyTakesThePlansChangeBack(t *testing.T) {
 		}
 
 		first := "mini"
-		if app.Name == "ios" { // store
+		if app.store() == "apple" {
 			first = "pro"
 		}
 		payment := app.BuyCompute(first, 0)

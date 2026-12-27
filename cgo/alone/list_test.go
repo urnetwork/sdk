@@ -304,7 +304,7 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 			t.Fatal(err)
 		}
 		outputs = append(outputs, string(content))
-		for _, name := range firstOf(regexp.MustCompile(`(?m)^\s*--- PASS: TestJourney(\w+/\w+) `).FindAllStringSubmatch(string(content), -1)) {
+		for _, name := range firstOf(regexp.MustCompile(`(?m)^\s*--- PASS: TestJourney(\w+/[\w-]+) `).FindAllStringSubmatch(string(content), -1)) {
 			passed[name] = true
 		}
 	}
@@ -368,7 +368,7 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 		}
 		for i, app := range listApps {
 			if len(row.own) != len(listApps) || !slices.ContainsFunc(appKinds, func(kind appKind) bool {
-				return listRepos[kind.name] == app.repo && !list.cannot[row.name+" "+kind.name]
+				return listRepos[kind.app] == app.repo && !list.cannot[row.name+" "+kind.app]
 			}) {
 				continue
 			}
