@@ -236,6 +236,9 @@ func TestSidecarTeamSignInConnects(t *testing.T) {
 			t.Fatalf("refused: %+v after %v", form, source.connected)
 		}
 		source.set(func(*testTeamSource) { source.connectErr = nil })
+		source.move(func(facts *sidecarTeamFacts) {
+			facts.signInFacts.keys = []SidecarTeamSignInKey{{Id: "key", StateId: SidecarTeamKeyUsed}}
+		}, false)
 		view.SetAuth(id, "future")
 		view.SetAuth(id, SidecarTeamAuthPrivateKeyJwt)
 		if form := view.settled().Form; form.NeedsSecret || !form.CanSend {
