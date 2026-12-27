@@ -1,5 +1,3 @@
-//go:build !sidecar_page
-
 package sdk
 
 import (

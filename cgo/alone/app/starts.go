@@ -383,6 +383,8 @@ func (self *app) signedIn() error {
 // A phone's Sidecar, or the Mac's: in the app's own process.
 type hostSidecar struct {
 	host *sdk.SidecarAppHost
+	// it sleeps behind another app, but for what its system gives it time for (phone.go)
+	phone bool
 }
 
 func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Device) (runningSidecar, error) {
@@ -393,7 +395,7 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 		// the app has one for as long as it runs: the next sign-in goes into it
 		host.SetShell(shell)
 		host.SetDevice(device)
-		return &hostSidecar{host: host}, nil
+		return &hostSidecar{host: host, phone: !self.start.keepRunning}, nil
 	}
 	keys, err := newKeyStore(filepath.Join(self.config.Directory, "keys"))
 	if err != nil {
@@ -428,12 +430,14 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	host.SetForeground(!self.config.Behind)
 	if !self.start.keepRunning {
 		// a phone's person lets the app show its notices, which the app says as it starts and each time it comes to the front
-		host.SetNotificationsAllowed(true, true)
+		allowNotices(host)
+		tellTimeZone(host)
+		host.SetGivenFolderHost(phoneFolders{})
 	}
 	self.stateLock.Lock()
 	self.host = host
 	self.stateLock.Unlock()
-	return &hostSidecar{host: host}, nil
+	return &hostSidecar{host: host, phone: !self.start.keepRunning}, nil
 }
 
 func (self *hostSidecar) handle() any { return self.host }
@@ -444,7 +448,12 @@ func (self *hostSidecar) sidecar() *sdk.Sidecar {
 
 func (self *hostSidecar) snapshot() any { return self.host.GetSnapshot() }
 
-func (self *hostSidecar) foreground(on bool) { self.host.SetForeground(on) }
+func (self *hostSidecar) foreground(on bool) {
+	self.host.SetForeground(on)
+	if self.phone && !on {
+		goOnBehind(self.host)
+	}
+}
 
 // The host listens to the shell itself.
 func (self *hostSidecar) shellIs(open bool) {}

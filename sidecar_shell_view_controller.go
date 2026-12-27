@@ -166,6 +166,9 @@ type SidecarShellLanding struct {
 	Once bool `json:"once"`
 	// what the last screen shows, "" for a screen that is one: the program's id, the approval's, or the message's
 	ItemId string `json:"item_id"`
+	// SidecarShellScreenSession: what OpenHarnessThreadViewController takes beside ItemId, the agent. "" for another
+	HarnessId string `json:"harness_id"`
+	RunId     string `json:"run_id"`
 }
 
 // The bar as its source answers it; the zero value is no bar.
@@ -685,7 +688,7 @@ func (self *SidecarShellViewController) LandSurvey() *SidecarShellLanding {
 }
 
 func (self sidecarShellLanding) landing() *SidecarShellLanding {
-	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once, ItemId: self.itemId}
+	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once, ItemId: self.itemId, HarnessId: self.harnessId, RunId: self.runId}
 	landing.ScreenIds.addAll(self.screenIds...)
 	return landing
 }

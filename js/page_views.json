@@ -477,9 +477,11 @@
       "handOver",
       "delete", "resend", "discard", "eraseRecord", "closeErasure", "setAgents",
       "openAttach", "closeAttach", "attach", "addFile", "removeFile", "setFilesChecked",
-      "readBundle", "closeBundle", "setBundleChecked", "removeBundle"
+      "readBundle", "closeBundle", "setBundleChecked", "removeBundle",
+      "setPageLogs", "readDeviceLogs", "deviceLogsPart", "addDeviceLogs", "closeDeviceLogs", "removeDeviceLogs"
     ],
     "left_out": {
+      "setDeviceLogsHost": "an app's: the page gives the lines that it keeps with setPageLogs",
       "setFileRoot": "a page has no folder: it gives a file with file_put, and names it with addFile"
     }
   },

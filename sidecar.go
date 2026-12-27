@@ -244,6 +244,8 @@ type Sidecar struct {
 	storage *SidecarStorage
 	// SetStorageFolders', nil for a host whose folders are paths
 	storageFolders SidecarStorageFolders
+	// ends the use of a phone's given folders, nil for none (sidecar_given_folders.go)
+	removeGivenFolders func()
 	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
 	// Sidecar
 	tlsSignIn *SidecarTlsSignIn

@@ -254,6 +254,7 @@ func (self *testAlonePhone) open() {
 		self.t.Fatal(err)
 	}
 	self.local = local
+	local.SetGivenFolderHost(&testGivenFolderApp{root: self.t.TempDir()})
 	self.t.Cleanup(func() {
 		self.world.close(self.t, local)
 	})
@@ -368,6 +369,7 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionThreadsFinish:          "",
 	sidecar.SidecarActionGitRepositoryUse:       "",
 	sidecar.SidecarActionGitPush:                "",
+	sidecar.SidecarActionGivenFolderChange:      "",
 }
 
 // The page a kind is asked from, whose first read brings the kind's part of the core, before anything can be asked there.

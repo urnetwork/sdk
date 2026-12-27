@@ -43,6 +43,8 @@ type sidecarControlPresenceKeysReply struct {
 	Authenticator bool `json:"authenticator,omitempty"`
 	// why none can be made now, a SidecarPresenceKey* value; "" for none, and from an older daemon
 	Reason string `json:"reason,omitempty"`
+	// the person has this device alone and no recovery code
+	AsksRecoveryCode bool `json:"asks_recovery_code,omitempty"`
 	// registered or removed here, and not yet in the network's log
 	Adding   []string `json:"adding,omitempty"`
 	Removing []string `json:"removing,omitempty"`
@@ -123,7 +125,7 @@ func (self *sidecarPresenceKeyRemoteSource) standing(ctx context.Context) (sidec
 
 // The keys as the page has them, on the device ownId.
 func (self *sidecarControlPresenceKeysReply) standing(ownId *Id, names map[sidecar.Id]string) sidecarPresenceKeyStanding {
-	standing := sidecarPresenceKeyStanding{stateId: SidecarPresenceKeyNone}
+	standing := sidecarPresenceKeyStanding{stateId: SidecarPresenceKeyNone, asksRecoveryCode: self.AsksRecoveryCode}
 	removing := map[string]bool{}
 	for _, key := range self.Removing {
 		removing[key] = true
