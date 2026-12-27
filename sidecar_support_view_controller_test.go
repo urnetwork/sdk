@@ -50,11 +50,13 @@ type testSupportSource struct {
 	logs   *SidecarSupportBundle
 	logErr error
 
-	resent    []string
-	resendOf  *sidecarSupportSent
-	actErr    error
-	erased    []string
-	progress  []sidecarSupportErasureState
+	resent   []string
+	resendOf *sidecarSupportSent
+	actErr   error
+	erased   []string
+	progress []sidecarSupportErasureState
+	// how often an erasure was asked for, the act that begins it counted
+	looks     int
 	readMarks []string
 	markErr   error
 }
@@ -300,6 +302,7 @@ func (self *testSupportSource) eraseRecord(ctx context.Context, entry string) (s
 
 func (self *testSupportSource) erasure(ctx context.Context, erasureId string) (state *sidecarSupportErasureState, err error) {
 	self.set(func() {
+		self.looks += 1
 		if len(self.progress) == 0 {
 			err = errors.New("no answer")
 			return
@@ -1243,6 +1246,37 @@ func TestSidecarSupportViewDeletesThenOffersToErase(t *testing.T) {
 		connect.AssertEqual(t, source.erased, []string{"41"})
 		tab.CloseErasure()
 		connect.AssertEqual(t, tab.settled().Erasure.StateId, SidecarSupportErasureNone)
+	})
+}
+
+// A page that is away looks at no erasure, though what came of the person's yes
+// still counts, and once it shows again it looks on, one look at a time.
+func TestSidecarSupportViewAHiddenPageLooksAtNoErasure(t *testing.T) {
+	source := testSupportConversation()
+	source.progress = []sidecarSupportErasureState{
+		{stateId: SidecarSupportErasureRuns, entryCount: 4},
+		{stateId: SidecarSupportErasureDone, entryCount: 4, erasedCount: 4},
+	}
+	looks := func() (count int) {
+		source.set(func() { count = source.looks })
+		return
+	}
+	testSupportShown(t, source, func(t *testing.T, tab *testSupport) {
+		tab.Delete("41")
+		tab.settled()
+		tab.EraseRecord("41")
+		tab.Stop()
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.erased, []string{"41"})
+		erasure := tab.GetSnapshot().Erasure
+		connect.AssertEqual(t, erasure.StateId, SidecarSupportErasureRuns)
+		connect.AssertEqual(t, erasure.EntryCount, int64(4))
+		connect.AssertEqual(t, looks(), 1)
+
+		tab.Start()
+		tab.Refresh()
+		connect.AssertEqual(t, tab.settled().Erasure.StateId, SidecarSupportErasureDone)
+		connect.AssertEqual(t, looks(), 2)
 	})
 }
 

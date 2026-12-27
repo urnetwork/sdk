@@ -427,6 +427,8 @@ type sidecarTeamAccessProposal struct {
 	rightsBefore []string
 	rightsAfter  []string
 	rightsMoved  []*sidecarTeamRightsMoved
+	// what a removal or a change of a role takes along
+	losses sidecarInboxKeysLosses
 }
 
 type sidecarTeamAccessSigner struct {

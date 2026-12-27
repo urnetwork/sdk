@@ -74,20 +74,13 @@
     "unversioned": ["refresh", "loadOlder", "loadNewer", "open", "openDisclosure", "closeDetail", "dismissNotice"]
   },
   "connections": {
-    "unversioned": ["refresh", "loadOlder", "loadNewer", "askDisconnect", "keepConnection", "dismissNotice", "dismissReplace"],
+    "unversioned": [
+      "refresh", "loadOlder", "loadNewer", "chooseService", "closeService", "setFeatureOn", "connect", "addFeature", "useHere", "reconnect", "replace",
+      "continueSignIn", "cancelSignIn", "askDisconnect", "keepConnection", "dismissNotice", "dismissReplace"
+    ],
     "left_out": {
-      "openSignInPageAgain": "a page runs no sign-in to a service",
-      "setAppLinkHeld": "a page runs no sign-in to a service",
-      "chooseService": "a page runs no sign-in to a service",
-      "closeService": "a page runs no sign-in to a service",
-      "setFeatureOn": "a page runs no sign-in to a service",
-      "connect": "a page runs no sign-in to a service",
-      "addFeature": "a page runs no sign-in to a service",
-      "useHere": "a page runs no sign-in to a service",
-      "reconnect": "a page runs no sign-in to a service",
-      "replace": "a page runs no sign-in to a service",
-      "continueSignIn": "a page runs no sign-in to a service",
-      "cancelSignIn": "a page runs no sign-in to a service"
+      "openSignInPageAgain": "the page shows the service's address as a link, which the person opens as often as they like",
+      "setAppLinkHeld": "an Android app's way back"
     }
   },
   "bridge": {
@@ -902,11 +895,8 @@
   "cloudSetup": {
     "unversioned": [
       "refresh", "chooseCloud", "signIn", "openSignInPageAgain", "cancelSignIn", "searchProjects", "chooseProject", "chooseKind", "setStoreOn", "next", "back",
-      "chooseRegion", "chooseSize", "setDiskGib", "refreshPrice", "cancelCreate", "tryAgain", "deleteMade", "dismissNotice"
-    ],
-    "left_out": {
-      "compareRegions": "it reads every region's offers and distances for a table that ur.io has no room for: the region's own price is shown"
-    }
+      "chooseRegion", "chooseSize", "setDiskGib", "compareRegions", "refreshPrice", "cancelCreate", "tryAgain", "deleteMade", "dismissNotice"
+    ]
   },
   "cloudMachines": {
     "unversioned": [
@@ -987,7 +977,7 @@
     "unversioned": ["closeOwnKeys", "openOwnKeys"]
   },
   "teamPeople": {
-    "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh", "sayListed"],
+    "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh", "sayListed", "setRoleChangeLosesKeys"],
     "left_out": {
       "cancelRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
       "closeSuspension": "the key origin's own sheet asks for it (teamSheet)",
@@ -999,6 +989,7 @@
       "restorePerson": "the key origin's own sheet asks for it (teamSheet)",
       "setAtNewest": "the page lists the people by its own sign-in",
       "setQuery": "the page lists the people by its own sign-in",
+      "setRemovalLosesKeys": "the key origin's own sheet asks for a removal (teamSheet)",
       "suspendPerson": "the key origin's own sheet asks for it (teamSheet)"
     }
   },
@@ -1039,7 +1030,7 @@
     "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
   },
   "fileEditor": {
-    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine", "type"],
+    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "handOver", "history", "save", "search", "show", "showLine", "type"],
     "left_out": {
       "edit": "the page gives each change as a range",
       "exportTo": "a page writes to no folder",
