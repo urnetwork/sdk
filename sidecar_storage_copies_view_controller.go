@@ -420,7 +420,7 @@ func (self *SidecarStorageCopiesViewController) GetSnapshotSince(version int64) 
 		case copy.CanRemove:
 			row.ActionId = SidecarStorageCopyActionRemove
 		}
-		if copy.CurrentAtMs != 0 && copy.State != sidecar.StorageCopyLeaving {
+		if copy.CurrentAtMs != 0 && copy.State != sidecar.StorageCopyLeaving && copy.State != sidecar.StorageCopyAhead {
 			snapshot.CopyCount += 1
 		}
 		if reading.TakeOverId != nil && *reading.TakeOverId == copy.SidecarId {
