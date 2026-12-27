@@ -1121,13 +1121,9 @@ func NewBridgeRouteList() *BridgeRouteList {
 
 // The prefixes the tun owner routes into the tun (§18.6, D-BRIDGE-12): the held bridge's, or the router's over every
 // forwarding role; per-peer /32s while SetBridgeLocalAddresses has given none; empty in legacy. Its listener is
-// AddBridgeStatusChangeListener's.
+// AddBridgeRoutesChangeListener's (device_bridge_routes.go).
 func (self *DeviceLocal) GetBridgeRoutes() *BridgeRouteList {
-	routes := NewBridgeRouteList()
-	for _, prefix := range self.bridgeRoutesSnapshot() {
-		routes.Add(&BridgeRoute{Prefix: prefix.String()})
-	}
-	return routes
+	return bridgeRouteListOf(self.bridgeRoutesSnapshot())
 }
 
 // The tun owner's interface, gateway and resolver addresses from the platform's routes and DNS settings, on each path
