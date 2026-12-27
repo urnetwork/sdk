@@ -35,7 +35,7 @@ func TestJourneyMakesANewCode(t *testing.T) {
 		app.requireNowhere(second)
 		app.Lose()
 
-		back := app.Beside(app.Name)
+		back := app.Beside(app.kind)
 		back.SignIn(app)
 		back.AwaitWaiting()
 		if back.ur != nil {

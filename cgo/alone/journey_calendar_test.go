@@ -18,7 +18,7 @@ func TestJourneyLinksACalendar(t *testing.T) {
 		t.Parallel()
 		app.SignUp()
 		app.SetUp()
-		outside, day := app.world.addCalendar(t, "dana-"+app.Name+"-link", "word-for-the-app"), soonDay()
+		outside, day := app.world.addCalendar(t, "dana-"+app.kind+"-link", "word-for-the-app"), soonDay()
 		app.world.addEvent(t, outside, "Dentist", day+"T09:00:00Z")
 		app.LinkCalendar("home", outside)
 		app.AwaitCalendarDay(day, "Dentist")

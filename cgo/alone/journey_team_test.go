@@ -248,7 +248,7 @@ func TestJourneyMakesCodesInATeam(t *testing.T) {
 
 		// and the last words, which the Owner said yes to, let the person's next device in
 		app.Lose()
-		back := app.Beside(app.Name)
+		back := app.Beside(app.kind)
 		back.SignInTo(owner, app)
 		back.AwaitWaiting()
 		back.comeBack(first)

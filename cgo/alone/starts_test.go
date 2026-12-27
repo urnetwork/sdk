@@ -547,6 +547,103 @@ func TestEveryJourneySharesItsServerOrSaysWhyNot(t *testing.T) {
 	if found < 100 {
 		t.Fatalf("found %d journeys", found)
 	}
+	files, err := filepath.Glob("*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range files {
+		for _, use := range sharedNames(parseFile(t, path)) {
+			t.Errorf("%s: %s, which Android's two builds share, and the Mac's two: take app.kind", path, use)
+		}
+	}
+}
+
+// Where a file makes a name out of App.Name, or opens a second device by it. Both builds of a phone or computer walk a journey
+// at once on one server, so a domain, a calendar or a list named like that would be two people's, and the second device
+// another build than the first.
+func sharedNames(file *ast.File) (uses []string) {
+	for _, declared := range file.Decls {
+		function, ok := declared.(*ast.FuncDecl)
+		if !ok || function.Body == nil {
+			continue
+		}
+		// what stands for an app here: a receiver, a parameter, also of a function within, or another app that it opened
+		apps := map[string]bool{}
+		ast.Inspect(function, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.Field:
+				if pointer, ok := node.Type.(*ast.StarExpr); ok {
+					if of, ok := pointer.X.(*ast.Ident); ok && of.Name == "App" {
+						for _, name := range node.Names {
+							apps[name.Name] = true
+						}
+					}
+				}
+			case *ast.AssignStmt:
+				for i, value := range node.Rhs {
+					call, ok := value.(*ast.CallExpr)
+					if !ok || len(node.Lhs) != len(node.Rhs) {
+						continue
+					}
+					called, isMethod := call.Fun.(*ast.SelectorExpr)
+					if name, ok := node.Lhs[i].(*ast.Ident); ok && isMethod && called.Sel.Name == "Beside" {
+						apps[name.Name] = true
+					}
+				}
+			}
+			return true
+		})
+		namesApp := func(node ast.Node) (found bool) {
+			ast.Inspect(node, func(node ast.Node) bool {
+				if selector, ok := node.(*ast.SelectorExpr); ok && selector.Sel.Name == "Name" {
+					switch of := selector.X.(type) {
+					case *ast.Ident:
+						found = found || apps[of.Name]
+					case *ast.SelectorExpr:
+						found = found || of.Sel.Name == "app"
+					}
+				}
+				return !found
+			})
+			return found
+		}
+		ast.Inspect(function.Body, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.BinaryExpr:
+				if node.Op == token.ADD && namesApp(node) {
+					uses = append(uses, function.Name.Name+" puts a name together with App.Name")
+					return false
+				}
+			case *ast.CallExpr:
+				if called, ok := node.Fun.(*ast.SelectorExpr); ok && called.Sel.Name == "Beside" && slices.ContainsFunc(node.Args, func(value ast.Expr) bool { return namesApp(value) }) {
+					uses = append(uses, function.Name.Name+" opens a second device by App.Name")
+				}
+			}
+			return true
+		})
+	}
+	return uses
+}
+
+func TestANameThatTwoBuildsShareIsFound(t *testing.T) {
+	const source = `package alone
+func (self *App) list(name string) string { return self.Name + "-" + name }
+func domain(app *App) string { return "dana-" + strings.ToLower(app.Name) + ".example" }
+func again(app *App) *App { return app.Beside(app.Name) }
+func calendar(t *testing.T) { forEachApp(t, func(t *testing.T, app *App) { add("dana-" + app.Name) }) }
+func (self *Bot) path() string { return self.app.Name + "/notes" }
+func other(app *App) string { other := app.Beside("linux"); return other.Name + "-news" }
+func fine(app *App, entry os.DirEntry, file File) string {
+	if app.Name == "ur" { t.Fatalf("%s fails", app.Name) }
+	return app.kind + entry.Name() + file.Name
+}`
+	file, err := parser.ParseFile(token.NewFileSet(), "source.go", source, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if uses := sharedNames(file); len(uses) != 6 || strings.Contains(strings.Join(uses, "\n"), "fine") {
+		t.Fatalf("found %q", uses)
+	}
 }
 
 func TestJourneysInstallNothing(t *testing.T) {

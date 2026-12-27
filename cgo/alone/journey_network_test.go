@@ -27,7 +27,7 @@ func TestJourneyRenamesTheNetwork(t *testing.T) {
 		if now := app.NetworkName(); now != before {
 			t.Fatalf("%s lost the network's name: %s", app.Name, now)
 		}
-		name := "harbor-" + strings.ToLower(app.Name) + strings.TrimPrefix(before, "dana")
+		name := "harbor-" + strings.TrimPrefix(before, "dana")
 		if said := app.RenameNetwork(name); said != "" {
 			t.Fatalf("%s doesn't take %s: %s", app.Name, name, said)
 		}

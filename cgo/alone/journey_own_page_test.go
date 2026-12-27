@@ -25,7 +25,7 @@ func TestJourneyServesAPageAtTheirOwnDomain(t *testing.T) {
 		app.AddApprovalKey()
 		computer := app.computerOfTheirs()
 		stranger := app.Beside(app.colleague())
-		port, domain := computer.StartServer(), "garden-"+app.Name+".example"
+		port, domain := computer.StartServer(), "garden-"+app.kind+".example"
 		host := "www." + domain
 		opens := func(address string) bool {
 			seen := stranger.visit(address, "none")

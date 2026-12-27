@@ -15,7 +15,7 @@ func TestJourneyGetsIntoTheBeta(t *testing.T) {
 		t.Parallel()
 		app.SignUpOutside()
 		app.requireOutside()
-		other := app.Beside(app.Name)
+		other := app.Beside(app.kind)
 		other.SignUpOutside()
 
 		app.AskForBeta()

@@ -27,7 +27,7 @@ func TestJourneyRestoresFromAnExport(t *testing.T) {
 		app.Export(export)
 		app.Lose()
 
-		back := app.Beside(app.Name)
+		back := app.Beside(app.kind)
 		if back.ur != nil {
 			back.takeAccount(app)
 			urRestores(t, back, export, words)
@@ -102,7 +102,7 @@ func TestJourneyRestoresWithAnotherAttemptOpen(t *testing.T) {
 		app.SignUp()
 		words := app.SetUpWithCode()
 		app.MakeRepository("recipes")
-		asks := app.Beside(app.Name)
+		asks := app.Beside(app.kind)
 		asks.SignIn(app)
 		asks.AwaitWaiting()
 		if asks.ur != nil {
@@ -123,7 +123,7 @@ func TestJourneyRestoresWithAnotherAttemptOpen(t *testing.T) {
 		app.Lose()
 		asks.Lose()
 
-		back := app.Beside(app.Name)
+		back := app.Beside(app.kind)
 		if back.ur != nil {
 			back.takeAccount(app)
 			back.UrRestore(export, words)

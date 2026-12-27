@@ -97,7 +97,7 @@ func TestJourneyTakesOverAProgram(t *testing.T) {
 		bot.AwaitIdle()
 		program := bot.Program()
 
-		other := app.Beside(app.Name)
+		other := app.Beside(app.kind)
 		other.StartBot()
 		give := func(name string) string {
 			content, err := os.ReadFile(program.Export(name))
