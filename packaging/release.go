@@ -122,11 +122,11 @@ func releaseStage(phase string) {
 				continue
 			}
 			built[dir] = true
-			command(dir, environment, "make", "package")
+			must(packageStep(dir, environment, "package"))
 			if r == "maven" {
-				command(dir, environment, "make", "package-android")
+				must(packageStep(dir, environment, "package-android"))
 			}
-			command(dir, environment, "make", "check-package")
+			must(packageStep(dir, environment, "check-package"))
 		}
 		for _, r := range enabled {
 			if r != "crates" && r != "vcpkg" {
@@ -135,7 +135,7 @@ func releaseStage(phase string) {
 		}
 	case "mobile":
 		if hasCredential("swift") {
-			command(path("swift"), map[string]string{"SDK_PACKAGE_VERSION": packageVersion()}, "make", "package", "check-package")
+			must(packageStep(path("swift"), map[string]string{"SDK_PACKAGE_VERSION": packageVersion()}, "package", "check-package"))
 		} else {
 			fmt.Println("SKIP SwiftPM and Carthage: no publishing credentials")
 		}

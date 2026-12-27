@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -228,13 +227,8 @@ func stableLanguage(dir, language string, environment map[string]string) error {
 		steps = [][]string{{"package"}, {"package-android"}, {"check-package"}}
 	}
 	for _, step := range steps {
-		cmd := exec.Command("make", step...)
-		cmd.Dir = dir
-		cmd.Env = withEnv(environment)
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("make %s: %w", strings.Join(step, " "), err)
+		if err := packageStep(dir, environment, step...); err != nil {
+			return err
 		}
 	}
 	if !exists(filepath.Join(dir, "dist", "checked.json")) {

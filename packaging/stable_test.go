@@ -10,11 +10,13 @@ import (
 	"io"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestReleaseDownloadURLNamesTheNightlyTag(t *testing.T) {
@@ -137,6 +139,15 @@ if [ -f "`+fakes+`/fail-$language" ]; then
   exit 7
 fi
 [ "$1" = build_darwin ] && exit 0
+if [ "$1" = check-package ] && [ -s "`+fakes+`/stand-$language" ]; then
+  runs=$(cat "`+fakes+`/stand-$language")
+  if [ "$runs" -gt 0 ]; then
+    echo $((runs - 1)) > "`+fakes+`/stand-$language"
+    sleep 3600 &
+    echo $! >> "`+fakes+`/standing"
+    wait
+  fi
+fi
 mkdir -p dist/artifacts dist/project/target
 printf '{"version":"%s"}' "$SDK_PACKAGE_VERSION" > dist/manifest.json
 printf '{}' > dist/checked.json
@@ -245,6 +256,62 @@ func TestStableRecordsAFailedLanguageAndDropsItsAssets(t *testing.T) {
 	}
 	if !exists(path("packaging/release/assets/URnetworkSdk-0.0.0-123-linux-amd64.gz")) {
 		t.Error("the nightly's own asset is gone")
+	}
+}
+
+// A language whose tool stands still fails after a second try and the others go
+// on. One that stands still once is packaged. Nothing that stood is left.
+func TestStableEndsAToolThatStandsStill(t *testing.T) {
+	fakes := stableFixture(t)
+	textFile(path("packaging/release/native.json"), "{}")
+	textFile(filepath.Join(fakes, "stand-csharp"), "2")
+	textFile(filepath.Join(fakes, "stand-ruby"), "1")
+	standing := func() []string {
+		b, _ := os.ReadFile(filepath.Join(fakes, "standing"))
+		return strings.Fields(string(b))
+	}
+	timer := packageStepTimer
+	t.Cleanup(func() { packageStepTimer = timer })
+	// the limit is over as soon as one more tool stands
+	packageStepTimer = func() <-chan time.Time {
+		over := make(chan time.Time, 1)
+		before := len(standing())
+		go func() {
+			for t.Context().Err() == nil {
+				if len(standing()) > before {
+					over <- time.Now()
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		}()
+		return over
+	}
+	if message := panicMessage(releaseStable); message != "1 stable SDK package languages failed" {
+		t.Fatal(message)
+	}
+	for language, result := range stableResult(t) {
+		want := "ok"
+		if language == "csharp" {
+			want = "failed: make check-package stood still for 20m0s, twice"
+		}
+		if result != want {
+			t.Errorf("%s: %s", language, result)
+		}
+	}
+	calls := string(read(filepath.Join(fakes, "calls")))
+	for language, runs := range map[string]int{"csharp": 2, "ruby": 2, "python": 1} {
+		if got := strings.Count(calls, language+" check-package\n"); got != runs {
+			t.Errorf("%s check-package ran %d times, want %d", language, got, runs)
+		}
+	}
+	if got := len(standing()); got != 3 {
+		t.Errorf("%d tools stood still, want 3", got)
+	}
+	for _, id := range standing() {
+		for exec.Command("ps", "-p", id).Run() == nil {
+			time.Sleep(10 * time.Millisecond)
+		}
 	}
 }
 
