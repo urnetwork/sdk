@@ -90,6 +90,7 @@ func (self *sidecarSessionsOpenedHarness) agents() []sidecarSessionAgent {
 			cutOff:        state.CutOff && !state.Running,
 			contextTokens: state.ContextTokens,
 			contextWindow: state.ContextWindow,
+			helper:        state.Session != "" || state.SessionElsewhere,
 		})
 	}
 	return agents

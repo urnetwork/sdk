@@ -239,7 +239,10 @@ func sidecarTeamAgentFactOf(agent *sidecar.TeamAgent) *sidecarTeamAgentFact {
 func sidecarTeamAgentPageFactOf(page *sidecar.TeamAgentPage) *sidecarTeamAgentPageFact {
 	fact := &sidecarTeamAgentPageFact{
 		name: page.Name, agentId: sidecarTeamProjectIdText(page.AgentId), harnessName: sidecarTeamAgentHarnessName(page.HarnessName), here: page.Here, deviceName: sidecarViewLine(page.DeviceName),
-		offered: page.Offered, shown: page.Shown, showReasonId: page.NotShown,
+		offered: page.Offered, shown: page.Shown, notOpen: page.NotShown == sidecar.TeamAgentNotShownClosed,
+	}
+	if !fact.notOpen {
+		fact.showReasonId = page.NotShown
 	}
 	for _, access := range page.Access {
 		if access == nil {

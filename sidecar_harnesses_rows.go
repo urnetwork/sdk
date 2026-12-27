@@ -135,6 +135,13 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 		return nil, false
 	}
 	agentIds := map[sidecar.Id]bool{}
+	sessions := sidecarSessionLeadsOf(entry.Agents, func(agent *sidecar.HarnessManageAgent) (sidecar.Id, sidecar.Id) {
+		if agent.Parent == nil {
+			return agent.Id, sidecar.Id{}
+		}
+		return agent.Id, *agent.Parent
+	})
+	shownOf := map[sidecar.Id]*SidecarHarnessAgentRow{}
 	for i := range entry.Agents {
 		agent := &entry.Agents[i]
 		shown := &SidecarHarnessAgentRow{
@@ -142,6 +149,8 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 			Name:    sidecarSessionLine(agent.Name),
 			Model:   sidecarSessionLine(agent.Model),
 			Status:  string(agent.Status),
+
+			AgentCount: 1,
 		}
 		shown.ModelName = sidecarModelShownName(nil, shown.Model)
 		offline := agent.Status == sidecar.AgentStateOffline
@@ -159,9 +168,55 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 			return nil, false
 		}
 		agentIds[agent.Id] = true
-		row.Agents.Add(shown)
+		session := shownOf[sessions[i]]
+		if session == nil {
+			shownOf[sessions[i]] = shown
+			row.Agents.Add(shown)
+			continue
+		}
+		// one session is one row: the leading agent's where it is there, with what any of its agents does
+		shown.AgentCount += session.AgentCount
+		if sidecarHarnessAgentRank(session.Status) > sidecarHarnessAgentRank(shown.Status) {
+			shown.Status = session.Status
+		}
+		if agent.Id != sessions[i] {
+			shown.AgentId, shown.RunId, shown.Name = session.AgentId, session.RunId, session.Name
+			shown.Model, shown.ModelName = session.Model, session.ModelName
+		}
+		*session = *shown
 	}
 	return row, true
+}
+
+// What a session's row says first of its agents: one that waits for the person, then one that works, then one that is
+// blocked.
+func sidecarHarnessAgentRank(status string) int {
+	return slices.Index([]string{SidecarHarnessAgentOffline, SidecarHarnessAgentIdle, SidecarHarnessAgentBlocked, SidecarHarnessAgentWorking, SidecarHarnessAgentWaiting}, status)
+}
+
+// The session of each of agents, by the agent that leads it: the first of those that started one another, also where it
+// is not among them any more. idsOf answers an agent's own id and that of the one that started it, the zero one for none.
+func sidecarSessionLeadsOf[T any, K comparable](agents []T, idsOf func(agent *T) (K, K)) []K {
+	var none K
+	startedBy := make(map[K]K, len(agents))
+	for i := range agents {
+		id, by := idsOf(&agents[i])
+		startedBy[id] = by
+	}
+	leads := make([]K, len(agents))
+	for i := range agents {
+		lead, _ := idsOf(&agents[i])
+		// other devices write these, so a loop among them ends too
+		for range agents {
+			by := startedBy[lead]
+			if by == none || by == lead {
+				break
+			}
+			lead = by
+		}
+		leads[i] = lead
+	}
+	return leads
 }
 
 // Whether text is an id, written as the core writes one.

@@ -539,10 +539,17 @@ func checkNames(fields []string, lists map[string]string) error {
 	return errors.Join(failures...)
 }
 
-// Every field of the type's JSON, as a path. A list is its element's.
+// Every field of the type's JSON, as a path. A list is its element's. A row may hold rows of its own kind, as a connected
+// harness holds its sessions, and those hold none: their fields are named once, and what lies deeper is not.
 func (self *sdkSource) fields(name string, path string, within []string) ([]string, error) {
-	if slices.Contains(within, name) {
-		return nil, fmt.Errorf("%s holds itself", name)
+	held := 0
+	for _, holder := range within {
+		if holder == name {
+			held += 1
+		}
+	}
+	if 2 <= held {
+		return nil, nil
 	}
 	within = append(slices.Clone(within), name)
 	structure, ok := self.structs[name]

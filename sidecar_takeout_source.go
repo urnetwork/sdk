@@ -204,7 +204,6 @@ func (self *sidecarTakeoutCoreSource) goOn(ctx context.Context, ask *sidecarTake
 func (self *sidecarTakeoutCoreSource) cancel(ctx context.Context) error {
 	if takeout := self.here(); takeout != nil {
 		takeout.Cancel()
-		self.cancelled()
 		return nil
 	}
 	return self.remoteCancel(ctx)

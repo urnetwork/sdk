@@ -342,6 +342,17 @@
       "approvals.detail.access.replaces_access_id",
       "approvals.detail.access.replaces_until_millis",
       "approvals.detail.access.replaces_more",
+      "approvals.detail.agent",
+      "approvals.detail.agent.agent_name",
+      "approvals.detail.agent.person_name",
+      "approvals.detail.agent.device_name",
+      "approvals.detail.agent.level_id",
+      "approvals.detail.agent.limit_text",
+      "approvals.detail.agent.until_millis",
+      "approvals.detail.agent.reason",
+      "approvals.detail.agent.replaces",
+      "approvals.detail.agent.replaces_level_id",
+      "approvals.detail.agent.replaces_until_millis",
       "approvals.answer_devices",
       "approvals.answer_devices_more",
       "approvals.review_run_id",
@@ -1232,6 +1243,17 @@
       "rows.retired",
       "rows.can_decide",
       "rows.elsewhere_id",
+      "answers",
+      "answers.id",
+      "answers.agent_name",
+      "answers.person_name",
+      "answers.task_text",
+      "answers.text",
+      "answers.until_millis",
+      "answers.can_send",
+      "answers.is_sending",
+      "answers.is_keeping",
+      "answers.blocked_id",
       "detail",
       "detail.version",
       "detail.key",
@@ -1382,6 +1404,17 @@
       "detail.access.replaces_access_id",
       "detail.access.replaces_until_millis",
       "detail.access.replaces_more",
+      "detail.agent",
+      "detail.agent.agent_name",
+      "detail.agent.person_name",
+      "detail.agent.device_name",
+      "detail.agent.level_id",
+      "detail.agent.limit_text",
+      "detail.agent.until_millis",
+      "detail.agent.reason",
+      "detail.agent.replaces",
+      "detail.agent.replaces_level_id",
+      "detail.agent.replaces_until_millis",
       "closed_id",
       "deciding_id",
       "outcome_id",
@@ -2538,6 +2571,20 @@
       "harnesses.agent_id",
       "harnesses.run_id",
       "harnesses.attached_run_id",
+      "harnesses.sessions",
+      "harnesses.sessions.key",
+      "harnesses.sessions.version",
+      "harnesses.sessions.name",
+      "harnesses.sessions.text",
+      "harnesses.sessions.status_id",
+      "harnesses.sessions.agent_count",
+      "harnesses.sessions.tier_id",
+      "harnesses.sessions.open_id",
+      "harnesses.sessions.harness_key",
+      "harnesses.sessions.agent_id",
+      "harnesses.sessions.run_id",
+      "harnesses.sessions.attached_run_id",
+      "harnesses.sessions.sessions",
       "enclave",
       "enclave.id",
       "enclave.version",
@@ -4137,7 +4184,9 @@
             "kind": "text"
           }
         ]
-      },
+      }
+    },
+    "frame": {
       "erase": {
         "params": [
           {
@@ -5803,6 +5852,8 @@
       "rows.continues",
       "rows.writing",
       "rows.person",
+      "rows.is_guest",
+      "rows.guest_name",
       "rows.untrusted",
       "rows.gone",
       "rows.tool",
@@ -6031,6 +6082,8 @@
       "waiting.continues",
       "waiting.writing",
       "waiting.person",
+      "waiting.is_guest",
+      "waiting.guest_name",
       "waiting.untrusted",
       "waiting.gone",
       "waiting.tool",
@@ -6347,6 +6400,7 @@
       "rows.agents.model_name",
       "rows.agents.status",
       "rows.agents.run_id",
+      "rows.agents.agent_count",
       "device_count",
       "enclave_count",
       "working_count",
@@ -16019,6 +16073,22 @@
       }
     ],
     "actions": {
+      "allowHost": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "checkRecords": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "closeForm": {
         "params": []
       },
@@ -16077,6 +16147,14 @@
           }
         ]
       },
+      "setDomain": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      },
       "setName": {
         "params": [
           {
@@ -16089,6 +16167,14 @@
         "params": [
           {
             "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setRecordWay": {
+        "params": [
+          {
+            "name": "record_way_id",
             "kind": "text"
           }
         ]
@@ -16144,11 +16230,31 @@
       "names.can_forget",
       "names.working",
       "names.error_id",
+      "names.own",
+      "names.also_host",
+      "names.own_state_id",
+      "names.own_problem_id",
+      "names.records",
+      "names.records.use_id",
+      "names.records.type",
+      "names.records.name",
+      "names.records.value",
+      "names.records.found",
+      "names.checked_millis",
+      "names.can_allow",
+      "names.can_check",
       "form",
       "form.port_text",
       "form.port_fixed",
       "form.port_error_id",
       "form.service",
+      "form.domains",
+      "form.domains_reason_id",
+      "form.domain",
+      "form.record_way_ids",
+      "form.record_way_id",
+      "form.also_host",
+      "form.terms_url",
       "form.name",
       "form.host",
       "form.name_error_id",
@@ -17402,6 +17508,8 @@
       "rows.continues",
       "rows.writing",
       "rows.person",
+      "rows.is_guest",
+      "rows.guest_name",
       "rows.untrusted",
       "rows.gone",
       "rows.tool",
@@ -17630,6 +17738,8 @@
       "waiting.continues",
       "waiting.writing",
       "waiting.person",
+      "waiting.is_guest",
+      "waiting.guest_name",
       "waiting.untrusted",
       "waiting.gone",
       "waiting.tool",
@@ -20783,6 +20893,352 @@
       "done.unread_count",
       "done.at_millis",
       "error_id"
+    ]
+  },
+  "teamAgents": {
+    "params": [],
+    "actions": {
+      "askEnd": {
+        "params": [
+          {
+            "name": "access_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "askGiveUp": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "cancelEnd": {
+        "params": []
+      },
+      "closeAsk": {
+        "params": []
+      },
+      "closeUse": {
+        "params": []
+      },
+      "confirmEnd": {
+        "params": [
+          {
+            "name": "end_id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "keepAnswer": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
+      "loadMore": {
+        "params": []
+      },
+      "openPage": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "openUse": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "sendAnswer": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
+      "sendAsk": {
+        "params": [
+          {
+            "name": "ask_id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "sendTask": {
+        "params": [
+          {
+            "name": "use_id",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAskHours": {
+        "params": [
+          {
+            "name": "ask_id",
+            "kind": "integer"
+          },
+          {
+            "name": "hours",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setAskLevel": {
+        "params": [
+          {
+            "name": "ask_id",
+            "kind": "integer"
+          },
+          {
+            "name": "level_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAskLimit": {
+        "params": [
+          {
+            "name": "ask_id",
+            "kind": "integer"
+          },
+          {
+            "name": "limit_usd",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setAskReason": {
+        "params": [
+          {
+            "name": "ask_id",
+            "kind": "integer"
+          },
+          {
+            "name": "reason",
+            "kind": "text"
+          }
+        ]
+      },
+      "setMember": {
+        "params": [
+          {
+            "name": "member_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setShown": {
+        "params": [
+          {
+            "name": "shown",
+            "kind": "bool"
+          }
+        ]
+      },
+      "startAsk": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "stopTask": {
+        "params": [
+          {
+            "name": "use_id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "takeBack": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "agent_count",
+      "match_count",
+      "size_id",
+      "query",
+      "member_id",
+      "rules_id",
+      "can_change_rules",
+      "agents",
+      "agents.key",
+      "agents.agent_id",
+      "agents.name",
+      "agents.group_key",
+      "agents.harness_name",
+      "agents.device_name",
+      "agents.member_id",
+      "agents.person_name",
+      "agents.state_id",
+      "agents.level_id",
+      "agents.until_millis",
+      "agents.limit_text",
+      "agents.answer_until_millis",
+      "agents.work_id",
+      "agents.can_ask",
+      "agents.closed",
+      "agents.can_take_back",
+      "agents.is_taking_back",
+      "agents.can_open",
+      "more_agents",
+      "ask",
+      "ask.id",
+      "ask.agent",
+      "ask.agent.key",
+      "ask.agent.agent_id",
+      "ask.agent.name",
+      "ask.agent.group_key",
+      "ask.agent.harness_name",
+      "ask.agent.device_name",
+      "ask.agent.member_id",
+      "ask.agent.person_name",
+      "ask.agent.state_id",
+      "ask.agent.level_id",
+      "ask.agent.until_millis",
+      "ask.agent.limit_text",
+      "ask.agent.answer_until_millis",
+      "ask.agent.work_id",
+      "ask.agent.can_ask",
+      "ask.agent.closed",
+      "ask.agent.can_take_back",
+      "ask.agent.is_taking_back",
+      "ask.agent.can_open",
+      "ask.state_id",
+      "ask.level_ids",
+      "ask.level_id",
+      "ask.hour_choices",
+      "ask.hours",
+      "ask.limit_choices",
+      "ask.limit_usd",
+      "ask.reason",
+      "ask.reason_max_byte_count",
+      "ask.reason_too_long",
+      "ask.can_send",
+      "ask.replaces",
+      "ask.replaces_until_millis",
+      "ask.error_id",
+      "use",
+      "use.id",
+      "use.agent",
+      "use.agent.key",
+      "use.agent.agent_id",
+      "use.agent.name",
+      "use.agent.group_key",
+      "use.agent.harness_name",
+      "use.agent.device_name",
+      "use.agent.member_id",
+      "use.agent.person_name",
+      "use.agent.state_id",
+      "use.agent.level_id",
+      "use.agent.until_millis",
+      "use.agent.limit_text",
+      "use.agent.answer_until_millis",
+      "use.agent.work_id",
+      "use.agent.can_ask",
+      "use.agent.closed",
+      "use.agent.can_take_back",
+      "use.agent.is_taking_back",
+      "use.agent.can_open",
+      "use.state_id",
+      "use.can_send",
+      "use.can_stop",
+      "use.is_sending",
+      "use.is_stopping",
+      "use.sent_count",
+      "use.held_id",
+      "use.answer",
+      "use.answer.state_id",
+      "use.answer.text",
+      "page",
+      "page.name",
+      "page.agent_id",
+      "page.harness_name",
+      "page.read_id",
+      "page.can_manage",
+      "page.answered_on_name",
+      "page.shown",
+      "page.can_show",
+      "page.show_reason_id",
+      "page.is_changing",
+      "page.access",
+      "page.access.key",
+      "page.access.member_id",
+      "page.access.person_name",
+      "page.access.device_name",
+      "page.access.level_id",
+      "page.access.until_millis",
+      "page.access.spent_text",
+      "page.access.limit_text",
+      "page.access.is_working",
+      "page.access.is_ending",
+      "page.answers",
+      "page.answers.id",
+      "page.answers.agent_name",
+      "page.answers.person_name",
+      "page.answers.task_text",
+      "page.answers.text",
+      "page.answers.until_millis",
+      "page.answers.can_send",
+      "page.answers.is_sending",
+      "page.answers.is_keeping",
+      "page.answers.blocked_id",
+      "end",
+      "end.id",
+      "end.person_name",
+      "end.device_name",
+      "end.is_own_access",
+      "notice",
+      "notice.act_id",
+      "notice.error_id",
+      "notice.name",
+      "notice.person_name",
+      "notice.answered_on_name"
     ]
   },
   "teamAsk": {
