@@ -11,11 +11,15 @@
 //	           platform, as the VPN's do
 //	direct     a direct connection takes its receive window from the device's pool for them. With the pool full a link
 //	           stays on the relay, which any later room changes
+//	count      in the iOS tunnel, whose process holds about 1 MiB a link beside those pools, all networks together have
+//	           at most LinkMemoryMax links and one that replaces another, and none is added while the memory brake is
+//	           engaged (memory_brake.go). A refused one is asked for again after LinkDownTimeout
 //	flows      a link's flow table and packet groups are a phone's on a phone; its flows keep §17.5's idles
 
 package sdk
 
 import (
+	"errors"
 	"maps"
 	"sync"
 
@@ -30,6 +34,31 @@ type deviceBridgeLinkWebRtc struct {
 	once                   sync.Once
 	receiveBufferByteCount ByteCount
 	budget                 *connect.TransferMemoryBudget
+}
+
+// The process has no memory for another link now.
+var errDeviceBridgeLinkMemory = errors.New("no memory for another link in this process")
+
+// Counts a link in, for every network's role together, or refuses it: a process with no bound on its links takes each.
+// release gives its place back, once.
+func (self *deviceLocalForwardingHost) admitLink(brake *memoryBrake) (release func(), err error) {
+	if self.bridgeSettings == nil || self.bridgeSettings.LinkMemoryMax <= 0 {
+		return func() {}, nil
+	}
+	if state, _ := brake.snapshot(); state == memoryBrakeEngaged {
+		return nil, errDeviceBridgeLinkMemory
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.bridgeSettings.LinkMemoryMax+1 <= self.linkCount {
+		return nil, errDeviceBridgeLinkMemory
+	}
+	self.linkCount += 1
+	return sync.OnceFunc(func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.linkCount -= 1
+	}), nil
 }
 
 // One receive window and the pool that every link of the host takes it from.

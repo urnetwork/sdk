@@ -69,14 +69,18 @@ func (self *App) openWays(way string) (page *View) {
 func (self *App) EndAuthKey(id string, answer bool) {
 	self.t.Helper()
 	if self.ur != nil {
-		says, does := urNo, "nothing changed"
+		// a key that lets devices in takes the computer's unlock too
+		says, does := []typed{urNo}, "nothing changed"
 		if answer {
-			says, does = urYes, "ended "+id
+			says, does = self.signs(), "ended "+id
 		}
-		if shown := self.UrAsPerson([]typed{says}, "admin", "auth-keys", "revoke", id, "--network="+self.NetworkId); !strings.Contains(shown, does) {
+		if shown := self.UrAsPerson(says, "admin", "auth-keys", "revoke", id, "--network="+self.NetworkId); !strings.Contains(shown, does) {
 			self.t.Fatalf("ur admin auth-keys revoke, answered %t: %s", answer, shown)
 		}
 		return
+	}
+	if answer && self.Name == "browser" {
+		self.endLettingIn(id)
 	}
 	page := self.openWays("auth_key")
 	defer page.Close()
@@ -95,6 +99,25 @@ func (self *App) EndAuthKey(id string, answer bool) {
 	if shown.Text("end.state_id") != "done" || shown.Bool("end.key_still_admits") {
 		self.t.Fatalf("%s doesn't end the key: %s", self.Name, shown)
 	}
+}
+
+// ur.io's page knows the server's keys, and the Team's own device which of them let devices in: that ends first.
+func (self *App) endLettingIn(id string) {
+	self.t.Helper()
+	page := self.Open("TeamKeys")
+	defer page.Close()
+	key := page.Await("what the Team knows of its keys", func(page Snapshot) bool { return page.Bool("ready") }).Row("keys", "id", id)
+	if key == nil || key.Number("admits_until_millis") == 0 {
+		return
+	}
+	page.Act("EndLettingIn", key.Text("key"))
+	page.Await("that it lets nobody in", func(page Snapshot) bool {
+		key := page.Row("keys", "id", id)
+		if key != nil && key.Text("end_error_id") != "" {
+			self.t.Fatalf("ur.io doesn't end what the key lets in: %s", key)
+		}
+		return key == nil || key.Number("admits_until_millis") == 0
+	})
 }
 
 // This computer joins the network with key, as a server without a person does.

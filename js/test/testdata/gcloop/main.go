@@ -1,4 +1,4 @@
-// A planted js/wasm program for sidecarwasm_boot.test.ts (QD-909): what a long CPU-bound call, an MLS commit over a
+// A planted js/wasm program for sidecarwasm_boot.test.ts (QD-909): what a long CPU-bound call, a rotation over a
 // large group or decrypting a large repository, does to Go's runtime in a Worker. It builds a 4 MiB heap of pointers,
 // which every GC cycle must mark, then allocates 256 MiB of garbage in 64 KiB blocks in a loop that never blocks.
 //

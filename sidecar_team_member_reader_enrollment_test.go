@@ -391,7 +391,7 @@ func (self *testTeamEnrollment) bootstrap(ctx context.Context, core *sidecar.Sid
 	if err != nil {
 		return nil, err
 	}
-	groupArgs, err := core.GkmGroupClientArgs(api, nil)
+	groupArgs, err := core.GkmGroupClientArgs(api)
 	if err != nil {
 		return nil, err
 	}

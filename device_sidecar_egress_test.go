@@ -1,6 +1,6 @@
 // The device role's bridge settings by platform and §17.9's egress spec on app devices (device_sidecar_egress.go;
-// BRIDGE-M8-02): LinkCountMax 0 in the iOS tunnel, a phone's elsewhere on phones and the desktop's on desktops; the
-// egress spec off by default, so a device under none or exits keeps its own route; and on, a device under none sends
+// BRIDGE-M8-02): LinkCountMax 2 in the iOS tunnel, a phone's elsewhere on phones and the desktop's on desktops; the
+// egress spec on: a device built without it keeps its own route under none or exits, and one with it, under none, sends
 // nothing to its own route, the packet answered with a reject into the tun, and one under exits sends nothing there
 // either, since with no link it may build the exit rejects. Devices run sidecar's posture vectors (device_sidecar_test.go).
 
@@ -17,18 +17,19 @@ import (
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
-// LinkCountMax per platform (§17.5's memory row): none in the iOS tunnel until §22.9 measures a link there (owner
-// decision 100), a phone's 8 on Android and on any low-memory device, the desktop's 64 elsewhere, each beside its pin
-// table, and every platform's egress spec off until its release gate opens.
+// LinkCountMax per platform (§17.5's memory row): 2 in the iOS tunnel, which alone bounds its links whatever they carry,
+// a phone's 8 on Android and on any low-memory device, the desktop's 64 elsewhere, each beside its pin table, and every
+// platform's egress spec on but in a device built without it.
 func TestBridgeLinkCountMaxPerPlatform(t *testing.T) {
 	cases := []struct {
 		goos         string
 		lowMemory    bool
 		linkCountMax int
+		linkMemory   int
 		pinSlotCount int
 	}{
-		{goos: "ios", linkCountMax: 0, pinSlotCount: 1024},
-		{goos: "ios", lowMemory: true, linkCountMax: 0, pinSlotCount: 1024},
+		{goos: "ios", linkCountMax: 2, linkMemory: 4, pinSlotCount: 1024},
+		{goos: "ios", lowMemory: true, linkCountMax: 2, linkMemory: 4, pinSlotCount: 1024},
 		{goos: "android", linkCountMax: 8, pinSlotCount: 1024},
 		{goos: "linux", lowMemory: true, linkCountMax: 8, pinSlotCount: 1024},
 		{goos: "darwin", linkCountMax: 64, pinSlotCount: 8192},
@@ -39,9 +40,10 @@ func TestBridgeLinkCountMaxPerPlatform(t *testing.T) {
 		settings := DefaultDeviceLocalSettings()
 		settings.LowMemoryProfile = testCase.lowMemory
 		bridgeSettings := deviceLocalBridgeSettingsFor(settings, testCase.goos)
-		if bridgeSettings.LinkCountMax != testCase.linkCountMax || bridgeSettings.PinSlotCount != testCase.pinSlotCount {
-			t.Errorf("%s low memory %t: %d links, %d pin slots", testCase.goos, testCase.lowMemory, bridgeSettings.LinkCountMax,
-				bridgeSettings.PinSlotCount)
+		if bridgeSettings.LinkCountMax != testCase.linkCountMax || bridgeSettings.LinkMemoryMax != testCase.linkMemory ||
+			bridgeSettings.PinSlotCount != testCase.pinSlotCount {
+			t.Errorf("%s low memory %t: %d links, at most %d, %d pin slots", testCase.goos, testCase.lowMemory,
+				bridgeSettings.LinkCountMax, bridgeSettings.LinkMemoryMax, bridgeSettings.PinSlotCount)
 		}
 		if bridgeSettings.EgressSpecOff || bridgeSettings.PolicyProfile != sidecardevice.BridgePolicyProfileSdkProvider {
 			t.Errorf("%s: egress off %t, table %v", testCase.goos, bridgeSettings.EgressSpecOff, bridgeSettings.PolicyProfile)
