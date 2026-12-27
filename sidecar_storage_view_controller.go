@@ -314,11 +314,12 @@ func (self *SidecarStorageViewController) GetCapEffect(byteCount int64) string {
 }
 
 // Saves the cap of this device's part, the SidecarStoragePart* it was chosen
-// for; 0 is no cap.
+// for; 0 is no cap, and SidecarStorageCapDefault is the default where the part offers it.
 func (self *SidecarStorageViewController) SaveCap(partId string, byteCount int64) {
 	self.do(func() {
 		part := sidecarStoragePartOf(self.current().reading.status)
-		if part == nil || part.Id != partId || byteCount < 0 || byteCount == part.CapByteCount {
+		if part == nil || part.Id != partId || byteCount == part.CapByteCount ||
+			byteCount < 0 && !(part.OffersDefault && byteCount == SidecarStorageCapDefault) {
 			return
 		}
 		self.act(SidecarStorageActCap, func(ctx context.Context) (*SidecarResult, error) {

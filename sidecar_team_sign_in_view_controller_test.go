@@ -24,6 +24,10 @@ type testTeamSignInSource struct {
 	// each change of the sign-in sent
 	changes   []string
 	changeErr error
+	// what a provider's removal does, how often it was worked out, and its refusal
+	removal *SidecarTeamProviderRemoval
+	planned []string
+	planErr error
 }
 
 func newTestTeamSignInSource() *testTeamSignInSource {
@@ -66,8 +70,21 @@ func (self *testTeamSignInSource) renewSecret(ctx context.Context, providerId st
 	return self.changed("renew " + providerId + " " + secret.text())
 }
 
-func (self *testTeamSignInSource) removeProvider(ctx context.Context, providerId string) error {
-	return self.changed("remove " + providerId)
+func (self *testTeamSignInSource) planProviderRemoval(ctx context.Context, providerId string) (*SidecarTeamProviderRemoval, error) {
+	if err := self.held(ctx); err != nil {
+		return nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.planned = append(self.planned, providerId)
+	if self.planErr != nil {
+		return nil, self.planErr
+	}
+	return self.removal, nil
+}
+
+func (self *testTeamSignInSource) removeProvider(ctx context.Context, providerId string) (*SidecarTeamProviderRemoval, error) {
+	return self.removal, self.changed("remove " + providerId)
 }
 
 func (self *testTeamSignInSource) setRequired(ctx context.Context, required bool) error {

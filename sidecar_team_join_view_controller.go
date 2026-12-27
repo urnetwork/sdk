@@ -78,6 +78,8 @@ type SidecarTeamJoinSnapshot struct {
 	// once done: every seat of the Team is taken, and the person has access only when
 	// one is free or added
 	WaitingForSeat bool `json:"waiting_for_seat"`
+	// once done: it is the Team that this sign-in is in already, so there is nothing to open and OpenTeam does nothing
+	Here bool `json:"here"`
 	// going to the Team, nil until it is asked for
 	Opening *SidecarTeamJoinOpening `json:"opening"`
 }
@@ -90,7 +92,9 @@ type sidecarTeamJoinSignIn struct {
 
 // The membership an invitation made.
 type sidecarTeamJoined struct {
-	networkId      string
+	networkId string
+	// it is the network of this sign-in
+	here           bool
 	role           string
 	waitingForSeat bool
 }
@@ -251,7 +255,7 @@ func (self *SidecarTeamJoinViewController) Join(text string) {
 func (self *SidecarTeamJoinViewController) OpenTeam() {
 	self.do(func() {
 		state := self.current()
-		if state.joined == nil || state.opening != nil && state.opening.step != SidecarTeamStepFailed {
+		if state.joined == nil || state.joined.here || state.opening != nil && state.opening.step != SidecarTeamStepFailed {
 			return
 		}
 		networkId := state.joined.networkId
@@ -320,7 +324,7 @@ func (self *SidecarTeamJoinViewController) GetSnapshot() *SidecarTeamJoinSnapsho
 		snapshot.RetryAfterSeconds = (state.err.retryAfterMillis + 999) / 1000
 	}
 	if state.joined != nil {
-		snapshot.RoleId, snapshot.WaitingForSeat = state.joined.role, state.joined.waitingForSeat
+		snapshot.RoleId, snapshot.WaitingForSeat, snapshot.Here = state.joined.role, state.joined.waitingForSeat, state.joined.here
 	}
 	if opening := state.opening; opening != nil {
 		snapshot.Opening = &SidecarTeamJoinOpening{StateId: opening.step, ByJwt: opening.byJwt.text()}

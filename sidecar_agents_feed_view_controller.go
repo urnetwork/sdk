@@ -962,6 +962,13 @@ func (self *SidecarAgentsFeedViewController) start() {
 							return
 						}
 						self.agentReads.ask(false)
+						for _, thread := range self.threads {
+							if thread.unread() {
+								// the card or key that verifies its sender may be here now
+								self.threadReads.ask(false)
+								break
+							}
+						}
 						if self.current().showAll {
 							self.retiredReads.ask(false)
 						}
@@ -1049,6 +1056,9 @@ func (self *SidecarAgentsFeedViewController) threadsCame(state *sidecarAgentsFee
 	for i := range threads {
 		held := self.thread(threads[i].id)
 		held.closed = held.closed || threads[i].closed
+		for _, id := range threads[i].refusedIds {
+			held.refuse(id)
+		}
 		for _, message := range threads[i].messages {
 			held.add(message, self.settings.MessageCount)
 		}

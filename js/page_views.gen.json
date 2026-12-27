@@ -213,6 +213,7 @@
       "approvals.detail.template",
       "approvals.detail.refused_text",
       "approvals.detail.retired",
+      "approvals.detail.answer_unsent",
       "approvals.detail.elsewhere_id",
       "approvals.detail.reasons",
       "approvals.detail.reasons.id",
@@ -353,6 +354,15 @@
       "approvals.detail.agent.replaces",
       "approvals.detail.agent.replaces_level_id",
       "approvals.detail.agent.replaces_until_millis",
+      "approvals.detail.files",
+      "approvals.detail.files.files",
+      "approvals.detail.files.files.index",
+      "approvals.detail.files.files.name",
+      "approvals.detail.files.files.type",
+      "approvals.detail.files.files.byte_count",
+      "approvals.detail.files.files.sha256",
+      "approvals.detail.files.files.in_text",
+      "approvals.detail.files.withheld",
       "approvals.answer_devices",
       "approvals.answer_devices_more",
       "approvals.review_run_id",
@@ -389,7 +399,8 @@
       "approvals.stop_asking_id",
       "approvals.stop_asking_error_id",
       "waiting_count",
-      "decidable_count"
+      "decidable_count",
+      "requests_unread"
     ]
   },
   "agentInstructions": {
@@ -1241,6 +1252,7 @@
       "rows.event_count",
       "rows.refused",
       "rows.retired",
+      "rows.answer_unsent",
       "rows.can_decide",
       "rows.elsewhere_id",
       "answers",
@@ -1275,6 +1287,7 @@
       "detail.template",
       "detail.refused_text",
       "detail.retired",
+      "detail.answer_unsent",
       "detail.elsewhere_id",
       "detail.reasons",
       "detail.reasons.id",
@@ -1415,6 +1428,15 @@
       "detail.agent.replaces",
       "detail.agent.replaces_level_id",
       "detail.agent.replaces_until_millis",
+      "detail.files",
+      "detail.files.files",
+      "detail.files.files.index",
+      "detail.files.files.name",
+      "detail.files.files.type",
+      "detail.files.files.byte_count",
+      "detail.files.files.sha256",
+      "detail.files.files.in_text",
+      "detail.files.withheld",
       "closed_id",
       "deciding_id",
       "outcome_id",
@@ -4571,6 +4593,18 @@
           }
         ]
       },
+      "handOver": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "share",
+            "kind": "bool"
+          }
+        ]
+      },
       "history": {
         "params": [
           {
@@ -4669,6 +4703,10 @@
       "view.cards.changed_now",
       "view.cards.byte_count",
       "view.cards.draft_ids",
+      "view.cards.kind",
+      "view.cards.hand_over",
+      "view.cards.open_in",
+      "view.cards.open_on",
       "view.more_count",
       "view.coverage",
       "view.deleted_cards",
@@ -4692,6 +4730,10 @@
       "view.deleted_cards.changed_now",
       "view.deleted_cards.byte_count",
       "view.deleted_cards.draft_ids",
+      "view.deleted_cards.kind",
+      "view.deleted_cards.hand_over",
+      "view.deleted_cards.open_in",
+      "view.deleted_cards.open_on",
       "view.deleted_count",
       "view.reading",
       "view.file",
@@ -5856,6 +5898,7 @@
       "rows.guest_name",
       "rows.untrusted",
       "rows.gone",
+      "rows.files",
       "rows.tool",
       "rows.tool.call_id",
       "rows.tool.name",
@@ -5989,6 +6032,7 @@
       "rows.approval.evidence",
       "rows.approval.answer_devices",
       "rows.approval.answer_devices_more",
+      "rows.approval.answer_unsent",
       "rows.approval.state",
       "rows.approval.automatic",
       "rows.approval.note",
@@ -6086,6 +6130,7 @@
       "waiting.guest_name",
       "waiting.untrusted",
       "waiting.gone",
+      "waiting.files",
       "waiting.tool",
       "waiting.tool.call_id",
       "waiting.tool.name",
@@ -6219,6 +6264,7 @@
       "waiting.approval.evidence",
       "waiting.approval.answer_devices",
       "waiting.approval.answer_devices_more",
+      "waiting.approval.answer_unsent",
       "waiting.approval.state",
       "waiting.approval.automatic",
       "waiting.approval.note",
@@ -6468,6 +6514,8 @@
       "provider",
       "label",
       "egress",
+      "resembles",
+      "in_enclave",
       "not_after_ms",
       "fields",
       "fields.label",
@@ -6475,6 +6523,8 @@
       "fields.saved",
       "fields.can_use_for_run",
       "fields.can_save",
+      "fields.saved_for",
+      "unverified",
       "ended_reason",
       "ended_presence_id"
     ]
@@ -12804,10 +12854,13 @@
       "revocation.rows.kind_id",
       "revocation.rows.name",
       "revocation.rows.id_text",
+      "revocation.rows.inbox_id",
+      "revocation.rows.keys_id",
       "revocation.rows.can_choose",
       "revocation.rows.on",
       "revocation.void_count",
       "revocation.park_count",
+      "revocation.lose_count",
       "revocation.reseal_count",
       "revocation.stands_count",
       "revocation.key_count",
@@ -13107,8 +13160,36 @@
           }
         ]
       },
+      "redactStore": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          },
+          {
+            "name": "all",
+            "kind": "bool"
+          }
+        ]
+      },
       "refresh": {
         "params": []
+      },
+      "searchStores": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          }
+        ]
       },
       "setSearch": {
         "params": [
@@ -13165,6 +13246,8 @@
       "entries.can_redact_all",
       "entries.can_erase",
       "entries.recommended",
+      "entries.progress",
+      "entries.reasoning",
       "entries.note_id",
       "entries.caveats",
       "entries.caveats.kind",
@@ -13196,6 +13279,8 @@
       "saved.can_redact_all",
       "saved.can_erase",
       "saved.recommended",
+      "saved.progress",
+      "saved.reasoning",
       "saved.note_id",
       "saved.caveats",
       "saved.caveats.kind",
@@ -13205,10 +13290,27 @@
       "saved.caveats.at_ms",
       "saved.caveats.possible",
       "saved.caveats.rotate",
+      "team_notice_count",
+      "team_flag_count",
+      "unreached",
+      "caveats",
+      "caveats.kind",
+      "caveats.provider",
+      "caveats.model",
+      "caveats.label",
+      "caveats.at_ms",
+      "caveats.possible",
+      "caveats.rotate",
+      "export_count",
+      "never_left",
       "preview",
       "preview.place_count",
       "preview.run_count",
+      "preview.memory_count",
+      "preview.thread_count",
+      "preview.other_count",
       "preview.export_count",
+      "preview.never_left",
       "preview.file_repositories",
       "preview.complete",
       "preview.caveats",
@@ -16989,8 +17091,36 @@
           }
         ]
       },
+      "redactStore": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          },
+          {
+            "name": "all",
+            "kind": "bool"
+          }
+        ]
+      },
       "refresh": {
         "params": []
+      },
+      "searchStores": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "index",
+            "kind": "integer"
+          }
+        ]
       },
       "setSearch": {
         "params": [
@@ -17047,6 +17177,8 @@
       "entries.can_redact_all",
       "entries.can_erase",
       "entries.recommended",
+      "entries.progress",
+      "entries.reasoning",
       "entries.note_id",
       "entries.caveats",
       "entries.caveats.kind",
@@ -17078,6 +17210,8 @@
       "saved.can_redact_all",
       "saved.can_erase",
       "saved.recommended",
+      "saved.progress",
+      "saved.reasoning",
       "saved.note_id",
       "saved.caveats",
       "saved.caveats.kind",
@@ -17087,10 +17221,27 @@
       "saved.caveats.at_ms",
       "saved.caveats.possible",
       "saved.caveats.rotate",
+      "team_notice_count",
+      "team_flag_count",
+      "unreached",
+      "caveats",
+      "caveats.kind",
+      "caveats.provider",
+      "caveats.model",
+      "caveats.label",
+      "caveats.at_ms",
+      "caveats.possible",
+      "caveats.rotate",
+      "export_count",
+      "never_left",
       "preview",
       "preview.place_count",
       "preview.run_count",
+      "preview.memory_count",
+      "preview.thread_count",
+      "preview.other_count",
       "preview.export_count",
+      "preview.never_left",
       "preview.file_repositories",
       "preview.complete",
       "preview.caveats",
@@ -17569,6 +17720,7 @@
       "rows.guest_name",
       "rows.untrusted",
       "rows.gone",
+      "rows.files",
       "rows.tool",
       "rows.tool.call_id",
       "rows.tool.name",
@@ -17702,6 +17854,7 @@
       "rows.approval.evidence",
       "rows.approval.answer_devices",
       "rows.approval.answer_devices_more",
+      "rows.approval.answer_unsent",
       "rows.approval.state",
       "rows.approval.automatic",
       "rows.approval.note",
@@ -17799,6 +17952,7 @@
       "waiting.guest_name",
       "waiting.untrusted",
       "waiting.gone",
+      "waiting.files",
       "waiting.tool",
       "waiting.tool.call_id",
       "waiting.tool.name",
@@ -17932,6 +18086,7 @@
       "waiting.approval.evidence",
       "waiting.approval.answer_devices",
       "waiting.approval.answer_devices_more",
+      "waiting.approval.answer_unsent",
       "waiting.approval.state",
       "waiting.approval.automatic",
       "waiting.approval.note",
@@ -21696,6 +21851,30 @@
       "change.people.role_id",
       "change.people.device_count",
       "change.repo_count",
+      "change.addresses",
+      "change.addresses.state_id",
+      "change.addresses.updates",
+      "change.addresses.updates.member_id",
+      "change.addresses.updates.email",
+      "change.addresses.updates.me",
+      "change.addresses.updates.device_id",
+      "change.addresses.updates.device_name",
+      "change.addresses.updates.recovery",
+      "change.addresses.more_updates",
+      "change.addresses.moves",
+      "change.addresses.moves.device",
+      "change.addresses.moves.device.member_id",
+      "change.addresses.moves.device.email",
+      "change.addresses.moves.device.me",
+      "change.addresses.moves.device.device_id",
+      "change.addresses.moves.device.device_name",
+      "change.addresses.moves.device.recovery",
+      "change.addresses.moves.address",
+      "change.addresses.moves.role_id",
+      "change.addresses.moves.role",
+      "change.addresses.moves.range",
+      "change.addresses.moves.waits",
+      "change.addresses.move_count",
       "change.problems",
       "change.problems.row_key",
       "change.problems.field_id",
@@ -21845,6 +22024,18 @@
             "kind": "text"
           }
         ]
+      },
+      "setRoleChangeLosesKeys": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "loses",
+            "kind": "bool"
+          }
+        ]
       }
     },
     "fields": [
@@ -21912,6 +22103,16 @@
       "removal.device_count",
       "removal.agent_count",
       "removal.project_count",
+      "removal.inbox_keys",
+      "removal.inbox_keys.kind_id",
+      "removal.inbox_keys.repo_id",
+      "removal.inbox_keys.name",
+      "removal.inbox_keys.keys_id",
+      "removal.inbox_keys.holds",
+      "removal.inbox_keys.notice",
+      "removal.asks_lose_keys",
+      "removal.loses_keys",
+      "removal.can_confirm",
       "removal.signature_id",
       "removal.ended_device_count",
       "removal.ended_key_count",
@@ -21941,6 +22142,16 @@
       "role_change.needed_after",
       "role_change.replaces_waiting",
       "role_change.ends_invites",
+      "role_change.inbox_keys",
+      "role_change.inbox_keys.kind_id",
+      "role_change.inbox_keys.repo_id",
+      "role_change.inbox_keys.name",
+      "role_change.inbox_keys.keys_id",
+      "role_change.inbox_keys.holds",
+      "role_change.inbox_keys.notice",
+      "role_change.asks_lose_keys",
+      "role_change.loses_keys",
+      "role_change.can_confirm",
       "role_change.signature_id",
       "role_change.ends_millis",
       "role_change.address_id",
@@ -22555,6 +22766,30 @@
       "change.people.role_id",
       "change.people.device_count",
       "change.repo_count",
+      "change.addresses",
+      "change.addresses.state_id",
+      "change.addresses.updates",
+      "change.addresses.updates.member_id",
+      "change.addresses.updates.email",
+      "change.addresses.updates.me",
+      "change.addresses.updates.device_id",
+      "change.addresses.updates.device_name",
+      "change.addresses.updates.recovery",
+      "change.addresses.more_updates",
+      "change.addresses.moves",
+      "change.addresses.moves.device",
+      "change.addresses.moves.device.member_id",
+      "change.addresses.moves.device.email",
+      "change.addresses.moves.device.me",
+      "change.addresses.moves.device.device_id",
+      "change.addresses.moves.device.device_name",
+      "change.addresses.moves.device.recovery",
+      "change.addresses.moves.address",
+      "change.addresses.moves.role_id",
+      "change.addresses.moves.role",
+      "change.addresses.moves.range",
+      "change.addresses.moves.waits",
+      "change.addresses.move_count",
       "change.problems",
       "change.problems.row_key",
       "change.problems.field_id",
@@ -22913,6 +23148,30 @@
       "change.people.role_id",
       "change.people.device_count",
       "change.repo_count",
+      "change.addresses",
+      "change.addresses.state_id",
+      "change.addresses.updates",
+      "change.addresses.updates.member_id",
+      "change.addresses.updates.email",
+      "change.addresses.updates.me",
+      "change.addresses.updates.device_id",
+      "change.addresses.updates.device_name",
+      "change.addresses.updates.recovery",
+      "change.addresses.more_updates",
+      "change.addresses.moves",
+      "change.addresses.moves.device",
+      "change.addresses.moves.device.member_id",
+      "change.addresses.moves.device.email",
+      "change.addresses.moves.device.me",
+      "change.addresses.moves.device.device_id",
+      "change.addresses.moves.device.device_name",
+      "change.addresses.moves.device.recovery",
+      "change.addresses.moves.address",
+      "change.addresses.moves.role_id",
+      "change.addresses.moves.role",
+      "change.addresses.moves.range",
+      "change.addresses.moves.waits",
+      "change.addresses.move_count",
       "change.problems",
       "change.problems.row_key",
       "change.problems.field_id",
@@ -23415,6 +23674,30 @@
       "change.people.role_id",
       "change.people.device_count",
       "change.repo_count",
+      "change.addresses",
+      "change.addresses.state_id",
+      "change.addresses.updates",
+      "change.addresses.updates.member_id",
+      "change.addresses.updates.email",
+      "change.addresses.updates.me",
+      "change.addresses.updates.device_id",
+      "change.addresses.updates.device_name",
+      "change.addresses.updates.recovery",
+      "change.addresses.more_updates",
+      "change.addresses.moves",
+      "change.addresses.moves.device",
+      "change.addresses.moves.device.member_id",
+      "change.addresses.moves.device.email",
+      "change.addresses.moves.device.me",
+      "change.addresses.moves.device.device_id",
+      "change.addresses.moves.device.device_name",
+      "change.addresses.moves.device.recovery",
+      "change.addresses.moves.address",
+      "change.addresses.moves.role_id",
+      "change.addresses.moves.role",
+      "change.addresses.moves.range",
+      "change.addresses.moves.waits",
+      "change.addresses.move_count",
       "change.problems",
       "change.problems.row_key",
       "change.problems.field_id",
@@ -23670,6 +23953,13 @@
       "waiting.people.devices.device_name",
       "waiting.people.devices.recovery",
       "waiting.people.role_id",
+      "waiting.inbox_keys",
+      "waiting.inbox_keys.kind_id",
+      "waiting.inbox_keys.repo_id",
+      "waiting.inbox_keys.name",
+      "waiting.inbox_keys.keys_id",
+      "waiting.inbox_keys.holds",
+      "waiting.inbox_keys.notice",
       "waiting.signers",
       "waiting.signers.member_id",
       "waiting.signers.email",
@@ -23734,6 +24024,18 @@
       },
       "handedOver": {
         "params": []
+      },
+      "setLosesKeys": {
+        "params": [
+          {
+            "name": "digest",
+            "kind": "text"
+          },
+          {
+            "name": "loses",
+            "kind": "bool"
+          }
+        ]
       }
     },
     "frame_only": true,
@@ -23755,6 +24057,15 @@
       "device_count",
       "agent_count",
       "project_count",
+      "inbox_keys",
+      "inbox_keys.kind_id",
+      "inbox_keys.repo_id",
+      "inbox_keys.name",
+      "inbox_keys.keys_id",
+      "inbox_keys.holds",
+      "inbox_keys.notice",
+      "asks_lose_keys",
+      "loses_keys",
       "digest",
       "link"
     ]

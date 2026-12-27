@@ -50,11 +50,15 @@ type testSupportSource struct {
 	logs   *SidecarSupportBundle
 	logErr error
 
-	resent    []string
-	resendOf  *sidecarSupportSent
-	actErr    error
-	erased    []string
-	progress  []sidecarSupportErasureState
+	resent   []string
+	resendOf *sidecarSupportSent
+	actErr   error
+	erased   []string
+	progress []sidecarSupportErasureState
+	// what was written of the agents' switches
+	agentChanges []sidecarSupportAgentsChange
+	// how often an erasure was asked for, the act that begins it counted
+	looks     int
 	readMarks []string
 	markErr   error
 }
@@ -300,6 +304,7 @@ func (self *testSupportSource) eraseRecord(ctx context.Context, entry string) (s
 
 func (self *testSupportSource) erasure(ctx context.Context, erasureId string) (state *sidecarSupportErasureState, err error) {
 	self.set(func() {
+		self.looks += 1
 		if len(self.progress) == 0 {
 			err = errors.New("no answer")
 			return
@@ -337,11 +342,17 @@ func (self *testSupportSource) markRead(ctx context.Context, entry string, seq i
 	return
 }
 
-func (self *testSupportSource) setAgents(ctx context.Context, mayWrite bool, mayAttach bool) (err error) {
+func (self *testSupportSource) setAgents(ctx context.Context, change sidecarSupportAgentsChange) (err error) {
 	self.set(func() {
-		if err = self.actErr; err == nil {
-			self.state.agents.MayWrite = mayWrite
-			self.state.agents.MayAttach = mayAttach
+		self.agentChanges = append(self.agentChanges, change)
+		if err = self.actErr; err != nil {
+			return
+		}
+		if change.mayWrite != nil {
+			self.state.agents.MayWrite = *change.mayWrite
+		}
+		if change.mayAttach != nil {
+			self.state.agents.MayAttach = *change.mayAttach
 		}
 	})
 	return
@@ -1246,6 +1257,37 @@ func TestSidecarSupportViewDeletesThenOffersToErase(t *testing.T) {
 	})
 }
 
+// A page that is away looks at no erasure, though what came of the person's yes
+// still counts, and once it shows again it looks on, one look at a time.
+func TestSidecarSupportViewAHiddenPageLooksAtNoErasure(t *testing.T) {
+	source := testSupportConversation()
+	source.progress = []sidecarSupportErasureState{
+		{stateId: SidecarSupportErasureRuns, entryCount: 4},
+		{stateId: SidecarSupportErasureDone, entryCount: 4, erasedCount: 4},
+	}
+	looks := func() (count int) {
+		source.set(func() { count = source.looks })
+		return
+	}
+	testSupportShown(t, source, func(t *testing.T, tab *testSupport) {
+		tab.Delete("41")
+		tab.settled()
+		tab.EraseRecord("41")
+		tab.Stop()
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.erased, []string{"41"})
+		erasure := tab.GetSnapshot().Erasure
+		connect.AssertEqual(t, erasure.StateId, SidecarSupportErasureRuns)
+		connect.AssertEqual(t, erasure.EntryCount, int64(4))
+		connect.AssertEqual(t, looks(), 1)
+
+		tab.Start()
+		tab.Refresh()
+		connect.AssertEqual(t, tab.settled().Erasure.StateId, SidecarSupportErasureDone)
+		connect.AssertEqual(t, looks(), 2)
+	})
+}
+
 // The person confirms for the item they were asked about, though another's
 // delete ends meanwhile.
 func TestSidecarSupportViewErasesOnlyTheItemItOffered(t *testing.T) {
@@ -1311,6 +1353,26 @@ func TestSidecarSupportViewAgents(t *testing.T) {
 		snapshot = tab.settled()
 		connect.AssertEqual(t, snapshot.Agents.MayWrite, true)
 		connect.AssertEqual(t, snapshot.FailedActId, SidecarSupportActAgents)
+	})
+}
+
+// A switch that the person didn't move isn't written: what is shown of it may be older than what they set elsewhere.
+func TestSidecarSupportViewWritesTheMovedSwitchAlone(t *testing.T) {
+	source := newTestSupportSource()
+	testSupportShown(t, source, func(t *testing.T, tab *testSupport) {
+		shown := tab.settled().Agents
+		tab.SetAgents(shown.MayWrite, shown.MayAttach)
+		tab.settled()
+		connect.AssertEqual(t, len(source.agentChanges), 0)
+		// the other one changed on another device, which this page hasn't read yet
+		source.set(func() { source.state.agents.MayWrite = !shown.MayWrite })
+		tab.SetAgents(shown.MayWrite, !shown.MayAttach)
+		snapshot := tab.settled()
+		connect.AssertEqual(t, len(source.agentChanges), 1)
+		connect.AssertEqual(t, source.agentChanges[0].mayWrite == nil, true)
+		connect.AssertEqual(t, *source.agentChanges[0].mayAttach, !shown.MayAttach)
+		connect.AssertEqual(t, snapshot.Agents.MayWrite, !shown.MayWrite)
+		connect.AssertEqual(t, snapshot.Agents.MayAttach, !shown.MayAttach)
 	})
 }
 

@@ -49,7 +49,9 @@ func sidecarStorageReadingOf(view *sidecarStorageView) *sidecarStorageReading {
 			reading.unreadPartIds = append(reading.unreadPartIds, part.Part)
 		}
 	}
-	if view.backupHosted && status.Mode == SidecarStorageStoreIsland && status.HolderThis && !status.Clearable {
+	// also while this device gives its island to the store that the network named
+	held := status.Mode == SidecarStorageStoreIsland || status.Mode == SidecarStorageStoreNetwork
+	if view.backupHosted && held && status.HolderThis && !status.Clearable {
 		reading.backup = &SidecarStorageBackup{
 			On:      status.Backup,
 			Applied: view.backupTold && view.BackupApplied == status.Backup,

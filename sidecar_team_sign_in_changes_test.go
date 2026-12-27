@@ -111,6 +111,47 @@ func TestSidecarTeamSignInChanges(t *testing.T) {
 	})
 }
 
+// An Owner reads whose access stays open before a provider goes, and after it.
+func TestSidecarTeamSignInPlansAProvidersRemoval(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSignInChangesSource()
+		removal := func(openCount int64) *SidecarTeamProviderRemoval {
+			people := &SidecarTeamProviderPersonList{}
+			people.Add(&SidecarTeamProviderPerson{MemberId: "a", Email: "kim@team.example", RoleId: SidecarTeamRoleMember, AccessId: SidecarTeamProviderAccessOpen})
+			return &SidecarTeamProviderRemoval{OpenCount: openCount, OverCount: 1, People: people, HasMore: true, EndsSync: true}
+		}
+		// what it does can't be worked out: nothing is asked, and the reason is shown
+		source.set(func(*testTeamSource) {
+			source.removal = removal(2)
+			source.planErr = &sidecarTeamError{code: SidecarTeamErrorProviderGone}
+		})
+		view := openTestTeamSignInView(t, ownerCtx, source)
+		view.OpenRemove("one")
+		change := view.settled().Change
+		view.ConfirmChange(change.Id)
+		if change = view.settled().Change; change.StateId != SidecarTeamStepFailed || change.ErrorId != SidecarTeamErrorProviderGone || change.CanSend || change.Removal != nil || len(source.changes) != 0 {
+			t.Fatalf("refused: %+v after %v", change, source.changes)
+		}
+
+		source.set(func(*testTeamSource) { source.planErr = nil })
+		view.OpenRemove("one")
+		change = view.settled().Change
+		if change.StateId != SidecarTeamStepConfirm || !change.CanSend || change.Removal == nil || change.Removal.OpenCount != 2 || change.Removal.OverCount != 1 ||
+			change.Removal.People.Get(0).Email != "kim@team.example" || !change.Removal.HasMore || !change.Removal.EndsSync {
+			t.Fatalf("planned: %+v", change)
+		}
+		// somebody came to it since
+		source.set(func(*testTeamSource) { source.removal = removal(3) })
+		view.ConfirmChange(change.Id)
+		if change = view.settled().Change; change.StateId != SidecarTeamStepDone || change.Removal.OpenCount != 3 {
+			t.Fatalf("removed: %+v", change)
+		}
+		if !reflect.DeepEqual(source.planned, []string{"one", "one"}) || !reflect.DeepEqual(source.changes, []string{"remove one"}) {
+			t.Fatalf("planned %v, sent %v", source.planned, source.changes)
+		}
+	})
+}
+
 // The people a removed provider left outside are let in by name, by an Owner or
 // an Admin, who lets in no Owner. Nobody is told that all are back while some are
 // not listed.

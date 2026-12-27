@@ -32,10 +32,12 @@ type testTeamJoinSource struct {
 	joined    []string
 	joinErr   error
 	waits     bool
-	opened    []string
-	openErr   error
-	secret    *sidecarTeamSecret
-	delay     time.Duration
+	// the invitation is of the person's own network
+	here    bool
+	opened  []string
+	openErr error
+	secret  *sidecarTeamSecret
+	delay   time.Duration
 }
 
 func newTestTeamJoinSource() *testTeamJoinSource {
@@ -52,7 +54,7 @@ func (self *testTeamJoinSource) signIn(ctx context.Context) (*sidecarTeamJoinSig
 func (self *testTeamJoinSource) join(ctx context.Context, inviteBearer string) (*sidecarTeamJoined, error) {
 	self.stateLock.Lock()
 	self.joined = append(self.joined, inviteBearer)
-	joinErr, waits, delay := self.joinErr, self.waits, self.delay
+	joinErr, waits, here, delay := self.joinErr, self.waits, self.here, self.delay
 	self.stateLock.Unlock()
 	if err := sidecarViewWait(ctx, delay); err != nil {
 		return nil, err
@@ -60,7 +62,7 @@ func (self *testTeamJoinSource) join(ctx context.Context, inviteBearer string) (
 	if joinErr != nil {
 		return nil, joinErr
 	}
-	return &sidecarTeamJoined{networkId: testTeamNetworkId, role: SidecarTeamRoleAuditor, waitingForSeat: waits}, nil
+	return &sidecarTeamJoined{networkId: testTeamNetworkId, role: SidecarTeamRoleAuditor, waitingForSeat: waits, here: here}, nil
 }
 
 func (self *testTeamJoinSource) open(ctx context.Context, networkId string) (*sidecarTeamSecret, error) {
@@ -203,6 +205,24 @@ func TestSidecarTeamJoinJoinsOnce(t *testing.T) {
 		}
 		if snapshot := view.shown(); snapshot.StateId != SidecarTeamStepDone {
 			t.Fatalf("the membership is forgotten: %s", sidecarTestJson(t, snapshot))
+		}
+	})
+}
+
+// An invitation of the Team that the person is in already opens nothing: they would only be signed out and in again.
+func TestSidecarTeamJoinOfThisTeam(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamJoinSource()
+		source.here = true
+		view := openTestTeamJoinView(t, ownerCtx, source)
+		view.SetInvite(testTeamInvite(7))
+		view.Join(testTeamInvite(7))
+		if snapshot := view.shown(); snapshot.StateId != SidecarTeamStepDone || !snapshot.Here {
+			t.Fatalf("joined this Team: %s", sidecarTestJson(t, snapshot))
+		}
+		view.OpenTeam()
+		if snapshot := view.shown(); len(source.opened) != 0 || snapshot.Opening != nil {
+			t.Fatalf("opened %v: %s", source.opened, sidecarTestJson(t, snapshot))
 		}
 	})
 }

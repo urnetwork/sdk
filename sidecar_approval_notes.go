@@ -97,6 +97,9 @@ const (
 	SidecarApprovalNoteImportOnline     = "import_online"
 	SidecarApprovalNoteImportReadsAll   = "import_reads_all"
 	SidecarApprovalNoteImportReadsRepos = "import_reads_repos"
+	// what its model costs (Values has price), or that this device can't read that
+	SidecarApprovalNoteImportPrice       = "import_price"
+	SidecarApprovalNoteImportPriceUnread = "import_price_unread"
 )
 
 // What a note says that keeps Approve away (SidecarApprovalDetail.Reasons).

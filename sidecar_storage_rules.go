@@ -83,6 +83,9 @@ type SidecarStorageWhere struct {
 	GraceEndsAtMillis int64  `json:"grace_ends_at_millis"`
 }
 
+// SaveCap's count for this kind of device's own default (SidecarStoragePart.OffersDefault).
+const SidecarStorageCapDefault = -1
+
 // This device's part of the storage.
 type SidecarStoragePart struct {
 	// SidecarStoragePartStore or SidecarStoragePartCache
@@ -95,6 +98,9 @@ type SidecarStoragePart struct {
 	DiskFreeByteCount int64 `json:"disk_free_byte_count"`
 	// the caps to choose from (ST4), smallest first: none, whole sizes up to the disk's, and the one it has
 	CapChoices *Int64List `json:"cap_choices"`
+	// the cap may also be left to this kind of device's own default (SidecarStorageCapDefault), which has no size here:
+	// a cache's alone
+	OffersDefault bool `json:"offers_default"`
 }
 
 // The quiet sync status (ST2).
@@ -205,7 +211,7 @@ func sidecarStoragePartOf(status *SidecarStorageStatus) *SidecarStoragePart {
 			DiskFreeByteCount: status.DiskFreeByteCount,
 		}
 	case status.Mode == SidecarStorageStoreNetwork:
-		part = &SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: status.CacheByteCount, CapByteCount: status.CacheCapByteCount}
+		part = &SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: status.CacheByteCount, CapByteCount: status.CacheCapByteCount, OffersDefault: true}
 	default:
 		return nil
 	}

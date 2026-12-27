@@ -617,8 +617,9 @@ func TestAPhoneAloneApprovesWhatItAsks(t *testing.T) {
 	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseDone || broker.count() != 1 {
 		t.Fatalf("the approved raise: %q %v, %d", outcome, err, broker.count())
 	}
-	if next := phone.mustWait(2_000_000_000); next == first || broker.count() != 1 {
-		t.Fatalf("one approval did it twice: %s, %d", next, broker.count())
+	// it holds: pressed again it is done already, and files nothing
+	if outcome, waits, err := phone.raise(2_000_000_000); err != nil || outcome != sidecar.ComputeBudgetRaiseDone || waits != "" || broker.count() != 1 {
+		t.Fatalf("one approval did it twice: %q %q %v, %d", outcome, waits, err, broker.count())
 	}
 
 	denied := phone.mustWait(3_000_000_000)
@@ -666,8 +667,8 @@ func TestAPhoneAloneSpendsAnUnseenEndOnce(t *testing.T) {
 	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseDone {
 		t.Fatalf("gone on with once the broker answered: %q %v", outcome, err)
 	}
-	if next := phone.mustWait(2_000_000_000); next == first || broker.count() != 1 {
-		t.Fatalf("the approval was used again: %s, %d raises", next, broker.count())
+	if outcome, waits, err := phone.raise(2_000_000_000); err != nil || outcome != sidecar.ComputeBudgetRaiseDone || waits != "" || broker.count() != 1 {
+		t.Fatalf("the approval was used again: %q %q %v, %d raises", outcome, waits, err, broker.count())
 	}
 }
 

@@ -396,6 +396,22 @@ func TestSidecarTeamRulesPlanHasTheWrittenTexts(t *testing.T) {
 	connect.AssertEqual(t, plan.pending, []sidecarTeamLeftOut{{record: SidecarTeamRecordBridge, deviceId: sidecar.Id{4}.String()}})
 }
 
+// The repos that a save moves readers of, and the enclaves that its ssh rules let nobody into yet, reach the page.
+func TestSidecarTeamRulesPlanHasTheReposAndTheClosedEnclaves(t *testing.T) {
+	plan := sidecarTeamRulesPlanOf(&sidecar.AclPolicyEditPlan{
+		RepoCount: 1, Repos: []*sidecar.AclPolicyEditRepo{{RepoId: sidecar.Id{1}, AddedCount: 2, RemovedCount: 3}, nil, {RepoId: sidecar.Id{2}, UnseatedCount: 4}},
+		EnclaveChecks: []*sidecar.AclEnclaveCheckAnswer{{Dst: []string{"tag:prod", "tag:db"}, Users: []string{"root"}}, nil, {Dst: []string{"tag:db"}}},
+	}, nil)
+	change := (&sidecarTeamRulesChangeState{plan: plan}).draw(newSidecarTeamAccessBook(newTestTeamAccessSource().policy, nil))
+	connect.AssertEqual(t, change.RepoCount, int64(1))
+	connect.AssertEqual(t, change.Repos.getAll(), []*SidecarTeamRulesRepo{{RepoId: sidecar.Id{1}.String(), AddedCount: 2, RemovedCount: 3}, {RepoId: sidecar.Id{2}.String(), UnseatedCount: 4}})
+	names := []string{}
+	for _, part := range change.ClosedEnclaves.getAll() {
+		names = append(names, part.Text)
+	}
+	connect.AssertEqual(t, names, []string{"tag:prod", "tag:db"})
+}
+
 // What a save does to the addresses of the Team's devices reaches the page: a role by its id, a built-in one by its name,
 // and a save that changes no role says nothing of them.
 func TestSidecarTeamRulesPlanHasTheAddressMoves(t *testing.T) {
@@ -520,6 +536,32 @@ func TestSidecarTeamAccessSaysWhoseEnclaveWaits(t *testing.T) {
 		if count := sidecarTeamWaitingChangesOf(read); count != wantCount {
 			t.Errorf("known %t: %d wait for the person", known, count)
 		}
+	}
+}
+
+// Whoever signs another admin's removal or change of a role reads which shared inboxes may be lost for everyone with it.
+func TestSidecarTeamAccessNamesWhatAWaitingChangeTakesAlong(t *testing.T) {
+	member, repo := sidecar.NewId(), sidecar.NewId()
+	inboxes := []*sidecar.InboxKeysAnswer{
+		{RepoId: repo, Inbox: SidecarInboxKindAdmin, Keys: SidecarInboxKeysWaiting, Notice: "synthetic\nnotice", Holds: true},
+		nil, {RepoId: repo, Inbox: SidecarInboxKindRecord, Keys: SidecarInboxKeysNobody}, {RepoId: repo, Inbox: SidecarInboxKindMoved, Keys: SidecarInboxKeysUnread},
+	}
+	access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{
+		{ProposalId: "ab", Change: sidecar.TeamAccessChangeMemberRemove, Shown: true, MaySign: true, Digest: "cd", MemberId: &member, Inboxes: inboxes},
+		{ProposalId: "ef", Change: sidecar.TeamAccessChangeMemberRemove, Shown: true, MaySign: true, Digest: "gh", MemberId: &member},
+	}})
+	book := newSidecarTeamAccessBook(access, nil)
+	change := book.change(access.proposals[0], true)
+	kinds := []string{}
+	for _, loss := range change.InboxKeys.getAll() {
+		kinds = append(kinds, loss.KindId)
+	}
+	if first := change.InboxKeys.Get(0); change.ReasonId != "" || !slices.Equal(kinds, []string{SidecarInboxKindAdmin, SidecarInboxKindRecord, SidecarInboxKindMoved}) ||
+		*first != (SidecarInboxKeysLoss{KindId: SidecarInboxKindAdmin, RepoId: repo.String(), KeysId: SidecarInboxKeysWaiting, Holds: true, Notice: "synthetic notice"}) {
+		t.Errorf("the change takes along %q, first %+v, and can't be signed for %q", kinds, first, change.ReasonId)
+	}
+	if none := book.change(access.proposals[1], true); none.InboxKeys == nil || none.InboxKeys.Len() != 0 {
+		t.Errorf("a change that takes nothing along names %+v", none.InboxKeys)
 	}
 }
 
