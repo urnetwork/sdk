@@ -100,14 +100,6 @@ func (self *sidecarAutoApprovalsPageSource) settings(ctx context.Context) (sidec
 	return settings, nil
 }
 
-// The mode as it acts: automatic only with its disclosure acknowledged.
-func sidecarAutoApprovalModeOf(preference string, acknowledged bool) string {
-	if !acknowledged {
-		return SidecarAutoApprovalAsk
-	}
-	return preference
-}
-
 // See sidecarAutoApprovalsViewSource. The change to Automatic is the key origin's own sheet's to prepare.
 func (self *sidecarAutoApprovalsPageSource) prepare(ctx context.Context, modeId string) (*sidecarAutoApprovalProposal, error) {
 	core, err := self.core()
