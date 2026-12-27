@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -492,7 +493,12 @@ func (self *App) UrSigningIn(more []typed, args ...string) (shown string) {
 // UrSigningIn, for a command that may refuse what the person asks after it.
 func (self *App) UrTrySigningIn(more []typed, args ...string) (shown string, err error) {
 	self.t.Helper()
-	return self.ur.enter(self.t.Context(), append([]typed{self.signingIn(args[0])}, more...), append(args, "--device")...)
+	answers := append([]typed{self.signingIn(args[0])}, more...)
+	if args[0] == "login" && slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--invite=") }) {
+		// what the invitation is for, before the sign-in
+		answers = append([]typed{{prompt: "Join this team with your URnetwork sign-in? [y/N] ", answer: "y"}}, answers...)
+	}
+	return self.ur.enter(self.t.Context(), answers, append(args, "--device")...)
 }
 
 // The code that a command shows, and what the person does with it on another terminal: ur says there what is asked and in which
