@@ -339,9 +339,7 @@ func (self *sidecarTeamLocalCore) preApprovals(ctx context.Context) []*sidecar.D
 	if err != nil {
 		return nil
 	}
-	return slices.DeleteFunc(states, func(state *sidecar.DelegationState) bool {
-		return len(state.ForwardSidecarId) != 0 || state.EndedAt != 0 || state.AdmissionsLeft == 0
-	})
+	return sidecarTeamLettingIn(states)
 }
 
 // See sidecarTeamCore: confirmed, as preApproveAuthKey is.
