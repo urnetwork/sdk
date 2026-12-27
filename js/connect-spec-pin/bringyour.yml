@@ -2883,88 +2883,6 @@ paths:
         "403":
           $ref: "#/components/responses/ClientJwtRefused"
 
-  /early-access/request:
-    post:
-      tags: [Network]
-      summary: Request early access
-      description: |
-        Use the signed-in network's token. A repeat keeps the current place or membership.
-        Read the account's current state on GET /subscription/balance.
-        Send the same idempotency key on retries to spend one action attempt.
-      operationId: requestEarlyAccess
-      security:
-        - BearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/UrIdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/EarlyAccessArgs"
-      responses:
-        "200":
-          description: Empty on success or a refusal with a code.
-          headers:
-            Idempotent-Replayed:
-              $ref: "#/components/headers/IdempotentReplayed"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EarlyAccessResult"
-        "400":
-          $ref: "#/components/responses/IdempotencyKeyInvalid"
-        "401":
-          description: Missing or invalid bearer token.
-        "403":
-          $ref: "#/components/responses/ClientJwtRefused"
-        "409":
-          $ref: "#/components/responses/IdempotencyConflict"
-        "422":
-          $ref: "#/components/responses/IdempotencyKeyReused"
-
-  /early-access/leave:
-    post:
-      tags: [Network]
-      summary: Leave the waitlist or beta
-      description: |
-        Use the signed-in network's token. Leaving deletes the row. Repeating it has no effect. A later request joins at the end.
-        Read the account's current state on GET /subscription/balance.
-        Send the same idempotency key on retries to spend one action attempt.
-      operationId: leaveEarlyAccess
-      security:
-        - BearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/UrIdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/EarlyAccessArgs"
-      responses:
-        "200":
-          description: Empty on success or a refusal with a code.
-          headers:
-            Idempotent-Replayed:
-              $ref: "#/components/headers/IdempotentReplayed"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EarlyAccessResult"
-        "400":
-          $ref: "#/components/responses/IdempotencyKeyInvalid"
-        "401":
-          description: Missing or invalid bearer token.
-        "403":
-          $ref: "#/components/responses/ClientJwtRefused"
-        "409":
-          $ref: "#/components/responses/IdempotencyConflict"
-        "422":
-          $ref: "#/components/responses/IdempotencyKeyReused"
-
   /network/embed/request:
     post:
       tags: [Network]
@@ -3079,13 +2997,31 @@ paths:
         admin event alone, never the statement, and a retry of the same
         bytes removes nothing twice.
 
+        Removing another device as lost or as compromised also ends the
+        sign-in that its client came from, the app's own client included,
+        unless the device is ephemeral or tagged. The sign-in stays where
+        one of the `admitted` devices lives on it, but never after a
+        compromise. A device that removes itself, or that is removed for
+        the reason `removed`, leaves the sign-in as it is.
+
         A signed removal's refusal answers 200 with `error.code`:
         `bad_request` (`client_id` beside `signed`), `not_local` (the
         network's log is not held by its local store), `caller_refused`,
-        `signed_invalid`, `unpaired`, `no_subject` or `forbidden`; the
-        caller does not send it again. 503 while the network's log cannot
-        be read, which the caller retries, as it does any 5xx, 408, 429 or
-        lost answer.
+        `caller_auth_key` (the caller's client came by an auth key, which
+        removes itself alone), `signed_invalid`, `unpaired`, `no_subject`
+        or `forbidden`; the caller does not send it again. 503 while the
+        network's log cannot be read, which the caller retries, as it does
+        any 5xx, 408, 429 or lost answer.
+
+        In a team, a sign-in alone ends only its own person's clients: their
+        own devices, those that its session opened and those that its API key
+        opened. A client of anybody else's, and a tagged one, takes
+        `statement`: the removal signed by a device of the caller's that the
+        team let in, as `/network/member-remove` describes, about every id of
+        the call. It asks the devices permission, and a limited sign-in is
+        refused 403 with the code `sign_in_again`. What isn't taken answers
+        200 with `error.code`, one of `/network/member-remove`'s for a
+        statement, and removes nothing.
       operationId: removeNetworkClient
       security:
         - BearerAuth: []
@@ -3136,6 +3072,16 @@ paths:
         send it is answered as that send was, and reserves nothing. A keyed
         call takes a body as large as a call without a key does, 16 MiB, not
         only the 1 MiB the `Idempotency-Key` parameter names.
+
+        In a team, a sign-in alone ends only its own person's clients: their
+        own devices, those that its session opened and those that its API key
+        opened. A client of anybody else's, and a tagged one, takes
+        `statement`: the removal signed by a device of the caller's that the
+        team let in, as `/network/member-remove` describes, about every id of
+        the call. It asks the devices permission, and a limited sign-in is
+        refused 403 with the code `sign_in_again`. What isn't taken answers
+        200 with `error.code`, one of `/network/member-remove`'s for a
+        statement, and removes nothing.
       operationId: removeNetworkClients
       security:
         - BearerAuth: []
@@ -3940,8 +3886,17 @@ paths:
         network has no such device (a child client, an inactive or removed
         client, or another network's client).
 
-        A request with none of `client_id`, `limit` and `cursor` (an empty
-        value is absent) answers the whole list in one answer, with no
+        With `order=recent` the pages come in the order that people read them
+        in: the devices that are connected now, then the others, each the last
+        signed in first. `search` and `show` leave out the others, and the
+        first page has `counts`. In a very large network such a page may hold
+        fewer devices than `limit`, none even, and still have a `next_cursor`:
+        the list ends only where that is absent. A device that connects or
+        signs in during a walk moves to the front, where the next walk reads
+        it.
+
+        A request with none of these (an empty value is absent) answers the
+        whole list in one answer, with no
         `next_cursor`, for the app versions that page nothing. An app's answer
         can be read under a body cap, such as the 2 MiB the iOS network
         extension reads while the VPN tunnel is up, so new clients read a page
@@ -3957,7 +3912,7 @@ paths:
             format: uuid
           required: false
           description: |
-            One device of the network to read. Not with `limit` or `cursor`.
+            One device of the network to read. Not with any other of these.
         - in: query
           name: cursor
           schema:
@@ -3973,6 +3928,35 @@ paths:
             default: 100
           required: false
           description: The page size.
+        - in: query
+          name: order
+          schema:
+            type: string
+            enum: [recent]
+          required: false
+          description: |
+            `recent` for the order that people read the list in; omit for
+            `client_id` order. A cursor goes on in its own order alone.
+        - in: query
+          name: search
+          schema:
+            type: string
+            maxLength: 100
+          required: false
+          description: |
+            With `order` alone: the devices with this text in their name,
+            description or `device_spec`, whatever its case, or the one whose
+            whole `client_id` it is. Every page takes the same one.
+        - in: query
+          name: show
+          schema:
+            type: string
+            enum: [all, connected]
+            default: all
+          required: false
+          description: |
+            With `order` alone: `connected` for the devices that are connected
+            now. Every page takes the same one.
       responses:
         "200":
           description: OK.
@@ -3983,8 +3967,10 @@ paths:
         "400":
           description: |
             `limit` is out of range or not a number, `cursor` is not one this
-            list returned, `client_id` is not a uuid, or `client_id` comes with
-            `limit` or `cursor`. Plain text body.
+            list returned, `client_id` is not a uuid or comes with another
+            parameter, `order` or `show` is not one of its values, `search` is
+            too long, or `search` or `show` comes without `order`. Plain text
+            body.
           content:
             text/plain:
               schema:
@@ -17615,7 +17601,9 @@ paths:
         code flow with PKCE S256, `state` and `nonce`. `client_auth` is
         `private_key_jwt` or `client_secret`; a client secret is sealed at once
         under a key only the server's vault holds, and is never answered
-        back. The issuer is an https URL whose host is public. The IdP signs
+        back. A `private_key_jwt` IdP needs the team's key first (`POST
+        /network/idp-key`). The issuer is an https URL whose host is public.
+        The IdP signs
         in to this network alone, and its identities are `(idp_id, sub)`,
         never an email. The team's Owner adds it: any other member is refused
         by the role gate (`RolePermissionRefused`). A network outside the team
@@ -17697,6 +17685,94 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/NetworkIdpSecretArgs"
+      responses:
+        "200":
+          description: OK, or `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkIdpChangeResult"
+        "402":
+          description: The network is outside the team tier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotaRefusal"
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
+        "503":
+          description: Teams are not available.
+
+  /network/idp-key:
+    post:
+      x-internal: true
+      tags: [Network]
+      summary: Make a team's sign-in key
+      description: |
+        Makes the key pair that the server signs in to the team's
+        `private_key_jwt` IdPs with (RS256, 2048 bits). With `next` false it is
+        the team's first one, used at once, and nothing changes where the team
+        has one. With `next` true it is the one that takes over: it is published
+        beside the used one, and signs nothing until `POST /network/idp-key-use`.
+        One waits at a time (`key_waits`). The private half is sealed and never
+        answered. The answer's `idp` holds the public ones and `key_url`, where
+        the IdP reads them.
+
+        The team's Owner, signed in lately. Records an admin event and sends the
+        Owners and Admins a security notice. A one-command admin token with the
+        `all` scope does it once (`ur admin idp key`): a retry of the same token
+        answers the first result and changes nothing.
+      operationId: networkIdpKey
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkIdpKeyArgs"
+      responses:
+        "200":
+          description: OK, or `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkIdpChangeResult"
+        "402":
+          description: The network is outside the team tier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotaRefusal"
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
+        "503":
+          description: Teams are not available.
+
+  /network/idp-key-use:
+    post:
+      x-internal: true
+      tags: [Network]
+      summary: Use a team's next sign-in key
+      description: |
+        The key that waits takes over, and the server signs with it from then
+        on. The one before stays published for a day (`past`, with its
+        `end_time`), for IdPs that keep a copy, and then goes. Leave a day
+        between making a key and using it, for the same reason. A key that does
+        not wait is refused (`key_gone`), and the one in use changes nothing.
+
+        The team's Owner, signed in lately. Records an admin event and sends the
+        Owners and Admins a security notice. A one-command admin token with the
+        `all` scope does it once (`ur admin idp key use`).
+      operationId: networkIdpKeyUse
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkIdpKeyUseArgs"
       responses:
         "200":
           description: OK, or `error`.
@@ -17843,6 +17919,44 @@ paths:
           $ref: "#/components/responses/ClientJwtRefused"
         "503":
           description: Teams are not available.
+
+  /auth/sso/keys/{network_id}:
+    get:
+      x-internal: true
+      tags: [Authentication]
+      summary: Read a team's public sign-in keys
+      description: |
+        The public keys that a team's `private_key_jwt` IdP checks the server's
+        client assertions with (RFC 7523 §2.2, OpenID Connect Core §9), as a
+        JSON Web Key Set: the used one, the next one and those that were used
+        within the last day. An assertion's header names its key's `kid`. It
+        reads no credential. Readers may keep the answer for an hour.
+      operationId: authSsoKeys
+      security: []
+      parameters:
+        - name: network_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - keys
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NetworkIdpPublicKey"
+        "404":
+          description: The network has no keys, or there is no such network.
+        "429":
+          description: Too many requests from the caller's address.
 
   /auth/sso/callback:
     get:
@@ -18617,6 +18731,22 @@ paths:
         `signature_owed`, and `admin_set` says whether that statement needs k
         of n. `ur admin members remove` signs it beside this call.
 
+        A sign-in alone, an Owner's too, removes nobody. `statement` is the
+        removal signed by a device of the caller's: a `Signed` `MemberAct`
+        (type `SIGNED_MEMBER_ACT`, purpose `member-act`), which names the
+        team, the device, the act and the person, and ends within 10 minutes.
+        The device stands in the team's log as the caller's, its presence key
+        or passkey confirmed the act where it has one, a browser's always, and
+        the log lets the caller do it. While a store of the team's own holds
+        the log, the device has to be one of the caller's that enrolled at
+        least 7 days ago. The same bytes again answer what the first call did
+        and do nothing. `error.code` says why a statement isn't taken:
+        `statement_needed` for none, `statement_invalid`, `statement_other`
+        for one about something else, `statement_late`, `statement_device` for
+        a device that the team didn't let in, `statement_presence`,
+        `statement_right`, `statement_used` and `log_unread`. Nothing changed
+        then. A limited sign-in is refused 403 with the code `sign_in_again`.
+
         Every auth key the member's user made in the team is revoked in the
         same write, so none enrolls again if the same person later joins the
         team anew: `revoked_auth_key_count` counts them, the account's security
@@ -18720,7 +18850,8 @@ paths:
         rests on the member's signature.
 
         The callers are those of `/network/member-remove`, for the members
-        they may remove. A refusal in `error` changes nothing: `self` for the
+        they may remove, and `statement` is this act signed by a device of the
+        caller's, taken and refused as there. A refusal in `error` changes nothing: `self` for the
         caller's own membership, `last_owner` for the team's last Owner, and
         `not_admitted` for a person who has no access yet. For a member
         suspended already the answer is the same again. A one-command admin
@@ -18758,7 +18889,8 @@ paths:
         the team's admins is taken back too. A provider that still has the
         person as inactive asks for it again at its next change.
 
-        The callers are those of `/network/member-suspend`. While the team
+        The callers are those of `/network/member-suspend`, with a `statement`
+        of this act's own. While the team
         has no live Owner, an Admin brings an Owner back too. For a member
         who is not suspended the answer is the same and nothing changes. A
         one-command admin token with the `all` scope reaches it once
@@ -19687,6 +19819,49 @@ paths:
         "503":
           description: Teams are not available.
 
+  /network/member-invite-read:
+    post:
+      tags: [Network]
+      summary: Read which team an invite is for
+      description: |
+        The team's name, the role, the address of whoever made the invite and
+        when it ends, for a person to see before they join with an account of
+        theirs. The invite's whole bearer in the body is the only credential:
+        no sign-in is asked for, and none is used. It changes nothing.
+
+        A bearer that is none, an id that no invite has, a secret that isn't
+        the invite's, an invite that was taken back and one whose maker may
+        invite nobody any more are all answered the same, `invite_invalid`.
+        The address that the invite is for is never answered. `accepted` says
+        that its person joined already: the same person may accept again.
+
+        At most 60 reads in 10 minutes from one address, and 60 of one invite.
+      operationId: networkMemberInviteRead
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReadNetworkMemberInviteArgs"
+      responses:
+        "200":
+          description: The invite, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadNetworkMemberInviteResult"
+        "402":
+          description: The team is outside the team tier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotaRefusal"
+        "429":
+          description: Too many reads. `Retry-After` says when to try again.
+        "503":
+          description: Teams are not available.
+
   /network/member-invite-accept:
     post:
       tags: [Network]
@@ -20062,8 +20237,9 @@ paths:
       description: |
         Staff only, never a URnetwork token: a per-person bearer, which api
         holds only as a SHA-256 in its vault with the member's reviewer id,
-        roles (reviewer, legal, engineering) and an expiry at most 90 days
-        out. The load balancer keeps the route to the operators' addresses.
+        roles (reviewer, legal, engineering, names_agent) and an expiry at
+        most 90 days out. The load balancer keeps the route to the operators'
+        addresses.
         The body's `kind` picks the verb, and the rest of the body is the
         verb's:
 
@@ -20094,6 +20270,9 @@ paths:
           sign-off stand. Answers the production for counsel, each section a
           retained record kind, and logs the read.
         - `close_legal_request` {request_id}: legal.
+        - `legal_requests_overdue` {}: legal. The open requests past their due
+          time, oldest due first, at most 100. The pager tells both people on
+          duty of each, by its case.
         - `transparency_counts` {from_time_ms, to_time_ms}: legal. The
           transparency report's totals over the window, naming no network.
         - `file_notice` {class, target, category, barred, case_id}: reviewer
@@ -20128,6 +20307,29 @@ paths:
           suspension, whether it is held, for which reason and since when;
           changes nothing. The reason is for staff, and a takedown's is never
           said to the person.
+        - `names_queue` {}, `names_case` {case_id}: reviewer or names_agent.
+          The network names' open cases and claims, the claims that moved a
+          name and nobody has looked at, and what holds or hides a name for a
+          day; or one case whole. That a case was read is written in it.
+        - `names_check` {case_id, check, text, links}: reviewer or
+          names_agent. What a check at its source said: `right_ok`,
+          `right_no`, `authority_ok`, `authority_no`, or a `draft` or `note`.
+        - `names_ask` {case_id, text}, `names_message` {case_id, to, text}:
+          reviewer or names_agent. Asks the claimant for what is missing, or
+          writes to one side, `holder` or `claimant`.
+        - `names_notice` {case_id}: reviewer or names_agent. Tells the network
+          that has the name of a claim by right, once its checks say yes.
+        - `names_freeze` {case_id}, `names_hide` {case_id}: reviewer or
+          names_agent. Holds the name still, or keeps it out of public lists.
+          The agent's word ends after 24 hours.
+        - `names_review` {case_id, keep, category} and
+          `names_review_claim` {claim_id, pause}: reviewer. Marks a case or a
+          claim as looked at, keeps or ends what the agent set, or pauses a
+          claim.
+        - `names_decide` {case_id, decision, reason, reserve}: reviewer.
+          `upheld` or `refused` for a claim, `dismissed` or `rename` for a
+          report, `kept` or `reversed` for an appeal, which only another
+          reviewer decides.
 
         Every refusal of the credential answers one 403 "Forbidden.". 503
         with Retry-After when a store, a mailer or an effect did not answer.
@@ -23145,73 +23347,6 @@ components:
           description: The network's active top-level clients that count toward `client_limit`; authoritative while active.
           type: integer
 
-    EarlyAccessArgs:
-      type: object
-      required: [program]
-      properties:
-        program:
-          type: string
-          enum: [sidecar]
-
-    EarlyAccessResult:
-      type: object
-      properties:
-        error:
-          type: object
-          required: [code, message]
-          properties:
-            code:
-              type: string
-              enum: [guest, closed, rate_limited, not_sign_in_token]
-            message:
-              type: string
-
-    EarlyAccessPlan:
-      type: object
-      required: [sidecar]
-      properties:
-        sidecar:
-          type: object
-          required: [state, paused, daily_admit]
-          properties:
-            daily_admit:
-              type: integer
-              minimum: 0
-              description: Daily admission quota for this program, the same for all accounts.
-            state:
-              type: string
-              enum: [out, guest, waitlisted, admitted]
-            request_time:
-              type: string
-              format: date-time
-              description: Present if the account requested early access.
-            paused:
-              type: boolean
-            pause_reason:
-              type: string
-              enum: [capacity, fixing, review]
-            position:
-              type: integer
-              minimum: 1
-              description: The account's current place while waitlisted.
-            waiting:
-              type: integer
-              minimum: 1
-              description: Only while waitlisted. Cached for up to a minute.
-            links:
-              type: object
-              description: Available only to admitted accounts.
-              properties:
-                testflight:
-                  type: string
-                  format: uri
-                play:
-                  type: string
-                  format: uri
-                desktop:
-                  type: string
-                  format: uri
-
     NetworkEmbedRequestArgs:
       type: object
       required: [app_name, website, use_case, expected_monthly_users, expected_monthly_bytes]
@@ -24329,6 +24464,21 @@ components:
             `MemberRevoke` or `AuthorityProposal` carrying one, base64, as
             its bytes were signed, in place of `client_id`.
           type: string
+        statement:
+          description: |
+            In a team, the caller's device's `Signed` `MemberAct`, base64, as its bytes were
+            signed. See `/network/member-remove`.
+          type: string
+        admitted:
+          description: |
+            Beside `signed`, the ids of the other devices that the signer's
+            own verified log admits with the removal in it. A sign-in that
+            one of them lives on isn't ended with the removed device. None
+            is as an empty list.
+          type: array
+          items:
+            description: udid
+            type: string
 
     RemoveNetworkClientResult:
       type: object
@@ -24344,8 +24494,9 @@ components:
             code:
               description: |
                 A signed removal's refusal: bad_request, not_local,
-                caller_refused, signed_invalid, unpaired, no_subject or
-                forbidden. None for `client_id`'s.
+                caller_refused, caller_auth_key, signed_invalid, unpaired,
+                no_subject or forbidden. For `client_id`'s in a team, why the
+                statement isn't taken: one of `/network/member-remove`'s.
               type: string
 
     NetworkClientsResult:
@@ -24496,6 +24647,38 @@ components:
                 an Embed plan's allowance. This removes none. Absent for a
                 network that has hosted proxies. More values may follow.
               type: string
+        counts:
+          description: |
+            With `order` alone, on the first page: how many devices there are.
+          type: object
+          required:
+            - total
+            - connected
+            - matching
+          properties:
+            total:
+              description: The network's devices.
+              type: integer
+              format: int64
+            connected:
+              description: Those that are connected now.
+              type: integer
+              format: int64
+            matching:
+              description: Those that `search` and `show` list.
+              type: integer
+              format: int64
+            more:
+              description: |
+                The network has more devices than are counted, and each count is
+                at least the number here.
+              type: boolean
+        peers_off:
+          description: |
+            Beside `counts`: the network has more devices that signed in lately
+            than its devices are shown to each other live, so an app's live
+            list of them is empty.
+          type: boolean
         smtp_warning:
           description: |
             `/network/proxies` only, and only while the network has a live
@@ -25981,8 +26164,6 @@ components:
             at the caller's price tier (checkout would not apply it), and
             from older servers.
           $ref: "#/components/schemas/WinbackOffer"
-        early_access:
-          $ref: "#/components/schemas/EarlyAccessPlan"
         experiments:
           type: object
           description: |
@@ -34843,6 +35024,14 @@ components:
         network_name:
           type: string
           description: the name as stored, when it exists
+        name_changed_ms:
+          description: |
+            When this name last went from one network to another, in
+            milliseconds since the epoch. Left out unless that was within 90
+            days. The page says so, so that nobody pays or signs in by an old
+            memory of the name.
+          type: integer
+          format: int64
     PayDataSolanaIntentArgs:
       type: object
       required:
@@ -36016,6 +36205,14 @@ components:
             credited and final on its chain, and from then on its refund code
             is the only way to a refund. A reused invoice keeps the
             original choice and returns no refund code.
+        name_changed_ms:
+          description: |
+            When this name last went from one network to another, in
+            milliseconds since the epoch. Left out unless that was within 90
+            days. The page says so, so that nobody pays or signs in by an old
+            memory of the name.
+          type: integer
+          format: int64
         asset:
           type: string
           description: the coin (CryptoAsset)
@@ -36399,6 +36596,11 @@ components:
           type: array
           items:
             type: string
+        statement:
+          description: |
+            In a team, the caller's device's `Signed` `MemberAct`, base64, as its bytes were
+            signed. See `/network/member-remove`.
+          type: string
 
     RemoveNetworkClientsResult:
       type: object
@@ -36423,6 +36625,17 @@ components:
         too_many_concurrent_runs:
           description: The deployment-wide cap on concurrent runs was reached; the ids were NOT scheduled.
           type: boolean
+        error:
+          description: In a team, why the statement isn't taken. Nothing was removed.
+          type: object
+          required:
+            - message
+          properties:
+            message:
+              type: string
+            code:
+              description: One of `/network/member-remove`'s for a statement.
+              type: string
 
     # ----- extenders -----
 
@@ -39175,6 +39388,14 @@ components:
             type: string
         network_name:
           type: string
+        name_changed_ms:
+          description: |
+            When this name last went from one network to another, in
+            milliseconds since the epoch. Left out unless that was within 90
+            days. The page says so, so that nobody pays or signs in by an old
+            memory of the name.
+          type: integer
+          format: int64
         issuer:
           description: Echoed as `iss` when the user declines, per rfc 9207.
           type: string
@@ -39708,6 +39929,10 @@ components:
         error:
           type: object
           properties:
+            code:
+              description: For an app's own words, where there are some.
+              type: string
+              enum: [key_none, key_unavailable]
             message:
               type: string
 
@@ -40448,6 +40673,11 @@ components:
               period_end_time:
                 type: string
                 format: date-time
+              ended:
+                description: |
+                  Stripe ended the subscription, and only its paid time runs on. A
+                  plan can be bought again with `POST /network/team-checkout`.
+                type: boolean
               metered:
                 description: Transfer past the pool is billed rather than stopped.
                 type: boolean
@@ -40717,6 +40947,11 @@ components:
         member_id:
           description: udid
           type: string
+        statement:
+          description: |
+            The caller's device's `Signed` `MemberAct`, base64, as its bytes were
+            signed. See `/network/member-remove`.
+          type: string
     NetworkMemberSuspendResult:
       type: object
       properties:
@@ -40732,7 +40967,10 @@ components:
             message:
               type: string
             code:
-              description: One of `self`, `last_owner`, `not_admitted` and `target_holds_rights`. Absent for any other refusal.
+              description: |
+                One of `self`, `last_owner`, `not_admitted` and
+                `target_holds_rights`, or `/network/member-remove`'s for a
+                statement. Absent for any other refusal.
               type: string
     NetworkMemberRemoveArgs:
       type: object
@@ -40741,6 +40979,11 @@ components:
       properties:
         member_id:
           description: udid. The member to remove.
+          type: string
+        statement:
+          description: |
+            The caller's device's `Signed` `MemberAct`, base64, as its bytes were
+            signed. See `/network/member-remove`.
           type: string
     NetworkMemberRemoveResult:
       type: object
@@ -40785,7 +41028,8 @@ components:
                 `target_holds_rights` where the caller holds `people` alone and
                 the member has another role than `member`, or a right.
                 `admins_unsigned`, `too_few_admins` or `log_unread` where the
-                removal waits. Absent for any other refusal.
+                removal waits. A `statement_` code where the statement isn't
+                taken. Absent for any other refusal.
               type: string
             can_suspend:
               description: The removal waits, and the caller may end the person's access at once.
@@ -41012,7 +41256,7 @@ components:
       type: object
       properties:
         network_id:
-          description: udid. The team.
+          description: udid. The team. With `invite_already_member` too, so that an app can open it, but never for a suspended person.
           type: string
         member_id:
           description: udid. The new membership.
@@ -41031,6 +41275,47 @@ components:
           properties:
             message:
               type: string
+            code:
+              type: string
+              enum: [invite_invalid, invite_expired, invite_other_email, invite_inviter_sign_in, invite_already_member, invite_keys_used]
+    ReadNetworkMemberInviteArgs:
+      type: object
+      required: [invite_bearer]
+      properties:
+        invite_bearer:
+          description: "`ur-invite-<invite_id>-<secret>`, never the link's fragment."
+          type: string
+    ReadNetworkMemberInviteResult:
+      type: object
+      properties:
+        network_name:
+          description: The team's name.
+          type: string
+        invited_role:
+          description: The role the invite names.
+          type: string
+        inviter_email:
+          description: The address of the member who made the invite. Absent where the server knows none.
+          type: string
+        expire_time:
+          type: string
+          format: date-time
+        name_changed_ms:
+          description: When the team's name went to this network from another, in Unix milliseconds. Absent where it did not lately.
+          type: integer
+          format: int64
+        accepted:
+          description: Its person joined with it already, and the membership stands.
+          type: boolean
+        error:
+          type: object
+          required: [message, code]
+          properties:
+            message:
+              type: string
+            code:
+              type: string
+              enum: [invite_invalid, invite_expired, invite_inviter_sign_in]
     NetworkMemberInviteJoinArgs:
       type: object
       required:
@@ -41344,6 +41629,85 @@ components:
         access_days:
           description: For how many days a sign-in through the provider gives access. Somebody whom the provider turned off may keep it that long, unless they are removed here or SCIM says so.
           type: integer
+        keys:
+          description: The keys that the server signs in to a private_key_jwt provider with. The used one, the next one, then the past ones.
+          type: array
+          items:
+            $ref: "#/components/schemas/NetworkTeamIdpKey"
+        key_url:
+          description: Where a provider reads the public keys, once the server can sign.
+          type: string
+
+    NetworkTeamIdpKey:
+      type: object
+      required:
+        - key_id
+        - state
+        - create_time
+        - public_key_pem
+      properties:
+        key_id:
+          description: udid
+          type: string
+        state:
+          description: A next key signs nothing yet, and a past one no more. Both are published.
+          type: string
+          enum: [next, used, past]
+        create_time:
+          type: string
+          format: date-time
+        end_time:
+          description: A past key's, when it stops being published.
+          type: string
+          format: date-time
+        public_key_pem:
+          description: The public half, for a provider that takes no address.
+          type: string
+
+    NetworkIdpPublicKey:
+      type: object
+      required:
+        - kty
+        - kid
+        - alg
+        - use
+        - n
+        - e
+      properties:
+        kty:
+          type: string
+          enum: [RSA]
+        kid:
+          description: The key's RFC 7638 thumbprint.
+          type: string
+        alg:
+          type: string
+          enum: [RS256]
+        use:
+          type: string
+          enum: [sig]
+        n:
+          type: string
+        e:
+          type: string
+
+    NetworkIdpKeyArgs:
+      type: object
+      required:
+        - next
+      properties:
+        next:
+          description: The key that takes over from the used one. False makes the team's first.
+          type: boolean
+
+    NetworkIdpKeyUseArgs:
+      type: object
+      required:
+        - key_id
+      properties:
+        key_id:
+          description: udid
+          type: string
 
     NetworkTeamIdpProvider:
       type: object
@@ -41378,7 +41742,7 @@ components:
         code:
           description: For an app's own words, where there are some.
           type: string
-          enum: [provider_gone, own_sign_in_first, no_provider]
+          enum: [provider_gone, own_sign_in_first, no_provider, key_gone, key_waits, key_none, key_limit, key_unavailable]
         message:
           type: string
 
