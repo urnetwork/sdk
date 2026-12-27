@@ -132,7 +132,7 @@ func TestMemoryTeardownObservationHandleInTheGeneratedFiles(t *testing.T) {
 			t.Errorf("the c++ wrapper does not declare %s", declaration)
 		}
 	}
-	_, beginTail, found := strings.Cut(cpp, "inline MemoryTeardownObservation DeviceLocal::beginMemoryTeardownObservation() const {\n")
+	_, beginTail, found := strings.Cut(cpp, "URNETWORK_SDK_INLINE MemoryTeardownObservation DeviceLocal::beginMemoryTeardownObservation() const {\n")
 	beginBody, _, ended := strings.Cut(beginTail, "\n}\n")
 	if !found || !ended ||
 		!strings.Contains(beginBody, "MemoryTeardownObservation r(urnet_device_local_begin_memory_teardown_observation(handle(), &err_c));") ||

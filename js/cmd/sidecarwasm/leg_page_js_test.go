@@ -133,8 +133,8 @@ func (self *testPageTlsGroupApi) sentRequests() []*testPageTlsGroupSent {
 func installTestPageTlsGroupMint(t *testing.T, networkId sidecar.Id) (string, *atomic.Int32) {
 	t.Helper()
 	clientId := sidecar.NewId()
-	claims := fmt.Sprintf(`{"network_id":%q,"client_id":%q,"device_id":%q,"iat":%d,"exp":%d,"strict_exp":true,"admin_refused":true,"declares_no_egress":true}`,
-		networkId, clientId, sidecar.NewId(), time.Now().Unix(), time.Now().Add(7*24*time.Hour).Unix())
+	claims := fmt.Sprintf(`{"network_id":%q,"user_id":%q,"client_id":%q,"device_id":%q,"iat":%d,"exp":%d,"strict_exp":true,"admin_refused":true,"declares_no_egress":true}`,
+		networkId, testMemberId, clientId, sidecar.NewId(), time.Now().Unix(), time.Now().Add(7*24*time.Hour).Unix())
 	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 	token := encode(`{"alg":"RS256"}`) + "." + encode(claims) + ".YQ"
 	mints := &atomic.Int32{}
@@ -251,7 +251,7 @@ func TestPageWorkerWaitsToOpenItsKeychain(t *testing.T) {
 	control := testFakeIndexedDb(t)
 	prefix := testDatabaseNamePrefix(t)
 	networkId := sidecar.NewId()
-	name := indexedDbNetworkName(prefix, networkId)
+	name := indexedDbMemberName(prefix, networkId, testMemberId)
 	worker := testPageWorkerUnder(t, prefix)
 	testOpenNetwork(t, worker, networkId)
 	if state, _ := worker.current().instance.State(); state != sidecar.SidecarInstanceLocked {
@@ -288,6 +288,57 @@ func TestPageWorkerWaitsToOpenItsKeychain(t *testing.T) {
 	}
 	if state, _ := burner.current().instance.State(); state != sidecar.SidecarInstanceLocked {
 		t.Fatalf("burner opened its in-memory keychain on an older TLS group: %v", state)
+	}
+}
+
+// A tab nobody used for a while: the idle time closes the Worker's keychain, and the page's next operation opens it.
+func TestPageOperationOpensAKeychainThatTheIdleTimeClosed(t *testing.T) {
+	testFakeIndexedDb(t)
+	database, err := openIndexedDb(indexedDbNetworkName(testDatabaseNamePrefix(t), sidecar.NewId()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyStore := newWebCryptoKeyStore(database)
+	settings := newPageSettings()
+	settings.KeychainSettings.AutoLockTimeout = 2 * time.Second
+	if err := applyPageServiceUrls(settings, testPageServiceUrls()); err != nil {
+		t.Fatal(err)
+	}
+	instance, err := sidecar.NewSidecarInstance(t.Context(), &sidecar.SidecarInstanceArgs{
+		Backend:  newIndexedDbStoreBackend(database),
+		KeyStore: keyStore,
+		Settings: settings,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer instance.Close()
+	local, _, err := newPageSidecar(t.Context(), &pageHost{instance: instance, keyStore: keyStore}, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer local.Close()
+	network := &pageNetwork{ctx: t.Context(), instance: instance, local: local}
+	await := func(state sidecar.SidecarInstanceState) {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			now, _ := instance.State()
+			if now == state {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the keychain stayed %v", now)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	for range 2 {
+		if err := network.Ready(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		await(sidecar.SidecarInstanceOpen)
+		await(sidecar.SidecarInstanceLocked)
 	}
 }
 
@@ -517,10 +568,10 @@ func TestPageSidecarIsBehindTheGate(t *testing.T) {
 	if _, unset := burnerPlatform.platform.(pageFetchPlatform); unset || !ok || burnerCarrier.carrier == nil || burnerCarrier.gate != burnerPlatform.gate {
 		t.Errorf("the burner's platform is around %T, its carrier %T", burnerPlatform.platform, burnerSettings.ClientStrategySettings.WebSocketCarrier)
 	}
-	if burnerSettings.StorageEngines != nil || burnerSettings.StorageFs != nil {
+	if burnerSettings.StorageEngines != nil || burnerSettings.StorageKeeper != nil || burnerSettings.StorageFs != nil {
 		t.Error("the burner may hold a store")
 	}
-	if entries := burner.current().components; len(entries) != 1 || entries[0].name != pageStorePartName || !entries[0].started {
+	if entries := burner.current().components; len(entries) != 1 || entries[0].name != pageSocketsPartName || !entries[0].started {
 		t.Errorf("the burner runs %+v", pageComponentViews(entries))
 	}
 
@@ -573,7 +624,7 @@ func TestPageComputeBrokerIsBehindTheGate(t *testing.T) {
 	worker := testPageWorker(t)
 	urls := testPageServiceUrls()
 	urls.Compute = "https://compute.pagetest.example"
-	if _, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), Urls: urls}); err != nil {
+	if _, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), MemberId: testMemberId.String(), Urls: urls}); err != nil {
 		t.Fatal(err)
 	}
 	settings := worker.current().settings
@@ -724,7 +775,7 @@ func TestPageWorkerReadsTheGroupInAPage(t *testing.T) {
 			Api: c.api, Auth: c.api, Evs: c.api, Gkm: c.api, Sockets: c.api, Dns: c.api,
 			Platform: "wss://" + strings.TrimPrefix(c.api, "https://"),
 		}
-		if _, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), Urls: urls}); err != nil {
+		if _, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), MemberId: testMemberId.String(), Urls: urls}); err != nil {
 			t.Fatal(err)
 		}
 		reply := testPageReply(t, worker, `{"op":"enroll","id":"e","code":"one-time"}`)

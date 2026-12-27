@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
 
 // T42. A secure local dialog and a host-owned queue. No response, proof
 // or entered buffer goes through a model, ordinary UI event, or RPC.
@@ -10,22 +10,52 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
+	"unicode/utf8"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
-// What the dialog says of every command in an enclave before Submit
-// (DESIGN-COMPUTE §37.16's stores row): its files are the agents' too.
-const sidecarHumanEnclaveStores = "What this command stores stays in the enclave, where your agents can use and read it."
+// Why a request ended with nothing sent (SidecarHumanInputSnapshot.EndedReason). Keep these untyped so gomobile exports
+// them on every app platform.
+const (
+	// the device's own check did not pass
+	SidecarHumanInputNotConfirmed = "not_confirmed"
+	SidecarHumanInputExpired      = "expired"
+	// the run ended, or its call changed
+	SidecarHumanInputWithdrawn = "withdrawn"
+)
+
+// Why an address needs a second look (SidecarHumanInputSnapshot.DestinationFlag; COMPUTE 37.15). Keep these untyped so
+// gomobile exports them on every app platform.
+const (
+	SidecarHumanInputAddressPlainHttp = "plain_http"
+	// no address with a scheme and a host that this device can read
+	SidecarHumanInputAddressUnreadable = "unreadable"
+	// letters of another alphabet
+	SidecarHumanInputAddressPunycode  = "punycode"
+	SidecarHumanInputAddressLookalike = "lookalike"
+	// also a name that a browser reads as a number
+	SidecarHumanInputAddressIp = "ip_address"
+)
+
+// Whether a request can be answered where it is shown (SidecarHumanInputSnapshot.Answer). Keep these untyped so gomobile
+// exports them on every app platform.
+const (
+	SidecarHumanInputAnswerHere = "here"
+	// This device can't check that the person is there, so the dialog has no field, only Cancel.
+	SidecarHumanInputAnswerUnavailable = "unavailable"
+)
 
 // One ordered field. Saved references take only a confirmation.
 type SidecarHumanInputField struct {
-	Label        string
-	Kind         string
-	Saved        bool
-	CanUseForRun bool
-	CanSave      bool
+	Label        string `json:"label"`
+	Kind         string `json:"kind"`
+	Saved        bool   `json:"saved"`
+	CanUseForRun bool   `json:"can_use_for_run"`
+	CanSave      bool   `json:"can_save"`
 }
 
 // The fields in the exact displayed order.
@@ -33,29 +63,54 @@ type SidecarHumanInputFieldList struct {
 	exportedList[*SidecarHumanInputField]
 }
 
-// Only stand-ins and the exact destination belong in the view.
+// Only stand-ins and the exact destination belong in the view. What the agent
+// wrote is whole, with every character that a screen would not show written out.
 type SidecarHumanInputSnapshot struct {
-	Version      int64
-	PendingCount int
-	CanSubmit    bool
-	Agent        string
-	// The agent's name in its run, as "Asked by your agent build-helper, not by ur" quotes it (DESIGN-COMPUTE §37.20).
-	// The agent's own words, empty where it has none: show Agent then.
-	AgentName   string
-	Task        string
-	Tool        string
-	Call        string
-	Tainted     bool
-	Destination string
-	Warning     string
-	Provider    string
-	Label       string
-	Egress      string
-	NotAfterMs  int64
-	// The person's presence did not verify on their last Submit: nothing was sent, and this is the same request again
+	// rises at every change, also of what waits behind the request that is shown
+	Version int64 `json:"version"`
+	// The request that is shown, "" for none. What the person types belongs to it: the dialog empties its fields when
+	// this is another or none, and not when only Version rose.
+	RequestId string `json:"request_id"`
+	// Rises only when that request itself changes. Submit and Decline take it.
+	RequestVersion int64 `json:"request_version"`
+	// The requests that wait, with the one that is shown. The others come up once it is answered or gone.
+	PendingCount int `json:"pending_count"`
+	// A SidecarHumanInputAnswer* id, "" while there is no request.
+	Answer string `json:"answer"`
+	// Answer is here: the dialog has a field for each value and Submit.
+	CanSubmit bool `json:"can_submit"`
+	// The agent's name, "" for one that has none.
+	Agent string `json:"agent"`
+	Task  string `json:"task"`
+	Tool  string `json:"tool"`
+	Call  string `json:"call"`
+	// How long Call is, for a dialog that has to scroll it: a person who can't see the end learns that there is more.
+	CallCharCount int `json:"call_char_count"`
+	// How many characters of Task and Call a screen would not show. They are written out there by their code, such as 202E.
+	HiddenCount int    `json:"hidden_count"`
+	Tainted     bool   `json:"tainted"`
+	Destination string `json:"destination"`
+	// A SidecarHumanInputAddress* reason to read Destination twice, "" for none.
+	DestinationFlag string `json:"destination_flag"`
+	Provider        string `json:"provider"`
+	Label           string `json:"label"`
+	Egress          string `json:"egress"`
+	// The well-known domain that Destination's host can be taken for, "" for none. DestinationFlag is a lookalike's then.
+	Resembles string `json:"resembles"`
+	// The command runs in an enclave. The dialog says before Submit that what it stores stays there, where the person's
+	// agents can use and read it (DESIGN-COMPUTE §37.16).
+	InEnclave  bool                        `json:"in_enclave"`
+	NotAfterMs int64                       `json:"not_after_ms"`
+	Fields     *SidecarHumanInputFieldList `json:"fields"`
+	// The device's own check did not pass on the last Submit: nothing was sent, and this is the same request again
 	// (DESIGN-COMPUTE §37.15). The dialog says so.
-	Unverified bool
-	Fields     *SidecarHumanInputFieldList
+	Unverified bool `json:"unverified"`
+	// A SidecarHumanInput* reason of the last request that ended without the person's word, "" for none, until the next
+	// one comes or DismissEnded.
+	EndedReason string `json:"ended_reason"`
+	// why the check did not pass, for SidecarHumanInputNotConfirmed and with Unverified: a SidecarPresenceKey* value, "" where the app's
+	// signer does not say
+	EndedPresenceId string `json:"ended_presence_id"`
 }
 
 // The app re-reads the snapshot on a change.
@@ -128,61 +183,101 @@ type sidecarInputPrompt struct {
 // The broker is initialized on first use after enrollment. Reopening a
 // screen leaves parked requests intact.
 type sidecarInputDialogs struct {
-	ctx        context.Context
-	check      sidecar.SidecarPresenceCheck
+	ctx   context.Context
+	check sidecar.SidecarPresenceCheck
+	// why the app's own key can't sign now, "" where it can; nil where the app does not say
+	lost       func() string
 	brokerLock sync.Mutex
 	owner      *sidecar.Sidecar
 	identity   *sidecar.SidecarIdentity
 	input      *sidecar.HumanInput
 	stateLock  sync.Mutex
 	queue      []*sidecarInputPrompt
-	version    int64
-	listeners  *connect.CallbackList[func()]
+	// the one the person answered last, whose check comes after its dialog has closed
+	answered *sidecarInputPrompt
+	ended    string
+	// the last failed check's SidecarPresenceKey* value
+	endedPresenceId string
+	version         int64
+	listeners       *connect.CallbackList[func()]
 }
 
-// A platform without a signer has no local answering path.
-func newSidecarInputDialogs(ctx context.Context, signer SidecarPresenceSigner) *sidecarInputDialogs {
-	if signer == nil {
-		return nil
+// The dialogs of one device, whose check is its own.
+func newSidecarInputDialogsOf(ctx context.Context, check sidecar.SidecarPresenceCheck) *sidecarInputDialogs {
+	self := &sidecarInputDialogs{ctx: ctx, listeners: connect.NewCallbackList[func()]()}
+	self.check = self.checked(check)
+	return self
+}
+
+// The device's check, which comes after the dialog has closed. One that does not pass is said, for nothing was sent:
+// with the request itself, which the core asks again at once, and as its end where it is not asked again.
+func (self *sidecarInputDialogs) checked(check sidecar.SidecarPresenceCheck) sidecar.SidecarPresenceCheck {
+	return func(countersignedBytes []byte) (*bridge.WebAuthnEvidence, error) {
+		evidence, err := check(countersignedBytes)
+		if err != nil && !self.comesAgain(sidecarPresenceIdOf(err)) {
+			self.end(SidecarHumanInputNotConfirmed, sidecarPresenceIdOf(err))
+		}
+		return evidence, err
 	}
-	return &sidecarInputDialogs{ctx: ctx, check: sidecarPresenceCheckOf(signer), listeners: connect.NewCallbackList[func()]()}
 }
 
-// An optional native capability. A failed enrollment is retryable.
-func (self *sdkSidecarHost) HumanInputFor(owner *sidecar.Sidecar) *sidecar.HumanInput {
-	dialogs := self.human
-	if dialogs == nil || dialogs.ctx.Err() != nil || owner == nil {
+// Whether the core asks again for what the person just answered, whose check did not pass for presenceId.
+func (self *sidecarInputDialogs) comesAgain(presenceId string) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	answered := self.answered
+	if answered == nil || answered.ctx.Err() != nil || answered.request.NotAfterMs <= time.Now().UnixMilli() {
+		return false
+	}
+	self.answered = nil
+	self.endedPresenceId = presenceId
+	return true
+}
+
+// Says why the last request ended.
+func (self *sidecarInputDialogs) end(reason string, presenceId string) {
+	self.stateLock.Lock()
+	self.ended = reason
+	self.endedPresenceId = presenceId
+	self.version++
+	self.stateLock.Unlock()
+	self.notify()
+}
+
+// The broker of owner's requests, nil where it can't be made now. A failed enrollment is retryable.
+func (self *sidecarInputDialogs) inputFor(owner *sidecar.Sidecar) *sidecar.HumanInput {
+	if self == nil || self.ctx.Err() != nil || owner == nil {
 		return nil
 	}
 	identity := owner.Identity()
 	if identity == nil {
 		return nil
 	}
-	dialogs.brokerLock.Lock()
-	broker := dialogs.input
-	if broker != nil && (dialogs.owner != owner || !sameInputDevice(dialogs.identity, identity)) {
+	self.brokerLock.Lock()
+	broker := self.input
+	if broker != nil && (self.owner != owner || !sameInputDevice(self.identity, identity)) {
 		broker = nil
 	}
-	dialogs.brokerLock.Unlock()
+	self.brokerLock.Unlock()
 	if broker != nil {
 		return broker
 	}
 	// Opening the private store may perform I/O. Do it outside both locks.
-	input, err := owner.NewHumanInputDevice(dialogs.prompt, dialogs.check)
-	if err != nil || dialogs.ctx.Err() != nil || !sameInputDevice(identity, owner.Identity()) {
+	input, err := owner.NewHumanInputDevice(self.prompt, self.check)
+	if err != nil || self.ctx.Err() != nil || !sameInputDevice(identity, owner.Identity()) {
 		return nil
 	}
-	dialogs.brokerLock.Lock()
-	defer dialogs.brokerLock.Unlock()
-	if dialogs.owner != nil && dialogs.owner != owner {
+	self.brokerLock.Lock()
+	defer self.brokerLock.Unlock()
+	if self.owner != nil && self.owner != owner {
 		return nil
 	}
-	if dialogs.input == nil || !sameInputDevice(dialogs.identity, identity) {
-		dialogs.owner = owner
-		dialogs.identity = identity
-		dialogs.input = input
+	if self.input == nil || !sameInputDevice(self.identity, identity) {
+		self.owner = owner
+		self.identity = identity
+		self.input = input
 	}
-	return dialogs.input
+	return self.input
 }
 
 // An unlock, network switch or key replacement cannot confer a previous
@@ -204,6 +299,13 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 	if ctx.Err() != nil || self.ctx.Err() != nil {
 		return nil, sidecar.ErrHumanInputDeclined
 	}
+	if self.lost != nil {
+		// nobody types a password that this device could not send
+		if presenceId := self.lost(); presenceId != "" {
+			self.end(SidecarHumanInputNotConfirmed, presenceId)
+			return nil, sidecar.ErrHumanInputDeclined
+		}
+	}
 	pending := &sidecarInputPrompt{ctx: ctx, request: *request, ready: make(chan struct{})}
 	pending.request.Fields = slices.Clone(request.Fields)
 	self.stateLock.Lock()
@@ -212,7 +314,9 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 		self.queue = slices.Insert(self.queue, 0, pending)
 	} else {
 		self.queue = append(self.queue, pending)
+		self.endedPresenceId = ""
 	}
+	self.ended = ""
 	self.version++
 	self.stateLock.Unlock()
 	self.notify()
@@ -229,6 +333,16 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 	self.version++
 	answer := pending.answer
 	pending.answer = nil
+	if answer != nil {
+		self.answered = pending
+	}
+	if !pending.sent && index == 0 && self.ctx.Err() == nil {
+		// the person had it before them and said nothing to it
+		self.ended = SidecarHumanInputWithdrawn
+		if time.UnixMilli(request.NotAfterMs).Before(time.Now()) {
+			self.ended = SidecarHumanInputExpired
+		}
+	}
 	self.stateLock.Unlock()
 	self.notify()
 	if answer == nil || self.ctx.Err() != nil || ctx.Err() != nil {
@@ -236,6 +350,14 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 		return nil, sidecar.ErrHumanInputDeclined
 	}
 	return answer, nil
+}
+
+// The request whose turn it is, nil for none.
+func (self *sidecarInputDialogs) frontWithLock() *sidecarInputPrompt {
+	if len(self.queue) == 0 {
+		return nil
+	}
+	return self.queue[0]
 }
 
 // A separate controller owns this screen even when Settings is closed.
@@ -246,31 +368,15 @@ type SidecarHumanInputViewController struct {
 	closed        bool
 	version       int64
 	sourceVersion int64
-	disconnect    func()
-	listeners     *connect.CallbackList[SidecarHumanInputListener]
+	// the request in the dialog, and the version since when it is there as it is, 0 before the first look at the queue
+	shown        *sidecarInputPrompt
+	shownVersion int64
+	disconnect   func()
+	listeners    *connect.CallbackList[SidecarHumanInputListener]
 }
 
-// Open the device's view of private prompts.
-func (self *viewControllerManager) OpenSidecarHumanInputViewController(owner *Sidecar) *SidecarHumanInputViewController {
-	if owner == nil {
-		return nil
-	}
-	view := owner.OpenHumanInputViewController()
-	if view != nil {
-		self.openViewController(view)
-	}
-	return view
-}
-
-// Unsupported or paired-only apps never receive a remote input field.
-func (self *Sidecar) OpenHumanInputViewController() *SidecarHumanInputViewController {
-	view, _ := traceWithReturn(func() *SidecarHumanInputViewController {
-		if self.host == nil || self.host.human == nil || self.host.human.ctx.Err() != nil {
-			return nil
-		}
-		return &SidecarHumanInputViewController{source: self.host.human, listeners: connect.NewCallbackList[SidecarHumanInputListener]()}
-	})
-	return view
+func newSidecarHumanInputViewController(source *sidecarInputDialogs) *SidecarHumanInputViewController {
+	return &SidecarHumanInputViewController{source: source, listeners: connect.NewCallbackList[SidecarHumanInputListener]()}
 }
 
 // One callback carries no entered value or request detail.
@@ -287,9 +393,8 @@ func (self *SidecarHumanInputViewController) changed() {
 		return
 	}
 	self.source.stateLock.Lock()
-	self.sourceVersion = self.source.version
+	self.syncWithLocks()
 	self.source.stateLock.Unlock()
-	self.version++
 	self.stateLock.Unlock()
 	for _, listener := range self.listeners.Get() {
 		connect.HandleError(listener.HumanInputChanged)
@@ -317,6 +422,7 @@ func (self *SidecarHumanInputViewController) Stop() {
 	if self.active {
 		self.active = false
 		self.version++
+		self.shown, self.shownVersion = nil, 0
 		self.disconnect()
 		self.disconnect = nil
 	}
@@ -330,17 +436,30 @@ func (self *SidecarHumanInputViewController) Close() {
 	self.Stop()
 }
 
-// The controller and queue locks are held in that order. An app must
-// refresh if another view answered or canceled before the tap arrived.
+// Takes what the queue holds now. The controller and queue locks are held in that order. A request that is still in
+// front keeps its version, so what is typed for it stays good when another one comes or goes behind it.
+func (self *SidecarHumanInputViewController) syncWithLocks() {
+	if self.sourceVersion == self.source.version && self.shownVersion != 0 {
+		return
+	}
+	self.sourceVersion = self.source.version
+	self.version++
+	if front := self.source.frontWithLock(); front != self.shown || self.shownVersion == 0 {
+		self.shown, self.shownVersion = front, self.version
+	}
+}
+
+// The request that is shown, nil for none and for one that was answered or ended since. The controller and queue locks
+// are held in that order.
 func (self *SidecarHumanInputViewController) currentWithLock() *sidecarInputPrompt {
-	if !self.active || self.closed || self.source.ctx.Err() != nil || len(self.source.queue) == 0 || self.source.version != self.sourceVersion {
+	if !self.active || self.closed || self.source.ctx.Err() != nil {
 		return nil
 	}
-	prompt := self.source.queue[0]
-	if prompt.sent || prompt.ctx.Err() != nil {
+	self.syncWithLocks()
+	if self.shown == nil || self.shown.sent || self.shown.ctx.Err() != nil {
 		return nil
 	}
-	return prompt
+	return self.shown
 }
 
 // Every read constructs new display fields. Mutating a native row cannot
@@ -350,44 +469,77 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	defer self.stateLock.Unlock()
 	self.source.stateLock.Lock()
 	defer self.source.stateLock.Unlock()
-	view := &SidecarHumanInputSnapshot{Version: self.version, Fields: &SidecarHumanInputFieldList{}}
 	prompt := self.currentWithLock()
+	view := &SidecarHumanInputSnapshot{Version: self.version, Fields: &SidecarHumanInputFieldList{}}
+	if self.active && self.source.ctx.Err() == nil {
+		view.EndedReason = self.source.ended
+		if view.EndedReason != "" {
+			view.EndedPresenceId = self.source.endedPresenceId
+		}
+	}
 	if prompt == nil {
 		return view
 	}
 	request := prompt.request
+	view.RequestId, view.RequestVersion = request.RequestId.String(), self.shownVersion
 	view.PendingCount = len(self.source.queue)
-	view.Agent = request.AgentId.String()
-	view.AgentName = request.AgentName
-	view.Task = request.Task
+	view.Agent = sidecar.ApprovalUntrustedText(request.AgentName)
+	view.Task = sidecarAskedText(request.Task)
 	view.Tool = request.Tool
-	view.Call = request.Call
+	view.Call = sidecarExactText(request.Call)
+	view.CallCharCount = utf8.RuneCountInString(view.Call)
+	// what the task's own spelling needs is still in it, and not written out
+	view.HiddenCount = sidecarHumanInputHiddenCount(strings.TrimSpace(request.Task)) - sidecarHumanInputHiddenCount(view.Task) +
+		sidecarHumanInputHiddenCount(request.Call) - strings.Count(request.Call, "\n")
 	view.Tainted = request.Tainted
 	view.NotAfterMs = request.NotAfterMs
 	view.Unverified = request.Unverified
-	view.Destination = request.Destination.Origin
-	view.Provider = request.Destination.Provider
-	view.Label = request.Destination.Label
-	view.Egress = request.Destination.Egress
-	view.Warning = request.Destination.Warning
-	if request.Destination.EnclaveId != (sidecar.Id{}) {
-		view.Warning = strings.TrimSpace(sidecarHumanEnclaveStores + " " + view.Warning)
+	if request.Unverified {
+		view.EndedPresenceId = self.source.endedPresenceId
 	}
+	view.Destination = sidecar.ApprovalUntrustedText(request.Destination.Origin)
+	view.Provider = sidecar.ApprovalUntrustedText(request.Destination.Provider)
+	view.Label = sidecar.ApprovalUntrustedText(request.Destination.Label)
+	view.Egress = sidecar.ApprovalUntrustedText(request.Destination.Egress)
+	view.DestinationFlag = request.Destination.Flag()
+	view.Resembles = request.Resembles
+	if view.DestinationFlag == "" && request.Resembles != "" {
+		view.DestinationFlag = SidecarHumanInputAddressLookalike
+	}
+	view.InEnclave = request.Destination.EnclaveId != (sidecar.Id{})
 	for _, field := range request.Fields {
-		view.Fields.Add(&SidecarHumanInputField{Kind: field.Kind, Label: field.Label, Saved: field.Saved, CanSave: request.CanSave(field), CanUseForRun: request.CanUseForRun(field)})
+		view.Fields.Add(&SidecarHumanInputField{Kind: field.Kind, Label: sidecar.ApprovalUntrustedText(field.Label), Saved: field.Saved, CanSave: request.CanSave(field), CanUseForRun: request.CanUseForRun(field)})
 	}
-	view.CanSubmit = len(request.Fields) > 0
+	view.Answer = SidecarHumanInputAnswerHere
+	if request.NoPresence {
+		view.Answer = SidecarHumanInputAnswerUnavailable
+	}
+	view.CanSubmit = !request.NoPresence && 0 < len(request.Fields)
 	return view
 }
 
+// How many of text's characters a screen would not show, its line feeds among them.
+func sidecarHumanInputHiddenCount(text string) int {
+	count := 0
+	for 0 < len(text) {
+		_, size := utf8.DecodeRuneInString(text)
+		if sidecar.ApprovalUntrustedHidden(text[:size]) {
+			count += 1
+		}
+		text = text[size:]
+	}
+	return count
+}
+
 // Submit only the displayed fields. The broker still requires independent
-// device presence after this handoff.
-func (self *SidecarHumanInputViewController) Submit(version int64, input *SidecarPrivateInputs) error {
+// device presence after this handoff. requestVersion is the snapshot's
+// RequestVersion.
+func (self *SidecarHumanInputViewController) Submit(requestVersion int64, input *SidecarPrivateInputs) error {
 	answer := input.take()
 	if answer == nil {
 		return sidecar.ErrHumanInputField
 	}
-	if err := self.respond(version, answer); err != nil {
+	if err := self.respond(requestVersion, answer); err != nil {
 		clearSidecarPrivateInputs(answer)
 		return err
 	}
@@ -395,8 +547,13 @@ func (self *SidecarHumanInputViewController) Submit(version int64, input *Sideca
 }
 
 // Cancel this one call. Dismissing the screen uses Stop instead.
-func (self *SidecarHumanInputViewController) Decline(version int64) error {
-	return self.respond(version, nil)
+func (self *SidecarHumanInputViewController) Decline(requestVersion int64) error {
+	return self.respond(requestVersion, nil)
+}
+
+// The person read why the last request ended.
+func (self *SidecarHumanInputViewController) DismissEnded() {
+	self.source.end("", "")
 }
 
 // Resolve once under both locks, then the waiting broker retires this
@@ -407,10 +564,13 @@ func (self *SidecarHumanInputViewController) respond(version int64, answer *side
 	self.source.stateLock.Lock()
 	defer self.source.stateLock.Unlock()
 	prompt := self.currentWithLock()
-	if prompt == nil || version <= 0 || version != self.version {
+	if prompt == nil || version < self.shownVersion || self.version < version {
 		return sidecar.ErrHumanInputUnavailable
 	}
 	if answer != nil {
+		if prompt.request.NoPresence {
+			return sidecar.ErrHumanInputUnavailable
+		}
 		if len(answer.Values) != len(prompt.request.Fields) {
 			return sidecar.ErrHumanInputField
 		}

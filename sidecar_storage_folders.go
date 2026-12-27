@@ -1,6 +1,6 @@
 //go:build !ios_extension && !js
 
-// Storage().SetFolders (§18.7's storage hosts; D-SDK-34; QD-1870): the folder the person picked for Export or Import,
+// SetStorageFolders and Storage().SetFolders (§18.7's storage hosts; D-SDK-34; QD-1870): the folder the person picked for Export or Import,
 // opened through the app's own seam (an iOS security-scoped folder, an Android document tree), which dir names in the
 // app's own terms. With none set, dir is a path the core opens, as on a daemon's host.
 //
@@ -39,8 +39,44 @@ const sidecarStorageFolderPartPrefix = ".part-"
 // The random bytes of a part's name.
 const sidecarStorageFolderPartByteCount = 8
 
+// The app host's folder seam, at each start, whether this device's store is open or not: a restore that stopped keeps the
+// store closed, so there is no Storage() then, and it goes on from the folder the person picks all the same
+// (OpenStorageRestoreViewController). It is Storage()'s SetFolders too, once there is one. Nil takes dir as a path the core
+// opens.
+func (self *Sidecar) SetStorageFolders(folders SidecarStorageFolders) {
+	trace(func() {
+		self.stateLock.Lock()
+		self.storageFolders = folders
+		storage := self.storage
+		self.stateLock.Unlock()
+		if storage != nil {
+			storage.SetFolders(folders)
+		}
+	})
+}
+
+// The folder the person picked, which dir names as SetStorageFolders' seam takes it, else as an app that set only
+// Storage()'s does, else by its path.
+func (self *Sidecar) pickedStorageFolder(dir string) (sidecar.StorageFolder, error) {
+	self.stateLock.Lock()
+	folders := self.storageFolders
+	self.stateLock.Unlock()
+	if folders == nil {
+		if storage := self.Storage(); storage != nil {
+			storage.stateLock.Lock()
+			folders = storage.folders
+			storage.stateLock.Unlock()
+		}
+	}
+	folder, err := sidecarStorageLocalFolderOf(dir, folders)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", fs.ErrPermission, err)
+	}
+	return folder, nil
+}
+
 // The app host's folder seam, at each start: Export writes and Import reads the folder the person picked through it.
-// Nil takes dir as a path the core opens.
+// Nil takes dir as a path the core opens. An app sets it through SetStorageFolders, which needs no open store.
 func (self *SidecarStorage) SetFolders(folders SidecarStorageFolders) {
 	trace(func() {
 		self.stateLock.Lock()

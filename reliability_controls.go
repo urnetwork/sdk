@@ -1,7 +1,10 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -883,15 +886,61 @@ type FlowOwnerLookup interface {
 // resolver that powers per-app pinning. Safe at runtime and safe while
 // disconnected: the lookup is stored on the device and re-applied to every
 // multi client the device builds, so pinning survives reconnects.
+//
+// The device keeps connect's contract whatever the platform answers: the
+// lookup reaches connect only while an app is pinned, and an answer counts
+// only when it names a pinned app (pinnedOnlyFlowOwnerLookup). A platform
+// that answers with the owner of every flow, as windows did, pins nothing it
+// was not asked to.
 func (self *DeviceLocal) SetFlowOwnerLookup(lookup FlowOwnerLookup) {
+	var installed FlowOwnerLookup
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.flowOwnerLookup = lookup
+		installed = pinnedOnlyFlowOwnerLookup(lookup, self.flowOwnerPinnedAppIds)
 	}()
 	if multi, ok := self.multiClient(); ok {
-		applyFlowOwnerLookup(multi, self.tunnelNat, lookup)
+		applyFlowOwnerLookup(multi, self.tunnelNat, installed)
 	}
+}
+
+// The lookup connect gets: nil without a platform lookup or a pinned app, so
+// a device that pins nothing pays nothing, else the platform's lookup with
+// its answers kept only for the pinned apps.
+func pinnedOnlyFlowOwnerLookup(lookup FlowOwnerLookup, pinnedAppIds []string) FlowOwnerLookup {
+	if lookup == nil || len(pinnedAppIds) == 0 {
+		return nil
+	}
+	return &pinnedFlowOwnerLookup{
+		lookup:       lookup,
+		pinnedAppIds: slices.Clone(pinnedAppIds),
+	}
+}
+
+// A platform lookup filtered to the pinned apps. The pinned ids are fixed: a
+// change of them installs a new lookup, which also clears connect's cache of
+// answers.
+type pinnedFlowOwnerLookup struct {
+	lookup       FlowOwnerLookup
+	pinnedAppIds []string
+}
+
+// The pinned app the platform names, in the rule's own spelling so the app's
+// affinity group keeps one key; "" for none. An exe path matches ignoring case
+// and slash direction (SplitAppIdMatches).
+func (self *pinnedFlowOwnerLookup) PinnedFlowAppId(version int32, protocol int32, sourceIp string, sourcePort int32, destinationIp string, destinationPort int32) string {
+	appId := self.lookup.PinnedFlowAppId(version, protocol, sourceIp, sourcePort, destinationIp, destinationPort)
+	if appId == "" {
+		return ""
+	}
+	key := splitWindowsPathKey(appId)
+	for _, pinnedAppId := range self.pinnedAppIds {
+		if pinnedAppId == appId || splitWindowsPathKey(pinnedAppId) == key {
+			return pinnedAppId
+		}
+	}
+	return ""
 }
 
 // applyFlowOwnerLookup adapts the gomobile interface to the connect func. The
@@ -975,8 +1024,12 @@ func (self *DeviceLocal) ProbeAllExits() int32 {
 // wifi-to-cellular migration triggers -- so the storm drill the uplink gate
 // exists for becomes one tap instead of physically moving between networks. It
 // routes through the same production path as NotifyNetworkChange so the drill
-// cannot drift from it. No-op while disconnected.
+// cannot drift from it. No-op while disconnected, and on a hosted device, where
+// this tool is not available.
 func (self *DeviceLocal) SimulateNetworkChange() {
+	if self.hostedIncompatibleGuarded("SimulateNetworkChange") {
+		return
+	}
 	if multi, ok := self.multiClient(); ok {
 		multi.SimulateNetworkChange()
 		// SimulateNetworkChange owns the liveness rebase and process kick;
@@ -1139,7 +1192,24 @@ type ReliabilityMetrics struct {
 	NoReceiveSynRemovals2Signaled int64
 	NoReceiveSynRemovals3Silent   int64
 	NoReceiveSynRemovals3Signaled int64
+
+	// The exits the window's resize pass removed as unhealthy, with no
+	// verdict, broken down the same way: by the distinct destinations the exit
+	// was silent to and by whether its provider signaled. Zero from a device
+	// process built before they were counted.
+	UnhealthyRemovals1Silent   int64
+	UnhealthyRemovals1Signaled int64
+	UnhealthyRemovals2Silent   int64
+	UnhealthyRemovals2Signaled int64
+	UnhealthyRemovals3Silent   int64
+	UnhealthyRemovals3Signaled int64
 }
+
+// connect.VerdictRemovalUnhealthy, by its place after the verdicts: a connect
+// from before the reason was counted has no such name, and Count answers zero
+// for a reason it does not have, so the sdk builds and reads right beside
+// either.
+const verdictRemovalUnhealthy = connect.VerdictRemovalNoReceiveSyn + 1
 
 // GetReliabilityMetrics reports what provider failures have cost since the
 // last reset. Safe to call while disconnected, which reads back as zeros.
@@ -1199,6 +1269,12 @@ func reliabilityMetricsFromConnect(s *connect.ReliabilityMetricsSnapshot) *Relia
 		NoReceiveSynRemovals2Signaled:         int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 2, true)),
 		NoReceiveSynRemovals3Silent:           int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 3, false)),
 		NoReceiveSynRemovals3Signaled:         int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 3, true)),
+		UnhealthyRemovals1Silent:              int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 1, false)),
+		UnhealthyRemovals1Signaled:            int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 1, true)),
+		UnhealthyRemovals2Silent:              int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 2, false)),
+		UnhealthyRemovals2Signaled:            int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 2, true)),
+		UnhealthyRemovals3Silent:              int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 3, false)),
+		UnhealthyRemovals3Signaled:            int64(s.VerdictRemovals.Count(verdictRemovalUnhealthy, 3, true)),
 	}
 }
 

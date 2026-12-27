@@ -92,7 +92,7 @@ func (self pageFetchTransport) upload(request *http.Request) (*http.Response, er
 	options.Set("headers", headers)
 	options.Set("body", body)
 	stop := context.AfterFunc(ctx, func() { controller.Call("abort") })
-	answer, err := awaitBrowserCall(func() js.Value { return js.Global().Call("fetch", request.URL.String(), options) })
+	answer, err := awaitBrowser(js.Global(), "fetch", request.URL.String(), options)
 	if err != nil {
 		stop()
 		if ctx.Err() != nil {
@@ -105,7 +105,7 @@ func (self pageFetchTransport) upload(request *http.Request) (*http.Response, er
 
 // The body in a buffer of the browser's.
 func (self pageFetchTransport) body(ctx context.Context, request *http.Request) (js.Value, error) {
-	buffer, err := callBrowser(func() js.Value { return js.Global().Get("Uint8Array").New(request.ContentLength) })
+	buffer, err := tryBrowser(func() js.Value { return js.Global().Get("Uint8Array").New(request.ContentLength) })
 	if err != nil {
 		return js.Undefined(), err
 	}
@@ -187,7 +187,7 @@ func (self *pageFetchBody) Read(p []byte) (int, error) {
 		if self.err != nil {
 			return 0, self.err
 		}
-		next, err := awaitBrowserCall(func() js.Value { return self.reader.Call("read") })
+		next, err := awaitBrowser(self.reader, "read")
 		switch {
 		case err != nil && self.ctx.Err() != nil:
 			self.err = self.ctx.Err()
@@ -209,7 +209,7 @@ func (self *pageFetchBody) Close() error {
 	if self.err == nil {
 		self.err = http.ErrBodyReadAfterClose
 		// a body read to its end has nothing to cancel, and nobody waits for this one's end
-		go awaitBrowserCall(func() js.Value { return self.reader.Call("cancel") })
+		go awaitBrowser(self.reader, "cancel")
 	}
 	self.chunk = nil
 	return nil

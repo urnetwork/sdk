@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // A person's save of what a whole network goes by: over the paired daemon it takes a session of its own
 // (sidecarCallApart), bounded by CallTimeout of the daemon's own work (sidecar.WithRequestTimeout), as the acts that sign

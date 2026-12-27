@@ -125,7 +125,7 @@ func (self *testingForwardDevice) setUp(t *testing.T, device *DeviceLocal, pendi
 // once its loop runs.
 func testingForwardStarted(t *testing.T, device *DeviceLocal, networkId connect.Id) {
 	t.Helper()
-	if err := device.forwardingHost().witness(networkId, nil, false); err != nil {
+	if err := device.forwardingHost().witness(networkId, nil, false, nil); err != nil {
 		t.Fatalf("no forwarder answered: %v", err)
 	}
 }
@@ -271,7 +271,10 @@ func TestForwardNameZonesAreKeptAndReplaced(t *testing.T) {
 	device := forward.device(t, nil)
 	networkId := forward.role.vectors.networkId()
 	labelZone, aliasZone, nextAliasZone := "a7q2m9x4k1.zone.example", "team-alpha.zone.example", "team-omega.zone.example"
-	if err := device.forwardingNameZones(networkId, []string{labelZone}); err == nil {
+	hand := func(device *DeviceLocal, zones ...string) error {
+		return device.forwardingNameZones(&DeviceRemoteForwardingNameZones{NetworkId: networkId, Zones: zones})
+	}
+	if err := hand(device, labelZone); err == nil {
 		t.Fatal("a component with no hand-off took name zones")
 	}
 	// the zones the store keeps and those the running Forwarder answers under, which are always the same
@@ -283,10 +286,20 @@ func TestForwardNameZonesAreKeptAndReplaced(t *testing.T) {
 		if err != nil || setup == nil {
 			t.Fatalf("the kept setup: %v, %v", setup, err)
 		}
-		if running := role.currentForwarder().Status().NameZones; !slices.Equal(running, setup.GetNameZones()) {
-			t.Fatalf("the forwarder answers under %v, the store keeps %v", running, setup.GetNameZones())
+		zonesOf := func(names *sidecar.BridgeNameZones) []string {
+			if names == nil {
+				return nil
+			}
+			return names.Zones
 		}
-		return setup.GetNameZones()
+		role.stateLock.Lock()
+		sealed := role.sealed
+		role.stateLock.Unlock()
+		kept := zonesOf(role.keptNameZones(sealed))
+		if running := zonesOf(role.currentForwarder().NameZones()); !slices.Equal(running, kept) {
+			t.Fatalf("the forwarder answers under %v, the store keeps %v", running, kept)
+		}
+		return kept
 	}
 	handOff := func(zones ...string) {
 		t.Helper()
@@ -304,7 +317,7 @@ func TestForwardNameZonesAreKeptAndReplaced(t *testing.T) {
 	if zones := held(device); len(zones) != 0 {
 		t.Fatalf("an old hand-off names %v", zones)
 	}
-	if err := device.forwardingNameZones(networkId, []string{labelZone}); err != nil || !slices.Equal(held(device), []string{labelZone}) {
+	if err := hand(device, labelZone); err != nil || !slices.Equal(held(device), []string{labelZone}) {
 		t.Fatalf("the label's landing left %v: %v", held(device), err)
 	}
 	handOff()
@@ -313,7 +326,7 @@ func TestForwardNameZonesAreKeptAndReplaced(t *testing.T) {
 	}
 	handOff(labelZone, aliasZone)
 	for _, refused := range [][]string{{}, {"Net.zone.example"}, {labelZone, labelZone}} {
-		if err := device.forwardingNameZones(networkId, refused); !errors.Is(err, sidecar.ErrForwarderNameZones) {
+		if err := hand(device, refused...); !errors.Is(err, sidecar.ErrForwarderNameZones) {
 			t.Errorf("%q was answered %v", refused, err)
 		}
 	}
@@ -324,7 +337,7 @@ func TestForwardNameZonesAreKeptAndReplaced(t *testing.T) {
 	if err := rpc.ForwardingNameZones(nil, nil); err == nil {
 		t.Error("name zones for no network were taken")
 	}
-	if err := rpc.ForwardingNameZones(&DeviceRemoteForwardingWitness{NetworkId: networkId, NameZones: []string{labelZone, nextAliasZone}}, nil); err != nil {
+	if err := rpc.ForwardingNameZones(&DeviceRemoteForwardingNameZones{NetworkId: networkId, Zones: []string{labelZone, nextAliasZone}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if zones := held(device); !slices.Equal(zones, []string{labelZone, nextAliasZone}) {
@@ -1019,7 +1032,7 @@ func TestForwardHeadAlarmReachesTheStatusMirror(t *testing.T) {
 	changed := make(chan *BridgeStatus, 64)
 	sub := device.AddBridgeStatusChangeListener(&testingBridgeStatusListener{changed: changed})
 	defer sub.Close()
-	if err := device.forwardingHost().witness(networkId, &bridge.AuthPin{Version: 9, Chain: make([]byte, 32)}, false); err != nil {
+	if err := device.forwardingHost().witness(networkId, &bridge.AuthPin{Version: 9, Chain: make([]byte, 32)}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.After(testSidecarTimeout)
@@ -1476,7 +1489,7 @@ func TestForwardFollowDuringARefreshLeavesTheLapseToIt(t *testing.T) {
 	// this device's clock passes the exp while the refresh waits
 	clock.Advance(time.Duration(lifetime)*time.Second/2 + time.Minute)
 	// a witness follows, and fails, before it returns
-	if err := device.forwardingHost().witness(role.networkId, nil, false); err != nil {
+	if err := device.forwardingHost().witness(role.networkId, nil, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if status := role.status(); status.Lapsed || slices.Contains(status.Alarms, sidecar.ForwarderAlarmForwardClientLapsed) {
@@ -1494,7 +1507,7 @@ func TestForwardFollowDuringARefreshLeavesTheLapseToIt(t *testing.T) {
 	if bearer := refresh.request.Header.Get("Authorization"); bearer != "Bearer "+renewed {
 		t.Errorf("the next refresh presented %q", bearer)
 	}
-	if err := device.forwardingHost().witness(role.networkId, nil, false); err != nil {
+	if err := device.forwardingHost().witness(role.networkId, nil, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if status := role.status(); status.Lapsed || slices.Contains(status.Alarms, sidecar.ForwarderAlarmForwardClientLapsed) {
@@ -1609,7 +1622,7 @@ func TestForwardRefusedLapseHoldShowsNothingAndIsPutOnAgain(t *testing.T) {
 	}()
 
 	clock.Advance(time.Duration(lifetime) * time.Second * 3 / 2)
-	if err := device.forwardingHost().witness(role.networkId, nil, false); err != nil {
+	if err := device.forwardingHost().witness(role.networkId, nil, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if refusing.refusalsLeft() != 0 {
@@ -1622,7 +1635,7 @@ func TestForwardRefusedLapseHoldShowsNothingAndIsPutOnAgain(t *testing.T) {
 		t.Fatalf("the refused hold is on: %+v", decision)
 	}
 
-	if err := device.forwardingHost().witness(role.networkId, nil, false); err != nil {
+	if err := device.forwardingHost().witness(role.networkId, nil, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if status := role.status(); !status.Lapsed || !slices.Contains(status.Alarms, sidecar.ForwarderAlarmForwardClientLapsed) {

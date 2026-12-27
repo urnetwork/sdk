@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The kind of an api call's failure: the sdk's one classifier of the error an
@@ -28,11 +30,22 @@ package sdk
 //   - ApiErrorKindNotSent: the call was refused before any of it was sent
 //     (connect.RequestNotSentError), such as a call that administers the
 //     account made without the network credential
-//     (ErrNetworkCredentialRequired). Nothing ran: the person signs in again.
+//     (ErrNetworkCredentialRequired). Or the server refused it for a recent
+//     sign-in, 403 sign_in_again (server session/limited_sign_in.go), before
+//     any of it ran. Nothing ran: the person signs in again. They are not
+//     signed out by it. A call that only waited too long for its turn to be
+//     sent, such as under a rate limit, is not one: signing in again would
+//     not help it.
 //   - ApiErrorKindRetryShortly: the server could not take the request now
 //     (HTTP 503, such as the server's 503 idempotency_unavailable when its
 //     store of keys is unavailable). Nothing ran: back off for
 //     ApiErrorRetryAfterMillisFor, then make a new attempt.
+//   - ApiErrorKindListTooLong: a list the sdk reads a page at a time
+//     (api_list_page.go: the network's devices, its points) is longer than
+//     the sdk keeps in one list, so the read refused the whole list rather
+//     than hand on part of it as all of it (errListTooLong). Nothing failed
+//     to send or answer, and reading again refuses the same while the list is
+//     that long: say the list is too long to show here, not "try again".
 //   - ApiErrorKindFailed: any other failure, such as a refusal without a
 //     result, or a call without a key that got no answer.
 //
@@ -67,10 +80,14 @@ const (
 	// the request may or may not have taken effect, and its first copy may
 	// still be running: wait, then re-check
 	ApiErrorKindInProgress = "in_progress"
-	// refused before it was sent: nothing ran
+	// refused before it was sent, or by the server until the person signs in
+	// again: nothing ran
 	ApiErrorKindNotSent = "not_sent"
 	// the server could not take it now: nothing ran; wait, then try again
 	ApiErrorKindRetryShortly = "retry_shortly"
+	// a list longer than the sdk keeps, refused whole: reading again refuses
+	// the same while it is that long
+	ApiErrorKindListTooLong = "list_too_long"
 	// any other failure
 	ApiErrorKindFailed = "failed"
 )
@@ -97,6 +114,9 @@ func ApiErrorKindFor(err error) string {
 		// malformed, so evidence of nothing; reading it would dereference nil
 		return ApiErrorKindFailed
 	}
+	if errors.Is(err, errListTooLong) {
+		return ApiErrorKindListTooLong
+	}
 	if errors.Is(err, connect.ErrIdempotentOperationFailed) {
 		if apiErrorLastRequestInProgress(err) {
 			return ApiErrorKindInProgress
@@ -111,6 +131,8 @@ func ApiErrorKindFor(err error) string {
 		switch {
 		case statusError.StatusCode == http.StatusServiceUnavailable:
 			return ApiErrorKindRetryShortly
+		case sidecarTeamAsksSignIn(statusError):
+			return ApiErrorKindNotSent
 		case apiStatusErrorInProgress(statusError):
 			// a call whose caller ended it while another copy ran: the key's
 			// first copy may still be running
@@ -194,11 +216,16 @@ func apiIdempotencyConflictCode(statusError *connect.HttpStatusError) string {
 // Whether err was refused before any of its request was sent: a
 // connect.RequestNotSentError on err's own chain. As connect reads it
 // (idempotencyRequestNotSent), the parts of a join are not searched, since
-// another part may have reached the server.
+// another part may have reached the server. connect marks a request that ended
+// while it waited for its turn the same way: that is a wait, not a refusal, so
+// it reads as the rate limit, the timeout or the cancel that ended it.
 func apiErrorNotSent(err error) bool {
 	for ; err != nil; err = errors.Unwrap(err) {
 		if _, ok := err.(*connect.RequestNotSentError); ok {
-			return true
+			var limited *connect.HttpRateLimitedError
+			return !errors.As(err, &limited) &&
+				!errors.Is(err, context.DeadlineExceeded) &&
+				!errors.Is(err, context.Canceled)
 		}
 	}
 	return false

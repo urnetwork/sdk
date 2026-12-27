@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -124,6 +126,43 @@ func TestAccountDeletionIgnoresStaleAnswer(t *testing.T) {
 		case got := <-results:
 			if calls != 1 || got.Result != nil || got.Error == nil {
 				t.Fatal("an old sign-in's answer was given to a replacement sign-in")
+			}
+		case <-t.Context().Done():
+			t.Fatal("missing result")
+		}
+	}
+}
+
+// A sign-in that is too old for a deletion is told so, in the words the apps show for a refusal. Any other 403
+// stays the failure it was.
+func TestAccountDeletionAsksForARecentSignIn(t *testing.T) {
+	if runtime.GOOS == "js" {
+		t.Skip("ur.io reads the refusal itself")
+	}
+	_, api, _ := newCredentialRecordingApi(t)
+	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	for _, answer := range []struct {
+		body    string
+		message string
+	}{
+		{body: `{"error":"Sign in again to do this.","code":"sign_in_again"}`, message: "Sign in again to do this."},
+		{body: `{"error":"Not for this role.","code":"role"}`},
+	} {
+		refused := &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(answer.body)}
+		api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) { return nil, refused })
+		callback, results := connect.NewBlockingApiCallback[*NetworkDeleteResult](t.Context())
+		api.NetworkDelete(callback)
+		select {
+		case got := <-results:
+			if answer.message == "" {
+				if got.Error == nil {
+					t.Fatalf("%s: read as an answer", answer.body)
+				}
+				continue
+			}
+			if got.Error != nil || got.Result == nil || got.Result.Error == nil || got.Result.DeletedNetworkId != "" ||
+				got.Result.Error.Code != "sign_in_again" || got.Result.Error.Message != answer.message {
+				t.Fatalf("%s: %+v, %v", answer.body, got.Result, got.Error)
 			}
 		case <-t.Context().Done():
 			t.Fatal("missing result")

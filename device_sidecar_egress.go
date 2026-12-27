@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The device role's bridge settings by platform, and §17.9's egress spec on app devices (BRIDGE-M8-02; R-BRIDGE-4,
 // R-BRIDGE-5, R-BRIDGE-7, D-BRIDGE-5, D-BRIDGE-13, §17.5's memory row, §18.17; owner decisions 100 and 197). Untagged,
 // as device_sidecar.go is.

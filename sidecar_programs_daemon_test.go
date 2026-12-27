@@ -33,6 +33,8 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodProgramStatus:        sidecar.DaemonMethodProgramStatus,
 		sidecarControlMethodProgramItems:         sidecar.DaemonMethodProgramItems,
 		sidecarControlMethodProgramRefine:        sidecar.DaemonMethodProgramRefine,
+		sidecarControlMethodProgramNotify:        sidecar.DaemonMethodProgramNotify,
+		sidecarControlMethodProgramFinishes:      sidecar.DaemonMethodProgramFinishes,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -79,6 +81,16 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 	strict("favorite", &sidecarControlProgramFavoriteParams{Network: "n", Program: "p", Favorite: &on}, favorite)
 	if favorite.Favorite == nil || !*favorite.Favorite {
 		t.Errorf("favorite's params read %+v", favorite)
+	}
+	notify := &sidecar.DaemonProgramNotifyParams{}
+	strict("notify", &sidecarControlProgramNotifyParams{Network: "n", Program: "p", Notify: &on}, notify)
+	if notify.Notify == nil || !*notify.Notify || notify.Program != "p" {
+		t.Errorf("notify's params read %+v", notify)
+	}
+	finishes := &sidecar.DaemonProgramFinishesParams{}
+	strict("finishes", &sidecarControlProgramFinishesParams{Network: "n", Acknowledge: []*sidecar.ProgramFinishNotice{{Reason: sidecar.ProgramFinishReasonStopped}}}, finishes)
+	if len(finishes.Acknowledge) != 1 || finishes.Acknowledge[0].Reason != sidecar.ProgramFinishReasonStopped {
+		t.Errorf("finishes' params read %+v", finishes)
 	}
 	refine := &sidecar.DaemonProgramRefineParams{}
 	strict("refine", &sidecarControlProgramRefineParams{Network: "n", Program: "p", On: &on, Model: "model", Review: "review"}, refine)

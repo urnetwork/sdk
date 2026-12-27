@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_client_limit.go -- the client limit status of a local device

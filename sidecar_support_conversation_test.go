@@ -49,13 +49,21 @@ func TestSidecarSupportOnNoCoreAnswersAnError(t *testing.T) {
 	}
 }
 
-// Until G-SUP-service passes the release's switch is off, and the person's message is refused release_off, State's
-// reason, its detail the words that say support is reached through the app's form (§28.21); the app's support log
-// still renders whole.
+// A local Sidecar with the release's support switch at enabled.
+func newTestSupportSwitchedSidecar(t *testing.T, enabled bool) *Sidecar {
+	t.Helper()
+	return newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+			settings.Support.ServiceEnabled = enabled
+		},
+		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+	})
+}
+
+// With the release's switch off the person's message is refused release_off, State's reason, its detail the words that
+// say support is reached through the app's form (§28.21); the app's support log still renders whole.
 func TestSidecarSupportSendAnswersUnavailableWhileTheSwitchIsOff(t *testing.T) {
-	world := newTestSidecarWorld(t)
-	local := world.open(t)
-	support := local.Support()
+	support := newTestSupportSwitchedSidecar(t, false).Support()
 	answer, err := support.Send(`{"text":"the app's VPN drops"}`)
 	want := `{"refusal":"release_off","detail":` + strconv.Quote(sidecar.ErrSupportUnavailable.Error()) +
 		`,"refused":{"code":"release_off","reason":"release_off"}}`
@@ -70,8 +78,7 @@ func TestSidecarSupportSendAnswersUnavailableWhileTheSwitchIsOff(t *testing.T) {
 
 // Projects the real local client's release gate through the SDK.
 func TestSidecarSupportLocalStateReadsTheReleaseGate(t *testing.T) {
-	world := newTestSidecarWorld(t)
-	support := world.open(t).Support()
+	support := newTestSupportSwitchedSidecar(t, false).Support()
 	got, err := support.State()
 	if err != nil || got != `{"v":1,"open":false,"reason":"release_off","reached":false,"reached_at_ms":0}` {
 		t.Fatalf("State: %q, %v", got, err)
@@ -117,7 +124,8 @@ func newTestSupportEnrolledSidecar(t *testing.T) *Sidecar {
 	return newTestSupportEnrolledSidecarWith(t, nil)
 }
 
-// newTestSupportEnrolledSidecar's Sidecar, its core's support settings adjusted first where adjust is given.
+// newTestSupportEnrolledSidecar's Sidecar, its release's support switch off and its core's support settings adjusted
+// first where adjust is given.
 func newTestSupportEnrolledSidecarWith(t *testing.T, adjust func(settings *sidecar.SupportSettings)) *Sidecar {
 	t.Helper()
 	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
@@ -142,6 +150,7 @@ func newTestSupportEnrolledSidecarWith(t *testing.T, adjust func(settings *sidec
 	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.Connect.Platform = testSupportEnrollmentPlatform{api: api}
+			settings.Support.ServiceEnabled = false
 			if adjust != nil {
 				adjust(settings.Support)
 			}
@@ -159,7 +168,7 @@ func newTestSupportEnrolledSidecarWith(t *testing.T, adjust func(settings *sidec
 	}); err != nil {
 		t.Fatal(err)
 	}
-	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: parentId.String(), Generation: 1})
+	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, MemberId: credentialTestUserId, ParentClientId: parentId.String(), Generation: 1})
 	// the core adopts the identity a moment after Enroll answers, and Send's secret scan reads it
 	awaitTestSidecarStateMoved(t, local, sidecar.SidecarStateUnenrolled)
 	return local
@@ -320,7 +329,7 @@ func (self *testSupportDaemon) refresh(ctx context.Context) error {
 	return nil
 }
 
-func (self *testSupportDaemon) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
+func (self *testSupportDaemon) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
 	return nil, errors.New("this daemon pairs nothing")
 }
 

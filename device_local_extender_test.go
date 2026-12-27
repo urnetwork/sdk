@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	mathrand "math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -85,6 +87,7 @@ func (self *testExtenderClock) advance(d time.Duration) {
 type testProvideExtenderPost struct {
 	ipVersion int
 	args      *connect.ExtenderActivateArgs
+	byJwt     string
 }
 
 // testProvideExtenderOperator serves `/network/extender-activate` and
@@ -102,6 +105,8 @@ type testProvideExtenderOperator struct {
 
 	stateLock     sync.Mutex
 	clientAddress string
+	// a token the operator answers 401, as it does a removed client's; "" for none
+	refusedJwt string
 	// non-empty refuses every activation with this message
 	refusal string
 	// refuses every activation of a public key, by its hex, with its message,
@@ -209,10 +214,16 @@ func (self *testProvideExtenderOperator) familyHandler(ipVersion int) http.Handl
 			refusal = keyRefusal
 		}
 		self.postCounts[ipVersion] += 1
+		byJwt := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		tokenRefused := byJwt != "" && byJwt == self.refusedJwt
 		self.stateLock.Unlock()
 		select {
-		case self.posts <- &testProvideExtenderPost{ipVersion: ipVersion, args: args}:
+		case self.posts <- &testProvideExtenderPost{ipVersion: ipVersion, args: args, byJwt: byJwt}:
 		default:
+		}
+		if tokenRefused {
+			http.Error(w, "Not authorized.", http.StatusUnauthorized)
+			return
 		}
 
 		if refusal != "" {
@@ -343,6 +354,13 @@ func (self *testProvideExtenderOperator) setPublishedIp(ipVersion int, ip string
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.publishedIps[ipVersion] = ip
+}
+
+// Answers 401 to every activation made with `refusedJwt`, "" for none.
+func (self *testProvideExtenderOperator) setRefusedJwt(refusedJwt string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.refusedJwt = refusedJwt
 }
 
 func (self *testProvideExtenderOperator) setRefusal(refusal string) {
@@ -603,6 +621,10 @@ func (self *testProvideExtenderFixture) configureExtender(settings *deviceLocalE
 	settings.RequestTimeout = 20 * time.Second
 	settings.Now = self.clock.Now
 	settings.IpVersionSupported = func(ipVersion int) bool { return true }
+	settings.ConfigureActivator = func(activatorSettings *connect.ExtenderActivatorSettings) {
+		// the post a revocation owes goes at once, which is what a test here waits on
+		activatorSettings.RevokedPostJitter = -1
+	}
 }
 
 // The loopback form of a carrier bind address, so a test never binds a
@@ -615,34 +637,56 @@ func testLoopbackAddress(address string) string {
 	return net.JoinHostPort("127.0.0.1", port)
 }
 
-// One free tcp port on loopback, released for the caller to bind. Two calls
-// can return the same port: macOS draws ephemeral ports at random, and a port
-// released is free to draw again.
+// The ports the tests bind themselves: below the range the kernel picks from
+// for a bind to port 0 (10240 up on the nightly's host), so another process's
+// such bind cannot take a port between the check that it is free and the
+// test's bind.
+const (
+	testPortMin = 2048
+	testPortEnd = 10240
+)
+
+// The last port handed out, from a random start so processes side by side
+// rarely look at the same one.
+var testPortCursor = func() *atomic.Uint64 {
+	cursor := &atomic.Uint64{}
+	cursor.Store(uint64(mathrand.IntN(testPortEnd - testPortMin)))
+	return cursor
+}()
+
+// The next port that `bind` can take on loopback. Successive calls return
+// distinct ports.
+func testFreePort(t *testing.T, bind func(address string) (io.Closer, error)) int {
+	t.Helper()
+	for range testPortEnd - testPortMin {
+		port := testPortMin + int(testPortCursor.Add(1)%(testPortEnd-testPortMin))
+		if bound, err := bind(fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+			bound.Close()
+			return port
+		}
+	}
+	t.Fatal("no free port on loopback")
+	return 0
+}
+
+// One free tcp port on loopback.
 func testFreeTcpPort(t *testing.T) int {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	return listener.Addr().(*net.TCPAddr).Port
+	return testFreePort(t, func(address string) (io.Closer, error) {
+		return net.Listen("tcp", address)
+	})
 }
 
 // Free udp ports on loopback, distinct from each other, released for the
-// caller to bind. Every socket stays bound until all are drawn, since a port
-// released can be drawn again: a fixture that drew its quic and dns ports one
-// at a time could get one port for both, and its extender then refused to
-// listen with two udp carriers on one port.
+// caller to bind: a fixture whose quic and dns ports are one refuses to listen
+// with two udp carriers on one port.
 func testFreeUdpPorts(t *testing.T, count int) []int {
 	t.Helper()
 	ports := make([]int, 0, count)
 	for range count {
-		packetConn, err := net.ListenPacket("udp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer packetConn.Close()
-		ports = append(ports, packetConn.LocalAddr().(*net.UDPAddr).Port)
+		ports = append(ports, testFreePort(t, func(address string) (io.Closer, error) {
+			return net.ListenPacket("udp", address)
+		}))
 	}
 	return ports
 }
@@ -952,6 +996,50 @@ func TestDeviceLocalProviderExtenderReactivatesOnRevocation(t *testing.T) {
 	}
 }
 
+// Once the network removes this device's client the operator refuses its token: one post
+// hears so, and every loop of the role stops with it. A new token activates every family
+// at once.
+func TestDeviceLocalProviderExtenderStopsOnARefusedTokenUntilItChanges(t *testing.T) {
+	fixture := newTestProvideExtenderFixture(t, nil)
+	fixture.waitPass()
+	fixture.waitPost()
+	fixture.waitPost()
+	fixture.waitStatus("activated", func(status *ExtenderProvideStatus) bool {
+		return status.ActivatedV4 && status.ActivatedV6
+	})
+	provider := func() *deviceLocalProvider {
+		fixture.device.stateLock.Lock()
+		defer fixture.device.stateLock.Unlock()
+		return fixture.device.provider
+	}()
+
+	fixture.operator.setRefusedJwt("removed-client-token")
+	provider.SetByJwt("removed-client-token")
+	fixture.step(24 * time.Hour)
+	if post := fixture.waitPost(); post.byJwt != "removed-client-token" {
+		t.Fatalf("posted with %q", post.byJwt)
+	}
+	fixture.waitStatus("refused", func(status *ExtenderProvideStatus) bool {
+		return !status.ActivatedV4 && !status.ActivatedV6
+	})
+	if !provider.extenderTokenRefusal.Refused("removed-client-token", fixture.clock.Now()) {
+		t.Fatal("the role kept the operator's word to itself")
+	}
+	if posts := fixture.operator.postCount(4) + fixture.operator.postCount(6); posts != 3 {
+		t.Fatalf("posts = %d, expected the two that activated and the one refused", posts)
+	}
+
+	provider.SetByJwt("signed-in-again-token")
+	for range 2 {
+		if post := fixture.waitPost(); post.byJwt != "signed-in-again-token" {
+			t.Fatalf("posted with %q", post.byJwt)
+		}
+	}
+	fixture.waitStatus("activated again", func(status *ExtenderProvideStatus) bool {
+		return status.ActivatedV4 && status.ActivatedV6
+	})
+}
+
 // A revocation that stands, because the operator refuses the re-activation, is
 // what the status reports as revoked (F3, G3).
 func TestDeviceLocalProviderExtenderReportsARevokedKey(t *testing.T) {
@@ -1121,11 +1209,17 @@ func TestDeviceLocalProviderExtenderStatsFollowTheRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { listener.Close() })
+	// each connection the destination accepts: the role's forward dial
+	accepted := make(chan struct{}, 8)
 	go func() {
 		for {
 			conn, err := listener.Accept()
 			if err != nil {
 				return
+			}
+			select {
+			case accepted <- struct{}{}:
+			default:
 			}
 			go func() {
 				defer conn.Close()
@@ -1173,7 +1267,10 @@ func TestDeviceLocalProviderExtenderStatsFollowTheRelay(t *testing.T) {
 	// one relayed session: each chunk is answered before the next is sent, so
 	// a chunk is one read on each side, and the answer is written by the
 	// endpoint only after the relay counted the chunk, so every count has
-	// landed when the read returns
+	// landed when the read returns. The first chunk waits for the role's
+	// forward dial, which it makes once it has taken the stream over from its
+	// http server: a chunk that came before was split there, the server's
+	// background read holding its first byte, and relayed as two reads.
 	connectSettings := connect.DefaultConnectSettings()
 	connectSettings.ConnectTimeout = 10 * time.Second
 	connectSettings.TlsTimeout = 10 * time.Second
@@ -1202,6 +1299,11 @@ func TestDeviceLocalProviderExtenderStatsFollowTheRelay(t *testing.T) {
 	defer conn.Close()
 	if err := conn.SetDeadline(time.Now().Add(testingScaled(20 * time.Second))); err != nil {
 		t.Fatal(err)
+	}
+	select {
+	case <-accepted:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the role did not dial the destination")
 	}
 	ingressChunk := bytes.Repeat([]byte("i"), ingressChunkByteCount)
 	egressChunk := make([]byte, egressChunkByteCount)

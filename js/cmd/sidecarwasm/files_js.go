@@ -19,6 +19,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"syscall/js"
 
 	"github.com/urnetwork/sidecar"
@@ -112,11 +113,20 @@ func textToJs(text string) js.Value {
 	return js.ValueOf(text)
 }
 
+// A refusal of requestJson with the page Worker's code, its id repeated where it reads.
+func pageFilesRefusal(requestJson []byte, code string) []byte {
+	encoded, err := json.Marshal(&sidecarworker.Reply{Id: requestIdOf(string(requestJson)), Code: code})
+	if err != nil {
+		return []byte(`{"ok":false,"code":"failed"}`)
+	}
+	return encoded
+}
+
 // fileCall: the page host's answer to one request.
 func (self *pageWorker) fileCall(ctx context.Context, requestJson []byte, text js.Value) js.Value {
 	files := self.files()
 	if files == nil {
-		return pageFilesAnswer(&sidecar.FilePageAnswer{Reply: pageProgramsRefusal(requestJson, sidecarworker.CodeUnavailable)})
+		return pageFilesAnswer(&sidecar.FilePageAnswer{Reply: pageFilesRefusal(requestJson, sidecarworker.CodeUnavailable)})
 	}
 	switch text.Type() {
 	case js.TypeUndefined:
@@ -124,10 +134,10 @@ func (self *pageWorker) fileCall(ctx context.Context, requestJson []byte, text j
 	case js.TypeString:
 		// a UTF-16 unit is at least one byte of UTF-8. syscall/js reads no property of a primitive, only of its object
 		if files.host.TextByteCount() < js.Global().Get("Object").Invoke(text).Get("length").Int() {
-			return pageFilesAnswer(&sidecar.FilePageAnswer{Reply: pageProgramsRefusal(requestJson, sidecarworker.CodeTooLarge)})
+			return pageFilesAnswer(&sidecar.FilePageAnswer{Reply: pageFilesRefusal(requestJson, sidecarworker.CodeTooLarge)})
 		}
 		value := text.String()
 		return pageFilesAnswer(files.host.Handle(ctx, requestJson, &value))
 	}
-	return pageFilesAnswer(&sidecar.FilePageAnswer{Reply: pageProgramsRefusal(requestJson, sidecarworker.CodeInvalid)})
+	return pageFilesAnswer(&sidecar.FilePageAnswer{Reply: pageFilesRefusal(requestJson, sidecarworker.CodeInvalid)})
 }

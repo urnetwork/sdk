@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The closed user-preference catalog reuses existing per-space records. It is
 // not authentication, native tunnel intent, or a general storage registry.
 package sdk
@@ -531,6 +533,8 @@ func (self *DeviceLocal) changeBlockActionOverride(override *BlockActionOverride
 		if added != nil {
 			current = removeBlockActionOverrideRpc(current, added.OverrideId)
 			current = append(current, added)
+			// one rule per app, whoever writes (splitOneRulePerApp)
+			current = splitOneRulePerApp(current, added)
 		} else {
 			current = removeBlockActionOverrideRpc(current, id.toConnectId())
 		}

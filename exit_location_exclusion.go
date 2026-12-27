@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Excluded exit locations: places, such as a US state, that a user does not

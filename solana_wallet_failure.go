@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Why a Solana wallet sign-in failed, read the same way on every app.
 //
 // Signing in with a Solana wallet, or adding one as a sign-in method, reaches

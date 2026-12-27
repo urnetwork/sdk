@@ -1,12 +1,12 @@
 //go:build !ios_extension && !js
 
-// The invites a person accepted in this app and whose first device has yet to enroll (§7.5's invite block). An app
-// joins a Team in three steps, and may stop between any two: Team().AcceptInvite, SwitchNetwork to the Team, and the
-// EnrollWithDevice of the Team's own Sidecar. The link's client-only part, which that enrollment takes its anchor and
-// its join's MAC from, is in no server's hands, so the SDK carries the link itself: AcceptInvite keeps it in the app's
-// own secret store, EnrollWithDevice joins by it, and it is erased once the device is enrolled. The app does nothing
-// for it. The device then waits for the one who invited the person: DeviceAdmission answers the number the app shows
-// until it is let in, which both compare.
+// The invites a person accepted in this app and whose first device has yet to ask to be let in (§7.5's invite block). An
+// app joins a Team in steps, and may stop between any two: Team().AcceptInvite, SwitchNetwork to the Team, the
+// EnrollWithDevice of the Team's own Sidecar, and the asking (sidecar_team_ask_view_source.go). The link's client-only
+// part, which proves who asks, is in no server's hands, so the SDK carries the link itself: AcceptInvite keeps it in the
+// app's own secret store, the Team's device asks by it, and it is erased once the device asked, which keeps what it asks
+// with itself. The app does nothing for it. The device then waits for the one who invited the person: DeviceAdmission
+// answers the number the app shows until it is let in, which both compare.
 //
 // The store is the one the app gave NewSidecarLocal, the same for every network's Sidecar, and an app whose Sidecar is
 // a daemon's gives it by SetTeamJoinStore. The record is one item under one name, since a SidecarKeyStore lists none.
@@ -33,8 +33,7 @@ const sidecarTeamJoinsItemName = "urnetwork-sidecar-v1/team-joins"
 var sidecarTeamJoinsLock sync.Mutex
 
 type sidecarTeamJoinsSettings struct {
-	// How long an accepted invite waits for its device. The inviting device keeps the join secret for as long after the
-	// invite's end (member_invite_join.go's JoinAge), so nothing older could be verified.
+	// How long an accepted invite waits for its device: 30 days, past which nobody expects the device any more.
 	KeepTime time.Duration
 	// The most invites kept, the oldest dropped first.
 	MaxCount int
@@ -99,7 +98,7 @@ func (self *Sidecar) teamJoins() *sidecarTeamJoins {
 	return self.remoteTeamJoins
 }
 
-// Keeps the link by which userId's person joined networkId until their device enrolls, in place of an earlier one.
+// Keeps the link by which userId's person joined networkId until their device asks by it, in place of an earlier one.
 func (self *sidecarTeamJoins) keep(networkId connect.Id, userId string, invite string) error {
 	return self.update(func(joins []*sidecarTeamJoin) []*sidecarTeamJoin {
 		joins = append(withoutSidecarTeamJoin(joins, networkId, userId), &sidecarTeamJoin{
@@ -126,7 +125,7 @@ func (self *sidecarTeamJoins) inviteOf(networkId connect.Id, userId string) (str
 	return invite, err
 }
 
-// Erases userId's link to networkId: their device is enrolled.
+// Erases userId's link to networkId: their device asked by it, or is in.
 func (self *sidecarTeamJoins) erase(networkId connect.Id, userId string) error {
 	return self.update(func(joins []*sidecarTeamJoin) []*sidecarTeamJoin {
 		return withoutSidecarTeamJoin(joins, networkId, userId)
@@ -140,8 +139,7 @@ func withoutSidecarTeamJoin(joins []*sidecarTeamJoin, networkId connect.Id, user
 }
 
 // Reads the record without the invites kept too long, and writes what change makes of it where that differs from what
-// the store holds; one that holds no invite is deleted. A store that is locked or fails is an error, never no invite: a
-// device that enrolled without its own would trust the first network state a server shows it.
+// the store holds; one that holds no invite is deleted. A store that is locked or fails is an error, never no invite.
 func (self *sidecarTeamJoins) update(change func(joins []*sidecarTeamJoin) []*sidecarTeamJoin) error {
 	sidecarTeamJoinsLock.Lock()
 	defer sidecarTeamJoinsLock.Unlock()
@@ -190,25 +188,33 @@ func sidecarTeamJoinsError(status sidecar.SidecarKeyStoreStatus) error {
 	return fmt.Errorf("the team's invite: %w", sidecar.ErrSidecarStoreFailed)
 }
 
-// The invite a first enrollment in the network of deviceJwt joins by, "" for none, and what to do once it enrolled.
-func (self *Sidecar) teamJoinOf(deviceJwt string) (string, func(), error) {
-	networkId, ok := credentialNetworkId(deviceJwt)
-	joins := self.teamJoins()
-	if !ok || joins == nil {
-		return "", func() {}, nil
+// Keeps the link the person of this Team()'s sign-in joined networkId by until their device there asks by it, and says
+// whether it did.
+func (self *SidecarTeam) keepJoin(networkId *Id, link string) bool {
+	if networkId == nil || self.owner == nil {
+		return false
 	}
-	_, userId, _ := networkCredentialIdentity(deviceJwt)
-	invite, err := joins.inviteOf(networkId, userId)
-	if err != nil {
-		return "", nil, err
+	if own, ok := self.core.networkId(); ok && own == networkId.toConnectId() {
+		// this device is the team's already
+		return false
 	}
-	return invite, func() {
-		if invite != "" {
-			// one the store would not erase now goes at the next DeviceAdmission, and joins nothing again: a device joins
-			// once
-			joins.erase(networkId, userId)
-		}
-	}, nil
+	joins := self.owner.teamJoins()
+	_, userId, _ := networkCredentialIdentity(self.currentApiNetworkCredential())
+	return joins != nil && joins.keep(networkId.toConnectId(), userId, link) == nil
+}
+
+// The link by which this Sidecar's own person joined the team this device is of, "" for none.
+func (self *SidecarTeam) keptJoin() (string, error) {
+	networkId, ok := self.core.networkId()
+	if !ok || self.owner == nil {
+		return "", nil
+	}
+	joins := self.owner.teamJoins()
+	if joins == nil {
+		return "", nil
+	}
+	_, userId, _ := networkCredentialIdentity(self.currentApiNetworkCredential())
+	return joins.inviteOf(networkId, userId)
 }
 
 // The daemon's method ur login asks too. TestSidecarTeamRemoteAdmissionMatchesUr holds it and its bodies to ur's.
@@ -219,7 +225,7 @@ type sidecarControlLoginAdmissionParams struct {
 }
 
 // Where a device stands with its network's log: neither until it has read it.
-type sidecarTeamAdmission struct {
+type sidecarTeamOwnAdmission struct {
 	Admitted bool `json:"admitted"`
 	// The log does not admit it yet: the app shows safety_number's 60 digits, and whoever lets the device in finds the
 	// same on its item (SidecarApprovalItem.SafetyNumber).
@@ -231,11 +237,11 @@ type sidecarTeamAdmission struct {
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamLocalCore) deviceAdmission(ctx context.Context) (*sidecarTeamAdmission, error) {
+func (self *sidecarTeamLocalCore) deviceAdmission(ctx context.Context) (*sidecarTeamOwnAdmission, error) {
 	if self.local.Identity() == nil {
 		return nil, sidecar.ErrSidecarNoIdentity
 	}
-	admission := &sidecarTeamAdmission{Admitted: self.local.Admitted()}
+	admission := &sidecarTeamOwnAdmission{Admitted: self.local.Admitted()}
 	if follower := self.local.ConfigFollower(); !admission.Admitted && follower != nil && follower.AwaitsAdmission() {
 		number, err := self.local.SafetyNumber()
 		if err != nil {
@@ -254,12 +260,12 @@ func (self *sidecarTeamLocalCore) deviceAdmission(ctx context.Context) (*sidecar
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamRemoteCore) deviceAdmission(ctx context.Context) (*sidecarTeamAdmission, error) {
+func (self *sidecarTeamRemoteCore) deviceAdmission(ctx context.Context) (*sidecarTeamOwnAdmission, error) {
 	networkId, ok := self.networkId()
 	if !ok {
 		return nil, sidecar.ErrSidecarNoIdentity
 	}
-	admission := &sidecarTeamAdmission{}
+	admission := &sidecarTeamOwnAdmission{}
 	params := &sidecarControlLoginAdmissionParams{NetworkId: newId([16]byte(networkId))}
 	if err := self.remote.call(ctx, sidecarControlMethodLoginAdmission, params, false, admission); err != nil {
 		return nil, err
@@ -268,12 +274,12 @@ func (self *sidecarTeamRemoteCore) deviceAdmission(ctx context.Context) (*sideca
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamNoCore) deviceAdmission(ctx context.Context) (*sidecarTeamAdmission, error) {
+func (self *sidecarTeamNoCore) deviceAdmission(ctx context.Context) (*sidecarTeamOwnAdmission, error) {
 	return nil, errSidecarTeamNoCore
 }
 
-// Erases the link by which the person joined this device's own team, where an app that stopped between the device's
-// enrollment and the erasure left it. Best effort: the next call tries again.
+// Erases the link by which the person joined this device's own team, once the device asked by it or is in. Best effort:
+// the next call tries again.
 func (self *SidecarTeam) dropJoin() {
 	networkId, ok := self.core.networkId()
 	if !ok || self.owner == nil {
@@ -288,7 +294,7 @@ func (self *SidecarTeam) dropJoin() {
 // DeviceAdmission's answer.
 type sidecarTeamAdmissionAnswer struct {
 	sidecarTeamRefusal
-	sidecarTeamAdmission
+	sidecarTeamOwnAdmission
 }
 
 // Whether this device is in the team, and while it waits the safety number its person compares with what whoever lets
@@ -303,8 +309,10 @@ func (self *SidecarTeam) DeviceAdmission() (string, error) {
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
 		}
-		answer.sidecarTeamAdmission = *admission
-		self.dropJoin()
+		answer.sidecarTeamOwnAdmission = *admission
+		if admission.Admitted {
+			self.dropJoin()
+		}
 		// a read changes nothing, so it tells no listener
 		answer.Ok = true
 		return sidecarTeamJson(answer)

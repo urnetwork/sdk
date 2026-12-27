@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The Pro-ending notice (SubscriptionState.ProEnding), one rule for every app

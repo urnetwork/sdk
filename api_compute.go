@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The device's raw compute routes (DESIGN-COMPUTE §14.3, §48.9). Each
@@ -56,9 +58,15 @@ type ComputeApiError struct {
 	StatusCode   int
 	Code         string
 	RetryAfterMs int64
+	// For a purchase past a limit, the most that can be bought now; 0 when none
+	// was said.
+	MaxNanoUsd int64
 	// api takes the network owner's own sign-in in the refused client token's place
 	ownerSignIn bool
 }
+
+// See sidecarServerAnswer.
+func (self *ComputeApiError) serverAnswered() {}
 
 func (self *ComputeApiError) Error() string {
 	return fmt.Sprintf("compute api refused: %d %s", self.StatusCode, self.Code)
@@ -308,10 +316,23 @@ func (self *Api) ComputeAcceptTermsSync(args *ComputeApiArgs) (*ComputeApiResult
 	return self.ComputeAcceptTermsSyncWithContext(self.ctx, args)
 }
 
+// The credential of the person who is signed in: the network's, which an app keeps beside its device's client token, else
+// the one there is. The compute routes take a client token only from a device that Sidecar was set up on, and the pages
+// that ask with this one show without.
+func (self *Api) computePersonJwt() string {
+	if byJwt := self.networkCredential(); byJwt != "" {
+		return byJwt
+	}
+	return self.GetByJwt()
+}
+
 // One GET of a compute route, with the client's jwt, and with the owner's own sign-in where api asks for that in its
 // place (api_compute_sign_in.go).
 func (self *Api) computeApiGet(ctx context.Context, requestUrl string) (*ComputeApiResult, error) {
-	byJwt := self.GetByJwt()
+	return self.computeApiGetAs(ctx, requestUrl, self.GetByJwt())
+}
+
+func (self *Api) computeApiGetAs(ctx context.Context, requestUrl string, byJwt string) (*ComputeApiResult, error) {
 	body, err := self.getHttpGetRaw()(ctx, requestUrl, byJwt)
 	result, err := computeApiResultOf(body, err)
 	if session := self.computeSignInFor(ctx, byJwt, err); session != nil {
@@ -322,6 +343,10 @@ func (self *Api) computeApiGet(ctx context.Context, requestUrl string) (*Compute
 
 // One POST of a compute route, args's JSON object as its body, its credential as computeApiGet's.
 func (self *Api) computeApiPost(ctx context.Context, requestUrl string, args *ComputeApiArgs) (*ComputeApiResult, error) {
+	return self.computeApiPostAs(ctx, requestUrl, args, self.GetByJwt())
+}
+
+func (self *Api) computeApiPostAs(ctx context.Context, requestUrl string, args *ComputeApiArgs, byJwt string) (*ComputeApiResult, error) {
 	requestBody := []byte("{}")
 	if args != nil && args.Json != "" {
 		requestBody = bytes.TrimSpace([]byte(args.Json))
@@ -329,7 +354,6 @@ func (self *Api) computeApiPost(ctx context.Context, requestUrl string, args *Co
 			return nil, ErrComputeApiArgs
 		}
 	}
-	byJwt := self.GetByJwt()
 	body, err := self.getHttpPostRaw()(ctx, requestUrl, requestBody, byJwt)
 	result, err := computeApiResultOf(body, err)
 	if session := self.computeSignInFor(ctx, byJwt, err); session != nil {
@@ -346,11 +370,13 @@ func computeApiResultOf(body []byte, err error) (*ComputeApiResult, error) {
 			refusal := struct {
 				Code         string `json:"code"`
 				RetryAfterMs int64  `json:"retry_after_ms"`
+				MaxNanoUsd   int64  `json:"max_nano_usd"`
 				OwnerSignIn  bool   `json:"owner_sign_in"`
 			}{}
 			if json.Unmarshal(statusErr.Body, &refusal) == nil && refusal.Code != "" {
 				return nil, &ComputeApiError{
-					StatusCode: statusErr.StatusCode, Code: refusal.Code, RetryAfterMs: max(refusal.RetryAfterMs, 0), ownerSignIn: refusal.OwnerSignIn,
+					StatusCode: statusErr.StatusCode, Code: refusal.Code, RetryAfterMs: max(refusal.RetryAfterMs, 0),
+					MaxNanoUsd: max(refusal.MaxNanoUsd, 0), ownerSignIn: refusal.OwnerSignIn,
 				}
 			}
 		}

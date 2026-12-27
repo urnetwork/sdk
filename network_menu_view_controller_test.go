@@ -171,6 +171,7 @@ func testingNetworkMenuClientToken(t *testing.T, clientId *Id) string {
 	t.Helper()
 	clientToken, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, gojwt.MapClaims{
 		"network_id": NewId().String(),
+		"user_id":    credentialTestUserId,
 		"client_id":  clientId.String(),
 	}).SignedString([]byte("synthetic-network-menu-key"))
 	if err != nil {

@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -10,26 +10,12 @@ import (
 	// "fmt"
 	"math"
 	mathrand "math/rand/v2"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/connect"
-)
-
-type ConnectionStatus = string
-
-const (
-	Disconnected   string = "DISCONNECTED"
-	Connecting     string = "CONNECTING"
-	DestinationSet string = "DESTINATION_SET"
-	Connected      string = "CONNECTED"
-	// ConnectFailed is the window honesty layer's terminal outcome: the
-	// connect window hit its outcome deadline twice with zero providers Added
-	// (WindowExpandEvent.Failed / WindowStatus.Failed). The app renders a
-	// failure state with a Retry; the session itself is still standing, so a
-	// provider that lands later flips this back to Connecting/Connected.
-	ConnectFailed string = "CONNECT_FAILED"
 )
 
 // The values of LocationMatch.Match: whether the providers in use are in the
@@ -140,6 +126,7 @@ type ConnectViewController struct {
 	closed    bool
 
 	connectLocationChangedSub Sub
+	connectLocationRead       openingRead
 
 	// this is set when the client is connected
 	connected        bool
@@ -172,27 +159,35 @@ type ConnectViewController struct {
 
 	// The device's notice that the selected location has no post-quantum
 	// exits, mirrored (connect_view_controller_post_quantum.go): the last value
-	// the device gave, whether a listener call has given one yet, the device's
-	// post-quantum setting as known off, and the notice the listeners last
+	// the device gave and its opening read, the device's post-quantum setting
+	// as known off and its opening read, and the notice the listeners last
 	// heard.
-	devicePostQuantumUnavailable      *PostQuantumUnavailable
-	devicePostQuantumUnavailableHeard bool
-	postQuantumEncryptionOff          bool
-	notifiedPostQuantumUnavailable    *PostQuantumUnavailable
-	performanceProfileChangedSub      Sub
-	postQuantumUnavailableChangedSub  Sub
-	postQuantumUnavailableListeners   *connect.CallbackList[PostQuantumUnavailableListener]
+	devicePostQuantumUnavailable     *PostQuantumUnavailable
+	devicePostQuantumUnavailableRead openingRead
+	postQuantumEncryptionOff         bool
+	postQuantumEncryptionRead        openingRead
+	notifiedPostQuantumUnavailable   *PostQuantumUnavailable
+	performanceProfileChangedSub     Sub
+	postQuantumUnavailableChangedSub Sub
+	postQuantumUnavailableListeners  *connect.CallbackList[PostQuantumUnavailableListener]
 
 	// The device's kill switch (route local off), mirrored for the kill
 	// switch notice (connect_view_controller_kill_switch.go): the last value
 	// the device gave, off until it gives one, so the zero value is the
-	// default; whether a listener call has given one yet; and the notice the
-	// listeners last heard.
+	// default; its opening read; and the notice the listeners last heard.
 	killSwitch                      bool
-	routeLocalHeard                 bool
+	routeLocalRead                  openingRead
 	notifiedKillSwitchNoticeVisible bool
 	routeLocalChangedSub            Sub
 	killSwitchNoticeListeners       *connect.CallbackList[KillSwitchNoticeListener]
+
+	// The app's system stop (vpn_system_stop.go), for the system stop notice
+	// (connect_view_controller_system_stop.go), which also hides the kill
+	// switch notice: the value the app last set, and the notice the listeners
+	// last heard.
+	systemStopped                   bool
+	notifiedSystemStopNoticeVisible bool
+	systemStopNoticeListeners       *connect.CallbackList[SystemStopNoticeListener]
 
 	// The connect screen's snapshot (connect_view_controller_snapshot.go):
 	// the tunables, the degrade hold's clock (time.Now, a manual clock in
@@ -255,6 +250,7 @@ func newConnectViewControllerWithSettings(
 
 		postQuantumUnavailableListeners: connect.NewCallbackList[PostQuantumUnavailableListener](),
 		killSwitchNoticeListeners:       connect.NewCallbackList[KillSwitchNoticeListener](),
+		systemStopNoticeListeners:       connect.NewCallbackList[SystemStopNoticeListener](),
 
 		settings:          settings,
 		nowFunc:           nowFunc,
@@ -273,11 +269,11 @@ func newConnectViewControllerWithSettings(
 	// the device's notice that the selection has no post-quantum exits
 	vc.listenToPostQuantumUnavailable()
 
-	connectedLocation := device.GetConnectLocation()
-	vc.ConnectLocationChanged(connectedLocation)
-
-	if connectedLocation == nil {
-		vc.setSelectedLocation(device.GetDefaultLocation())
+	// a change that lands during the read arrives through the listener, and a
+	// listener's value wins over a read made before it
+	vc.setConnectLocation(device.GetConnectLocation(), false)
+	if vc.GetSelectedLocation() == nil {
+		vc.selectDefaultLocation(device.GetDefaultLocation())
 	}
 	// the kill switch notice, once the status above describes the device
 	vc.listenToKillSwitch()
@@ -290,12 +286,23 @@ func newConnectViewControllerWithSettings(
 
 // ConnectLocationChangeListener
 func (self *ConnectViewController) ConnectLocationChanged(location *ConnectLocation) {
+	self.setConnectLocation(location, true)
+}
+
+// Takes the device's connect location, from the listener or from the opening
+// read.
+func (self *ConnectViewController) setConnectLocation(location *ConnectLocation, heard bool) {
+	applies := false
 	retainRemoteGrid := false
 	selectedLocationChanged := false
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 
+		applies = self.connectLocationRead.applies(heard)
+		if !applies {
+			return
+		}
 		if location == nil {
 			self.connected = false
 			self.updateSnapshotWithLock()
@@ -330,6 +337,9 @@ func (self *ConnectViewController) ConnectLocationChanged(location *ConnectLocat
 		selectedLocationChanged = true
 		self.updateSnapshotWithLock()
 	}()
+	if !applies {
+		return
+	}
 	// before the device's contract status for the new destination reaches
 	// the gate
 	self.reportStartGate()
@@ -404,7 +414,7 @@ func (self *ConnectViewController) setConnectionStatus(status ConnectionStatus) 
 }
 
 // Every change of connectionStatus calls this once the change is made, so the
-// kill switch notice follows each one.
+// kill switch and system stop notices follow each one.
 func (self *ConnectViewController) connectionStatusChanged() {
 	for _, listener := range self.connectionStatusListeners.Get() {
 		connect.HandleError(func() {
@@ -412,6 +422,7 @@ func (self *ConnectViewController) connectionStatusChanged() {
 		})
 	}
 	self.killSwitchNoticeUpdated()
+	self.systemStopNoticeUpdated()
 }
 
 func (self *ConnectViewController) AddConnectionStatusListener(listener ConnectionStatusListener) Sub {
@@ -456,12 +467,21 @@ func (self *ConnectViewController) AddSelectedLocationListener(listener Selected
 	})
 }
 
-func (self *ConnectViewController) setSelectedLocation(location *ConnectLocation) {
+// Selects the default location of a controller that opened with no location to
+// show, unless a connection has selected one since.
+func (self *ConnectViewController) selectDefaultLocation(location *ConnectLocation) {
+	selected := false
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		self.selectedLocation = location
+		if self.selectedLocation == nil {
+			self.selectedLocation = location
+			selected = true
+		}
 	}()
+	if !selected {
+		return
+	}
 	self.selectedLocationChanged(location)
 	self.postQuantumUnavailableUpdated()
 }
@@ -1012,6 +1032,8 @@ type ConnectGrid struct {
 
 	windowTargetSize  int
 	windowCurrentSize int
+	// the status the last window event computed, for the log
+	loggedConnectionStatus ConnectionStatus
 
 	windowSub func()
 	// the monitor this grid listens to; the run loop periodically reconciles
@@ -1092,6 +1114,9 @@ func (self *ConnectGrid) GetProviderGridPointByClientId(clientId *Id) *ProviderG
 	return &copyPoint
 }
 
+// The points are a set, listed in client id order, so the same points always
+// list the same: an app that compares two readings, or draws the points in the
+// order listed, sees only what changed.
 func (self *ConnectGrid) GetProviderGridPointList() *ProviderGridPointList {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -1102,6 +1127,12 @@ func (self *ConnectGrid) GetProviderGridPointList() *ProviderGridPointList {
 		copyProviderGridPoint := *providerGridPoint
 		providerGridPointList.Add(&copyProviderGridPoint)
 	}
+	// in client id order, sorted in the list itself: the order allocates
+	// nothing beside the list (a sorted copy of the map's keys made a keys
+	// slice and its iterator on every call)
+	slices.SortFunc(providerGridPointList.values, func(a *ProviderGridPoint, b *ProviderGridPoint) int {
+		return a.ClientId.Cmp(b.ClientId)
+	})
 	return providerGridPointList
 }
 
@@ -1380,37 +1411,6 @@ func (self *ConnectGrid) resize() {
 	self.gridPoints = gridPoints
 }
 
-// gridConnectionStatus is the status shown for a connected grid.
-//
-// A window is Connected when it reaches its minimum size. The minimum (4 for
-// the mobile quality window, 2 for a quality or speed profile) is not capped by
-// the number of providers the selected location has, so in a location with
-// fewer providers than the minimum the window can never be satisfied, and the
-// status stayed Connecting with every provider of the location already active.
-// When the active providers cover the location's provider count, there is no
-// provider left to connect to, and the status is Connected.
-// A location without a provider count (best available, a group, a client id)
-// relies on the window minimum alone.
-func gridConnectionStatus(
-	minSatisfied bool,
-	failed bool,
-	activeProviderCount int,
-	locationProviderCount int32,
-) ConnectionStatus {
-	// the satisfied cases, the rule the device's post-quantum notice also
-	// reads (connectionSatisfied)
-	if connectionSatisfied(minSatisfied, activeProviderCount, locationProviderCount) {
-		return Connected
-	}
-	if failed {
-		// the window honesty layer's terminal outcome: zero Added past
-		// both deadlines. Checked after the satisfied cases so a recovered
-		// window's satisfied state always wins.
-		return ConnectFailed
-	}
-	return Connecting
-}
-
 // connect.MonitorEventFunction
 func (self *ConnectGrid) windowMonitorEventCallback(windowExpandEvent *connect.WindowExpandEvent, providerEvents map[connect.Id]*connect.ProviderEvent, reset bool) {
 	// D2 generation gate: once the user has issued a disconnect (or a new
@@ -1594,16 +1594,22 @@ func (self *ConnectGrid) windowMonitorEventCallback(windowExpandEvent *connect.W
 			locationProviderCount,
 		)
 
-		deviceLog(self.connectViewController.device).Infof(
-			"[grid]%d->%d(%t) points=%d %s (w=%t, p=%t)\n",
-			self.windowCurrentSize,
-			self.windowTargetSize,
-			windowExpandEvent.MinSatisfied,
-			len(self.providerGridPoints),
-			connectionStatus,
-			windowSizeChanged,
-			providerGridPointChanged,
-		)
+		// A window moves a point for every candidate it tries, so only the
+		// window's size and the status are logged by default.
+		connectionStatusChanged := self.loggedConnectionStatus != connectionStatus
+		self.loggedConnectionStatus = connectionStatus
+		if log := deviceLog(self.connectViewController.device); windowSizeChanged || connectionStatusChanged || log.V(1).Enabled() {
+			log.Infof(
+				"[grid]%d->%d(%t) points=%d %s (w=%t, p=%t)\n",
+				self.windowCurrentSize,
+				self.windowTargetSize,
+				windowExpandEvent.MinSatisfied,
+				len(self.providerGridPoints),
+				connectionStatus,
+				windowSizeChanged,
+				providerGridPointChanged,
+			)
+		}
 	}()
 
 	if done {

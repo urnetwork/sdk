@@ -5,6 +5,7 @@ package sdk
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -21,6 +22,28 @@ func NewSidecarLocalWithCoreSettingsForTest(t testing.TB, space *NetworkSpace, k
 	return traceWithReturnError(func() (*Sidecar, error) {
 		return newSidecarLocal(context.Background(), space, keyStore, presenceSigner, settings,
 			&sidecarLocalOptions{adjustCoreSettings: adjust})
+	})
+}
+
+// NewSidecarLocalWithMailForTest opens a native app whose mail runs with the settings that mail makes, as a host that
+// receives mail for its network sets it. A test binary asks no public resolver, so a test whose app sends or receives
+// internet mail names its own there.
+func NewSidecarLocalWithMailForTest(t testing.TB, space *NetworkSpace, keyStore SidecarKeyStore,
+	presenceSigner SidecarPresenceSigner, settings *SidecarSettings, mail func() *sidecar.MailSettings) (*Sidecar, error) {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarLocalWithMailForTest runs only in a test binary")
+	}
+	component := func(ctx context.Context, local *sidecar.Sidecar, settings *SidecarSettings) (sidecar.SidecarComponent, error) {
+		// the first call makes the client on these settings, and the app's own then answers it
+		if _, err := local.MailWith(mail()); err != nil {
+			return nil, fmt.Errorf("%w: %w", errSidecarComponentNotEnrolled, err)
+		}
+		return newSidecarMailComponent(ctx, local, settings)
+	}
+	return traceWithReturnError(func() (*Sidecar, error) {
+		return newSidecarLocal(context.Background(), space, keyStore, presenceSigner, settings,
+			&sidecarLocalOptions{componentFactories: map[string]sidecarComponentFactory{SidecarComponentMail: component}})
 	})
 }
 

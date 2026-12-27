@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_network_change.go -- the network changes the host reports, as events

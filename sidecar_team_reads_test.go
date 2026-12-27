@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -55,12 +56,24 @@ func newTeamReadFixture(t *testing.T, owner *Sidecar, api *Api) *SidecarTeam {
 // Its status fixture reports the actual hosted enrollment and generation.
 func newTeamReadDaemon(t *testing.T, local *Sidecar) *Sidecar {
 	t.Helper()
+	method := sidecar.DaemonTeamReadScopeMethod()
+	if method.Confirm || !method.Network || method.Name != "team.read.scope" {
+		t.Fatal("incorrect read gate")
+	}
+	return newTestEnrolledDaemon(t, local, method)
+}
+
+// An app over a daemon that has local's core and these methods beside its status.
+func newTestEnrolledDaemon(t *testing.T, local *Sidecar, methods ...*sidecar.DaemonMethod) *Sidecar {
+	t.Helper()
 	core := local.Core()
 	identity := core.Identity()
 	socket := testRemoteSocketPath(t)
 	daemon, err := sidecar.NewDaemon(t.Context(), &sidecar.DaemonSettings{
 		Instance: "default", StateDirectory: filepath.Join(t.TempDir(), "state"), SocketPath: socket,
 		Local: sidecar.DefaultSidecarSettings().LocalSettings, Version: testRemoteDaemonVersion, Log: sidecar.NewNoopLogger(),
+		// a handler that keeps its params fails in every test here
+		EndedParamsFill: 0xff,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -78,12 +91,10 @@ func newTeamReadDaemon(t *testing.T, local *Sidecar) *Sidecar {
 		}}); err != nil {
 		t.Fatal(err)
 	}
-	method := sidecar.DaemonTeamReadScopeMethod()
-	if method.Confirm || !method.Network || method.Name != "team.read.scope" {
-		t.Fatal("incorrect read gate")
-	}
-	if err := daemon.RegisterMethod(method); err != nil {
-		t.Fatal(err)
+	for _, method := range methods {
+		if err := daemon.RegisterMethod(method); err != nil {
+			t.Fatal(err)
+		}
 	}
 	done := make(chan struct{})
 	go func() { defer close(done); _ = daemon.Run() }()
@@ -192,7 +203,7 @@ func TestSidecarTeamReadsThroughRegisteredDaemon(t *testing.T) {
 			return []byte(`{"limits":{"tier":"team"}}`), nil
 		case "/network/dns":
 			return []byte(`{"custom_domains":[{"domain":"verified.example","acme_challenge_target":"target.example"}]}`), nil
-		case "/network/members", "/network/clients", "/network/auth-keys", "/network/oauth-clients":
+		case "/network/members", "/network/clients", "/network/auth-keys", "/network/oauth-clients", "/network/member-invite-joins":
 			return []byte("{}"), nil
 		default:
 			t.Error("unexpected Team GET")
@@ -311,6 +322,27 @@ func TestSidecarTeamReadsValidateSettings(t *testing.T) {
 		if json.Unmarshal([]byte(test.input), &result) != nil || result.project(state) != test.valid || (state.Seats != nil) != test.valid {
 			t.Fatal("malformed settings became facts or disabled settings were lost")
 		}
+	}
+}
+
+// The settings say which provider is used, for how many days its sign-ins last,
+// and whom a removed one left outside.
+func TestSidecarTeamReadsSignInSettings(t *testing.T) {
+	body := `{"idp":{"connected":true,"sso_required":true,"access_days":7,"providers":[{"idp_id":"` + teamTestIdpId + `","issuer":"https://idp.example","client_id":"a","client_auth":"client_secret","used":true}]},
+		"late_members":[{"member_id":"` + teamTestOtherMemberId + `","email":"kim@team-test.example","role":"member","reauth_deadline":"2026-12-01T10:00:00Z"}],"more_late_members":true,
+		"scim":{"enabled":false},"domains":[],"seats":{"paid":0,"used":0}}`
+	result, state := teamReadSettings{}, &sidecarTeamState{}
+	if err := json.Unmarshal([]byte(body), &result); err != nil || !result.project(state) {
+		t.Fatalf("the settings were not read: %v", err)
+	}
+	facts := sidecarTeamSignInFactsOf(state)
+	want := []SidecarTeamLatePerson{{MemberId: teamTestOtherMemberId, Email: "kim@team-test.example", RoleId: SidecarTeamRoleMember, EndMillis: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC).UnixMilli()}}
+	if facts.accessDays != 7 || !facts.moreLate || !reflect.DeepEqual(facts.late, want) || len(facts.providers) != 1 || !facts.providers[0].Used || !facts.providers[0].CanRenew {
+		t.Fatalf("the facts are %+v", facts)
+	}
+	malformed := teamReadSettings{}
+	if json.Unmarshal([]byte(strings.Replace(body, `"reauth_deadline":"2026-12-01T10:00:00Z"`, `"reauth_deadline":null`, 1)), &malformed) != nil || malformed.project(&sidecarTeamState{}) {
+		t.Fatal("somebody outside with no date was read")
 	}
 }
 
@@ -642,18 +674,30 @@ func TestSidecarTeamReadsLocalStaleStateKeepsOrdinaryParts(t *testing.T) {
 	stale("a new Api")
 }
 
-// The daemon method the sdk calls is the one sidecar names and ur daemon registers.
-func TestSidecarTeamReadScopeMethodMatchesUr(t *testing.T) {
-	if sidecar.DaemonMethodTeamReadScope != sidecarControlMethodTeamReadScope ||
-		sidecar.DaemonTeamReadScopeMethod().Name != sidecarControlMethodTeamReadScope {
-		t.Fatalf("the sdk calls %q, sidecar names %q", sidecarControlMethodTeamReadScope, sidecar.DaemonMethodTeamReadScope)
-	}
+// The daemon methods the sdk calls are the ones sidecar names and ur daemon registers.
+func TestSidecarTeamReadMethodsMatchUr(t *testing.T) {
 	source, err := os.ReadFile(filepath.Join("..", "sidecar", "cli", "cmd_team_read.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(source), "urDaemonMethodExtensions = append(urDaemonMethodExtensions") ||
-		!strings.Contains(string(source), "sidecar.DaemonTeamReadScopeMethod()") {
-		t.Fatal("ur daemon does not register the team read scope method")
+	for _, method := range []struct {
+		called, named string
+		method        *sidecar.DaemonMethod
+		constructor   string
+	}{
+		{sidecarControlMethodTeamReadScope, sidecar.DaemonMethodTeamReadScope, sidecar.DaemonTeamReadScopeMethod(), "sidecar.DaemonTeamReadScopeMethod()"},
+		{sidecarControlMethodTeamReadRoles, sidecar.DaemonMethodTeamReadRoles, sidecar.DaemonTeamReadRolesMethod(), "sidecar.DaemonTeamReadRolesMethod()"},
+		{sidecarControlMethodTeamReadWait, sidecar.DaemonMethodTeamReadWait, sidecar.DaemonTeamReadWaitMethod(), "sidecar.DaemonTeamReadWaitMethod()"},
+	} {
+		if method.called != method.named || method.method.Name != method.named {
+			t.Fatalf("the sdk calls %q, sidecar names %q and serves %q", method.called, method.named, method.method.Name)
+		}
+		if !strings.Contains(string(source), "urDaemonMethodExtensions = append(urDaemonMethodExtensions") ||
+			!strings.Contains(string(source), method.constructor) {
+			t.Fatalf("ur daemon does not register %s", method.named)
+		}
+	}
+	if sidecarTeamReadRoleCount != sidecar.DaemonTeamReadRoleCount {
+		t.Fatalf("the sdk asks for %d roles in one call, the daemon answers %d", sidecarTeamReadRoleCount, sidecar.DaemonTeamReadRoleCount)
 	}
 }

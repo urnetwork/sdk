@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's Block Wizard (§15.9.2, §18.5). List wrappers expose the same
 // ordered cards, subjects and reasons to native apps and the JSON ABI.
@@ -68,6 +68,10 @@ type SidecarBlockEntry struct {
 	// Set only for the website alternative that the person must open themselves.
 	UnsubscribeUrl string `json:"unsubscribe_url,omitempty"`
 	SubscribeUrl   string `json:"subscribe_url,omitempty"`
+	// The person's rule that made the decision, which blocks nobody. Empty for their own.
+	RuleId string `json:"rule_id,omitempty"`
+	// Whether the person keeps this list from the rule.
+	Kept bool `json:"kept,omitempty"`
 }
 
 // Decisions in descending time order.
@@ -299,7 +303,7 @@ func (self *SidecarMail) GetBlockHistory(callback SidecarBlockHistoryCallback) {
 			}
 			answer := &SidecarBlockHistory{Ok: true, Version: self.nextBlockVersion(), Oldest: NewSidecarBlockCardList(), Entries: NewSidecarBlockEntryList(), Count: reply.History.Count}
 			for _, entry := range reply.History.Entries {
-				answer.Entries.Add(&SidecarBlockEntry{Card: sidecarBlockCardOf(entry.Card), State: entry.State, Time: entry.Time, SubscribeUrl: entry.SubscribeUrl, UnsubscribeUrl: entry.UnsubscribeUrl, Failure: entry.Failure})
+				answer.Entries.Add(&SidecarBlockEntry{Card: sidecarBlockCardOf(entry.Card), State: entry.State, Time: entry.Time, SubscribeUrl: entry.SubscribeUrl, UnsubscribeUrl: entry.UnsubscribeUrl, Failure: entry.Failure, RuleId: entry.RuleId, Kept: entry.Kept})
 			}
 			for index := answer.Entries.Len() - 1; index >= 0 && answer.Oldest.Len() < 3; index-- {
 				entry := answer.Entries.Get(index)

@@ -43,7 +43,7 @@ func TestAuthLogoutEventBindingPreservesOriginAndCause(t *testing.T) {
 		"using AuthLogoutEventListener = std::function<void(int64_t generation, std::string cause)>;",
 		"Sub addAuthLogoutEventListener(AuthLogoutEventListener listener) const;",
 		"bool isAuthLogoutCurrent(int64_t generation) const;",
-		"inline void retained_auth_logout_event(void* user_data, int64_t generation, const char* cause)",
+		"URNETWORK_SDK_INLINE void retained_auth_logout_event(void* user_data, int64_t generation, const char* cause)",
 		"urnet_api_is_auth_logout_current(handle(), generation)",
 	} {
 		if !strings.Contains(string(cpp), expected) {

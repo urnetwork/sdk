@@ -5,6 +5,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -17,15 +18,17 @@ import (
 // raises.
 type testMailReadBackend struct {
 	*testMailBackend
-	readLock   sync.Mutex
-	page       *sidecar.MailInboxPage
-	message    *sidecar.MailInboxRead
-	counts     *sidecar.MailInboxUnread
-	statusOf   *sidecarMailStatus
-	readErr    error
-	flagErr    error
-	requests   []*sidecarMailListRequest
-	reads      []sidecar.MailMessageRef
+	readLock sync.Mutex
+	page     *sidecar.MailInboxPage
+	message  *sidecar.MailInboxRead
+	counts   *sidecar.MailInboxUnread
+	statusOf *sidecarMailStatus
+	readErr  error
+	flagErr  error
+	requests []*sidecarMailListRequest
+	reads    []sidecar.MailMessageRef
+	// each head read, and whether as withheld
+	heads      []bool
 	flagRefs   [][]sidecar.MailMessageRef
 	flagged    []*sidecar.MailInboxFlags
 	unreadRead int
@@ -99,6 +102,16 @@ func (self *testMailReadBackend) readMessage(ctx context.Context, ref sidecar.Ma
 	return self.message, self.readErr
 }
 
+func (self *testMailReadBackend) readMessageHead(ctx context.Context, ref sidecar.MailMessageRef, withholdSignIn bool) (*sidecar.MailInboxMessage, error) {
+	self.readLock.Lock()
+	defer self.readLock.Unlock()
+	self.heads = append(self.heads, withholdSignIn)
+	if self.readErr != nil || self.message == nil {
+		return nil, self.readErr
+	}
+	return &self.message.MailInboxMessage, nil
+}
+
 func (self *testMailReadBackend) unread(ctx context.Context) (*sidecar.MailInboxUnread, error) {
 	self.readLock.Lock()
 	defer self.readLock.Unlock()
@@ -108,6 +121,27 @@ func (self *testMailReadBackend) unread(ctx context.Context) (*sidecar.MailInbox
 	}
 	copied := *self.counts
 	return &copied, nil
+}
+
+// It has no HTML and no picture.
+func (self *testMailReadBackend) readSent(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailSentMessage, error) {
+	return &sidecar.MailSentMessage{}, nil
+}
+
+func (self *testMailReadBackend) readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error) {
+	return nil, sidecar.ErrMailSentPicture
+}
+
+func (self *testMailReadBackend) loadSentPictures(ctx context.Context, ref sidecar.MailMessageRef) (sidecar.Id, error) {
+	return sidecar.Id{}, sidecar.ErrMailSentPicturesOff
+}
+
+func (self *testMailReadBackend) readLoadedPicture(ctx context.Context, ref sidecar.MailMessageRef, load sidecar.Id, number int) (*sidecar.MailSentImage, error) {
+	return nil, sidecar.ErrMailSentPicture
+}
+
+func (self *testMailReadBackend) readSentFile(ctx context.Context, ref sidecar.MailMessageRef, number int, out io.Writer) error {
+	return sidecar.ErrMailClientInvalid
 }
 
 func (self *testMailReadBackend) searchMessages(ctx context.Context, request *sidecarMailSearchRequest) (*sidecar.MailSearchPage, error) {
@@ -198,6 +232,9 @@ type testMailInboxDecoded struct {
 	Messages   []*sidecar.MailInboxMessage `json:"messages"`
 	NextCursor string                      `json:"next_cursor"`
 	Unreadable int                         `json:"unreadable"`
+	Waiting    []*sidecar.MailInboxMessage `json:"waiting"`
+	// what a page says of more
+	WaitingMore bool `json:"waiting_more"`
 }
 
 // What decodes one answer in t, taking a call's two results as they come.

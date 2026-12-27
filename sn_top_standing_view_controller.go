@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // Shares the authenticated Protocol leaderboard standing across a device's
 // screens. A single worker owns the read cadence and listener delivery.

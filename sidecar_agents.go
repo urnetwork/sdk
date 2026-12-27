@@ -20,6 +20,10 @@
 //	Graph(requestJson)     {"retired", "agent"}: the agent graph (§20.8): nodes, launch and conversation edges, retired
 //	                       agents only when asked, and with agent its summaries, each a version, and its threads; built
 //	                       on the device, no request beyond EVS's sync; remote: agents.graph with untrusted include
+//	End(name)              the person ends an agent of this device for good (§20.5): {"name", "stopped", "retired",
+//	                       "error_id"}, error_id a SidecarAgentEnd* value for an agent that has no key here. The person's
+//	                       act alone, once they said yes in the app: no tool of an agent's reaches it, and the daemon
+//	                       refuses an agent's shell; remote: agents.revoke, confirmed
 //	AddListener(listener)  each new message of the member's threads as the thread_message JSON (OnThreadMessage), a
 //	                       local notification's payload for a message to the person's me or one of the member's agents,
 //	                       whose sender and subject the device read itself, never a push (OnNotification), and a change
@@ -31,7 +35,7 @@
 // The screens it serves (DESIGN-UI.md's Bot tab): T5, the agents' feed (List's agents with their state, host and
 // harness; AddListener's messages, status changes and summaries; Broadcast for the chat to all, Send for a mention);
 // T6, @mention (List's state, host and task); T8, an agent (Graph with agent: its card, model, summaries, threads and
-// the agents it started; Send for Message). T8's IP, email address and public TLS names, and its runs (CTXH's
+// the agents it started; Send for Message, End for End agent, offered where SidecarAgentSnapshot.CanEnd is). T8's IP, email address and public TLS names, and its runs (CTXH's
 // SidecarHarness.Runs), are not this surface's yet.
 //
 // Nothing here runs in the VPN extension. Safe for concurrent use.
@@ -113,6 +117,8 @@ const (
 	sidecarControlMethodAgentsInbox = "agents.inbox"
 	sidecarControlMethodAgentsGraph = "agents.graph"
 	sidecarControlMethodAgentsWatch = "agents.watch"
+	// takes the person's confirmed act alone
+	sidecarControlMethodAgentsEnd = "agents.revoke"
 )
 
 // The untrusted word the person's view asks with: every text, since it feeds no model.
@@ -156,6 +162,11 @@ type sidecarControlAgentsGraphParams struct {
 	Untrusted string `json:"untrusted,omitempty"`
 }
 
+type sidecarControlAgentsEndParams struct {
+	Network string `json:"network,omitempty"`
+	Name    string `json:"name,omitempty"`
+}
+
 type sidecarControlAgentsWatchParams struct {
 	Network   string `json:"network,omitempty"`
 	Cursor    string `json:"cursor,omitempty"`
@@ -181,6 +192,12 @@ type sidecarControlAgentsWatchReply struct {
 type sidecarAgentsSendReply struct {
 	*sidecar.AgentSendToolResult
 	Person bool `json:"person"`
+}
+
+// What End answers: what the core did, or why there was nothing to end.
+type sidecarAgentsEndReply struct {
+	*sidecar.AgentEnd
+	ErrorId string `json:"error_id"`
 }
 
 // Send's request.
@@ -256,7 +273,7 @@ func sidecarAgentsJson(value any, err error) (string, error) {
 func (self *SidecarAgents) remoteJson(remote sidecarBackend, method string, params any, confirmed bool) (string, error) {
 	var result json.RawMessage
 	if err := remote.call(self.ctx(), method, params, confirmed, &result); err != nil {
-		return "", err
+		return "", sidecarRemoteKnown(err, sidecar.ErrAgentCardAbsent)
 	}
 	return string(result), nil
 }
@@ -333,6 +350,35 @@ func (self *SidecarAgents) send(args *sidecar.AgentPersonSendArgs) (string, erro
 		return "", err
 	}
 	return sidecarAgentsJson(&sidecarAgentsSendReply{AgentSendToolResult: result, Person: true}, nil)
+}
+
+// Ends the agent of the name on this device for good, JSON out (see the file header). Only for a person who said yes to
+// it. An agent that isn't on this device, the person's own among them, is no error: error_id says so, and nothing
+// happened.
+func (self *SidecarAgents) End(name string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		end, err := self.end(name)
+		if errors.Is(err, sidecar.ErrAgentNotHere) {
+			return sidecarAgentsJson(&sidecarAgentsEndReply{AgentEnd: &sidecar.AgentEnd{Name: sidecar.AgentName(name)}, ErrorId: SidecarAgentEndNotHere}, nil)
+		}
+		return sidecarAgentsJson(&sidecarAgentsEndReply{AgentEnd: end}, err)
+	})
+}
+
+// End on either backend: sidecar.ErrAgentNotHere for an agent that isn't on this device.
+func (self *SidecarAgents) end(name string) (*sidecar.AgentEnd, error) {
+	switch {
+	case self.args.local != nil:
+		return self.args.local.EndAgent(self.ctx(), name)
+	case self.args.remote != nil:
+		end := &sidecar.AgentEnd{}
+		params := &sidecarControlAgentsEndParams{Network: sidecarSupportNetwork(self.args.remote), Name: name}
+		if err := self.args.remote.call(self.ctx(), sidecarControlMethodAgentsEnd, params, true, end); err != nil {
+			return nil, sidecarRemoteKnown(err, sidecar.ErrAgentNotHere)
+		}
+		return end, nil
+	}
+	return nil, errSidecarAgentsNoCore
 }
 
 // The person's threads, or one, JSON in and out (sidecar.AgentPersonInbox).
@@ -544,6 +590,10 @@ func (self *SidecarAgents) watchRemote(ctx context.Context, remote sidecarBacken
 		cancel()
 		if err != nil {
 			failureCount += 1
+			if sidecarStartOfRefusal(err) != sidecarStartNone {
+				// it starts still, and answers once it has
+				failureCount = 1
+			}
 			continue
 		}
 		failureCount = 0

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
@@ -106,6 +108,7 @@ var deviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"GetControlIpFamilyStatus":                           (*DeviceLocalRpc).GetControlIpFamilyStatus,
 		"GetDefaultLocation":                                 (*DeviceLocalRpc).GetDefaultLocation,
 		"GetDestinationExits":                                (*DeviceLocalRpc).GetDestinationExits,
+		"GetDeviceStats":                                     (*DeviceLocalRpc).GetDeviceStats,
 		"GetDnsBlockedCount":                                 (*DeviceLocalRpc).GetDnsBlockedCount,
 		"GetDnsLookups":                                      (*DeviceLocalRpc).GetDnsLookups,
 		"GetDnsResolverSettings":                             (*DeviceLocalRpc).GetDnsResolverSettings,
@@ -152,7 +155,6 @@ var deviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"GetRouteLocal":                                      (*DeviceLocalRpc).GetRouteLocal,
 		"GetShouldShowRatingDialog":                          (*DeviceLocalRpc).GetShouldShowRatingDialog,
 		"GetSnClientKey":                                     (*DeviceLocalRpc).GetSnClientKey,
-		"GetStats":                                           (*DeviceLocalRpc).GetStats,
 		"GetSupportsExtenderPin":                             (*DeviceLocalRpc).GetSupportsExtenderPin,
 		"GetTransportDelay":                                  (*DeviceLocalRpc).GetTransportDelay,
 		"GetTransportSettings":                               (*DeviceLocalRpc).GetTransportSettings,
@@ -161,6 +163,7 @@ var deviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"GetWindowStatus":                                    (*DeviceLocalRpc).GetWindowStatus,
 		"HttpGetRaw":                                         (*DeviceLocalRpc).HttpGetRaw,
 		"HttpPostRaw":                                        (*DeviceLocalRpc).HttpPostRaw,
+		"HttpPostRawChunked":                                 (*DeviceLocalRpc).HttpPostRawChunked,
 		"IngressSecurityPolicyReasons":                       (*DeviceLocalRpc).IngressSecurityPolicyReasons,
 		"IngressSecurityPolicyStats":                         (*DeviceLocalRpc).IngressSecurityPolicyStats,
 		"InitProvideSecretKeys":                              (*DeviceLocalRpc).InitProvideSecretKeys,
@@ -290,6 +293,7 @@ var deviceRemoteRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"AllowForegroundChanged":                (*DeviceRemoteRpc).AllowForegroundChanged,
 		"BlockActionOverridesChanged":           (*DeviceRemoteRpc).BlockActionOverridesChanged,
 		"BlockActionWindowChanged":              (*DeviceRemoteRpc).BlockActionWindowChanged,
+		"BlockActionWindowDeltaChanged":         (*DeviceRemoteRpc).BlockActionWindowDeltaChanged,
 		"BlockStatsChanged":                     (*DeviceRemoteRpc).BlockStatsChanged,
 		"BlockerEnabledChanged":                 (*DeviceRemoteRpc).BlockerEnabledChanged,
 		"CanPromptIntroFunnelChanged":           (*DeviceRemoteRpc).CanPromptIntroFunnelChanged,
@@ -302,6 +306,7 @@ var deviceRemoteRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"ContractStatusChanged":                 (*DeviceRemoteRpc).ContractStatusChanged,
 		"DefaultLocationChanged":                (*DeviceRemoteRpc).DefaultLocationChanged,
 		"DnsLookupWindowChanged":                (*DeviceRemoteRpc).DnsLookupWindowChanged,
+		"DnsLookupWindowDeltaChanged":           (*DeviceRemoteRpc).DnsLookupWindowDeltaChanged,
 		"DnsResolverSettingsChanged":            (*DeviceRemoteRpc).DnsResolverSettingsChanged,
 		"DnsResolverStatusChanged":              (*DeviceRemoteRpc).DnsResolverStatusChanged,
 		"EgressContractDetailsChanged":          (*DeviceRemoteRpc).EgressContractDetailsChanged,
@@ -311,7 +316,9 @@ var deviceRemoteRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"HotspotProxyDeviceEvents":              (*DeviceRemoteRpc).HotspotProxyDeviceEvents,
 		"HotspotProxyDevicesChanged":            (*DeviceRemoteRpc).HotspotProxyDevicesChanged,
 		"HotspotProxyStatusChanged":             (*DeviceRemoteRpc).HotspotProxyStatusChanged,
+		"HttpRequestChunk":                      (*DeviceRemoteRpc).HttpRequestChunk,
 		"HttpResponse":                          (*DeviceRemoteRpc).HttpResponse,
+		"HttpResponseChunk":                     (*DeviceRemoteRpc).HttpResponseChunk,
 		"IngressContractDetailsChanged":         (*DeviceRemoteRpc).IngressContractDetailsChanged,
 		"IngressContractStatsChanged":           (*DeviceRemoteRpc).IngressContractStatsChanged,
 		"NetworkPeersChanged":                   (*DeviceRemoteRpc).NetworkPeersChanged,

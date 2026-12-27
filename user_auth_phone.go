@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The login's email or phone number field, checked the same way on every app
 // before it is sent (apple#193, android#298).
 //

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // A paired auth observation and conditional cleanup use the existing API and
 // LocalState owners. Native request/selection admission remains with callers.
 package sdk
@@ -139,7 +141,7 @@ func (self *NetworkSpace) ResetLocalStateIfCurrent(snapshot *LocalAuthStateSnaps
 			if api.byJwt != "" {
 				tokenManager = api.tokenManager
 			}
-			api.byJwt = ""
+			api.setByJwtWithLock("")
 			// Reset ends the whole sign-in, including the separate credential
 			// selected for admin calls and its outstanding renewal generation.
 			api.setLoginNetworkByJwtWithLock("")

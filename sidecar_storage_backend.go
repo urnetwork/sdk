@@ -7,8 +7,9 @@
 //	        StorageExport and StorageImport over a directory the core opens. A refusal is the core's own
 //	        (StorageActRefusal), its code and words unchanged
 //	remote  ur daemon's storage methods (§5.8), named here since a mobile build links none of the daemon's code, and
-//	        held to the root's by sidecar_storage_remote_test.go. storage.status, storage.cache, storage.keep,
-//	        storage.export and storage.migrations go plain; storage.cap, storage.designate, storage.import, storage.migrate,
+//	        held to the root's by sidecar_storage_remote_test.go. storage.status, storage.cache, storage.keep_offline,
+//	        storage.export, storage.migrations and storage.look_for_team go plain; storage.go_on_without, storage.cap,
+//	        storage.designate, storage.import, storage.migrate,
 //	        storage.pause, storage.resume, storage.pair and storage.unpair go confirmed. A reply's refusal,
 //	        {refusal: {code, message}}, is the answer; a daemon's rpc error is the call's
 //
@@ -22,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -29,25 +31,29 @@ import (
 
 // The daemon's storage methods (daemon_storage*.go), as their owners name them.
 const (
-	sidecarControlMethodStorageStatus       = "storage.status"
-	sidecarControlMethodStorageCache        = "storage.cache"
-	sidecarControlMethodStorageKeep         = "storage.keep"
-	sidecarControlMethodStorageCap          = "storage.cap"
-	sidecarControlMethodStorageDesignate    = "storage.designate"
-	sidecarControlMethodStorageExport       = "storage.export"
-	sidecarControlMethodStorageImport       = "storage.import"
-	sidecarControlMethodStorageLeftExport   = "storage.left.export"
-	sidecarControlMethodStorageMigrations   = "storage.migrations"
-	sidecarControlMethodStorageMigrate      = "storage.migrate"
-	sidecarControlMethodStoragePause        = "storage.pause"
-	sidecarControlMethodStorageResume       = "storage.resume"
-	sidecarControlMethodStoragePairings     = "storage.pairings"
-	sidecarControlMethodStoragePair         = "storage.pair"
-	sidecarControlMethodStoragePairBegin    = "storage.pair.begin"
-	sidecarControlMethodStoragePairFinish   = "storage.pair.finish"
-	sidecarControlMethodStorageUnpair       = "storage.unpair"
-	sidecarControlMethodStorageUnpairBegin  = "storage.unpair.begin"
-	sidecarControlMethodStorageUnpairFinish = "storage.unpair.finish"
+	sidecarControlMethodStorageStatus        = "storage.status"
+	sidecarControlMethodStorageCache         = "storage.cache"
+	sidecarControlMethodStorageCap           = "storage.cap"
+	sidecarControlMethodStorageDesignate     = "storage.designate"
+	sidecarControlMethodStorageExport        = "storage.export"
+	sidecarControlMethodStorageImport        = "storage.import"
+	sidecarControlMethodStorageLeftExport    = "storage.left.export"
+	sidecarControlMethodStorageMigrations    = "storage.migrations"
+	sidecarControlMethodStorageMigrate       = "storage.migrate"
+	sidecarControlMethodStoragePause         = "storage.pause"
+	sidecarControlMethodStorageResume        = "storage.resume"
+	sidecarControlMethodStorageLookForTeam   = "storage.look_for_team"
+	sidecarControlMethodStorageGoOnWithout   = "storage.go_on_without"
+	sidecarControlMethodStorageAnswerGone    = "storage.answer_removed_device"
+	sidecarControlMethodStoragePauseSession  = "storage.pause_session"
+	sidecarControlMethodStorageApproveSecond = "storage.approve_second"
+	sidecarControlMethodStoragePairings      = "storage.pairings"
+	sidecarControlMethodStoragePair          = "storage.pair"
+	sidecarControlMethodStoragePairBegin     = "storage.pair.begin"
+	sidecarControlMethodStoragePairFinish    = "storage.pair.finish"
+	sidecarControlMethodStorageUnpair        = "storage.unpair"
+	sidecarControlMethodStorageUnpairBegin   = "storage.unpair.begin"
+	sidecarControlMethodStorageUnpairFinish  = "storage.unpair.finish"
 )
 
 // A refusal as a reply carries it.
@@ -76,17 +82,12 @@ type sidecarControlStorageCacheParams struct {
 	ByteCount int64  `json:"byte_count,omitempty"`
 }
 
-// storage.keep's params, and what its keep says.
-type sidecarControlStorageKeepParams struct {
+// storage.keep_offline's params: no keep asks alone.
+type sidecarControlStorageKeepOfflineParams struct {
 	Network string `json:"network,omitempty"`
 	RepoId  string `json:"repo_id"`
-	Keep    string `json:"keep,omitempty"`
+	Keep    *bool  `json:"keep,omitempty"`
 }
-
-const (
-	sidecarControlStorageKeepOn  = "on"
-	sidecarControlStorageKeepOff = "off"
-)
 
 // storage.cap's params.
 type sidecarControlStorageCapParams struct {
@@ -122,8 +123,8 @@ type sidecarControlStorageReply struct {
 	Refusal *sidecarControlStorageRefusal `json:"refusal,omitempty"`
 	// storage.status alone: this device is an Owner's (QD-1877), which the bar reads (sidecar_storage_bar.go).
 	OwnerDevice bool `json:"owner_device,omitempty"`
-	// storage.keep alone: the device keeps the repo offline.
-	KeptOffline bool `json:"kept_offline,omitempty"`
+	// storage.status and storage.keep_offline: the repos that the device keeps offline.
+	KeptOffline []string `json:"kept_offline,omitempty"`
 }
 
 // The status, or the refusal, or errSidecarStorageReply for neither.
@@ -170,37 +171,9 @@ type sidecarControlStorageLeftReply struct {
 
 // The core in this process.
 type sidecarStorageLocalBackend struct {
-	local *sidecar.Sidecar
-	// Admits an act that writes the state directory or reads the store, which the Sidecar's Close joins.
-	beginWork func() (func(), bool)
-	// The migrations' acts, each a job that ends with the Sidecar.
-	jobs *sidecar.StorageMigrationJobs
-}
-
-// The core's refusal of err as the sdk's, the error unchanged where it is no refusal.
-func sidecarStorageLocalErr(err error) error {
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, sidecar.ErrStorageChoice) || errors.Is(err, sidecar.ErrStorageMigrateParams) {
-		return &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: err.Error()}
-	}
-	if refusal := sidecar.StorageActRefusal(err); refusal != nil {
-		return &sidecarStorageRefusal{code: refusal.Code, message: refusal.Message}
-	}
-	return err
-}
-
-// Runs act as local work, or answers errSidecarStorageClosed once the Sidecar closed.
-func (self *sidecarStorageLocalBackend) work(act func() error) error {
-	if self.beginWork != nil {
-		end, ok := self.beginWork()
-		if !ok {
-			return errSidecarStorageClosed
-		}
-		defer end()
-	}
-	return act()
+	sidecarStorageMoveRunner
+	// how a computer's app asks the person to unlock it for a pairing's match; nil, or answers nil, on a phone
+	unlocker func() sidecarApprovalUnlocker
 }
 
 // See sidecarStorageBackend.
@@ -268,7 +241,7 @@ func (self *sidecarStorageLocalBackend) setStoreIndexer(ctx context.Context, sid
 			return err
 		}
 		return self.local.DesignateStoreHolder(ctx, sidecarCoreIdOf(sidecarId), sidecarCoreIdOf(enclaveId), sidecar.SidecarActConfirmed,
-			sidecarPresenceCheckOf(signer))
+			sidecarActCheckOf(signer, SidecarPresenceActStoreIndexer, ""))
 	})
 	if err != nil {
 		return nil, sidecarStorageLocalErr(err)
@@ -385,24 +358,15 @@ func (self *sidecarStorageLocalBackend) exportLeft(ctx context.Context, dir stri
 		if err != nil {
 			return sidecarStorageLocalErr(err)
 		}
-		left = sidecarStorageLeftOf(exported)
+		left = sidecarStorageLeftExportOf(exported)
 		return nil
 	})
 	return left, err
 }
 
 // What the app hears of the core's export.
-func sidecarStorageLeftOf(exported *sidecar.StorageLeftExport) sidecarStorageLeft {
+func sidecarStorageLeftExportOf(exported *sidecar.StorageLeftExport) sidecarStorageLeft {
 	return sidecarStorageLeft{dir: exported.Dir, unwritten: exported.UnwrittenCount}
-}
-
-// The core's id of id, nil for nil.
-func sidecarCoreIdOf(id *Id) *sidecar.Id {
-	if id == nil {
-		return nil
-	}
-	coreId := sidecar.Id(id.id)
-	return &coreId
 }
 
 // The store's modes, as the status names them.
@@ -455,21 +419,15 @@ func (self *sidecarStorageRemoteBackend) setCache(ctx context.Context, choice st
 
 // See sidecarStorageBackend.
 func (self *sidecarStorageRemoteBackend) keepOffline(ctx context.Context, repoId *Id, keep *bool) (bool, error) {
-	params := &sidecarControlStorageKeepParams{Network: self.network(), RepoId: repoId.String()}
-	if keep != nil {
-		params.Keep = sidecarControlStorageKeepOff
-		if *keep {
-			params.Keep = sidecarControlStorageKeepOn
-		}
-	}
+	params := &sidecarControlStorageKeepOfflineParams{Network: self.network(), RepoId: repoId.String(), Keep: keep}
 	reply := &sidecarControlStorageReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodStorageKeep, params, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarMethodStorageKeepOffline, params, false, reply); err != nil {
 		return false, err
 	}
 	if _, err := reply.answer(); err != nil {
 		return false, err
 	}
-	return reply.KeptOffline, nil
+	return slices.Contains(reply.KeptOffline, params.RepoId), nil
 }
 
 // See sidecarStorageBackend: no daemon holds a phone's switch.

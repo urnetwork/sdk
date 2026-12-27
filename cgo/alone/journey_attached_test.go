@@ -1,0 +1,87 @@
+//go:build sidecar_alone
+
+package alone
+
+// journey_attached_test.go -- an agent that works on another computer of the person's, seen from this app (DESIGN-UI.md T2;
+// INTEGRATION.md BOT-5), and a task for a session that is open in the person's own harness (T19 to T22, BOT-6) while none is.
+
+import (
+	"strings"
+	"testing"
+)
+
+// The person's Bot works on their computer with ur. This app shows the computer, the agent there by its name, and whether it
+// works, without the app having begun any of it.
+func TestJourneySeesAnAgentOnAnotherComputer(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.Pay(Compute)
+		app.SetUp()
+		app.AwaitOnline()
+		app.world.credit(t, app.NetworkId, 5*usd)
+		app.AcceptTiers()
+		computer := app.Beside("ur")
+		computer.SignIn(app)
+		app.LetIn(computer, computer.AwaitWaiting())
+		computer.AwaitOnline()
+
+		bot := computer.NewBot(privateModel)
+		bot.Script(turn{After: "say", Text: "The tests pass.", Hold: true})
+		bot.Say("Run the tests.")
+		app.awaitAgentThere(computer, bot.name, "working")
+		app.world.letGo(t, bot.talk)
+		bot.AwaitReply("The tests pass.")
+		bot.AwaitIdle()
+		app.awaitAgentThere(computer, bot.name, "idle")
+	})
+}
+
+// Harnesses: the agent name on computer, once it is as status says.
+func (self *App) awaitAgentThere(computer *App, name string, status string) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.awaitUr("the agent "+name+" "+status, func() bool {
+			shown, err := self.ur.enter(self.t.Context(), nil, "harness", "ls", "--device="+computer.sidecarId(), "--live")
+			return err == nil && strings.Contains(shown, name) && strings.Contains(shown, status)
+		})
+		return
+	}
+	page := self.Open("Harnesses")
+	defer page.Close()
+	page.Await("the agent "+name+" "+status, func(page Snapshot) bool {
+		for _, row := range page.List("rows") {
+			if agent := row.Row("agents", "name", name); row.Text("kind") == "device" && agent != nil {
+				return agent.Text("status") == status
+			}
+		}
+		return false
+	})
+}
+
+// With no session open anywhere, a task for one goes nowhere, and the app says why.
+func TestJourneySendsATaskWithNoSessionOpen(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.Pay(Pro)
+		app.SetUp()
+		app.AwaitOnline()
+		app.AcceptTiers()
+		if app.ur != nil {
+			if shown, err := app.ur.enter(t.Context(), nil, "run", "--model=opus", "Fix the flaky test."); err == nil {
+				t.Errorf("ur sends a task to a session that nobody opened: %s", shown)
+			}
+			return
+		}
+		page := app.Open("AttachedRuns")
+		defer page.Close()
+		page.Await("the runs", func(page Snapshot) bool {
+			return page.Text("read.state") == "content" || page.Text("read.state") == "empty"
+		})
+		page.Act("Send", "", "opus", "", "auto", "Fix the flaky test.")
+		page.Await("that no session is open", func(page Snapshot) bool { return page.Text("send.step") == "no_session" })
+		page.Act("CancelSend")
+		if shown := page.Await("an end of it", func(page Snapshot) bool { return page.Text("send.step") == "" }); shown.Number("run_count") != 0 {
+			t.Errorf("%s has a run of a task that went nowhere: %s", app.Name, shown)
+		}
+	})
+}

@@ -240,7 +240,7 @@ func TestLogSpecialFileSectionStartsOnALine(t *testing.T) {
 		{carriedByteCount: 8, want: "cccc\n"},
 		{carriedByteCount: 3, want: ""},
 	} {
-		section, err := logSpecialFileSection(strings.NewReader(content), int64(len(content)), c.carriedByteCount)
+		section, err := logSpecialFileSection(strings.NewReader(content), int64(len(content)), c.carriedByteCount, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

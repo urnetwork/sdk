@@ -1,4 +1,4 @@
-//go:build ios || android || js
+//go:build (ios || android || js) && !sidecar_page
 
 package sdk
 
@@ -61,6 +61,10 @@ func (self *deviceLocalExtender) setMeasurementsEnabled(measurementsEnabled bool
 // No role, so nothing to ask the router for (connect EXTENDER.md S10).
 func (self *deviceLocalExtender) portMappingEnabled() bool {
 	return false
+}
+
+// No role, so no activation to tell.
+func (self *deviceLocalExtender) tokenChanged() {
 }
 
 // No role, so no key to replace (C2c).

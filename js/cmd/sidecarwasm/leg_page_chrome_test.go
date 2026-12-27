@@ -1,6 +1,7 @@
 //go:build sidecar_tls_group_chrome && (darwin || linux) && !ios && !android
 
-// Runs the sidecar_page leg's TestPageWorkerReadsTheGroupInAPage (leg_page_js_test.go) in a page of a headless Chrome
+// Runs the sidecar_page leg's TestPageFetchesOnlyFromSitesWithAKnownAuthority (leg_page_roots_js_test.go) and
+// TestPageWorkerReadsTheGroupInAPage (leg_page_js_test.go) in a page of a headless Chrome
 // on loopback, where the browser's own TLS negotiates with three fake apis: one offering every group Go's TLS offers,
 // X25519MLKEM768 first, one offering X25519 alone, and one that names its group without listing it in
 // Access-Control-Expose-Headers. Each answers its connection's group in Sidecar-Tls-Group, as the lb does, and records
@@ -153,7 +154,8 @@ func (self *testChromeApi) sentRequests() []*testChromeSent {
 	return append([]*testChromeSent{}, self.sent...)
 }
 
-// The page leg's gate in Chrome (the file's comment): enroll goes on with the api offering X25519MLKEM768, its first
+// What a browser's page has of its own, in Chrome. The authorities of the web: the program's own test says it all. The
+// leg's gate (the file's comment): enroll goes on with the api offering X25519MLKEM768, its first
 // request the probe, carrying no token, and the bind after it; it answers update_browser with the api offering X25519
 // alone and unavailable with the api hiding its group, each of which is sent the probe and nothing else.
 func TestPageWorkerReadsTheGroupInChrome(t *testing.T) {
@@ -180,7 +182,7 @@ func TestPageWorkerReadsTheGroupInChrome(t *testing.T) {
 	older := startTestChromeApi(t, []tls.CurveID{tls.X25519}, true)
 	hidden := startTestChromeApi(t, nil, false)
 	config, err := json.Marshal(map[string]any{
-		"args": []string{"-test.run=^TestPageWorkerReadsTheGroupInAPage$", "-test.v", "-test.count=1", "-test.timeout=5m"},
+		"args": []string{"-test.run=^(TestPageFetchesOnlyFromSitesWithAKnownAuthority|TestPageWorkerReadsTheGroupInAPage)$", "-test.v", "-test.count=1", "-test.timeout=5m"},
 		"env": map[string]string{
 			// the page Worker's loader's (test/sidecarwasm_harness.mjs)
 			"GODEBUG":                      "gcstoptheworld=1",
@@ -266,8 +268,10 @@ func TestPageWorkerReadsTheGroupInChrome(t *testing.T) {
 		t.Fatalf("the page did not report: %v\n%s", ctx.Err(), &browserOutput)
 	}
 	t.Logf("the page's program:\n%s", reading.Output)
-	if reading.ExitCode != 0 || !strings.Contains(reading.Output, "--- PASS: TestPageWorkerReadsTheGroupInAPage") {
-		t.Fatalf("the page's program exited %d", reading.ExitCode)
+	for _, name := range []string{"TestPageFetchesOnlyFromSitesWithAKnownAuthority", "TestPageWorkerReadsTheGroupInAPage"} {
+		if reading.ExitCode != 0 || !strings.Contains(reading.Output, "--- PASS: "+name) {
+			t.Fatalf("the page's program exited %d, or %s didn't pass", reading.ExitCode, name)
+		}
 	}
 	if !strings.Contains(reading.UserAgent, "Chrome/") {
 		t.Fatalf("the page ran in %q", reading.UserAgent)

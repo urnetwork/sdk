@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Device startup prepares without changing the serving session. Final commit
 // serializes auth mutations only; API request reads never wait for disk I/O.
 package sdk

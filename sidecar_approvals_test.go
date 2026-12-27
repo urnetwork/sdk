@@ -50,6 +50,8 @@ type testApprovalsAuthority struct {
 	capable    bool
 	suspended  map[sidecar.Id]bool
 	liveKeys   []*bridge.KeyRow
+	// the live keys of the other devices
+	otherKeys  map[sidecar.Id][]*bridge.KeyRow
 	registered map[sidecar.Id][]*bridge.KeyRow
 	covered    map[bridge.SignedType]bool
 	entryTimes map[uint64]time.Time
@@ -131,7 +133,7 @@ func (self *testApprovalsAuthority) LiveKeys(sidecarId sidecar.Id) []*bridge.Key
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if sidecarId != self.ownId {
-		return nil
+		return slices.Clone(self.otherKeys[sidecarId])
 	}
 	return slices.Clone(self.liveKeys)
 }
@@ -271,7 +273,7 @@ func newTestApprovalsSidecar(t *testing.T, signer SidecarPresenceSigner) (*Sidec
 	deviceApi.SetByJwt(dpopTestClientToken(t))
 	settings := DefaultSidecarSettings()
 	settings.StateDir = world.stateDir
-	local, err := newSidecarLocal(context.Background(), world.space, world.keyStore, signer, settings, &sidecarLocalOptions{
+	local, err := newTestSidecarLocal(context.Background(), world.space, world.keyStore, signer, settings, &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.ApiUrl = httpServer.URL
 			settings.PlatformUrl = "wss://127.0.0.1:1"
@@ -611,6 +613,7 @@ func TestEveryPendingKindMaps(t *testing.T) {
 		ids[kind] = sidecar.NewId()
 	}
 	requestId, workerId, memberId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	runId, agentId := sidecar.NewId(), sidecar.NewId()
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
 		case sidecarControlMethodApprovalsList:
@@ -630,12 +633,13 @@ func TestEveryPendingKindMaps(t *testing.T) {
 			return map[string]any{
 				"admission_count": 90, "admission_cap": 100, "presence": true,
 				"members": []map[string]any{{"member_id": memberId, "workers": []map[string]any{{
-					"sidecar_id": workerId, "admitted_at": 7, "admitted_time_ms": 1700000000000, "last_change_ms": 1700000001000, "signatures": 2,
+					"sidecar_id": workerId, "admitted_at": 7, "admitted_time_ms": int64(1700000000000), "last_change_ms": int64(1700000001000), "signatures": 2,
 				}}}},
 			}, nil, true
 		case sidecarControlMethodApprovalsAppRequests:
 			return map[string]any{"items": []map[string]any{
-				{"approval_id": requestId, "entry_id": sidecar.NewId(), "sidecar_id": workerId, "kind": "dns_set", "template": true, "text": "request: dns_set",
+				{"approval_id": requestId, "request_sha256": testShownSha256, "entry_id": sidecar.NewId(), "sidecar_id": workerId, "run_id": runId, "agent_id": agentId, "tainted": true,
+					"kind": "dns_set", "template": true, "text": "request: dns_set",
 					"channel": "device", "decisions": []string{"approve", "deny"}},
 				{"entry_id": sidecar.NewId(), "refused": "the request's bytes do not check", "decisions": []string{}},
 			}}, nil, true
@@ -683,7 +687,8 @@ func TestEveryPendingKindMaps(t *testing.T) {
 	request := testApprovalItem(pending, newId([16]byte(requestId)))
 	if request == nil || request.Kind != SidecarApprovalKindRequest || request.Action != "dns_set" || !request.Template ||
 		request.Channel != "device" || request.Text == "" || !request.Decisions.Contains(SidecarDecisionApprove) ||
-		request.SidecarId == nil || sidecar.Id(request.SidecarId.id) != workerId {
+		request.SidecarId == nil || sidecar.Id(request.SidecarId.id) != workerId || !request.Tainted ||
+		request.RunId == nil || sidecar.Id(request.RunId.id) != runId || request.AgentId == nil || sidecar.Id(request.AgentId.id) != agentId {
 		t.Fatalf("the request: %+v", request)
 	}
 	refusedCount := 0
@@ -715,12 +720,13 @@ func TestEveryPendingKindMaps(t *testing.T) {
 	renderedId, requesterId := sidecar.NewId(), sidecar.NewId()
 	rendered := sidecarRequestItemOf(&sidecar.SidecarRequestItem{
 		ApprovalId: renderedId,
-		Render:     &sidecar.ApprovalRender{ApprovalId: renderedId, KindName: "mail_send", Template: true, RequesterSidecarId: requesterId, Summary: "agent words"},
-		Channel:    protocol.ApprovalChannel_APPROVAL_CHANNEL_PRESENCE,
-		Decisions:  []string{sidecar.SidecarDecisionApprove, sidecar.SidecarDecisionDeny},
+		Render: &sidecar.ApprovalRender{ApprovalId: renderedId, KindName: "mail_send", Template: true, RequesterSidecarId: requesterId, Summary: "agent words",
+			RunId: runId, Tainted: true},
+		Channel:   protocol.ApprovalChannel_APPROVAL_CHANNEL_PRESENCE,
+		Decisions: []string{sidecar.SidecarDecisionApprove, sidecar.SidecarDecisionDeny},
 	})
 	if sidecar.Id(rendered.ApprovalId.id) != renderedId || rendered.Action != "mail_send" || !rendered.Template || rendered.Channel != "presence" ||
-		sidecar.Id(rendered.SidecarId.id) != requesterId || !strings.Contains(rendered.Text, "untrusted text") || rendered.Decisions.Len() != 2 {
+		sidecar.Id(rendered.SidecarId.id) != requesterId || sidecar.Id(rendered.RunId.id) != runId || rendered.AgentId != nil || !rendered.Tainted || !strings.Contains(rendered.Text, "untrusted text") || rendered.Decisions.Len() != 2 {
 		t.Errorf("a rendered request: %+v", rendered)
 	}
 	shownRefused := sidecarRequestItemOf(&sidecar.SidecarRequestItem{Refused: "does not check", Decisions: []string{}})
@@ -730,15 +736,19 @@ func TestEveryPendingKindMaps(t *testing.T) {
 
 	// the core's access request
 	accessId, repoId := sidecar.NewId(), sidecar.NewId()
-	access := sidecarAccessItemOf(&sidecar.DirectoryRequestStub{
+	accessItems := sidecarAccessItemsOf([]*sidecarDirectoryAsked{nil, {}, {Stub: &sidecar.DirectoryRequestStub{
 		RequestId: accessId.String(), TargetKind: SidecarAccessTargetRepo, Target: repoId.String(), Access: SidecarAccessReader,
 		State: "pending", Decidable: true,
-	})
-	if access == nil || access.Kind != SidecarApprovalKindAccessRequest || sidecar.Id(access.ApprovalId.id) != accessId ||
+	}}})
+	if len(accessItems) != 1 {
+		t.Fatalf("%d access requests", len(accessItems))
+	}
+	access := accessItems[0]
+	if access.Kind != SidecarApprovalKindAccessRequest || sidecar.Id(access.ApprovalId.id) != accessId ||
 		access.AccessRequest == nil || sidecar.Id(access.AccessRequest.RepoId.id) != repoId || access.Decisions.Len() != 2 {
 		t.Errorf("an access request: %+v", access)
 	}
-	if sidecarAccessItemOf(&sidecar.DirectoryRequestStub{RequestId: accessId.String(), Decidable: false}) != nil {
+	if len(sidecarAccessItemsOf([]*sidecarDirectoryAsked{{Stub: &sidecar.DirectoryRequestStub{RequestId: accessId.String(), Decidable: false}}})) != 0 {
 		t.Error("an access request this device does not decide is listed")
 	}
 
@@ -841,7 +851,7 @@ func TestDecideRemoteGoesConfirmed(t *testing.T) {
 		case sidecarControlMethodApprovalsList:
 			return map[string]any{"items": []map[string]any{{"approval_id": authorityId, "kind": "recovery_window", "decisions": []string{"approve", "deny"}}}}, nil, true
 		case sidecarControlMethodApprovalsAppRequests:
-			return map[string]any{"items": []map[string]any{{"approval_id": requestId, "entry_id": sidecar.NewId(), "kind": "mail_send", "decisions": []string{"approve", "deny"}}}}, nil, true
+			return map[string]any{"items": []map[string]any{{"approval_id": requestId, "request_sha256": testShownSha256, "entry_id": sidecar.NewId(), "kind": "mail_send", "decisions": []string{"approve", "deny"}}}}, nil, true
 		case sidecarControlMethodApprovalsDecide, sidecarControlMethodApprovalsAppRequest:
 			if !request.UrConfirmed {
 				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcConfirmationRequired, Message: "confirmation required"}, true
@@ -858,6 +868,10 @@ func TestDecideRemoteGoesConfirmed(t *testing.T) {
 		decision string
 	}{{authorityId, SidecarDecisionDeny}, {requestId, SidecarDecisionApprove}} {
 		result := awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
+			if decided.id == requestId {
+				approvals.DecideRequest(newId([16]byte(decided.id)), testShownSha256, decided.decision, nil, callback)
+				return
+			}
 			approvals.Decide(newId([16]byte(decided.id)), decided.decision, callback)
 		})
 		if !result.Ok {
@@ -920,6 +934,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 	cliDirectory := filepath.Join("..", "sidecar", "cli")
 	cli := testSidecarDeclarations(t, filepath.Join(cliDirectory, "cmd_approve.go"), filepath.Join(cliDirectory, "cmd_approve_request.go"))
 	for own, name := range map[string]string{
+		sidecarControlMethodApprovalsOpen:        "urMethodApprovalsOpen",
 		sidecarControlMethodApprovalsDecide:      "urMethodApprovalsDecide",
 		sidecarControlMethodApprovalsCleanupList: "urMethodApprovalsCleanupList",
 	} {
@@ -928,6 +943,10 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
+
+		"urOpenAdmissionParams": {`json:"sidecar_id"`, `json:"member_id"`},
+		"urOpenAdmissionReply":  {`json:"approval_id"`},
+
 		"urDecideParams":             {`json:"approval_id"`, `json:"decision"`},
 		"urApprovalRevokePlanParams": {`json:"network,omitempty"`, `json:"approval_id"`},
 		"urCleanupListReply":         {`json:"admission_count"`, `json:"admission_cap"`, `json:"members"`, `json:"presence,omitempty"`},
@@ -941,11 +960,13 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		}
 	}
 	root := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "daemon_devices.go"), filepath.Join("..", "sidecar", "daemon_approvals_app.go"),
-		filepath.Join("..", "sidecar", "daemon_approvals.go"), filepath.Join("..", "sidecar", "daemon_approval_requests.go"))
+		filepath.Join("..", "sidecar", "daemon_approvals.go"), filepath.Join("..", "sidecar", "daemon_member_invites.go"),
+		filepath.Join("..", "sidecar", "daemon_approval_requests.go"))
 	for own, name := range map[string]string{
 		sidecarControlMethodApprovalsList:         "DaemonMethodApprovalsList",
 		sidecarControlMethodDevicesList:           "DaemonMethodDevicesList",
 		sidecarControlMethodDevicesPreview:        "DaemonMethodDevicesPreview",
+		sidecarControlMethodDevicesKeep:           "DaemonMethodDevicesKeep",
 		sidecarControlMethodDevicesRevoke:         "DaemonMethodDevicesRevoke",
 		sidecarControlMethodApprovalsAppRequests:  "DaemonMethodApprovalsAppRequests",
 		sidecarControlMethodApprovalsAppRequest:   "DaemonMethodApprovalsAppRequest",
@@ -957,26 +978,32 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"DaemonApprovalItem":         {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"refused,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`},
+		"DaemonApprovalItem": {`json:"approval_id"`, `json:"kind"`, `json:"sidecar_id,omitempty"`, `json:"member_id,omitempty"`, `json:"position,omitempty"`, `json:"raised_ms,omitempty"`, `json:"refused,omitempty"`, `json:"safety_number,omitempty"`, `json:"decisions"`,
+			`json:"signature_count,omitempty"`, `json:"signatures_needed,omitempty"`, `json:"browser,omitempty"`, `json:"claimed_device_name,omitempty"`, `json:"claimed_member_email,omitempty"`, `json:"claimed_member_mine,omitempty"`, `json:"invite,omitempty"`, `json:"refusal_id,omitempty"`},
 		"DaemonApprovalsParams":      {`json:"network,omitempty"`},
 		"DaemonApprovalsReply":       {`json:"items"`},
 		"DaemonDeviceRefusal":        {`json:"code"`, `json:"position,omitempty"`},
-		"DaemonDevice":               {`json:"sidecar_id"`, `json:"name,omitempty"`, `json:"this,omitempty"`, `json:"read_only,omitempty"`, `json:"ephemeral,omitempty"`, `json:"state"`, `json:"admitted_at_ms,omitempty"`, `json:"last_change_ms,omitempty"`},
+		"DaemonDevice":               {`json:"sidecar_id"`, `json:"name,omitempty"`, `json:"this,omitempty"`, `json:"read_only,omitempty"`, `json:"ephemeral,omitempty"`, `json:"state"`, `json:"admitted_at_ms,omitempty"`, `json:"last_change_ms,omitempty"`, `json:"keeps_files_from_ms,omitempty"`},
 		"DaemonDevicesListParams":    {`json:"network,omitempty"`},
-		"DaemonDevicesListReply":     {`json:"devices"`},
+		"DaemonDevicesListReply":     {`json:"devices"`, `json:"saving,omitempty"`, `json:"not_kept,omitempty"`},
+		"DaemonDevicesKeepParams":    {`json:"network,omitempty"`, `json:"plan_id"`},
+		"DaemonDevicesKeepReply":     {`json:"memory_ms,omitempty"`, `json:"config_ms,omitempty"`},
+		"DaemonDeviceRevokeKept":     {`json:"memory,omitempty"`, `json:"config,omitempty"`, `json:"saving,omitempty"`, `json:"set_again,omitempty"`},
 		"DaemonDeviceRevokeItem":     {`json:"effect"`, `json:"kind"`, `json:"id"`, `json:"name,omitempty"`, `json:"position,omitempty"`},
-		"DaemonDevicesPreviewParams": {`json:"network,omitempty"`, `json:"device"`, `json:"reason"`, `json:"lost_at_ms,omitempty"`, `json:"since_n,omitempty"`},
-		"DaemonDeviceRevokePlan":     {`json:"plan_id"`, `json:"sidecar_id"`, `json:"name,omitempty"`, `json:"reason"`, `json:"since_n,omitempty"`, `json:"since_time_ms,omitempty"`, `json:"items"`, `json:"signatures"`, `json:"presence,omitempty"`},
+		"DaemonDevicesPreviewParams": {`json:"network,omitempty"`, `json:"device"`, `json:"reason"`, `json:"lost_at_ms,omitempty"`, `json:"since_n,omitempty"`, `json:"approval_id,omitempty"`},
+		"DaemonDeviceRevokePlan":     {`json:"plan_id"`, `json:"sidecar_id"`, `json:"name,omitempty"`, `json:"reason"`, `json:"since_n,omitempty"`, `json:"since_time_ms,omitempty"`, `json:"items"`, `json:"signatures"`, `json:"presence,omitempty"`, `json:"loses,omitempty"`},
+		"DaemonDeviceRevokeLoses":    {`json:"projects,omitempty"`, `json:"vaults,omitempty"`, `json:"others,omitempty"`, `json:"keeps_from_n"`, `json:"keeps_from_ms,omitempty"`, `json:"digest"`},
 		"DaemonDevicesPreviewReply":  {`json:"plan,omitempty"`, `json:"refusal,omitempty"`},
-		"DaemonDevicesRevokeParams":  {`json:"network,omitempty"`, `json:"plan_id"`, `json:"revoke_key_ids,omitempty"`},
-		"DaemonDevicesRevokeReply":   {`json:"position,omitempty"`, `json:"proposal_id,omitempty"`, `json:"joined,omitempty"`, `json:"revoked_key_ids,omitempty"`, `json:"pending,omitempty"`, `json:"refusal,omitempty"`},
+		"DaemonDevicesRevokeParams":  {`json:"network,omitempty"`, `json:"plan_id"`, `json:"revoke_key_ids,omitempty"`, `json:"keep,omitempty"`, `json:"loses,omitempty"`},
+		"DaemonDevicesRevokeReply":   {`json:"position,omitempty"`, `json:"proposal_id,omitempty"`, `json:"joined,omitempty"`, `json:"revoked_key_ids,omitempty"`, `json:"pending,omitempty"`, `json:"kept,omitempty"`, `json:"refusal,omitempty"`},
 		"DaemonApprovalsAppParams":   {`json:"network,omitempty"`},
-		"DaemonApprovalsAppItem": {`json:"approval_id,omitempty"`, `json:"entry_id"`, `json:"sidecar_id,omitempty"`, `json:"kind,omitempty"`, `json:"template,omitempty"`,
-			`json:"text,omitempty"`, `json:"refused,omitempty"`, `json:"channel,omitempty"`, `json:"decisions"`, `json:"calendar,omitempty"`},
+		"DaemonApprovalsAppItem": {`json:"approval_id,omitempty"`, `json:"request_sha256,omitempty"`, `json:"entry_id"`, `json:"sidecar_id,omitempty"`, `json:"kind,omitempty"`, `json:"template,omitempty"`,
+			`json:"text,omitempty"`, `json:"refused,omitempty"`, `json:"channel,omitempty"`, `json:"decisions"`, `json:"calendar,omitempty"`, `json:"retired,omitempty"`},
 		"DaemonApprovalsAppReply":        {`json:"items"`},
-		"DaemonApprovalsAppDecideParams": {`json:"network,omitempty"`, `json:"approval_id"`, `json:"decision"`, `json:"selected,omitempty"`},
+		"DaemonApprovalsAppDecideParams": {`json:"network,omitempty"`, `json:"approval_id"`, `json:"request_sha256"`, `json:"decision"`, `json:"selected,omitempty"`},
 		"DaemonApprovalsDecideParams":    {`json:"network,omitempty"`, `json:"approval_id"`, `json:"decision"`},
 		"DaemonApprovalsDecideReply":     {`json:"pending,omitempty"`, `json:"refusal,omitempty"`},
+		"DaemonMemberInvite":             {`json:"invite_id"`, `json:"email"`, `json:"role"`, `json:"admit_role"`, `json:"made_at_ms"`, `json:"expire_at_ms"`, `json:"member_stands,omitempty"`},
 	} {
 		for _, field := range fields {
 			if !strings.Contains(root[declaration], field) {

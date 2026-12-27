@@ -80,10 +80,7 @@ func (self *SidecarTeam) takeMailPolicyReview() (*sidecarTeamMailPolicyReview, u
 // Recheck a daemon's signed head outside locks, then the enrollment and
 // bound sign-in, including the two HTTP installations, without waiting.
 func (self *sidecarTeamMemberRead) mailPolicyCurrent(ctx context.Context) bool {
-	if remote, ok := self.config.(*teamDaemonReadScope); ok && !remote.stillStanding(ctx) {
-		return false
-	}
-	return self.refusal(ctx, nil) == nil
+	return self.standing(ctx) && self.refusal(ctx, nil) == nil
 }
 
 // Pin both route publications. The ordinary read fences GET and the caller
@@ -111,7 +108,7 @@ func (self *sidecarTeamRead) mailPolicyStrategy() *connect.ClientStrategy {
 func (self *SidecarTeam) changeMailPolicy(expectedId, requestJson string, personal bool) (string, error) {
 	previous, epoch := self.takeMailPolicyReview()
 	request := &sidecarTeamMailDecision{}
-	if !request.decode(requestJson) || !self.settings.mailPolicyName(request.Domain) {
+	if !request.decode(requestJson) || !self.settings.mailDomainLimits().holdsName(request.Domain) {
 		return sidecarTeamJson(sidecarTeamRequestRefusal("Review the exact mail policy host first."))
 	}
 	if request.Action == "accept" && (previous == nil || request.Challenge != previous.challenge ||
@@ -157,7 +154,7 @@ func (self *SidecarTeam) changeMailPolicy(expectedId, requestJson string, person
 	if refusal := read.mailPolicyRoute(ctx, current, strategy, nil, &zone); refusal != nil {
 		return sidecarTeamJson(refusal)
 	}
-	binding := zone.binding(self.settings, sidecar.Id(read.credential.networkId.id), request.Domain)
+	binding := zone.binding(self.settings.mailDomainLimits(), sidecar.Id(read.credential.networkId.id), request.Domain)
 	if binding == nil {
 		return sidecarTeamJson(teamReadMalformed())
 	}

@@ -3,6 +3,7 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"encoding/gob"
 	"errors"
 	"fmt"
 	"io"
@@ -405,17 +406,19 @@ func TestDeviceRemotePostQuantumIdentity(t *testing.T) {
 	defer providerIdentityChangeListenerSub.Close()
 
 	// a destination change resets the established provider identity set and
-	// fires the change once so consumers observe the (empty) current set
+	// fires the change once so consumers observe the (empty) current set: a
+	// change to the remote, which here last knew a provider
+	func() {
+		deviceRemote.stateLock.Lock()
+		defer deviceRemote.stateLock.Unlock()
+		deviceRemote.lastProviderIdentities = []*ProviderIdentity{{ClientId: NewId(), PublicKey: localPublicKey}}
+	}()
 	deviceLocal.RemoveDestination()
 
-	// wait for event callbacks on goroutines to run
-	select {
-	case <-time.After(500 * time.Millisecond):
+	// told on the remote's goroutines once the device's report lands
+	if !providerIdentityChangeListener.waitEvent(30 * time.Second) {
+		t.Fatal("the provider identity listener heard nothing")
 	}
-
-	providerIdentityChangeListener.with(func() {
-		connect.AssertEqual(t, providerIdentityChangeListener.event, true)
-	})
 }
 
 func TestDeviceRemoteFull(t *testing.T) {
@@ -544,22 +547,52 @@ func TestDeviceRemoteFull(t *testing.T) {
 			deviceRemote.Shuffle()
 
 			// the device's reports of the burst of writes above can land after
-			// them, each told and kept as it lands, the last one last
-			testingDeviceRemoteConverges(deviceRemote.GetConnectLocation, location)
-			connect.AssertEqual(t, deviceRemote.GetCanShowRatingDialog(), true)
-			connect.AssertEqual(t, deviceRemote.GetCanRefer(), true)
-			connect.AssertEqual(t, deviceRemote.GetRouteLocal(), !settings.DefaultRouteLocal)
-			connect.AssertNotEqual(t, deviceRemote.GetPerformanceProfile(), nil)
-			connect.AssertEqual(t, deviceRemote.GetProvideMode(), ProvideModeStream)
-			connect.AssertEqual(t, deviceRemote.GetProvidePaused(), true)
-			connect.AssertEqual(t, deviceRemote.GetOffline(), true)
-			connect.AssertEqual(t, deviceRemote.GetVpnInterfaceWhileOffline(), true)
-			connect.AssertEqual(t, deviceRemote.GetConnectLocation(), location)
-
-			// wait for event callbacks on goroutines to run
-			select {
-			case <-time.After(500 * time.Millisecond):
+			// them, each told and kept as it lands, the last one last: every
+			// answer settles, and until then any of them can be an earlier one
+			type answers struct {
+				canShowRatingDialog      bool
+				canRefer                 bool
+				routeLocal               bool
+				hasPerformanceProfile    bool
+				provideMode              ProvideMode
+				providePaused            bool
+				offline                  bool
+				vpnInterfaceWhileOffline bool
+				connectLocation          *ConnectLocation
 			}
+			remoteAnswers := func() answers {
+				return answers{
+					canShowRatingDialog:      deviceRemote.GetCanShowRatingDialog(),
+					canRefer:                 deviceRemote.GetCanRefer(),
+					routeLocal:               deviceRemote.GetRouteLocal(),
+					hasPerformanceProfile:    deviceRemote.GetPerformanceProfile() != nil,
+					provideMode:              deviceRemote.GetProvideMode(),
+					providePaused:            deviceRemote.GetProvidePaused(),
+					offline:                  deviceRemote.GetOffline(),
+					vpnInterfaceWhileOffline: deviceRemote.GetVpnInterfaceWhileOffline(),
+					connectLocation:          deviceRemote.GetConnectLocation(),
+				}
+			}
+			written := answers{
+				canShowRatingDialog:      true,
+				canRefer:                 true,
+				routeLocal:               !settings.DefaultRouteLocal,
+				hasPerformanceProfile:    true,
+				provideMode:              ProvideModeStream,
+				providePaused:            true,
+				offline:                  true,
+				vpnInterfaceWhileOffline: true,
+				connectLocation:          location,
+			}
+			remoteAnswersWritten := func() {
+				if !testingDeviceRemoteConverges(remoteAnswers, written) {
+					t.Fatalf("the remote answered %+v, want what was written: %+v", remoteAnswers(), written)
+				}
+			}
+			remoteAnswersWritten()
+
+			// the writes reach the device in the background, in order
+			testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 			connect.AssertEqual(t, deviceLocal.GetCanShowRatingDialog(), true)
 			connect.AssertEqual(t, deviceLocal.GetCanRefer(), true)
@@ -571,42 +604,27 @@ func TestDeviceRemoteFull(t *testing.T) {
 			connect.AssertEqual(t, deviceLocal.GetVpnInterfaceWhileOffline(), true)
 			connect.AssertEqual(t, deviceLocal.GetConnectLocation(), location)
 
-			// the device's reports of the burst of writes above can land after
-			// them, each told and kept as it lands, the last one last
-			testingDeviceRemoteConverges(deviceRemote.GetConnectLocation, location)
-			connect.AssertEqual(t, deviceRemote.GetCanShowRatingDialog(), true)
-			connect.AssertEqual(t, deviceRemote.GetCanRefer(), true)
-			connect.AssertEqual(t, deviceRemote.GetRouteLocal(), !settings.DefaultRouteLocal)
-			connect.AssertNotEqual(t, deviceRemote.GetPerformanceProfile(), nil)
-			connect.AssertEqual(t, deviceRemote.GetProvideMode(), ProvideModeStream)
-			connect.AssertEqual(t, deviceRemote.GetProvidePaused(), true)
-			connect.AssertEqual(t, deviceRemote.GetOffline(), true)
-			connect.AssertEqual(t, deviceRemote.GetVpnInterfaceWhileOffline(), true)
-			connect.AssertEqual(t, deviceRemote.GetConnectLocation(), location)
+			remoteAnswersWritten()
 
-			provideChangeListener.with(func() {
-				connect.AssertEqual(t, provideChangeListener.event, true)
-			})
-			providePausedChangeListener.with(func() {
-				connect.AssertEqual(t, providePausedChangeListener.event, true)
-			})
-			offlineChangeListener.with(func() {
-				connect.AssertEqual(t, offlineChangeListener.event, true)
-			})
-			connectChangeListener.with(func() {
-				connect.AssertEqual(t, connectChangeListener.event, true)
-			})
-			routeLocalChangeListener.with(func() {
-				connect.AssertEqual(t, routeLocalChangeListener.event, true)
-			})
-			connectLocationChangeListener.with(func() {
-				connect.AssertEqual(t, connectLocationChangeListener.event, true)
-			})
-			provideSecretKeysListener.with(func() {
-				connect.AssertEqual(t, provideSecretKeysListener.event, true)
-			})
+			// each listener hears its change, told on the remote's goroutines
+			for _, heard := range []struct {
+				name     string
+				listener *testing_listener
+			}{
+				{name: "provide", listener: &provideChangeListener.testing_listener},
+				{name: "provide paused", listener: &providePausedChangeListener.testing_listener},
+				{name: "offline", listener: &offlineChangeListener.testing_listener},
+				{name: "connect", listener: &connectChangeListener.testing_listener},
+				{name: "route local", listener: &routeLocalChangeListener.testing_listener},
+				{name: "connect location", listener: &connectLocationChangeListener.testing_listener},
+				{name: "provide secret keys", listener: &provideSecretKeysListener.testing_listener},
+				{name: "performance profile", listener: &performanceProfileChangeListener.testing_listener},
+			} {
+				if !heard.listener.waitEvent(30 * time.Second) {
+					t.Fatalf("the %s listener heard nothing", heard.name)
+				}
+			}
 			performanceProfileChangeListener.with(func() {
-				connect.AssertEqual(t, performanceProfileChangeListener.event, true)
 				connect.AssertNotEqual(t, performanceProfileChangeListener.performanceProfile, nil)
 			})
 			// FIXME one difference with remote sync later versus now is that the monitor doesn't getted called with empty events
@@ -764,11 +782,10 @@ func TestDeviceRemoteFullSync(t *testing.T) {
 
 			deviceRemote.Sync()
 
-			deviceRemote.waitForSync(5 * time.Second)
-
-			// wait for event callbacks on goroutines to run
-			select {
-			case <-time.After(500 * time.Millisecond):
+			// the device applies the sync's state before it answers, and the
+			// remote is synced once it has the answer
+			if !deviceRemote.waitForSync(60 * time.Second) {
+				t.Fatal("the remote did not sync")
 			}
 
 			connect.AssertEqual(t, deviceLocal.GetCanShowRatingDialog(), true)
@@ -795,33 +812,25 @@ func TestDeviceRemoteFullSync(t *testing.T) {
 			connect.AssertEqual(t, deviceRemote.GetConnectLocation(), location)
 			connect.AssertEqual(t, deviceRemote.GetProvideNetworkMode(), ProvideNetworkModeWiFi)
 
-			provideChangeListener.with(func() {
-				connect.AssertEqual(t, provideChangeListener.event, true)
-			})
-			providePausedChangeListener.with(func() {
-				connect.AssertEqual(t, providePausedChangeListener.event, true)
-			})
-			offlineChangeListener.with(func() {
-				connect.AssertEqual(t, offlineChangeListener.event, true)
-			})
-			connectChangeListener.with(func() {
-				connect.AssertEqual(t, connectChangeListener.event, true)
-			})
-			routeLocalChangeListener.with(func() {
-				connect.AssertEqual(t, routeLocalChangeListener.event, true)
-			})
-			connectLocationChangeListener.with(func() {
-				connect.AssertEqual(t, connectLocationChangeListener.event, true)
-			})
-			provideSecretKeysListener.with(func() {
-				connect.AssertEqual(t, provideSecretKeysListener.event, true)
-			})
-			monitorEventListener.with(func() {
-				connect.AssertEqual(t, monitorEventListener.event, true)
-			})
-			networkModeListener.with(func() {
-				connect.AssertEqual(t, monitorEventListener.event, true)
-			})
+			// each listener hears its change, told on the remote's goroutines
+			for _, heard := range []struct {
+				name     string
+				listener *testing_listener
+			}{
+				{name: "provide", listener: &provideChangeListener.testing_listener},
+				{name: "provide paused", listener: &providePausedChangeListener.testing_listener},
+				{name: "offline", listener: &offlineChangeListener.testing_listener},
+				{name: "connect", listener: &connectChangeListener.testing_listener},
+				{name: "route local", listener: &routeLocalChangeListener.testing_listener},
+				{name: "connect location", listener: &connectLocationChangeListener.testing_listener},
+				{name: "provide secret keys", listener: &provideSecretKeysListener.testing_listener},
+				{name: "monitor event", listener: &monitorEventListener.testing_listener},
+				{name: "provide network mode", listener: &networkModeListener.testing_listener},
+			} {
+				if !heard.listener.waitEvent(30 * time.Second) {
+					t.Fatalf("the %s listener heard nothing", heard.name)
+				}
+			}
 
 		}()
 
@@ -1375,6 +1384,34 @@ func TestDeviceRemoteProviderStatsNoProvider(t *testing.T) {
 	clientId := connect.NewId()
 	instanceId := NewId()
 
+	deviceRemote, err := newDeviceRemoteWithOverrides(
+		networkSpace,
+		byJwt,
+		instanceId,
+		defaultDeviceRpcSettings(),
+		clientId,
+		testing_deviceRpcDialerDefault(),
+	)
+	if err != nil {
+		panic(err)
+	}
+	defer testingCloseAndJoin(t, "deviceRemote", deviceRemote)
+
+	// the listeners are added before the device is up, so the sync carries
+	// them and its reverse pass tells each one the device has state for
+	providerPacketStatsListener := &testing_packetStatsChangeListener{}
+	providerPacketStatsSub := deviceRemote.AddProviderPacketStatsChangeListener(providerPacketStatsListener)
+	defer providerPacketStatsSub.Close()
+
+	providerEgressStatsListener := &testing_contractStatsChangeListener{}
+	providerEgressStatsSub := deviceRemote.AddProviderEgressContractStatsChangeListener(providerEgressStatsListener)
+	defer providerEgressStatsSub.Close()
+
+	// told by the pass right after the provider listeners
+	dnsResolverSettingsListener := &testing_dnsResolverSettingsChangeListener{}
+	dnsResolverSettingsSub := deviceRemote.AddDnsResolverSettingsChangeListener(dnsResolverSettingsListener)
+	defer dnsResolverSettingsSub.Close()
+
 	settings := testDeviceLocalSettingsRpc()
 	settings.AllowProvider = false
 	deviceLocal, err := newDeviceLocalWithOverrides(
@@ -1390,31 +1427,12 @@ func TestDeviceRemoteProviderStatsNoProvider(t *testing.T) {
 	if err != nil {
 		panic(err)
 	}
-	defer testingCloseAndJoin(t, "deviceLocal", deviceLocal)
-
-	deviceRemote, err := newDeviceRemoteWithOverrides(
-		networkSpace,
-		byJwt,
-		instanceId,
-		defaultDeviceRpcSettings(),
-		clientId,
-		testing_deviceRpcDialerDefault(),
-	)
-	if err != nil {
-		panic(err)
-	}
-	defer testingCloseAndJoin(t, "deviceRemote", deviceRemote)
-
-	providerPacketStatsListener := &testing_packetStatsChangeListener{}
-	providerPacketStatsSub := deviceRemote.AddProviderPacketStatsChangeListener(providerPacketStatsListener)
-	defer providerPacketStatsSub.Close()
-
-	providerEgressStatsListener := &testing_contractStatsChangeListener{}
-	providerEgressStatsSub := deviceRemote.AddProviderEgressContractStatsChangeListener(providerEgressStatsListener)
-	defer providerEgressStatsSub.Close()
+	defer deviceLocal.Close()
 
 	deviceRemote.Sync()
-	connect.AssertEqual(t, deviceRemote.waitForSync(15*time.Second), true)
+	if !deviceRemote.waitForSync(60 * time.Second) {
+		t.Fatal("the remote did not sync")
+	}
 
 	if packetStats := deviceRemote.GetProviderPacketStats(); packetStats != nil {
 		t.Fatalf("expected nil provider packet stats without a provider, got %+v", packetStats)
@@ -1432,10 +1450,12 @@ func TestDeviceRemoteProviderStatsNoProvider(t *testing.T) {
 		t.Fatalf("expected nil provider ingress details without a provider, got %+v", details)
 	}
 
-	// wait for the sync reverse to fire the other initial listeners; the
-	// provider listeners have no state and must not fire
-	select {
-	case <-time.After(500 * time.Millisecond):
+	// the device's reports arrive in the order it made them and are told in
+	// that order, so once the pass's dns resolver settings are heard any
+	// provider report the pass made has been told; the provider listeners have
+	// no state and must not be
+	if !dnsResolverSettingsListener.waitEvent(30 * time.Second) {
+		t.Fatal("the sync's reverse pass did not reach the dns resolver settings listener")
 	}
 	providerPacketStatsListener.with(func() {
 		connect.AssertEqual(t, providerPacketStatsListener.event, false)
@@ -1522,11 +1542,10 @@ func TestDeviceRemoteLastKnownValues(t *testing.T) {
 
 	deviceRemote.Sync()
 
-	deviceRemote.waitForSync(5 * time.Second)
-
-	// wait for event callbacks on goroutines to run
-	select {
-	case <-time.After(500 * time.Millisecond):
+	// the device applies the sync's state before it answers, and the remote
+	// keeps the answer as its last known state before it is synced
+	if !deviceRemote.waitForSync(60 * time.Second) {
+		t.Fatal("the remote did not sync")
 	}
 
 	connect.AssertEqual(t, deviceLocal.GetProvideControlMode(), ProvideControlModeManual)
@@ -1685,11 +1704,10 @@ func TestDeviceRemoteLastKnownValuesListeners(t *testing.T) {
 
 	deviceRemote.Sync()
 
-	deviceRemote.waitForSync(5 * time.Second)
-
-	// wait for event callbacks on goroutines to run
-	select {
-	case <-time.After(500 * time.Millisecond):
+	// the device applies the sync's state before it answers, and the remote
+	// is synced once it has the answer
+	if !deviceRemote.waitForSync(60 * time.Second) {
+		t.Fatal("the remote did not sync")
 	}
 
 	connect.AssertEqual(t, deviceLocal.GetCanShowRatingDialog(), true)
@@ -1702,30 +1720,24 @@ func TestDeviceRemoteLastKnownValuesListeners(t *testing.T) {
 	connect.AssertEqual(t, deviceLocal.GetVpnInterfaceWhileOffline(), true)
 	connect.AssertEqual(t, deviceLocal.GetConnectLocation(), location)
 
-	provideChangeListener.with(func() {
-		connect.AssertEqual(t, provideChangeListener.event, true)
-	})
-	providePausedChangeListener.with(func() {
-		connect.AssertEqual(t, providePausedChangeListener.event, true)
-	})
-	offlineChangeListener.with(func() {
-		connect.AssertEqual(t, offlineChangeListener.event, true)
-	})
-	connectChangeListener.with(func() {
-		connect.AssertEqual(t, connectChangeListener.event, true)
-	})
-	routeLocalChangeListener.with(func() {
-		connect.AssertEqual(t, routeLocalChangeListener.event, true)
-	})
-	connectLocationChangeListener.with(func() {
-		connect.AssertEqual(t, connectLocationChangeListener.event, true)
-	})
-	provideSecretKeysListener.with(func() {
-		connect.AssertEqual(t, provideSecretKeysListener.event, true)
-	})
-	monitorEventListener.with(func() {
-		connect.AssertEqual(t, monitorEventListener.event, true)
-	})
+	// each listener hears the device's report, told on the remote's goroutines
+	for _, heard := range []struct {
+		name     string
+		listener *testing_listener
+	}{
+		{name: "provide", listener: &provideChangeListener.testing_listener},
+		{name: "provide paused", listener: &providePausedChangeListener.testing_listener},
+		{name: "offline", listener: &offlineChangeListener.testing_listener},
+		{name: "connect", listener: &connectChangeListener.testing_listener},
+		{name: "route local", listener: &routeLocalChangeListener.testing_listener},
+		{name: "connect location", listener: &connectLocationChangeListener.testing_listener},
+		{name: "provide secret keys", listener: &provideSecretKeysListener.testing_listener},
+		{name: "monitor event", listener: &monitorEventListener.testing_listener},
+	} {
+		if !heard.listener.waitEvent(30 * time.Second) {
+			t.Fatalf("the %s listener heard nothing", heard.name)
+		}
+	}
 
 	testingCloseAndJoin(t, "deviceLocal", deviceLocal)
 
@@ -1790,7 +1802,10 @@ func TestDeviceRemoteSecurityPolicyStats(t *testing.T) {
 	defer testingCloseAndJoin(t, "deviceRemote", deviceRemote)
 
 	deviceRemote.Sync()
-	deviceRemote.waitForSync(5 * time.Second)
+	// with no session the stats answer empty and read nothing
+	if !deviceRemote.waitForSync(60 * time.Second) {
+		t.Fatal("the remote did not sync")
+	}
 
 	deviceRemote.egressSecurityPolicy().Stats(false)
 	deviceRemote.ingressSecurityPolicy().Stats(false)
@@ -2218,13 +2233,15 @@ func TestDeviceRpcSetRpcServerIdempotent(t *testing.T) {
 	}
 	defer testingCloseAndJoin(t, "deviceLocal", deviceLocal)
 
+	// the remote dials nothing until its transport is set, as an app's
+	// (NewDeviceRemoteWithDefaults)
 	deviceRemote, err := newDeviceRemoteWithOverrides(
 		networkSpace,
 		byJwt,
 		instanceId,
 		settings,
 		clientId,
-		testing_deviceRpcDialer(settings),
+		nil,
 	)
 	if err != nil {
 		panic(err)
@@ -2235,15 +2252,20 @@ func TestDeviceRpcSetRpcServerIdempotent(t *testing.T) {
 	sub := deviceRemote.AddRemoteChangeListener(counter)
 	defer sub.Close()
 
-	deviceRemote.Sync()
-	connect.AssertEqual(t, deviceRemote.waitForSync(5*time.Second), true)
-
-	// record the transport config on both sides (may rebind/reconnect once)
+	// record the transport config on both sides before the session starts: the
+	// device's first rebinds its listener, and the remote's first sets its
+	// dialer, so the session the remote syncs is the one the test watches
 	connect.AssertEqual(t, deviceLocal.SetRpcServer("", "", hostPort), nil)
 	connect.AssertEqual(t, deviceRemote.SetRpcServer("", "", hostPort), nil)
-	deviceRemote.waitForSync(5 * time.Second)
-	select {
-	case <-time.After(1 * time.Second):
+	deviceRemote.Sync()
+	if !deviceRemote.waitForSync(60 * time.Second) {
+		t.Fatal("the remote did not sync")
+	}
+	// the session's connect is told after the sync is published
+	if !testing_waitFor(30*time.Second, func() bool {
+		return 0 < counter.count()
+	}) {
+		t.Fatal("the remote did not tell its connect")
 	}
 
 	baseline := counter.count()
@@ -2398,6 +2420,9 @@ func TestDeviceRpcKeyMaterialStrings(t *testing.T) {
 type testing_listener struct {
 	stateLock sync.Mutex
 	event     bool
+	// closes at the first event since the last clear; nil until one is
+	// marked or waited for
+	heard chan struct{}
 }
 
 func (self *testing_listener) clear() {
@@ -2405,6 +2430,39 @@ func (self *testing_listener) clear() {
 	defer self.stateLock.Unlock()
 
 	self.event = false
+	self.heard = nil
+}
+
+// Marks an event. Must be called with stateLock.
+func (self *testing_listener) markEventWithLock() {
+	self.event = true
+	if self.heard == nil {
+		self.heard = make(chan struct{})
+	}
+	select {
+	case <-self.heard:
+	default:
+		close(self.heard)
+	}
+}
+
+// Waits for an event since the last clear, and reports whether one came
+// within timeout.
+func (self *testing_listener) waitEvent(timeout time.Duration) bool {
+	heard := func() chan struct{} {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.heard == nil {
+			self.heard = make(chan struct{})
+		}
+		return self.heard
+	}()
+	select {
+	case <-heard:
+		return true
+	case <-time.After(timeout):
+		return false
+	}
 }
 
 func (self *testing_listener) with(c func()) {
@@ -2412,6 +2470,16 @@ func (self *testing_listener) with(c func()) {
 	defer self.stateLock.Unlock()
 
 	c()
+}
+
+// Waits until the listener has had an event. The bound only ends a test whose event never comes: the caller asserts it.
+func (self *testing_listener) await() bool {
+	return testing_waitFor(testingScaled(30*time.Second), func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+
+		return self.event
+	})
 }
 
 type testing_provideChangeListener struct {
@@ -2423,7 +2491,7 @@ func (self *testing_provideChangeListener) ProvideChanged(provideEnabled bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.provideEnabled = provideEnabled
 }
 
@@ -2436,7 +2504,7 @@ func (self *testing_providePausedChangeListener) ProvidePausedChanged(providePau
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.providePaused = providePaused
 }
 
@@ -2450,7 +2518,7 @@ func (self *testing_offlineChangeListener) OfflineChanged(offline bool, vpnInter
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.eventOffline = offline
 	self.eventVpnInterfaceWhileOffline = vpnInterfaceWhileOffline
 }
@@ -2464,7 +2532,7 @@ func (self *testing_connectChangeListener) ConnectChanged(connectEnabled bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.connectEnabled = connectEnabled
 }
 
@@ -2477,7 +2545,7 @@ func (self *testing_routeLocalChangeListener) RouteLocalChanged(routeLocal bool)
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.routeLocal = routeLocal
 }
 
@@ -2490,7 +2558,7 @@ func (self *testing_connectLocationChangeListener) ConnectLocationChanged(locati
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.location = location
 }
 
@@ -2503,7 +2571,7 @@ func (self *testing_provideSecretKeysListener) ProvideSecretKeysChanged(provideS
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.provideSecretKeyList = provideSecretKeyList
 }
 
@@ -2516,7 +2584,7 @@ func (self *testing_performanceProfileChangeListener) PerformanceProfileChanged(
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.performanceProfile = performanceProfile
 }
 
@@ -2528,7 +2596,7 @@ func (self *testing_providerIdentityChangeListener) ProviderIdentitiesChanged() 
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 }
 
 type testing_monitorEventListener struct {
@@ -2541,7 +2609,7 @@ func (self *testing_monitorEventListener) MonitorEventCallback(windowExpandEvent
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.windowExpandEvent = windowExpandEvent
 	self.providerEvents = providerEvents
 }
@@ -2555,7 +2623,7 @@ func (self *testing_networkModeChangeListener) ProvideNetworkModeChanged(provide
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.provideNetworkMode = &provideNetworkMode
 }
 
@@ -2568,7 +2636,7 @@ func (self *testing_blockActionOverridesChangeListener) BlockActionOverridesChan
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.blockActionOverrides = blockActionOverrides
 }
 
@@ -2599,7 +2667,7 @@ func (self *testing_dnsResolverSettingsChangeListener) DnsResolverSettingsChange
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.dnsResolverSettings = dnsResolverSettings
 }
 
@@ -2612,7 +2680,7 @@ func (self *testing_packetStatsChangeListener) PacketStatsChanged(packetStats *P
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.packetStats = packetStats
 }
 
@@ -2625,7 +2693,7 @@ func (self *testing_contractStatsChangeListener) ContractStatsChanged(contractSt
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.contractStats = contractStats
 }
 
@@ -2638,7 +2706,7 @@ func (self *testing_contractDetailsChangeListener) ContractDetailsChanged(contra
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	self.event = true
+	self.markEventWithLock()
 	self.contractDetails = contractDetails
 }
 
@@ -3695,4 +3763,19 @@ func TestDeviceLocalRpcServedPanicRecovered(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("ping handler did not run")
 	}
+}
+
+// Encodes one type and decodes it as another, as two rpc peers of different
+// versions do.
+func gobRoundTripAs[T any](t *testing.T, value any) T {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := gob.NewEncoder(&buf).Encode(value); err != nil {
+		t.Fatal(err)
+	}
+	var out T
+	if err := gob.NewDecoder(&buf).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

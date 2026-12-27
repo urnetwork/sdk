@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -10,6 +10,13 @@ package sdk
 // presentation suspend/resume cycles stay ownership- and memory-bounded.
 
 func (self *viewControllerManager) CloseConnectViewController(vc *ConnectViewController) {
+	if vc != nil {
+		self.CloseViewController(vc)
+	}
+}
+
+// Closes a pill stack controller this manager opened; nil is a no-op.
+func (self *viewControllerManager) CloseConnectPillStackViewController(vc *ConnectPillStackViewController) {
 	if vc != nil {
 		self.CloseViewController(vc)
 	}
@@ -129,5 +136,12 @@ func (self *viewControllerManager) CloseCryptoInvoiceViewController(vc *CryptoIn
 func (self *viewControllerManager) CloseFileEditorViewController(view *FileEditorViewController) {
 	if view != nil {
 		self.CloseViewController(view)
+	}
+}
+
+// Closes a plan change controller this manager opened; nil is a no-op.
+func (self *viewControllerManager) ClosePlanChangeViewController(vc *PlanChangeViewController) {
+	if vc != nil {
+		self.CloseViewController(vc)
 	}
 }

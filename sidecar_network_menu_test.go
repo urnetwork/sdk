@@ -6,6 +6,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -53,7 +54,7 @@ func TestNetworkMenuDesktopDaemon(t *testing.T) {
 		return nil, nil, false
 	}
 	daemon.start()
-	vc := api.openNetworkMenuWithDaemon(nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
+	vc := api.openNetworkMenuWithDaemon(nil, nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
 	defer vc.Close()
 	listener := newTestingNetworkMenuListener()
 	defer vc.AddNetworkMenuChangeListener(listener).Close()
@@ -137,7 +138,7 @@ func TestDesktopSidecarOpensAcrossATokenRenewal(t *testing.T) {
 			return nil, nil, false
 		}
 		daemon.start()
-		app := api.openDesktopSidecar(t.Context(), nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
+		app := api.openDesktopSidecar(t.Context(), nil, nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
 		opened := app != nil
 		if opened {
 			app.Close()
@@ -155,7 +156,7 @@ func TestNetworkMenuDesktopDaemonWrongNetwork(t *testing.T) {
 	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
 	daemon.set("online", "", 1)
 	daemon.start()
-	vc := api.openNetworkMenuWithDaemon(nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
+	vc := api.openNetworkMenuWithDaemon(nil, nil, sidecarRemoteOptions{dial: sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)})
 	defer vc.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -177,6 +178,10 @@ func TestNetworkMenuStorageReadout(t *testing.T) {
 		{state: `{"status":{"mode":"network","holder":"test store","queued_count":2}}`, want: networkMenuStorage{showSync: true, offline: true, holder: "test store", waitingCount: 2}},
 		{state: `{"status":{"mode":"network","holder":"test store"}}`, want: networkMenuStorage{showSync: true, offline: true, holder: "test store"}},
 		{state: `{"status":{"mode":"network","holder":"test store","holder_reachable":true}}`},
+		// this device moves to that store, which is no lost connection
+		{state: `{"status":{"mode":"network","holder":"test store","queued_count":2,"switching":true}}`},
+		{state: `{"status":{"mode":"network","holder":"test store","switching":true,"switching_waits":true}}`},
+		{state: `{"status":{"mode":"network","holder":"test store","holder_reachable":true,"queued_count":2,"switching":true}}`, want: networkMenuStorage{showSync: true, holder: "test store", waitingCount: 2}},
 		{state: `{"status":{"mode":"network","holder":"test store","holder_unasked":true,"queued_count":2}}`, want: networkMenuStorage{showSync: true, holder: "test store", waitingCount: 2}},
 		{state: `{"status":{"mode":"network","holder":"test store","holder_unasked":true}}`},
 		{state: `{"status":{"mode":"network","holder":"test store","holder_this":true}}`},
@@ -258,6 +263,7 @@ func TestNetworkMenuDesktopRestoredDevice(t *testing.T) {
 	}
 	account, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, gojwt.MapClaims{
 		"network_id": networkId.String(),
+		"user_id":    credentialTestUserId,
 	}).SignedString([]byte("synthetic-network-menu-key"))
 	if err != nil {
 		t.Fatal(err)
@@ -277,6 +283,14 @@ func TestNetworkMenuDesktopRestoredDevice(t *testing.T) {
 	}
 	if _, ok := desktopClientId(account, local); ok {
 		t.Fatal("matched a different network")
+	}
+	// another member of the team left their client here
+	other := testingSidecarPersonToken(t, networkId, clientId, testingSidecarMember{userId: NewId(), memberId: NewId()})
+	if err := local.SetByClientJwt(other); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := desktopClientId(account, local); ok {
+		t.Fatal("matched another person's client")
 	}
 }
 
@@ -438,5 +452,36 @@ func TestNetworkMenuWatchesOnlyPublishedListeners(t *testing.T) {
 			json.Unmarshal(call.params, &params) != nil || params.IncludeOwnView {
 			t.Fatalf("unexpected menu call: %s %s", call.method, call.params)
 		}
+	}
+}
+
+// A sandboxed app names the directory of its app-group socket, where the daemon serves the same menu.
+func TestNetworkMenuDaemonSocketDirectory(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	networkId, ok := credentialNetworkId(api.GetByJwt())
+	if !ok {
+		t.Fatal("missing network")
+	}
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	settings := DefaultSidecarSettings()
+	socketPath := testRemoteSocketPath(t)
+	settings.DaemonSocketDir = filepath.Dir(socketPath)
+	socketPath, err := sidecarDaemonSocketPath(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.networkId = sidecar.Id(networkId)
+	daemon.start()
+	dialed := make(chan struct{}, 8)
+	daemon.onConnect = func() { dialed <- struct{}{} }
+	vc := api.OpenNetworkMenuViewControllerWithDaemonSettings(nil, settings)
+	defer vc.Close()
+	vc.MenuOpened()
+	select {
+	case <-dialed:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the menu did not reach the daemon in the named directory")
 	}
 }

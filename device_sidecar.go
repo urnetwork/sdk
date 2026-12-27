@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The keyless device role in DeviceLocal (§18.6, D-SDK-1, D-SDK-13): deviceBridge, the seam device.Bridge
 // (sidecar/device, D-SDK-20) satisfies, and the owner that holds one past legacy. Untagged, since the tunnel links it,
 // so it names no root type and imports only sidecar/device and protocol/bridge of the sidecar module; the seam is
@@ -63,7 +65,7 @@ type deviceBridge interface {
 	EgressHook() connect.EgressHook
 	// What the tun owner routes into the tun (§17.4, D-BRIDGE-12).
 	Routes() []netip.Prefix
-	// §12.9's private names of the state in force, nil before a state.
+	// §12.9's private names of the state in force, and what waits for one; nil before a state where nothing does.
 	LocalZone() connect.LocalZone
 	// legacy -> pending, once the sidecar role has a sidecar_id.
 	SetPending(pending *bridge.Pending) error
@@ -87,6 +89,8 @@ type deviceBridgeOwned interface {
 	SetReceivePacket(receive connect.ReceivePacketFunction)
 	Close()
 	SetFork(fork bool) error
+	// The app's sidecar role refused the base at from: a state at or past it is dropped.
+	DropState(from uint64) error
 	Decision() sidecardevice.PostureDecision
 	// The posture's decision at the clock's now, where its overdue alarm is raised (device.Bridge.DecisionNow).
 	DecisionNow() sidecardevice.PostureDecision
@@ -201,15 +205,29 @@ type deviceBridgeZone struct {
 	bridge deviceBridge
 }
 
-var _ connect.LocalZone = (*deviceBridgeZone)(nil)
+var _ connect.WaitingLocalZone = (*deviceBridgeZone)(nil)
 
 // connect.LocalZone: the bridge's answer, or not owned while it has no state's names.
 func (self *deviceBridgeZone) Answer(host string, qtype uint16) ([]netip.Addr, uint32, bool) {
-	zone := self.bridge.LocalZone()
-	if zone == nil {
-		return nil, 0, false
+	addresses, ttl, owned, _ := self.AnswerOrWait(host, qtype)
+	return addresses, ttl, owned
+}
+
+// connect.WaitingLocalZone: Answer, and whether host waits for a state of the bridge's.
+func (self *deviceBridgeZone) AnswerOrWait(host string, qtype uint16) ([]netip.Addr, uint32, bool, bool) {
+	return deviceZoneAnswerOrWait(self.bridge.LocalZone(), host, qtype)
+}
+
+// zone's answer: nothing owned and nothing waiting for a nil one, and nothing waiting for one that can't.
+func deviceZoneAnswerOrWait(zone connect.LocalZone, host string, qtype uint16) (addresses []netip.Addr, ttl uint32, owned bool, waits bool) {
+	if waitingZone, ok := zone.(connect.WaitingLocalZone); ok {
+		return waitingZone.AnswerOrWait(host, qtype)
 	}
-	return zone.Answer(host, qtype)
+	if zone == nil {
+		return nil, 0, false, false
+	}
+	addresses, ttl, owned = zone.Answer(host, qtype)
+	return addresses, ttl, owned, false
 }
 
 // One DeviceLocal's device role (the file's comment). Its operationLock serializes what builds, feeds and closes the
@@ -1274,17 +1292,23 @@ type deviceBridgeRouterZone struct {
 	router *deviceBridgeRouter
 }
 
+var _ connect.WaitingLocalZone = (*deviceBridgeRouterZone)(nil)
+
 func (self *deviceBridgeRouterZone) Answer(host string, qtype uint16) ([]netip.Addr, uint32, bool) {
+	addresses, ttl, owned, _ := self.AnswerOrWait(host, qtype)
+	return addresses, ttl, owned
+}
+
+// connect.WaitingLocalZone: a name no role owns waits where it does for any of them.
+func (self *deviceBridgeRouterZone) AnswerOrWait(host string, qtype uint16) (addresses []netip.Addr, ttl uint32, owned bool, waits bool) {
 	for _, role := range self.router.roles {
-		zone := role.bridge.LocalZone()
-		if zone == nil {
-			continue
+		addresses, ttl, owned, roleWaits := deviceZoneAnswerOrWait(role.bridge.LocalZone(), host, qtype)
+		if owned {
+			return addresses, ttl, true, false
 		}
-		if addresses, ttl, owned := zone.Answer(host, qtype); owned {
-			return addresses, ttl, true
-		}
+		waits = waits || roleWaits
 	}
-	return nil, 0, false
+	return nil, 0, false, waits
 }
 
 // The VPN component's forwarding host, nil on a device that runs none: SDK-M8-07's channel calls its keys, hand-off

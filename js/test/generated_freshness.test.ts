@@ -7,10 +7,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const jsDir = fileURLToPath(new URL("..", import.meta.url));
-const spec = fileURLToPath(new URL("../../../connect/api/bringyour.yml", import.meta.url));
+// the sdk's pinned copies of the specs (AUTHZ-CLIENT.md, "The connect spec pin")
+const spec = fileURLToPath(new URL("../connect-spec-pin/bringyour.yml", import.meta.url));
+const sidecarSpec = fileURLToPath(new URL("../connect-spec-pin/sidecar.yml", import.meta.url));
 const outputs = ["types.ts", "openapi.ts", "client.ts"];
 const generated = join(jsDir, "src/generated");
-const sourceAvailable = existsSync(spec) && existsSync(join(jsDir, "gen_types.go"));
+const sourceAvailable = existsSync(spec) && existsSync(sidecarSpec) && existsSync(join(jsDir, "gen_types.go"));
 const skip = sourceAvailable ? false : "generation sources are not checked out beside sdk";
 const env = { ...process.env, GOWORK: "off", GOMAXPROCS: "2" };
 let privateRoot = "";
@@ -48,7 +50,7 @@ function snapshot(dir: string) {
 
 function check(dir: string, file: string) {
   return spawnSync(file === "types.ts" ? typesGenerator : apiGenerator,
-    file === "types.ts" ? ["-check"] : ["-spec", spec, "-check"], {
+    file === "types.ts" ? ["-check"] : ["-spec", spec, "-sidecar-spec", sidecarSpec, "-check"], {
       cwd: dir, env, encoding: "utf8", timeout: 10000,
     });
 }
@@ -117,7 +119,7 @@ esac
 `, { mode: 0o700 });
     writeFileSync(join(dir, "bin/npm"), "#!/bin/sh\necho unexpected-npm >&2\nexit 92\n", { mode: 0o700 });
     const before = snapshot(dir);
-    const result = spawnSync("make", ["smoke", `OPENAPI_SPEC=${spec}`], {
+    const result = spawnSync("make", ["smoke", `OPENAPI_SPEC=${spec}`, `OPENAPI_SIDECAR_SPEC=${sidecarSpec}`], {
       cwd: dir, env: { ...env, PATH: join(dir, "bin") + ":" + process.env.PATH },
       encoding: "utf8", timeout: 10000,
     });

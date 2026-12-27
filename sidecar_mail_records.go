@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner shows the checked DNS records of one network. A preview belongs
 // to that handle and is consumed once. Replacing a key is a separate action.

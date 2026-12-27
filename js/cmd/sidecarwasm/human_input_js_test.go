@@ -1,16 +1,15 @@
 //go:build js && wasm && sidecar_page
 
-// ur.io's disclosures and private input as the page Worker routes them: their operations reach their own parts, a part
-// that did not start answers unavailable, the Sidecar's host answers with private input only while the part runs, and
-// neither starts on a network the page did not open as one of the member's devices. sidecar's page_disclosures_test.go
-// and page_human_input_test.go hold what the parts do.
+// ur.io's disclosures and private input as the page Worker routes them: the disclosures' operations reach their own part,
+// which answers unavailable where it did not start, and the Sidecar's host asks the person only while its network has the
+// controllers' private requests, which no operation of the page reaches. sidecar's page_disclosures_test.go and sdk's
+// sidecar_human_input_page_js_test.go hold what they do.
 
 package main
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
 	"testing"
 
@@ -46,42 +45,32 @@ func pageHumanInputTestCall(t *testing.T, entries []*pageComponentEntry, request
 
 func TestPageHumanInputPartRoutesAndWithdraws(t *testing.T) {
 	notStarted := pageHumanInputTestEntries("", nil)
-	for _, op := range []string{sidecar.PageHumanInputOpView, sidecar.PageHumanInputOpAnswer, sidecar.PageHumanInputOpDecline,
-		sidecar.DisclosurePageOpList, sidecar.DisclosurePageOpAck, sidecar.DisclosurePageOpOpened, sidecar.ProgramPageOpFeatured} {
+	for _, op := range []string{sidecar.DisclosurePageOpList, sidecar.DisclosurePageOpAck, sidecar.DisclosurePageOpOpened, sidecar.ProgramPageOpFeatured} {
 		if reply := pageHumanInputTestCall(t, notStarted, `{"id":"n1","op":"`+op+`"}`); reply["ok"] != false || reply["code"] != "unavailable" || reply["id"] != "n1" {
 			t.Errorf("%s with no part: %v", op, reply)
 		}
 	}
-	for _, network := range []*pageNetwork{{memberDevice: false, host: &pageHost{}}, {memberDevice: true, ephemeral: true, host: &pageHost{}}, {memberDevice: true}} {
-		if part, err := startPageHumanInput(network); part != nil || !errors.Is(err, sidecar.ErrHumanInputUnavailable) {
-			t.Errorf("private input started on %+v: %v", network, err)
+	// what the person types goes through the key origin's own sheet to the controller, and never as an operation
+	for _, op := range []string{"human_input_view", "human_input_answer", "human_input_decline"} {
+		if _, ok := handlePageComponentRequest(context.Background(), notStarted, pageComponentRegistrations, []byte(`{"id":"n1","op":"`+op+`"}`)); ok {
+			t.Errorf("%s reaches a part", op)
 		}
 	}
 	host := &pageHost{}
 	if host.HumanInputFor(&sidecar.Sidecar{}) != nil {
-		t.Fatal("a host with no part answers with private input")
+		t.Fatal("a host whose network has no requests answers with private input")
 	}
-	part, err := startPageHumanInput(&pageNetwork{memberDevice: true, host: host})
-	if err != nil {
-		t.Fatal(err)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	inputs := startPageInputs(&pageNetwork{ctx: ctx, memberDevice: true, host: host}, nil)
+	if inputs == nil || host.inputs.Load() != inputs {
+		t.Fatal("the network's host did not get its private requests")
 	}
-	if host.parts.human == nil {
-		t.Fatal("the part did not give the host its private input")
+	// the network ends with its context, as at sign-out
+	cancel()
+	if host.HumanInputFor(&sidecar.Sidecar{}) != nil {
+		t.Fatal("an ended network left its host private input")
 	}
-	entries := pageHumanInputTestEntries(pageHumanInputComponentName, part)
-	view := pageHumanInputTestCall(t, entries, `{"id":"v1","op":"human_input_view"}`)
-	shown, _ := view["human_input"].(map[string]any)
-	if view["ok"] != true || shown == nil || shown["dialog"] != nil || shown["waiting"] != float64(0) {
-		t.Fatalf("with nothing waiting: %v", view)
-	}
-	if reply := pageHumanInputTestCall(t, entries, `{"id":"a1","op":"human_input_answer","request":"`+sidecar.NewId().String()+`","answers":[{"value":"eA=="}]}`); reply["ok"] != false || reply["code"] != "changed" {
-		t.Fatalf("an answer to no dialog: %v", reply)
-	}
-	part.(*pageHumanInput).SignedOut()
-	if host.parts.human != nil {
-		t.Fatal("signing out left the host its private input")
-	}
-	part.Close()
 }
 
 // The disclosures' part reads and records through its own host alone, behind the authorization it is given.

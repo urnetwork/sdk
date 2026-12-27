@@ -76,6 +76,8 @@ func TestSidecarHarnessReopensWorkListenerGeneration(t *testing.T) {
 				t.Fatal("the old listener generation did not end")
 			}
 
+			// the bound of one, which ended the old feed, is each listener's queue's as well
+			view.settings.EventSubscriberBufferCount = 16
 			freshSink := newSidecarHarnessTestListener()
 			freshSub := view.AddListener(freshSink)
 			defer freshSub.Close()

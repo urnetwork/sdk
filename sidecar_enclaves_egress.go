@@ -68,10 +68,9 @@ func (self *SidecarEnclaves) Egress(name string, mode string) error {
 			if err != nil {
 				return err
 			}
-			return controller.Confirm(ctx, *review, sidecar.SidecarActConfirmed)
+			return controller.Confirm(sidecar.WithPersonStart(ctx, sidecar.SidecarActionEgressChange), *review, sidecar.SidecarActConfirmed)
 		}
 		request := &sidecarEnclaveChoice[sidecar.EnclaveEgressReview]{Network: sidecarSupportNetwork(self.args.remote), EnclaveId: review.Target.EnclaveId, Choice: mode, Review: review}
-		// it waits for the person's approval for as long as they take, and the daemon goes on with it whoever gave it up
-		return sidecarCallApart(ctx, self.args.remote, "enclave.egress", request, true, &struct{}{})
+		return self.act(ctx, "enclave.egress", request, &struct{}{})
 	})
 }

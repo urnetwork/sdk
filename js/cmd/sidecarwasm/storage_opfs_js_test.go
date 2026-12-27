@@ -1,6 +1,6 @@
 //go:build js && wasm && sidecar_page
 
-// The browser's disk under the storage service (storage_opfs_js.go), in Node under test/sidecarwasm_harness.mjs on the
+// The browser's disk under the storage service (package pageworker's disk.go), in Node under test/sidecarwasm_harness.mjs on the
 // fake origin private file system (test/fake_opfs.mjs): sidecar's own StorageFs suite, what a rename and a removal do
 // for a file someone has open, and what a full, a cleared and an older browser answer. test/sidecarwasm_opfs.test.ts
 // builds and runs them.
@@ -23,13 +23,16 @@ import (
 // A store's directory in these tests.
 const testOpfsStore = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b00"
 
-// The fake's control with an origin of the test's own, failing a test run anywhere but the harness.
-func testFakeOpfs(t *testing.T) js.Value {
+// The instance whose stores these tests open.
+const testOpfsInstance = "opfs-test"
+
+// Where the test's store is in the origin, without its last "/".
+const testOpfsStorePath = opfsStoreDirectoryName + "/" + testOpfsInstance + "/" + testOpfsStore
+
+// The fake's control (testFakeOpfs) with an origin of the test's own, which holds nothing.
+func testEmptyOpfs(t *testing.T) js.Value {
 	t.Helper()
-	control := js.Global().Get("fakeOpfs")
-	if control.Type() != js.TypeObject {
-		t.Fatal("no fake OPFS: run under test/sidecarwasm_harness.mjs")
-	}
+	control := testFakeOpfs(t)
 	control.Call("restore", map[string]any{})
 	quota := control.Get("quota")
 	t.Cleanup(func() { control.Set("quota", quota) })
@@ -47,8 +50,22 @@ func testOpfsPaths(control js.Value) []string {
 	return paths
 }
 
+// The test instance's stores, as each Worker opens them: a file that another has is not waited for.
+func testOpfsWorkerFs() *opfsFs {
+	settings := defaultOpfsSettings()
+	settings.HeldTimeout = 0
+	return newOpfsFs(testOpfsInstance, settings)
+}
+
+// The same with transfers of at most byteCount and directoryCount directories kept open.
+func testOpfsSmallFs(byteCount int, directoryCount int) *opfsFs {
+	storageFs := testOpfsWorkerFs()
+	storageFs.Settings.CopyByteCount, storageFs.Settings.DirectoryCount = byteCount, directoryCount
+	return storageFs
+}
+
 // The test's store on storageFs, closed with the test.
-func testOpfsRoot(t *testing.T, storageFs *opfsStorageFs) sidecar.StorageRoot {
+func testOpfsRoot(t *testing.T, storageFs *opfsFs) sidecar.StorageRoot {
 	t.Helper()
 	root, err := storageFs.OpenStorageRoot(testOpfsStore)
 	if err != nil {
@@ -90,17 +107,17 @@ func testOpfsRead(t *testing.T, file sidecar.StorageFile) string {
 
 // StorageFs's contract, whatever the size of one transfer and however few directories are kept by name.
 func TestOpfsKeepsTheStorageFsContract(t *testing.T) {
-	testFakeOpfs(t)
-	storagefssuite.Run(t, "browser", newOpfsStorageFs(defaultOpfsSettings()))
-	testFakeOpfs(t)
-	storagefssuite.Run(t, "browser in small steps", newOpfsStorageFs(&opfsSettings{TransferByteCount: 3, DirectoryHandleCount: 1}))
+	testEmptyOpfs(t)
+	storagefssuite.RunNamed(t, "browser", testOpfsWorkerFs())
+	testEmptyOpfs(t)
+	storagefssuite.RunNamed(t, "browser in small steps", testOpfsSmallFs(3, 1))
 }
 
 // A file that is replaced or removed while it is read goes on for its readers aside, is not among the store's names,
 // and is gone with its last reader.
 func TestOpfsOpenFilesOutliveTheirNames(t *testing.T) {
-	control := testFakeOpfs(t)
-	root := testOpfsRoot(t, newOpfsStorageFs(&opfsSettings{TransferByteCount: 4, DirectoryHandleCount: 8}))
+	control := testEmptyOpfs(t)
+	root := testOpfsRoot(t, testOpfsSmallFs(4, 8))
 	testOpfsWrite(t, root, "object", "the first body")
 	testOpfsWrite(t, root, "next", "the second")
 	first, err := root.OpenFile("object")
@@ -131,14 +148,14 @@ func TestOpfsOpenFilesOutliveTheirNames(t *testing.T) {
 		t.Fatalf("after the removal its open file holds %q", got)
 	}
 	for _, path := range testOpfsPaths(control) {
-		if strings.HasPrefix(path, opfsStoresName+"/"+testOpfsStore+"/") && path != opfsStoresName+"/"+testOpfsStore+"/" {
+		if strings.HasPrefix(path, testOpfsStorePath+"/") && path != testOpfsStorePath+"/" {
 			t.Errorf("%s is still among the store's names", path)
 		}
 	}
 	if err := errors.Join(first.Close(), again.Close(), moving.Close()); err != nil {
 		t.Fatal(err)
 	}
-	if got := testOpfsPaths(control); !slices.Equal(got, []string{opfsStoresName + "/" + testOpfsStore + opfsAsideSuffix + "/", opfsStoresName + "/" + testOpfsStore + "/"}) {
+	if got := testOpfsPaths(control); !slices.Equal(got, []string{testOpfsStorePath + ".open/", testOpfsStorePath + "/"}) {
 		t.Errorf("once every reader is done the origin holds %q", got)
 	}
 	if _, err := first.ReadAt(make([]byte, 1), 0); err == nil || err == io.EOF {
@@ -149,8 +166,8 @@ func TestOpfsOpenFilesOutliveTheirNames(t *testing.T) {
 // A rename the browser fails leaves both names as they were, for those who have the files open too, so a Worker ended
 // between leaves an object whole.
 func TestOpfsFailedRenameLeavesBothFiles(t *testing.T) {
-	control := testFakeOpfs(t)
-	root := testOpfsRoot(t, newOpfsStorageFs(defaultOpfsSettings()))
+	control := testEmptyOpfs(t)
+	root := testOpfsRoot(t, testOpfsWorkerFs())
 	testOpfsWrite(t, root, "object", "old")
 	testOpfsWrite(t, root, "temp", "new")
 	reader, err := root.OpenFile("object")
@@ -181,25 +198,30 @@ func TestOpfsFailedRenameLeavesBothFiles(t *testing.T) {
 	if err := errors.Join(root.Rename("temp", "object"), reader.Close(), writer.Close()); err != nil {
 		t.Fatalf("the rename again: %v", err)
 	}
-	// what an ended Worker left aside is cleared at the next one's first open
+	// what an ended Worker left aside is cleared as the next one takes the store's lock
 	left := control.Call("snapshot")
-	left.Set(opfsStoresName+"/"+testOpfsStore+opfsAsideSuffix+"/7", bytesToJs([]byte("left")))
+	left.Set(testOpfsStorePath+".open/7", bytesToJs([]byte("left")))
 	control.Call("restore", left)
-	next, err := newOpfsStorageFs(defaultOpfsSettings()).OpenStorageRoot(testOpfsStore)
+	next, err := testOpfsWorkerFs().OpenStorageRoot(testOpfsStore)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer next.Close()
-	if got := testOpfsPaths(control); !slices.Equal(got, []string{opfsStoresName + "/" + testOpfsStore + "/object"}) {
+	lock, err := next.Lock("lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if got := testOpfsPaths(control); !slices.Equal(got, []string{testOpfsStorePath + "/lock", testOpfsStorePath + "/object"}) {
 		t.Errorf("the next Worker's store holds %q", got)
 	}
 }
 
 // Past the origin's quota a write is a full disk, and the room is what the origin's use leaves.
 func TestOpfsFullOriginIsAFullDisk(t *testing.T) {
-	control := testFakeOpfs(t)
+	control := testEmptyOpfs(t)
 	control.Set("quota", 10)
-	root := testOpfsRoot(t, newOpfsStorageFs(defaultOpfsSettings()))
+	root := testOpfsRoot(t, testOpfsWorkerFs())
 	testOpfsWrite(t, root, "object", "123456")
 	space, err := root.DiskSpace()
 	if err != nil || space.ByteCount != 10 || space.FreeByteCount != 4 {
@@ -229,8 +251,14 @@ func TestOpfsFullOriginIsAFullDisk(t *testing.T) {
 
 // What the browser cleared under an open store is never read as a name that is not there.
 func TestOpfsClearedOriginIsNotAMissingName(t *testing.T) {
-	control := testFakeOpfs(t)
-	root := testOpfsRoot(t, newOpfsStorageFs(defaultOpfsSettings()))
+	control := testEmptyOpfs(t)
+	root := testOpfsRoot(t, testOpfsWorkerFs())
+	// the lock file's absence says that the store went, and a store is written under its lock alone
+	lock, err := root.Lock("lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
 	if err := root.MakeDirectory("d"); err != nil {
 		t.Fatal(err)
 	}
@@ -254,12 +282,12 @@ func TestOpfsClearedOriginIsNotAMissingName(t *testing.T) {
 
 // A browser without the calls holds no island, and says so before it makes anything.
 func TestOpfsNeedsTheBrowsersCalls(t *testing.T) {
-	control := testFakeOpfs(t)
+	control := testEmptyOpfs(t)
 	prototype := js.Global().Get("FileSystemFileHandle").Get("prototype")
 	for _, name := range []string{"move", "createSyncAccessHandle"} {
 		call := prototype.Get(name)
 		prototype.Set(name, js.Undefined())
-		_, err := newOpfsStorageFs(defaultOpfsSettings()).OpenStorageRoot(testOpfsStore)
+		_, err := testOpfsWorkerFs().OpenStorageRoot(testOpfsStore)
 		prototype.Set(name, call)
 		if !errors.Is(err, sidecar.ErrStorageUnsupported) {
 			t.Errorf("without %s: %v", name, err)
@@ -270,36 +298,44 @@ func TestOpfsNeedsTheBrowsersCalls(t *testing.T) {
 	}
 }
 
-// A browser that keeps no store is told apart, for its own network alone, from one whose disk is full, and no longer once
-// a store opens. A quick burner, which holds no island either way, says nothing.
+// A browser that can keep no store is told apart from one whose store only does not open now, and no longer once it can. It
+// is the browser's, so it holds for every network of a member's device alike. A quick burner, which holds no island either
+// way, says nothing.
 func TestOpfsTellsABrowserThatKeepsNoStore(t *testing.T) {
-	testFakeOpfs(t)
+	testEmptyOpfs(t)
 	networkId := sidecar.NewId()
 	member, other := &pageNetwork{networkId: networkId, memberDevice: true}, &pageNetwork{networkId: sidecar.NewId(), memberDevice: true}
 	burner := &pageNetwork{networkId: networkId, memberDevice: true, ephemeral: true}
-	directory := sidecar.StorageStoreDirectoryName(networkId, nil)
-	refuse := js.Global().Get("Function").New("return Promise.reject(new DOMException('no', 'SecurityError'))")
+	directory := networkId.String()
+	refuse := func(name string) js.Value {
+		return js.Global().Get("Function").New("return Promise.reject(new DOMException('no', '" + name + "'))")
+	}
 	for _, refusal := range []struct {
-		object js.Value
-		name   string
-		with   js.Value
+		object     js.Value
+		name       string
+		with       js.Value
+		keepsNone  bool
+		openFailed error
 	}{
-		{js.Global().Get("FileSystemFileHandle").Get("prototype"), "move", js.Undefined()},
+		{js.Global().Get("FileSystemFileHandle").Get("prototype"), "move", js.Undefined(), true, sidecar.ErrStorageUnsupported},
 		// a private window that gives a page no files
-		{js.Global().Get("navigator").Get("storage"), "getDirectory", refuse},
+		{js.Global().Get("navigator").Get("storage"), "getDirectory", refuse("SecurityError"), true, sidecar.ErrStorageUnsupported},
+		// files that only can't be reached now
+		{js.Global().Get("navigator").Get("storage"), "getDirectory", refuse("UnknownError"), false, errBrowserCall},
 	} {
 		if member.lacksIsland() {
-			t.Fatalf("a browser keeps no store before it said so (%s)", refusal.name)
+			t.Fatalf("a browser that keeps stores says it keeps none (%s)", refusal.name)
 		}
 		call := refusal.object.Get(refusal.name)
 		refusal.object.Set(refusal.name, refusal.with)
-		_, err := pageStorageFs().OpenStorageRoot(directory)
+		_, err := testOpfsWorkerFs().OpenStorageRoot(directory)
+		memberLacks, otherLacks, burnerLacks := member.lacksIsland(), other.lacksIsland(), burner.lacksIsland()
 		refusal.object.Set(refusal.name, call)
-		if !errors.Is(err, sidecar.ErrStorageUnsupported) || !member.lacksIsland() || other.lacksIsland() || burner.lacksIsland() {
-			t.Errorf("with %s refused: %v; the browser keeps no store %t, another network's %t, a burner's %t",
-				refusal.name, err, member.lacksIsland(), other.lacksIsland(), burner.lacksIsland())
+		if !errors.Is(err, refusal.openFailed) || memberLacks != refusal.keepsNone || otherLacks != refusal.keepsNone || burnerLacks {
+			t.Errorf("with %s refused: %v; the browser keeps no store %t, for another network %t, a burner's %t",
+				refusal.name, err, memberLacks, otherLacks, burnerLacks)
 		}
-		root, err := pageStorageFs().OpenStorageRoot(directory)
+		root, err := testOpfsWorkerFs().OpenStorageRoot(directory)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -315,8 +351,8 @@ func TestOpfsTellsABrowserThatKeepsNoStore(t *testing.T) {
 // The storage backend itself on the browser's disk: objects written, replaced under a reader, listed, and read back by
 // the next Worker once this one ended.
 func TestOpfsCarriesTheStorageBackend(t *testing.T) {
-	control := testFakeOpfs(t)
-	backend, err := sidecar.OpenStorageBackend(newOpfsStorageFs(defaultOpfsSettings()), testOpfsStore, nil, nil)
+	control := testEmptyOpfs(t)
+	backend, err := sidecar.OpenStorageBackend(testOpfsWorkerFs(), testOpfsStore, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +378,7 @@ func TestOpfsCarriesTheStorageBackend(t *testing.T) {
 		t.Fatalf("the open reader's body: %q, %v", body, err)
 	}
 	reader.Body.Close()
-	if _, err := sidecar.OpenStorageBackend(newOpfsStorageFs(defaultOpfsSettings()), testOpfsStore, nil, nil); !errors.Is(err, sidecar.ErrStorageHeld) {
+	if _, err := sidecar.OpenStorageBackend(testOpfsWorkerFs(), testOpfsStore, nil, nil); !errors.Is(err, sidecar.ErrStorageHeld) {
 		t.Fatalf("a second Worker's open: %v", err)
 	}
 	if err := backend.Close(); err != nil {
@@ -350,7 +386,7 @@ func TestOpfsCarriesTheStorageBackend(t *testing.T) {
 	}
 	control.Call("restore", control.Call("snapshot"))
 
-	next, err := sidecar.OpenStorageBackend(newOpfsStorageFs(defaultOpfsSettings()), testOpfsStore, nil, nil)
+	next, err := sidecar.OpenStorageBackend(testOpfsWorkerFs(), testOpfsStore, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,8 +411,8 @@ func TestOpfsCarriesTheStorageBackend(t *testing.T) {
 // (sidecar's storage_scratch.go, DESIGN 11.13.1): it reads back what was written at any offset, zeros where nothing was
 // and io.EOF past its end, a full origin is a full disk, and closing it leaves nothing.
 func TestOpfsCarriesAJobsScratchFile(t *testing.T) {
-	control := testFakeOpfs(t)
-	backend, err := sidecar.OpenStorageBackend(newOpfsStorageFs(defaultOpfsSettings()), testOpfsStore, nil, nil)
+	control := testEmptyOpfs(t)
+	backend, err := sidecar.OpenStorageBackend(testOpfsWorkerFs(), testOpfsStore, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

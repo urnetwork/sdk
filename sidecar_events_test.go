@@ -101,6 +101,7 @@ func testFullSidecarEvent(kind string) *sidecar.SidecarEvent {
 		Generation:  7,
 		State:       sidecar.SidecarStateOnline,
 		Reason:      sidecar.SidecarReasonRefused,
+		IdleLocked:  true,
 		GroupId:     id(0x10),
 		SidecarId:   id(0x20),
 		RepoId:      id(0x30),
@@ -116,7 +117,7 @@ func testFullSidecarEvent(kind string) *sidecar.SidecarEvent {
 		ApprovalId:  id(0x80),
 		HeadAlarm:   sidecar.SidecarHeadAlarmWithheld,
 		Evidence:    [2][]byte{[]byte("own pin"), []byte("peer pin")},
-		Erasure: &sidecar.SidecarErasure{ErasureId: *id(0x90), State: "waiting", ObjectsLeft: 3, BytesLeft: 4096, NextTry: at.Add(time.Second), Finish: at.Add(time.Hour),
+		Erasure: &sidecar.SidecarErasure{ErasureId: *id(0x90), State: "waiting", ObjectsLeft: 3, BytesLeft: 4096, Unreached: at.Add(time.Minute), NextTry: at.Add(time.Second), Finish: at.Add(time.Hour),
 			Path: "notes/synthetic.md", ErasedAt: at.Add(2 * time.Second), EraserSidecarId: *id(0x91), HoldersKnown: true,
 			Holders: []*sidecar.SidecarErasureHolder{{SidecarId: *id(0x92), MemberId: id(0x93), LastSync: at.Add(3 * time.Second), Removed: true}}},
 		EvsAlarm:      sidecar.SidecarEvsAlarmTamper,
@@ -143,7 +144,7 @@ func testFullSidecarEvent(kind string) *sidecar.SidecarEvent {
 // carries, as the binding's types; and the core's event has no field the binding does not map.
 func TestEveryEventKindMaps(t *testing.T) {
 	mapped := map[string]bool{
-		"Kind": true, "Generation": true, "State": true, "Reason": true, "GroupId": true, "SidecarId": true,
+		"Kind": true, "Generation": true, "State": true, "Reason": true, "IdleLocked": true, "GroupId": true, "SidecarId": true,
 		"RepoId": true, "RefId": true, "Path": true, "DropId": true, "DropState": true, "NotBefore": true,
 		"SearchAlarm": true, "RequestId": true, "Outcome": true, "SendId": true, "ApprovalId": true, "HeadAlarm": true,
 		"Evidence": true, "Erasure": true, "EvsAlarm": true, "VerifiedSince": true, "RecordAlarm": true, "BridgeAlarm": true,
@@ -159,7 +160,7 @@ func TestEveryEventKindMaps(t *testing.T) {
 	erasureType := reflect.TypeFor[sidecar.SidecarErasure]()
 	for i := 0; i < erasureType.NumField(); i += 1 {
 		switch erasureType.Field(i).Name {
-		case "ErasureId", "State", "ObjectsLeft", "BytesLeft", "NextTry", "Finish", "Path", "ErasedAt", "EraserSidecarId",
+		case "ErasureId", "State", "ObjectsLeft", "BytesLeft", "Unreached", "NextTry", "Finish", "Path", "ErasedAt", "EraserSidecarId",
 			"HoldersKnown", "Holders":
 		default:
 			t.Errorf("the core's erasure has a field %s the binding does not map", erasureType.Field(i).Name)
@@ -182,7 +183,7 @@ func TestEveryEventKindMaps(t *testing.T) {
 		core := testFullSidecarEvent(kind)
 		bound := newSidecarEventOf(core)
 		if bound.Kind != kind || bound.Generation != core.Generation || bound.State != string(core.State) ||
-			bound.Reason != string(core.Reason) || bound.Path != core.Path || bound.DropState != string(core.DropState) ||
+			bound.Reason != string(core.Reason) || bound.IdleLocked != core.IdleLocked || bound.Path != core.Path || bound.DropState != string(core.DropState) ||
 			bound.SearchAlarm != string(core.SearchAlarm) || bound.Outcome != core.Outcome ||
 			bound.HeadAlarm != string(core.HeadAlarm) || bound.EvsAlarm != string(core.EvsAlarm) ||
 			bound.RecordAlarm != string(core.RecordAlarm) || bound.BridgeAlarm != string(core.BridgeAlarm) ||
@@ -206,6 +207,7 @@ func TestEveryEventKindMaps(t *testing.T) {
 		erasure := bound.Erasure
 		if erasure == nil || !sameId(erasure.ErasureId, &core.Erasure.ErasureId) || erasure.State != core.Erasure.State ||
 			erasure.ObjectsLeft != core.Erasure.ObjectsLeft || erasure.BytesLeft != core.Erasure.BytesLeft ||
+			erasure.UnreachedMillis != core.Erasure.Unreached.UnixMilli() ||
 			erasure.NextTryMillis != core.Erasure.NextTry.UnixMilli() || erasure.FinishMillis != core.Erasure.Finish.UnixMilli() ||
 			erasure.Path != core.Erasure.Path || erasure.ErasedAtMillis != core.Erasure.ErasedAt.UnixMilli() ||
 			!sameId(erasure.EraserSidecarId, &core.Erasure.EraserSidecarId) || erasure.HoldersKnown != core.Erasure.HoldersKnown {
@@ -313,9 +315,15 @@ func testEachCoreEventLeaf(t *testing.T, check func(leaf string, event *sidecar.
 // on the way, whatever TestEveryEventKindMaps's list of names says, and a field the core adds fails here the day it
 // lands until the binding carries it.
 func TestEveryCoreEventFieldReachesTheBoundEvent(t *testing.T) {
+	// the core's own: a mode that isn't known is shown as none (SidecarStorageState.ShownMode), and that a restored store
+	// is locked is asked by the start of a network there
+	own := []string{"Storage.ModeUnknown", "Storage.HolderRestored"}
 	leaves := []string{}
 	testEachCoreEventLeaf(t, func(leaf string, event *sidecar.SidecarEvent, base *sidecar.SidecarEvent) {
 		leaves = append(leaves, leaf)
+		if slices.Contains(own, leaf) {
+			return
+		}
 		if reflect.DeepEqual(newSidecarEventOf(event), newSidecarEventOf(base)) {
 			t.Errorf("the core's event's %s reaches nothing of the bound event", leaf)
 		}

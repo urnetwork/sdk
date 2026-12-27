@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The network's admin@ inbox in the book (§15.7, §15.8's Admin row, §8.8; DESIGN-UI.md section 4 and Q-UI-5; D-KEYS-17;
 // MAIL-5): the one address every network owes the Internet, postmaster@ and abuse@ being aliases of it.

@@ -64,7 +64,7 @@ func (self *testComputeDaemon) refresh(ctx context.Context) error {
 }
 
 // A billing test cannot pair another client.
-func (self *testComputeDaemon) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
+func (self *testComputeDaemon) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
 	return nil, errors.New("this daemon pairs nothing")
 }
 
@@ -197,21 +197,26 @@ func TestStorePurchaseUsesTheNetworkCredentialAndTheContract(t *testing.T) {
 	}
 	var stateLock sync.Mutex
 	requests := []*seen{}
-	status := ""
+	status, held := "", false
+	setHeld := func(set bool) {
+		stateLock.Lock()
+		defer stateLock.Unlock()
+		held = set
+	}
 	api := newTestPaymentApi(t, func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		body := map[string]any{}
 		json.Unmarshal(data, &body)
 		stateLock.Lock()
 		requests = append(requests, &seen{path: r.URL.Path, authorization: r.Header.Get("Authorization"), body: body})
-		answer := status
+		answer, answerHeld := status, held
 		stateLock.Unlock()
 		if answer == "" {
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"status": answer})
+		json.NewEncoder(w).Encode(map[string]any{"status": answer, "held": answerHeld})
 	})
 	compute := newSidecarCompute(&sidecarComputeArgs{})
 	report := func(answer string, market string, purchaseJson string) *sidecarComputeStorePurchaseAnswer {
@@ -237,7 +242,23 @@ func TestStorePurchaseUsesTheNetworkCredentialAndTheContract(t *testing.T) {
 	if answer := report(PurchaseReportStatusPending, sidecarComputeMarketAppStore, `{"signed_transaction":"test.jws.transaction","attempt":2}`); answer.RetryAfterMs != 30_000 {
 		t.Errorf("a third pending report waits %d ms", answer.RetryAfterMs)
 	}
-	for _, terminal := range []string{PurchaseReportStatusCredited, PurchaseReportStatusAlreadyCredited, PurchaseReportStatusWrongNetwork, PurchaseReportStatusInvalid} {
+	subscription := `{"product_id":"compute.monthly.25","purchase_token":"test-play-token-2"}`
+	// another network's: open in the store until the server holds it for that network
+	if answer := report(PurchaseReportStatusWrongNetwork, sidecarComputeMarketAppStore, apple); answer.Terminal || answer.Finalize != SidecarComputeFinalizeKeep || answer.RetryAfterMs != 1_000 {
+		t.Errorf("an App Store purchase of another network that nobody holds: %+v", answer)
+	}
+	if answer := report(PurchaseReportStatusWrongNetwork, sidecarComputeMarketGooglePlay, subscription); answer.Terminal || answer.Finalize != SidecarComputeFinalizeKeep {
+		t.Errorf("a Play purchase of another network that nobody holds: %+v", answer)
+	}
+	setHeld(true)
+	if answer := report(PurchaseReportStatusWrongNetwork, sidecarComputeMarketGooglePlay, subscription); !answer.Terminal || answer.Finalize != SidecarComputeFinalizeAcknowledge {
+		t.Errorf("a Play purchase that another network was credited for: %+v", answer)
+	}
+	if answer := report(PurchaseReportStatusWrongNetwork, sidecarComputeMarketAppStore, apple); !answer.Terminal || answer.Finalize != SidecarComputeFinalizeFinish {
+		t.Errorf("an App Store purchase that another network was credited for: %+v", answer)
+	}
+	setHeld(false)
+	for _, terminal := range []string{PurchaseReportStatusCredited, PurchaseReportStatusAlreadyCredited, PurchaseReportStatusInvalid} {
 		if answer := report(terminal, sidecarComputeMarketAppStore, apple); !answer.Terminal || answer.Finalize != SidecarComputeFinalizeFinish || answer.Status != terminal {
 			t.Errorf("an App Store %s: %+v", terminal, answer)
 		}
@@ -246,7 +267,6 @@ func TestStorePurchaseUsesTheNetworkCredentialAndTheContract(t *testing.T) {
 	if answer := report(PurchaseReportStatusCredited, sidecarComputeMarketGooglePlay, consumable); !answer.Terminal || answer.Finalize != SidecarComputeFinalizeNone {
 		t.Errorf("a Play consumable credited: %+v", answer)
 	}
-	subscription := `{"product_id":"compute.monthly.25","purchase_token":"test-play-token-2"}`
 	if answer := report(PurchaseReportStatusCredited, sidecarComputeMarketGooglePlay, subscription); !answer.Terminal || answer.Finalize != SidecarComputeFinalizeAcknowledge {
 		t.Errorf("a Play subscription credited: %+v", answer)
 	}
@@ -267,7 +287,7 @@ func TestStorePurchaseUsesTheNetworkCredentialAndTheContract(t *testing.T) {
 	// every report went to its store's verify route with the network's credential, the proof in its body
 	stateLock.Lock()
 	defer stateLock.Unlock()
-	if len(requests) != 11 {
+	if len(requests) != 14 {
 		t.Fatalf("%d reports reached the api", len(requests))
 	}
 	for i, request := range requests {
@@ -315,7 +335,7 @@ func TestStorePurchaseUsesTheNetworkCredentialAndTheContract(t *testing.T) {
 			t.Errorf("%s: %v", label, err)
 		}
 	}
-	if len(requests) != 11 {
+	if len(requests) != 14 {
 		t.Errorf("a refused report reached the api")
 	}
 }

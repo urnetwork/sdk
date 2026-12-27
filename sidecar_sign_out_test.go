@@ -1,101 +1,116 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && !js && !ios && !android
 
 package sdk
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/protocol"
 )
 
-// Calls the bound ReviewSignOut, or SignOutDevice where review is set, and answers its one result.
-func (self *testStartOverWorld) signOut(t *testing.T, local *Sidecar, review string) *SidecarResult {
-	t.Helper()
-	callback, results := testSidecarResultCallback()
-	if review == "" {
-		local.ReviewSignOut(callback)
-	} else {
-		local.SignOutDevice(review, callback)
+type testSignOutCallback chan *SidecarSignOutStorage
+
+// See SidecarSignOutStorageCallback. An error comes as nil.
+func (self testSignOutCallback) Result(storage *SidecarSignOutStorage, err error) { self <- storage }
+
+// The page's four states, and one this build doesn't know, which asks as storage that can't be read does.
+func TestSignOutStorageSaysWhatAPageAsks(t *testing.T) {
+	sidecarId, memberId := sidecar.NewId(), sidecar.NewId()
+	for _, c := range []struct {
+		state sidecar.SidecarLogoutStorageState
+		want  string
+	}{
+		{sidecar.SidecarLogoutStorageNone, SidecarSignOutStorageNone},
+		{sidecar.SidecarLogoutStorageOwn, SidecarSignOutStorageOwn},
+		{sidecar.SidecarLogoutStorageShared, SidecarSignOutStorageShared},
+		{sidecar.SidecarLogoutStorageUnknown, SidecarSignOutStorageUnknown},
+		{"later", SidecarSignOutStorageUnknown},
+	} {
+		if storage := newSidecarSignOutStorage(&sidecar.SidecarLogoutStorage{State: c.state}); storage.StateId != c.want {
+			t.Errorf("%s: %s", c.state, storage.StateId)
+		}
 	}
-	return self.await(t, results, "the sign-out")
+	storage := newSidecarSignOutStorage(&sidecar.SidecarLogoutStorage{
+		State: sidecar.SidecarLogoutStorageShared, FolderCount: 2, MailboxCount: 1, VaultCount: 3, StoreByteCount: 5, Moving: true,
+		Others: []sidecar.SidecarLogoutOther{{SidecarId: sidecarId, MemberId: memberId, Name: "old laptop", Mine: true}, {MemberId: memberId}},
+	})
+	if storage.FolderCount != 2 || storage.MailboxCount != 1 || storage.VaultCount != 3 || storage.ByteCount != 5 || !storage.Moving || storage.Others.Len() != 2 {
+		t.Fatalf("%+v", storage)
+	}
+	device, person := storage.Others.Get(0), storage.Others.Get(1)
+	connect.AssertEqual(t, device, &SidecarSignOutOther{SidecarId: newId(sidecarId), MemberId: newId(memberId), Name: "old laptop", Mine: true})
+	connect.AssertEqual(t, person, &SidecarSignOutOther{MemberId: newId(memberId)})
 }
 
-// QD-1767: signing out of the account closes the Sidecar, and the same device is there at the next sign-in. The
-// device's own Sign out is refused, changing nothing, with no device to sign out, before the network is verified, since
-// what it would lose is not known, once closed, and on the remote backend.
-func TestSidecarSignOutDeviceRefusals(t *testing.T) {
-	world := newTestStartOverWorld(t)
-	local := world.openPhone(t)
-	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
-	refused := func(what string, target *Sidecar, code string) {
-		t.Helper()
-		for _, review := range []string{"", "0123"} {
-			if result := world.signOut(t, target, review); result.Ok || result.Value != "" || result.Code != code || result.Message == "" {
-				t.Errorf("%s: %+v, not %s", what, result, code)
+// Each refusal of the core has the code its page shows, wrapped or not, and a sign-out that is done while something is
+// still here is no refusal: a page that offered it again would sign out of nothing.
+func TestSignOutResultHasTheRefusalsCode(t *testing.T) {
+	for _, c := range []struct {
+		err   error
+		ok    bool
+		value string
+		code  string
+	}{
+		{ok: true},
+		{err: sidecar.ErrSidecarErasePending, ok: true, value: SidecarSignOutErasePending},
+		{err: sidecar.ErrSidecarLogoutStorageOwn, code: SidecarSignOutAsksOwn},
+		{err: sidecar.ErrSidecarLogoutStorageShared, code: SidecarSignOutAsksShared},
+		{err: sidecar.ErrSidecarLogoutStorageUnknown, code: SidecarSignOutAsksUnknown},
+		{err: sidecar.ErrSidecarNoIdentity, code: SidecarSignOutNotEnrolled},
+		{err: sidecar.ErrSidecarNoKeptStorage, code: SidecarKeptStorageAbsent},
+		{err: sidecar.ErrSidecarKeptStorageShared, code: SidecarKeptStorageShared},
+		{err: sidecar.ErrSidecarKeptStorageUnread, code: SidecarKeptStorageUnread},
+		{err: sidecar.ErrSidecarStoreLocked, code: SidecarSignOutLocked},
+		{err: sidecar.ErrSidecarLogoutPending, code: SidecarSignOutOffline},
+		{err: sidecar.ErrSidecarLogoutUnverified, code: SidecarSignOutOffline},
+		{err: sidecar.ErrSidecarActNoAuthority, code: SidecarSignOutOffline},
+		{err: sidecar.ErrSidecarDevicesPrecondition, code: SidecarSignOutNotEnrolled},
+		{err: sidecar.ErrSidecarLogoutReviewStale, code: SidecarSignOutChanged},
+		{err: sidecar.ErrSidecarClosed, code: SidecarSignOutFailed},
+		{err: errors.New("another"), code: SidecarSignOutFailed},
+	} {
+		wrapped := c.err
+		if wrapped != nil {
+			wrapped = fmt.Errorf("sign out: %w", wrapped)
+		}
+		for _, err := range []error{c.err, wrapped} {
+			if result := newSidecarSignOutResult(err); result.Ok != c.ok || result.Value != c.value || result.Code != c.code || (result.Message == "") != c.ok {
+				t.Errorf("%v: %+v", err, *result)
 			}
 		}
 	}
-	refused("a phone never enrolled", local, SidecarCodeSignOutNotEnrolled)
-	sidecarId := world.enroll(t, local)
-	refused("an unverified network", local, SidecarCodeSignOutUnverified)
-	if id := local.GetSidecarId(); id == nil || id.String() != sidecarId {
-		t.Fatalf("a refused sign-out left the device %v, not %s", id, sidecarId)
-	}
-	world.close(t, local)
-	refused("a closed Sidecar", local, SidecarCodeSignOutNotReady)
-
-	reopened := world.openPhone(t)
-	awaitTestSidecarState(t, reopened, sidecar.SidecarStateOffline, "")
-	if id := reopened.GetSidecarId(); id == nil || id.String() != sidecarId {
-		t.Fatalf("after the account's next sign-in the device is %v, not %s", id, sidecarId)
-	}
-	backend := &testSidecarStartOverRemote{}
-	remote := &Sidecar{remote: backend}
-	if result := remote.signOut(nil, backend, nil); result.Ok || result.Code != SidecarCodeSignOutLocalOnly || backend.calls.Load() != 0 {
-		t.Fatalf("a remote Sidecar: %+v after %d calls", result, backend.calls.Load())
-	}
 }
 
-// The review reaches the app whole, and each of the core's refusals under its own code.
-func TestSidecarSignOutReviewAndCodes(t *testing.T) {
-	sidecarId, repoId := sidecar.NewId(), sidecar.NewId()
-	encoded, err := sidecarSignOutReviewOf(&sidecar.SidecarLogoutReview{
-		SidecarId: sidecarId, Queued: 3, ReviewSha256: "ab",
-		OnlyCopies: []sidecar.SidecarLogoutRepo{{RepoId: repoId, Kind: protocol.RepoKind_REPO_KIND_GENERAL}},
-	})
-	want := fmt.Sprintf(`{"sidecar_id":%q,"only_copies":[{"repo_id":%q,"kind":"REPO_KIND_GENERAL"}],"queued":3,"offer_move":true,"review":"ab"}`, sidecarId, repoId)
-	if err != nil || encoded != want {
-		t.Errorf("the review %s, not %s: %v", encoded, want, err)
+// An app paired with ur daemon signs nothing out here and is told where, and a closed Sidecar answers too.
+func TestSignOutIsNotTheDaemonsApps(t *testing.T) {
+	daemon := &testEraseDaemon{paired: testAppNetworkId}
+	owner := &Sidecar{ctx: t.Context(), remote: daemon}
+	asked := make(testSignOutCallback, 1)
+	owner.SignOutStorage(asked)
+	if storage := <-asked; storage != nil {
+		t.Fatalf("%+v", *storage)
 	}
-	empty, err := sidecarSignOutReviewOf(&sidecar.SidecarLogoutReview{SidecarId: sidecarId})
-	var answer struct {
-		OnlyCopies []sidecarSignOutRepo `json:"only_copies"`
-		OfferMove  bool                 `json:"offer_move"`
+	callback, results := testSidecarResultCallback()
+	owner.signOut(testAppNetworkId, "ab", true, false, callback)
+	if result := <-results; result.Ok || result.Code != SidecarSignOutNotHere {
+		t.Fatalf("%+v", *result)
 	}
-	if err != nil || json.Unmarshal([]byte(empty), &answer) != nil || answer.OnlyCopies == nil || answer.OfferMove {
-		t.Errorf("the review of a device that loses nothing: %s, %v", empty, err)
+	owner.DeleteKeptStorage(NewId(), callback)
+	if result := <-results; result.Ok || result.Code != SidecarSignOutNotHere {
+		t.Fatalf("%+v", *result)
 	}
-	for _, c := range []struct {
-		err  error
-		code string
-	}{
-		{err: sidecar.ErrSidecarLogoutReviewStale, code: SidecarCodeSignOutChanged},
-		{err: fmt.Errorf("%w: offline", sidecar.ErrSidecarLogoutPending), code: SidecarCodeSignOutPending},
-		{err: sidecar.ErrSidecarLogoutUnverified, code: SidecarCodeSignOutUnverified},
-		{err: sidecar.ErrSidecarActNoAuthority, code: SidecarCodeSignOutUnverified},
-		{err: sidecar.ErrSidecarDevicesPrecondition, code: SidecarCodeSignOutNotEnrolled},
-		{err: sidecar.ErrSidecarStoreLocked, code: SidecarCodeSignOutNotEnrolled},
-		{err: sidecar.ErrSidecarClosed, code: SidecarCodeSignOutNotReady},
-		{err: fmt.Errorf("another refusal"), code: SidecarCodeSignOutRetry},
-	} {
-		if result := sidecarSignOutResultOf("", c.err); result.Ok || result.Code != c.code || result.Message != c.err.Error() {
-			t.Errorf("%v: %+v, not %s", c.err, result, c.code)
-		}
+	owner.KeptStorageContents("a", asked)
+	if storage := <-asked; storage != nil {
+		t.Fatalf("%+v", *storage)
 	}
-	if result := sidecarSignOutResultOf("", nil); !result.Ok || result.Code != "" {
-		t.Errorf("a sign-out that landed: %+v", result)
+	owner.DeleteKeptStorageByKey("a", callback)
+	if result := <-results; result.Ok || result.Code != SidecarSignOutNotHere {
+		t.Fatalf("%+v", *result)
+	}
+	if owner.KeptStorage().Len() != 0 || len(daemon.calls) != 0 {
+		t.Fatalf("the daemon was asked %v", daemon.calls)
 	}
 }

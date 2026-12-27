@@ -47,10 +47,10 @@ func TestMobileBindRecipesExportNoGodebug(t *testing.T) {
 	}
 }
 
-// The Android bind links one reviewed runtime setting beside the profile rate
-// when MOBILE_RUNTIME_GODEBUG_EXTRA asks for it: adaptivestackstart=0, for the
-// Android iOS surrogate's ios-memory-audit-v5. Without it the linked default
-// is unchanged, and any other value stops the build before a recipe runs.
+// Every mobile bind links adaptivestackstart=0 beside the profile rate (owner
+// 2026-12-17), so each goroutine starts at the minimum stack. The Android app's
+// MOBILE_RUNTIME_GODEBUG_EXTRA=adaptivestackstart=0 (its ios-memory-audit-v5)
+// changes nothing, and any other value stops the build before a recipe runs.
 func TestMobileRuntimeGodebugExtraIsReviewed(t *testing.T) {
 	makefile, err := filepath.Abs("Makefile")
 	testingBuildNoError(t, err)
@@ -83,8 +83,8 @@ func TestMobileRuntimeGodebugExtraIsReviewed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("make -n failed: %v\n%s", err, output)
 	}
-	if got := linkedDefault(output); got != "memprofilerate=0" {
-		t.Fatalf("without an extra the android bind links %q, want memprofilerate=0", got)
+	if got := linkedDefault(output); got != "memprofilerate=0,adaptivestackstart=0" {
+		t.Fatalf("without an extra the android bind links %q, want memprofilerate=0,adaptivestackstart=0", got)
 	}
 	output, err = recipes("adaptivestackstart=0")
 	if err != nil {
@@ -97,6 +97,36 @@ func TestMobileRuntimeGodebugExtraIsReviewed(t *testing.T) {
 		output, err := recipes(extra)
 		if err == nil || !strings.Contains(output, "may only be adaptivestackstart=0") {
 			t.Errorf("an unreviewed runtime setting %q was not refused: %v\n%s", extra, err, output)
+		}
+	}
+}
+
+// Both Apple binds, the app's and the packet tunnel extension's, link
+// adaptivestackstart=0 beside the profile rate (owner 2026-12-17): the
+// extension is the process iOS kills at 50 MB.
+func TestAppleBindsLinkTheMinimumStackStart(t *testing.T) {
+	makefile, err := filepath.Abs("Makefile")
+	testingBuildNoError(t, err)
+	stubDirectory := t.TempDir()
+	testingBuildNoError(t, os.WriteFile(filepath.Join(stubDirectory, "go"), []byte("#!/bin/sh\n"), 0o755))
+	command := exec.CommandContext(t.Context(), "make", "-n", "-f", makefile, "build_apple")
+	command.Dir = t.TempDir()
+	command.Env = append(
+		testingBuildEnvironmentWithoutAndroidLock(),
+		"PATH="+stubDirectory+string(os.PathListSeparator)+os.Getenv("PATH"),
+	)
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("make -n build_apple failed: %v\n%s", err, output)
+	}
+	linked := regexp.MustCompile(`-X=runtime\.godebugDefault=([^ "]*)`)
+	matches := linked.FindAllStringSubmatch(string(output), -1)
+	if len(matches) != 2 {
+		t.Fatalf("build_apple links %d runtime defaults, want one for each of its 2 binds:\n%s", len(matches), output)
+	}
+	for _, match := range matches {
+		if match[1] != "memprofilerate=0,adaptivestackstart=0" {
+			t.Errorf("an Apple bind links %q, want memprofilerate=0,adaptivestackstart=0", match[1])
 		}
 	}
 }

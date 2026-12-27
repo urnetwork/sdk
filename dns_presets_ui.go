@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // What the dns screens call for the third-party presets (dns_presets.go,
 // connect ADBLOCK3RD A5, F1, F2): the picks in the screen's order, the
@@ -592,6 +592,19 @@ func DnsResolverSettingsAsCustom(base *DnsResolverSettings) *DnsResolverSettings
 	settings.PresetId = ""
 	settings.PresetPersonalId = ""
 	return settings
+}
+
+// Whether settings resolve with a resolver of their own, for the custom
+// editor's Update: a selection always (the device derives its lists), custom
+// settings when a resolver toggle is on with a server in one of its lists.
+// The editors keep Update off while their draft has none: such settings would
+// apply as URnetwork's default instead (dnsResolverSettingsWithResolver).
+// False for nil settings.
+func DnsResolverSettingsHasResolver(settings *DnsResolverSettings) bool {
+	if settings == nil {
+		return false
+	}
+	return settings.PresetId != "" || dnsResolverSettingsNameResolver(settings)
 }
 
 // A deep copy of every field.

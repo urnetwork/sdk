@@ -13,11 +13,13 @@
 // exposes the record's MeasurementId (C10), the extender's id when it serves
 // the measurement API, and the measurement host that id names (N1).
 //
-// Signatures are checked with WebCrypto Ed25519 where the runtime has it,
-// proven once against an RFC 8032 vector, and otherwise with the vendored
-// TweetNaCl (tweetnacl_verify.ts), run a slice at a time so a check never
-// holds the event loop. Both refuse a non-canonical S, as Go's
-// crypto/ed25519 does.
+// Signatures are checked as Go's crypto/ed25519 checks them: with WebCrypto
+// Ed25519 where the runtime has it and it answers a few probes as Go does,
+// and otherwise with the vendored TweetNaCl (tweetnacl_verify.ts), run a
+// slice at a time so a check never holds the event loop. A key or R of small
+// order, or written past the prime, goes to TweetNaCl as well: Go takes them,
+// and a WebCrypto may refuse them, as node does from 24.19.0. Both refuse a
+// non-canonical S, as Go does.
 //
 // An extender is a volunteer's machine, so the feed client bounds what one
 // can make it hold (S3 Bounds): a sample may run at most a few frames past the
@@ -70,17 +72,60 @@ export const EXTENDER_FEED_MAX_PENDING_FRAMES = 64;
 /** How long past its ExpireTimeMs a record is still taken, for clock skew (connect RecordExpireSkew). */
 export const DEFAULT_EXTENDER_RECORD_EXPIRE_SKEW_MS = 5 * 60 * 1000;
 
-// RFC 8032 section 7.1, test 1: the empty message under the key of seed
-// 9d61b1...7f60, which a runtime's Ed25519 must accept before it is trusted
-const RFC8032_PUBLIC_KEY = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-const RFC8032_SIGNATURE =
-  "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b";
+// What a runtime's WebCrypto Ed25519 must answer, as crypto/ed25519 does,
+// before it is used: RFC 8032 section 7.1 test 1, the empty message under the
+// key of seed 9d61b1...7f60, and its signature over another message; then
+// speccheck 3 and 4 (Chalkias et al., "Taming the many EdDSAs"), a key and R
+// of mixed order, where the equation without the cofactor holds for 3 and
+// only the one with it holds for 4. On the keys and R left to WebCrypto
+// (ed25519WebCryptoMayDiffer), these are the rules verifiers differ in: one
+// that wants points of the prime order subgroup refuses 3, and one that
+// checks the equation with the cofactor takes 4.
+const ED25519_WEBCRYPTO_PROBES: ReadonlyArray<[publicKey: string, message: string, signature: string, valid: boolean]> = [
+  [
+    "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    "",
+    "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
+    true,
+  ],
+  [
+    "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    "00",
+    "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
+    false,
+  ],
+  [
+    "cdb267ce40c5cd45306fa5d2f29731459387dbf9eb933b7bd5aed9a765b88d4d",
+    "9bd9f44f4dcc75bd531b56b2cd280b0bb38fc1cd6d1230e14861d861de092e79",
+    "9046a64750444938de19f227bb80485e92b83fdb4b6506c160484c016cc1852f87909e14428a7a1d62e9f22f3d3ad7802db02eb2e688b6c52fcd6648a98bd009",
+    true,
+  ],
+  [
+    "cdb267ce40c5cd45306fa5d2f29731459387dbf9eb933b7bd5aed9a765b88d4d",
+    "e47d62c63f830dc7a6851a0b1f33ae4bb2f507fb6cffec4011eaccd55b53f56c",
+    "160a1cb0dc9c0258cd0a7d23e94d8fa878bcb1925f2c64246b2dee1796bed5125ec6bc982a269b723e0668e540911a9a6a58921d6925e434ab10aa7940551a09",
+    false,
+  ],
+];
 
 // the order of the Ed25519 group, little endian
 const GROUP_ORDER = [
   0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0, 0x10,
 ];
+
+// The y of the eight points of small order, as written without the sign bit:
+// 0, 1 and -1, the y of the points of order eight, and p and p + 1, which are
+// 0 and 1 written past the prime p = 2^255 - 19 (libsodium's list)
+const SMALL_ORDER_Y = [
+  "0000000000000000000000000000000000000000000000000000000000000000",
+  "0100000000000000000000000000000000000000000000000000000000000000",
+  "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+  "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+  "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+  "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+  "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+].map(hexBytes);
 
 function hexBytes(hex: string): Uint8Array<ArrayBuffer> {
   const text = hex.trim();
@@ -114,55 +159,85 @@ function canonicalScalar(signature: Uint8Array): boolean {
   return false;
 }
 
-let webCryptoEd25519: Promise<SubtleCrypto | null> | undefined;
+/**
+ * Whether a WebCrypto may answer otherwise than crypto/ed25519 for a public
+ * key or an R written so, which `verifyEd25519` then leaves to TweetNaCl: a
+ * point of small order, in any of its encodings, which Go takes and node
+ * refuses from 24.19.0 ("crypto: reject small-order EdDSA points during
+ * verify", nodejs/node#64026); or a y of p or more, which RFC 8032's decoding
+ * refuses where Go takes it in a key, and a verifier that compares points
+ * rather than their encodings takes where Go refuses it in an R. RFC 8032's
+ * other refusal, x = 0 with the sign bit set, is of y = 1 and y = -1 alone,
+ * both of small order.
+ */
+export function ed25519WebCryptoMayDiffer(encoding: Uint8Array): boolean {
+  const top = encoding[31] & 0x7f;
+  // p + n for n < 19 is ed + n, 30 bytes of ff and 7f
+  let pastPrime = top === 0x7f && 0xed <= encoding[0];
+  for (let i = 1; pastPrime && i < 31; i += 1) {
+    pastPrime = encoding[i] === 0xff;
+  }
+  return pastPrime || SMALL_ORDER_Y.some((y) => y.every((b, i) => b === (i === 31 ? top : encoding[i])));
+}
 
-// The runtime's WebCrypto when its Ed25519 verifies the RFC 8032 vector and
-// refuses it for another message; null when it has no Ed25519 or gets either
-// wrong. Probed once.
-function ed25519Subtle(): Promise<SubtleCrypto | null> {
-  if (webCryptoEd25519 === undefined) {
-    webCryptoEd25519 = (async () => {
-      const subtle = globalThis.crypto?.subtle;
-      if (!subtle) {
-        return null;
-      }
+// each WebCrypto's answers to the probes, asked once
+const webCryptoProbes = new WeakMap<SubtleCrypto, Promise<boolean>>();
+
+// whether a WebCrypto has Ed25519 and answers every probe as crypto/ed25519;
+// one that throws has no Ed25519 to use
+function ed25519WebCryptoAnswersAsGo(subtle: SubtleCrypto): Promise<boolean> {
+  let probe = webCryptoProbes.get(subtle);
+  if (probe === undefined) {
+    probe = (async () => {
       try {
-        const key = await subtle.importKey("raw", hexBytes(RFC8032_PUBLIC_KEY), { name: "Ed25519" }, false, ["verify"]);
-        const signature = hexBytes(RFC8032_SIGNATURE);
-        const valid = await subtle.verify({ name: "Ed25519" }, key, signature, new Uint8Array(0));
-        const forged = await subtle.verify({ name: "Ed25519" }, key, signature, new Uint8Array(1));
-        return valid && !forged ? subtle : null;
+        for (const [publicKey, message, signature, valid] of ED25519_WEBCRYPTO_PROBES) {
+          const key = await subtle.importKey("raw", hexBytes(publicKey), { name: "Ed25519" }, false, ["verify"]);
+          if ((await subtle.verify({ name: "Ed25519" }, key, hexBytes(signature), hexBytes(message))) !== valid) {
+            return false;
+          }
+        }
+        return true;
       } catch {
-        return null;
+        return false;
       }
     })();
+    webCryptoProbes.set(subtle, probe);
   }
-  return webCryptoEd25519;
+  return probe;
 }
 
 /**
- * Verifies an Ed25519 signature with WebCrypto where the runtime has Ed25519,
- * otherwise with the vendored TweetNaCl, run in slices so a check never holds
- * the event loop (`verifyEd25519Sliced`). A signature or key of the wrong
- * length, or a non-canonical S, does not verify. `fallback: true` skips
- * WebCrypto.
+ * Verifies an Ed25519 signature as crypto/ed25519 does: with WebCrypto where
+ * the runtime has Ed25519 and it answers the probes as Go does, otherwise
+ * with the vendored TweetNaCl, run in slices so a check never holds the event
+ * loop (`verifyEd25519Sliced`). A key or R where WebCrypto may answer
+ * otherwise (`ed25519WebCryptoMayDiffer`) goes to TweetNaCl as well. A
+ * signature or key of the wrong length, or a non-canonical S, does not
+ * verify. `fallback: true` skips WebCrypto; `subtle` is the WebCrypto to use,
+ * the runtime's by default.
  */
 export async function verifyEd25519(
   publicKey: Uint8Array,
   message: Uint8Array,
   signature: Uint8Array,
-  options: { fallback?: boolean } = {},
+  options: { fallback?: boolean; subtle?: SubtleCrypto } = {},
 ): Promise<boolean> {
   if (publicKey.length !== 32 || signature.length !== 64 || !canonicalScalar(signature)) {
     return false;
   }
-  const subtle = options.fallback ? null : await ed25519Subtle();
-  if (subtle !== null) {
+  const subtle = options.fallback ? undefined : (options.subtle ?? globalThis.crypto?.subtle);
+  if (
+    subtle &&
+    !ed25519WebCryptoMayDiffer(publicKey) &&
+    !ed25519WebCryptoMayDiffer(signature.subarray(0, 32)) &&
+    (await ed25519WebCryptoAnswersAsGo(subtle))
+  ) {
     try {
       const key = await subtle.importKey("raw", new Uint8Array(publicKey), { name: "Ed25519" }, false, ["verify"]);
       return await subtle.verify({ name: "Ed25519" }, key, new Uint8Array(signature), new Uint8Array(message));
     } catch {
-      // a key WebCrypto will not import is no key
+      // a key a WebCrypto that answered the probes will not import is not a
+      // point, which Go refuses as well
       return false;
     }
   }

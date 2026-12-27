@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
@@ -21,6 +23,10 @@ type Api struct {
 	credentialPersistenceError error
 	networkSessionsListeners   *connect.CallbackList[NetworkSessionsChangeListener]
 	clientInfo                 connect.ClientInfo
+	// when the compute balance is worth another read (api_balance_news.go)
+	balanceNews *apiBalanceNews
+	// called once mailLocales changed (followMailLocale); guarded by mutex, replaced and never written
+	mailLocaleFollowers []*func()
 	// the device's zone and languages the api sends with sign-up, sign-in
 	// and auth-client (api_mail_locale.go); guarded by mutex
 	mailTimeZone                   string
@@ -31,7 +37,13 @@ type Api struct {
 
 	clientStrategy *connect.ClientStrategy
 
+	// what the last refused sign-in gave (api_team_sign_in.go); guarded by mutex
+	teamRepair *TeamRepair
+
 	apiUrl string
+	// the host of the links that open the apps, "" for an Api of no network
+	// space. Set once, before the Api is shared
+	linkHostName string
 
 	// the versions of the reliability windows it answers (GetNetworkReliability)
 	reliabilityWindowVersions snapshotVersions
@@ -39,9 +51,11 @@ type Api struct {
 	// Serializes credential mutations and non-streaming transport publications
 	// without holding mutex across I/O. Never held during callback delivery or joins.
 	// Lock order: authMutationLock -> LocalState.authStateLock -> mutex.
-	authMutationLock     sync.Mutex
-	mutex                sync.Mutex
+	authMutationLock sync.Mutex
+	mutex            sync.Mutex
+	// written by setByJwtWithLock alone, which notifies byJwtMonitor
 	byJwt                string
+	byJwtMonitor         *connect.Monitor
 	rejectedByJwt        string
 	deviceAuthGeneration uint64
 	log                  connect.Logger
@@ -58,6 +72,9 @@ type Api struct {
 	// (NetworkSpaceValues.SessionOnlyNetworkCredential), so it is renewed in
 	// memory and never written back
 	networkByJwtSessionOnly bool
+	// the person this device's client names, in a space that keeps no sign-in
+	// to the account (api_client_sign_in.go)
+	clientSignIn apiClientSignIn
 	// changes whenever networkByJwt or its LocalState changes other than by a
 	// renewal of it
 	networkByJwtGeneration uint64
@@ -78,9 +95,13 @@ type Api struct {
 	// credential, with that rejection's trusted cause, until a new login
 	signInRejected       bool
 	signInRejectionCause string
-	// the session this API asked the server to revoke while carrying one of
-	// its credentials: that session's revocation is not another device's
-	selfRevokedSessionId *connect.Id
+	// the sessions of its own credentials that this API asked the server to
+	// revoke: their revocation is not another device's
+	selfRevokedSessionIds []connect.Id
+	// the network whose deletion this API asked for and saw confirmed
+	selfDeletedNetworkId *connect.Id
+	// has its own lock (api_sign_in_hold.go)
+	signInHold apiSignInHold
 
 	httpPostRaw            connect.HttpPostRawFunction
 	httpPostRawGeneration  uint64 // POST binding epoch, guarded by mutex
@@ -110,6 +131,9 @@ type Api struct {
 	networkRenewer                  *apiNetworkCredentialRenewer
 	// SignOut's budgets; tests change them before signing out
 	signOutSettings *apiSignOutSettings
+	// the bounds of the paged list walks (api_list_page.go); tests change
+	// them before reading
+	listPageSettings *apiListPageSettings
 	// the versioned registrations this API completed or has out
 	// (api_client_registration.go)
 	clientRegistrations *apiClientRegistrations
@@ -118,6 +142,9 @@ type Api struct {
 	// it in memory only); guarded by mutex
 	accountSignInNoticePending bool
 	accountSignInNoticeStore   *LocalState
+	// the LocalState that keeps the other-plan notice the user closed
+	// (local_state_other_plan.go); guarded by mutex
+	closedOtherPlanNoticeStore *LocalState
 	// the operations whose POSTs carry an idempotency key: one per call of a
 	// keyed route, which the app makes for each action it starts; inside the
 	// call, a request whose outcome is unknown is retried with the call's key
@@ -213,6 +240,7 @@ func newApi(
 		clientStrategy: clientStrategy,
 		apiUrl:         apiUrl,
 		log:            connect.DefaultLogger(),
+		byJwtMonitor:   connect.NewMonitor(),
 		httpPostRaw:    nil,
 		httpGetRaw:     nil,
 
@@ -223,9 +251,11 @@ func newApi(
 		accountSignInRequiredListeners:  connect.NewCallbackList[AccountSignInRequiredListener](),
 		clientRefreshIntegrityListeners: connect.NewCallbackList[ClientRefreshIntegrityListener](),
 		signOutSettings:                 defaultApiSignOutSettings(),
+		listPageSettings:                defaultApiListPageSettings(),
 		clientRegistrations:             newApiClientRegistrations(defaultApiClientRegistrationSettings()),
 		idempotentOperationSettings:     defaultApiIdempotentOperationSettings(),
 		signUps:                         newApiSignUps(DefaultSignUpResumeSettings()),
+		balanceNews:                     newApiBalanceNews(),
 	}
 	// both workers read the same immutable schedule
 	refreshSettings := defaultApiTokenRefreshSettings()
@@ -245,6 +275,7 @@ func (self *Api) newSession(ctx context.Context) *Api {
 // The session copies the transports, never this API's credential selection.
 func (self *Api) newSessionWithStrategy(ctx context.Context, strategy *connect.ClientStrategy) *Api {
 	session := newApi(ctx, strategy, self.apiUrl)
+	session.linkHostName = self.linkHostName
 	session.SetClientInfo(self.GetClientInfo())
 	session.setMailLocale(self.getMailLocale())
 	post := self.captureHttpPostInstallation()
@@ -273,7 +304,7 @@ func (self *Api) SetByJwt(byJwt string) {
 	self.mutex.Lock()
 	self.deviceAuthGeneration += 1
 	changed := self.byJwt != byJwt
-	self.byJwt = byJwt
+	self.setByJwtWithLock(byJwt)
 	self.setLoginNetworkByJwtWithLock(byJwt)
 	self.deviceAuthOwner = nil
 	self.rejectedByJwt = ""
@@ -300,11 +331,32 @@ func (self *Api) clearByJwt(byJwt string) bool {
 	if self.byJwt != byJwt {
 		return false
 	}
-	self.byJwt = ""
+	self.setByJwtWithLock("")
 	self.rejectedByJwt = ""
 	self.deviceAuthOwner = nil
 	self.deviceAuthGeneration += 1
 	return true
+}
+
+// Installs the current credential and tells whoever follows the sign-in
+// (byJwtChanged). Every write of byJwt is this one. Called with mutex held.
+func (self *Api) setByJwtWithLock(byJwt string) {
+	if self.byJwt == byJwt {
+		return
+	}
+	self.byJwt = byJwt
+	if self.byJwtMonitor != nil {
+		self.byJwtMonitor.NotifyAll()
+	}
+}
+
+// Closes once GetByJwt answers another credential: a sign-in, a sign-out or a
+// refresh. Take it before the read it follows.
+func (self *Api) byJwtChanged() <-chan struct{} {
+	if self.byJwtMonitor == nil {
+		return nil
+	}
+	return self.byJwtMonitor.NotifyChannel()
 }
 
 // GetByJwt is the current credential: the device's client token once a device
@@ -343,7 +395,10 @@ func (self *Api) setRefreshedByJwt(previousByJwt string, byJwt string, expectedG
 		self.authMutationLock.Unlock()
 		return false
 	}
-	self.byJwt = byJwt
+	self.setByJwtWithLock(byJwt)
+	if self.clientSignIn.byJwt == previousByJwt {
+		self.keepClientSignInWithLock(self.clientSignIn.store, byJwt)
+	}
 	self.rejectedByJwt = ""
 	self.deviceAuthGeneration += 1
 	self.mutex.Unlock()
@@ -362,8 +417,13 @@ func (self *Api) setRefreshedByJwt(previousByJwt string, byJwt string, expectedG
 // persistence/UI/process policy and run after every auth lock is released.
 // The rejected session signs out, so its network credential goes with it.
 // The cause (confirmedRejectionCause, or "" for a refusal in a result) is
-// recorded only for the current credential, before the listeners run.
+// recorded only for the current credential, before the listeners run. While the
+// sign-in's rejection is held back (api_sign_in_hold.go) it answers true, and the
+// end of the hold does it.
 func (self *Api) rejectByJwt(rejectedByJwt string, cause string, expectedGeneration ...uint64) bool {
+	if self.signInHold.keeps(&self.signInHold.client, func() { self.rejectByJwt(rejectedByJwt, cause, expectedGeneration...) }) {
+		return true
+	}
 	self.authMutationLock.Lock()
 	self.mutex.Lock()
 	if self.byJwt != rejectedByJwt ||
@@ -372,7 +432,8 @@ func (self *Api) rejectByJwt(rejectedByJwt string, cause string, expectedGenerat
 		self.authMutationLock.Unlock()
 		return false
 	}
-	self.byJwt = ""
+	self.setByJwtWithLock("")
+	self.endClientSignInWithLock()
 	self.networkByJwt = ""
 	self.networkByJwtStore = nil
 	self.networkByJwtSessionOnly = false
@@ -681,7 +742,8 @@ type AuthLoginResult struct {
 type AuthLoginResultError struct {
 	SuggestedUserAuth string `json:"suggested_user_auth,omitempty"`
 	// WalletAuthErrorCodeSignatureMismatch (with `ResultErrors`),
-	// SessionErrorCodeLimitReached (api_session_limit.go), else ""
+	// SessionErrorCodeLimitReached (api_session_limit.go),
+	// TeamSsoRequiredErrorCode (api_team_sign_in.go), else ""
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
 }
@@ -695,6 +757,7 @@ type AuthLoginResultNetwork struct {
 // the call's idempotency key, which mints no second session. A user who tries
 // again calls again, with a new key.
 func (self *Api) AuthLogin(authLogin *AuthLoginArgs, callback AuthLoginCallback) {
+	noteCantReachSignIn()
 	authLogin = self.authLoginArgsWithMailLocale(authLogin)
 	if authLogin != nil && authLogin.UserAuth != "" && callback != nil {
 		originalCallback := callback
@@ -712,7 +775,7 @@ func (self *Api) AuthLogin(authLogin *AuthLoginArgs, callback AuthLoginCallback)
 			self.ctx,
 			// the key sits under the refusal reader, so it sees the
 			// transport's own outcome
-			sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
+			self.ownSignInHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 			fmt.Sprintf("%s/auth/login", self.apiUrl),
 			authLogin,
 			self.GetByJwt(),
@@ -727,10 +790,13 @@ type AuthWalletChallengeCallback connect.ApiCallback[*AuthWalletChallengeResult]
 type AuthWalletChallengeArgs struct {
 	WalletAddress string     `json:"wallet_address,omitempty"`
 	Blockchain    Blockchain `json:"blockchain,omitempty"`
-	// Purpose is informational: the ur.io wallet bridge sends "connect" when
-	// the challenge proves a subnet claim wallet (POST /sn/wallet) rather than
-	// a sign-in. The server pins the challenge to the blockchain and address
-	// only; the miner CLI sends the same value so the request matches the app.
+	// Purpose "connect" (BittensorWalletPurposeConnect) asks for a subnet
+	// payout wallet challenge (POST /sn/wallet) and "add"
+	// (BittensorWalletPurposeAdd, for a wallet of any chain) for adding the
+	// wallet as a sign-in (POST /auth/add-auth). The server issues each only to
+	// the network whose credential the request carries, and those routes take
+	// no other. Every other purpose, or none, gets a sign-in challenge, which
+	// neither route takes, and neither of those challenges signs anyone in.
 	Purpose string `json:"purpose,omitempty"`
 }
 
@@ -748,6 +814,7 @@ type AuthWalletChallengeResult struct {
 // The wallet signs the returned message_template and the signature is passed to
 // AuthLogin via WalletAuthArgs. Used by the apple + solana mobile wallet flow.
 func (self *Api) AuthWalletChallenge(authWalletChallenge *AuthWalletChallengeArgs, callback AuthWalletChallengeCallback) {
+	noteCantReachSignIn()
 	runAsyncApiRequest[*AuthWalletChallengeResult](callback, func(callback connect.ApiCallback[*AuthWalletChallengeResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
@@ -763,10 +830,13 @@ func (self *Api) AuthWalletChallenge(authWalletChallenge *AuthWalletChallengeArg
 
 // AuthWalletChallengeSyncWithContext is the blocking form, for CLI callers
 // that fetch a challenge to sign locally (the miner's `provider wallet set`).
-// The route is public: the jwt is not needed and is sent only when one is set.
+// The route is public for a sign-in challenge; a payout wallet or add
+// challenge (purpose "connect" or "add") needs the network's credential, so
+// set it first.
 //
 //gomobile:noexport
 func (self *Api) AuthWalletChallengeSyncWithContext(ctx context.Context, args *AuthWalletChallengeArgs) (*AuthWalletChallengeResult, error) {
+	noteCantReachSignIn()
 	return connect.HttpPostWithRawFunction(
 		ctx,
 		self.getHttpPostRaw(),
@@ -821,11 +891,12 @@ type AuthLoginWithPasswordResultNetwork struct {
 // reader, so it sees the transport's own outcome. A user who signs in again
 // calls again, with a new key.
 func (self *Api) AuthLoginWithPassword(authLoginWithPassword *AuthLoginWithPasswordArgs, callback AuthLoginWithPasswordCallback) {
+	noteCantReachSignIn()
 	authLoginWithPassword = self.authLoginWithPasswordArgsWithMailLocale(authLoginWithPassword)
 	runAsyncApiRequest[*AuthLoginWithPasswordResult](callback, func(callback connect.ApiCallback[*AuthLoginWithPasswordResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
+			self.ownSignInHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 			fmt.Sprintf("%s/auth/login-with-password", self.apiUrl),
 			authLoginWithPassword,
 			self.GetByJwt(),
@@ -839,10 +910,11 @@ func (self *Api) AuthLoginWithPassword(authLoginWithPassword *AuthLoginWithPassw
 //
 //gomobile:noexport
 func (self *Api) AuthLoginWithPasswordSyncWithContext(ctx context.Context, args *AuthLoginWithPasswordArgs) (*AuthLoginWithPasswordResult, error) {
+	noteCantReachSignIn()
 	args = self.authLoginWithPasswordArgsWithMailLocale(args)
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
+		self.ownSignInHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 		fmt.Sprintf("%s/auth/login-with-password", self.apiUrl),
 		args,
 		self.GetByJwt(),
@@ -874,11 +946,12 @@ type AuthVerifyResultNetwork struct {
 }
 
 func (self *Api) AuthVerify(authVerify *AuthVerifyArgs, callback AuthVerifyCallback) {
+	noteCantReachSignIn()
 	authVerify = self.authVerifyArgsWithMailLocale(authVerify)
 	runAsyncApiRequest[*AuthVerifyResult](callback, func(callback connect.ApiCallback[*AuthVerifyResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw()),
+			self.ownSignInHttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/auth/verify", self.apiUrl),
 			authVerify,
 			self.GetByJwt(),
@@ -915,6 +988,7 @@ type AuthPasswordResetResult struct {
 // as its error, a *connect.AuthVerifySendError, as the 429 or 502 was before.
 // A user who asks again calls again, with a new key.
 func (self *Api) AuthPasswordReset(authPasswordReset *AuthPasswordResetArgs, callback AuthPasswordResetCallback) {
+	noteCantReachSignIn()
 	runAsyncApiRequest[*AuthPasswordResetResult](callback, func(callback connect.ApiCallback[*AuthPasswordResetResult]) {
 		args := AuthPasswordResetArgs{}
 		if authPasswordReset != nil {
@@ -979,6 +1053,7 @@ type AuthVerifySendError struct {
 // caller as the call's error. A user who asks again calls again, with a new
 // key.
 func (self *Api) AuthVerifySend(authVerifySend *AuthVerifySendArgs, callback AuthVerifySendCallback) {
+	noteCantReachSignIn()
 	runAsyncApiRequest[*AuthVerifySendResult](callback, func(callback connect.ApiCallback[*AuthVerifySendResult]) {
 		args := AuthVerifySendArgs{}
 		if authVerifySend != nil {
@@ -1130,6 +1205,7 @@ type NetworkCreateResultError struct {
 // first request did. A different sign-up, or one past its wait, gets a new
 // key.
 func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback NetworkCreateCallback) {
+	noteCantReachSignIn()
 	networkCreate = networkCreateArgsWithNormalAcquisition(self.networkCreateArgsWithMailLocale(networkCreate))
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
 		operation := connect.NewIdempotentOperation(self.idempotentOperationSettings)
@@ -1291,14 +1367,30 @@ type AuthNetworkClientError struct {
 	// host serves OpenVPN right now; nothing was created and neither the cap
 	// nor the creation rate was spent: try again in a few minutes
 	OpenVpnUnavailable bool `json:"openvpn_unavailable,omitempty"`
+	// the hosted proxy creation rate refused: the seconds until the network may
+	// create again, 1 to 60. 0 for the active proxy cap, which time does not
+	// free, and for any other refusal
+	RetryAfterSeconds int `json:"retry_after_seconds,omitempty"`
+	// why a plan refused the request, where the flags above do not say:
+	// AuthNetworkClientReasonProxyProRequired for a hosted proxy that needs Pro
+	// (HostedProxiesStatusForRefusal says what to show). Decide on it before the
+	// flags: UpgradeRequired is set beside it and ClientLimitExceeded is not,
+	// since no freed slot lifts it. Empty for any other refusal, and from a
+	// server before it.
+	Reason string `json:"reason,omitempty"`
 	// SessionErrorCodeLimitReached: the network holds its cap of active
 	// sessions and the new client's session would go over it
 	// (api_session_limit.go); else empty
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
+	// ClientLimitExceeded or UpgradeRequired: the limit's key with how much of it is
+	// used, from a server that says them.
+	LimitKey string `json:"limit_key,omitempty"`
+	Limit    int64  `json:"limit,omitempty"`
+	Used     int64  `json:"used,omitempty"`
 	// What an app offers for this refusal, set by the sdk from the fields
 	// above and never sent by the server (client_limit_status.go):
-	// ClientLimitPromptUpgrade with UpgradeRequired,
+	// ClientLimitPromptUpgrade with UpgradeRequired or the Reason above,
 	// ClientLimitPromptRemoveClient for a client limit no upgrade lifts, and
 	// ClientLimitPromptNone for any other refusal.
 	ClientLimitPrompt string `json:"client_limit_prompt,omitempty"`
@@ -1413,6 +1505,11 @@ type NetworkClientsResult struct {
 	// listing fills it, and a server before it never does (see
 	// pro_features_status.go)
 	Plan *NetworkProxiesPlan `json:"plan,omitempty"`
+	// the network's live warning for a hosted proxy that tried to send email
+	// over SMTP's port 25; only the /network/proxies listing fills it, while
+	// the warning is live, and a server before it never does (see
+	// hosted_smtp_warning.go)
+	SmtpWarning *NetworkProxiesSmtpWarning `json:"smtp_warning,omitempty"`
 }
 
 type NetworkClientInfo struct {
@@ -1551,8 +1648,10 @@ type NetworkClientConnection struct {
 }
 
 // The network's devices, the whole list, read a page at a time so no answer
-// grows with the network (api_list_page.go). For one device, such as this
-// device's name, read it alone with GetNetworkClient.
+// grows with the network (api_list_page.go). A list longer than the sdk keeps
+// in one list is refused whole, with no result: ApiErrorKindFor reads the
+// error as ApiErrorKindListTooLong. For one device, such as this device's
+// name, read it alone with GetNetworkClient.
 func (self *Api) GetNetworkClients(callback GetNetworkClientsCallback) {
 	go connect.HandleError(func() {
 		result, err := self.readNetworkClients(self.ctx, self.GetByJwt())
@@ -2340,6 +2439,17 @@ type SubscriptionBalanceResult struct {
 	 * False from an older server.
 	 */
 	Guest bool `json:"guest,omitempty"`
+	// GuestCanPay - the server takes a guest's payment before a sign-in is
+	// added (GuestSignInFor). Sent while Guest is true; false from an older
+	// server, which refuses it.
+	GuestCanPay bool `json:"guest_can_pay,omitempty"`
+	// PaidWithoutSignIn - the network has no login method and holds something
+	// it paid for, so it is asked to add one.
+	PaidWithoutSignIn bool `json:"paid_without_sign_in,omitempty"`
+	// Team - the network is a Team, whose own plan takes the place of Pro:
+	// nothing offers it Pro (SubscriptionStateTracker.CanBuyPro). False from an
+	// older server.
+	Team bool `json:"team,omitempty"`
 
 	// ----- the onboarding plan fields (onboarding_api.go) -----
 	// PriceTier is the caller's regional price tier (an estimate unless the
@@ -2390,6 +2500,48 @@ type SubscriptionBalanceResult struct {
 	// (SubscriptionState.PaymentFailed). nil when no payment is failing, and
 	// from an older server.
 	PaymentPastDue *PaymentPastDue `json:"payment_past_due,omitempty"`
+
+	// ----- a crypto payment beside another plan -----
+	// CryptoOtherPlan is the other plan of a network whose crypto payment was
+	// credited while that plan renewed: we turned its renewal off, or the user
+	// has to. Apps show the other-plan notice from it
+	// (SubscriptionState.OtherPlan). nil when there is nothing to say, and from
+	// an older server.
+	CryptoOtherPlan *CryptoOtherPlan `json:"crypto_other_plan,omitempty"`
+	// CardOtherPlan is the same after a card payment: the plan that renewed
+	// when it was credited.
+	CardOtherPlan *CryptoOtherPlan `json:"card_other_plan,omitempty"`
+
+	// ----- buying more Pro while Pro runs -----
+	// PaidTimeEnd is when a year bought now with a card or a coin would start,
+	// RFC 3339, while time already paid for pushes it back; "" when nothing
+	// does (only a trial, a grant or a grace period is left), and from an older
+	// server.
+	PaidTimeEnd string `json:"paid_time_end,omitempty"`
+	// StoreOverlapAdded - the server adds the days an App Store or Google Play
+	// year runs beside time already paid for to that time's end, so no paid
+	// time is lost. False from an older server.
+	StoreOverlapAdded bool `json:"store_overlap_added,omitempty"`
+}
+
+// The plan beside a credited crypto or card payment
+// (SubscriptionBalanceResult.CryptoOtherPlan and CardOtherPlan).
+type CryptoOtherPlan struct {
+	// the store that bills it: stripe | apple | google | gamma
+	Store string `json:"store"`
+	// it is a free trial
+	Trial bool `json:"trial,omitempty"`
+	// true: we turned its renewal off because of the payment. false: it still
+	// renews, and only the user can stop it.
+	RenewalOff bool `json:"renewal_off"`
+	// when the payment was credited, RFC 3339
+	CreditTime string `json:"credit_time"`
+	// when its paid time or trial ends, RFC 3339; while it renews, also its
+	// next charge
+	EndTime string `json:"end_time,omitempty"`
+	// where the user cancels it: the store's subscription page, and ur.io's
+	// Manage subscription for stripe
+	ManageUrl string `json:"manage_url,omitempty"`
 }
 
 // A payment that did not go through, which the store is retrying
@@ -3101,6 +3253,7 @@ func (self *Api) authCodeLoginOperation(args *AuthCodeLoginArgs) (*AuthCodeLogin
 }
 
 func (self *Api) AuthCodeLogin(args *AuthCodeLoginArgs, callback AuthCodeLoginCallback) {
+	noteCantReachSignIn()
 	runAsyncApiRequest[*AuthCodeLoginResult](callback, func(callback connect.ApiCallback[*AuthCodeLoginResult]) {
 		args, httpPostRaw := self.authCodeLoginOperation(args)
 		connect.HttpPostWithRawFunction(
@@ -3117,6 +3270,7 @@ func (self *Api) AuthCodeLogin(args *AuthCodeLoginArgs, callback AuthCodeLoginCa
 
 //gomobile:noexport
 func (self *Api) AuthCodeLoginSyncWithContext(ctx context.Context, args *AuthCodeLoginArgs) (*AuthCodeLoginResult, error) {
+	noteCantReachSignIn()
 	args, httpPostRaw := self.authCodeLoginOperation(args)
 	return connect.HttpPostWithRawFunction(
 		ctx,
@@ -3688,7 +3842,9 @@ type AccountPointsResult struct {
 type GetAccountPointsCallback connect.ApiCallback[*AccountPointsResult]
 
 // The network's points, every one, read a page at a time so no answer grows
-// with the points (api_list_page.go).
+// with the points (api_list_page.go). Points more than the sdk keeps in one
+// list are refused whole, with no result: ApiErrorKindFor reads the error as
+// ApiErrorKindListTooLong.
 func (self *Api) GetAccountPoints(callback GetAccountPointsCallback) {
 	go connect.HandleError(func() {
 		result, err := self.readAccountPoints(self.ctx, self.GetByJwt())
@@ -4264,6 +4420,9 @@ type StripeCreatePaymentIntentResult struct {
 
 type StripePaymentIntentCallback connect.ApiCallback[*StripeCreatePaymentIntentResult]
 
+// CreateStripePaymentIntent answers an ephemeral key of the network's Stripe
+// customer, which uses its saved payment methods, so it is sent with the
+// network credential (apiAdminRouteAccess).
 func (self *Api) CreateStripePaymentIntent(args *StripeCreatePaymentIntentArgs, callback StripePaymentIntentCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
@@ -4400,16 +4559,19 @@ type UploadLogsResult struct {
 type UploadLogsCallback connect.ApiCallback[*UploadLogsResult]
 
 // Posts one zip of log files to the feedback with feedbackId. uploadLogs builds
-// the zip (Api.UploadLogs, DeviceLocal.UploadLogs).
+// the zip (Api.UploadLogs, DeviceLocal.UploadLogs). The post holds its memory
+// in memory's ledger while it runs, waiting for it first, and gives it back
+// before callback gets its result (nil for none: log_upload_memory.go).
 func (self *Api) postLogsZip(
 	feedbackId string,
 	body io.Reader,
+	memory *uploadLogsMemory,
 	callback UploadLogsCallback,
 ) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithStreamFunction(
 			self.ctx,
-			self.getHttpPostStreamRaw(),
+			memory.countPost(self.getHttpPostStreamRaw()),
 			fmt.Sprintf("%s/log/%s/upload", self.apiUrl, feedbackId),
 			body,
 			self.GetByJwt(),
@@ -4659,6 +4821,11 @@ type VerifyStorePurchaseResult struct {
 	// purchase's attempt ends with it (PurchaseReportStoreId). Empty on every
 	// other answer, from the other verify endpoints, and from an older server.
 	InvoiceId string `json:"invoice_id,omitempty"`
+	// Beside wrong_network, for a compute or a Team purchase: the network it
+	// belongs to was credited for it, so the app can finish with the store.
+	// False while only the store knows of the payment, on every other answer,
+	// and from an older server.
+	Held bool `json:"held,omitempty"`
 }
 
 // ExpiryTimeMillis is the store-side subscription expiry as unix millis, or 0
@@ -5138,13 +5305,29 @@ func (self *Api) RevokeProxyOpenVpnProfilesSync(args *RevokeProxyOpenVpnProfiles
 
 type CreateApiKeyArgs struct {
 	Name string `json:"name"`
+	// what the key may do, within its creator's reach. Nil or empty is all,
+	// the only scope the server grants so far; it refuses another.
+	Scopes *StringList `json:"scopes,omitempty"`
+	// the key's lifetime in seconds, at most 365 days. Zero asks for the
+	// longest, 365 days.
+	DurationSeconds int64 `json:"duration_seconds,omitempty"`
+	// creates an agent key with this policy (api_agent_key.go). Nil creates an
+	// API key as before, with no caps, live until it expires or is deleted.
+	Agent *AgentKeyPolicyArgs `json:"agent,omitempty"`
 }
 
 type CreateApiKeyResult struct {
-	Id     *Id       `json:"id,omitempty"`
-	ApiKey string    `json:"api_key,omitempty"`
-	Name   string    `json:"name,omitempty"`
-	Error  *ApiError `json:"error,omitempty"`
+	Id     *Id    `json:"id,omitempty"`
+	ApiKey string `json:"api_key,omitempty"`
+	Name   string `json:"name,omitempty"`
+	// nil from a server that stores neither, whose keys have the creator's
+	// whole reach and no expiry
+	Scopes     *StringList `json:"scopes,omitempty"`
+	ExpireTime *Time       `json:"expire_time,omitempty"`
+	// the new agent key's policy as the server keeps it; nil for an API key
+	// without one
+	Agent *AgentKeyPolicy `json:"agent,omitempty"`
+	Error *ApiError       `json:"error,omitempty"`
 }
 
 type CreateApiKeyCallback connect.ApiCallback[*CreateApiKeyResult]
@@ -5153,7 +5336,8 @@ type CreateApiKeyCallback connect.ApiCallback[*CreateApiKeyResult]
 // operation: a request whose answer is lost is retried with the call's
 // idempotency key, and is answered with the key it minted, rather than minting
 // a second and leaving the first live with nobody holding it. A user who tries
-// again calls again, with a new key.
+// again calls again, with a new key. An agent key (Agent) mints no keys: the
+// server answers it 403.
 func (self *Api) CreateApiKey(args *CreateApiKeyArgs, callback CreateApiKeyCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(

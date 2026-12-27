@@ -321,13 +321,22 @@ func (self *sidecarStorageLocalBackend) startPairing(ctx context.Context, peerId
 	return sidecarStoragePairingOfCore(pairing), nil
 }
 
+// Whether this computer's person unlocks it for a match: never on a phone, whose key asks.
+func (self *sidecarStorageLocalBackend) asksUnlock() bool {
+	return self.unlocker != nil && self.unlocker() != nil
+}
+
 // See sidecarStorageBackend. A match signed and held while the peer is away answers as it stands, the peer told later,
-// as storage.pair does.
+// as storage.pair does. On a computer a match lets the peer in, so its person unlocks it, or answers with their key.
 func (self *sidecarStorageLocalBackend) confirmPairing(ctx context.Context, peerId *Id, matches bool, signer SidecarPresenceSigner) (*SidecarPairing, error) {
+	if self.asksUnlock() {
+		ctx = self.unlocker().lettingIn(ctx)
+	}
 	var pairing *sidecar.IslandPairing
 	err := self.work(func() error {
 		var err error
-		pairing, err = self.local.ConfirmIslandPairing(ctx, sidecar.Id(peerId.id), matches, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(signer))
+		pairing, err = self.local.ConfirmIslandPairing(ctx, sidecar.Id(peerId.id), matches, sidecar.SidecarActConfirmed,
+			sidecarActCheckOf(signer, SidecarPresenceActPairDevice, ""))
 		if pairing != nil && errors.Is(err, sidecar.ErrIslandPairingOffline) {
 			err = nil
 		}
@@ -342,7 +351,7 @@ func (self *sidecarStorageLocalBackend) confirmPairing(ctx context.Context, peer
 // See sidecarStorageBackend.
 func (self *sidecarStorageLocalBackend) unpair(ctx context.Context, peerId *Id, signer SidecarPresenceSigner) error {
 	err := self.work(func() error {
-		return self.local.UnpairIsland(ctx, sidecar.Id(peerId.id), sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(signer))
+		return self.local.UnpairIsland(ctx, sidecar.Id(peerId.id), sidecar.SidecarActConfirmed, sidecarActCheckOf(signer, SidecarPresenceActUnpairDevice, ""))
 	})
 	return sidecarStoragePairingErr(err)
 }
@@ -475,10 +484,13 @@ func (self *sidecarStorageRemoteBackend) startPairing(ctx context.Context, peerI
 	return reply.Pairing.bound(), nil
 }
 
-// A two-call act's finish: its reply's refusal, or the pairing it names.
+// A two-call act's finish: its reply's refusal, or the pairing it names. It has a session of its own, since the daemon
+// may ask the person to unlock the computer before the first call answers, and the app's other calls go on meanwhile.
 func (self *sidecarStorageRemoteBackend) presenceAct(ctx context.Context, beginMethod string, params any, finishMethod string, signer SidecarPresenceSigner) (*sidecarControlStoragePairReply, error) {
 	reply := &sidecarControlStoragePairReply{}
-	refusal, err := sidecarRemotePresenceAct(ctx, self.remote, self.network(), beginMethod, params, finishMethod, signer, reply)
+	session := newSidecarRemoteSession(self.remote)
+	defer session.close()
+	refusal, err := sidecarRemotePresenceAct(ctx, session, self.network(), beginMethod, params, finishMethod, signer, reply)
 	if err != nil {
 		if errors.Is(err, errSidecarPresenceRefused) || errors.Is(err, errSidecarPresenceNoSigner) || errors.Is(err, errSidecarPresenceEvidence) {
 			// nothing was signed: the act lapses on the daemon
@@ -487,10 +499,14 @@ func (self *sidecarStorageRemoteBackend) presenceAct(ctx context.Context, beginM
 		return nil, err
 	}
 	if refusal != nil {
-		return nil, &sidecarStorageRefusal{code: refusal.Code, message: "the daemon refused the act before anything was signed"}
+		reply.Refusal = &sidecarControlStorageRefusal{Code: refusal.Code, Message: "the daemon refused the act before anything was signed"}
 	}
-	if err := reply.Refusal.refusal(); err != nil {
-		return nil, err
+	if reply.Refusal != nil {
+		if reason, ok := strings.CutPrefix(reply.Refusal.Code, sidecar.HarnessLinkUnlockPrefix); ok {
+			// said as the core's own refusal is in an app that holds the core
+			return nil, sidecarStoragePairingErr(&sidecar.PersonUnlockRefusal{Reason: sidecar.PersonUnlockReason(reason)})
+		}
+		return nil, reply.Refusal.refusal()
 	}
 	return reply, nil
 }

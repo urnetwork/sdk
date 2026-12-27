@@ -10,6 +10,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/gopacket v1.1.19
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
+	github.com/mr-tron/base58 v1.3.1
 	github.com/multiformats/go-multiaddr v0.16.1
 	github.com/pion/dtls/v3 v3.1.16
 	github.com/pion/webrtc/v4 v4.2.29
@@ -19,6 +20,7 @@ require (
 	github.com/urnetwork/proxy v0.0.0
 	github.com/urnetwork/quic-go v0.0.0
 	github.com/urnetwork/sidecar v0.0.0
+	github.com/urnetwork/sidecar/smtpproof v0.0.0
 	golang.org/x/crypto v0.60.0
 	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.50.0
@@ -74,11 +76,11 @@ require (
 	github.com/libp2p/go-netroute v0.4.0 // indirect
 	github.com/libp2p/go-reuseport v0.4.0 // indirect
 	github.com/libp2p/go-yamux/v5 v5.1.0 // indirect
+	github.com/mholt/acmez/v3 v3.1.7 // indirect
 	github.com/mimoo/StrobeGo v0.0.0-20220103164710-9a04d6ca976b // indirect
 	github.com/mjl-/adns v0.0.0-20260809141028-22f885debe71 // indirect
 	github.com/mjl-/flate v0.0.0-20250221133712-6372d09eb978 // indirect
 	github.com/mjl-/mox v0.0.17 // indirect
-	github.com/mr-tron/base58 v1.3.1 // indirect
 	github.com/multiformats/go-base32 v0.1.0 // indirect
 	github.com/multiformats/go-base36 v0.2.0 // indirect
 	github.com/multiformats/go-multiaddr-dns v0.6.0 // indirect
@@ -116,6 +118,7 @@ require (
 	github.com/russellhaering/goxmldsig v1.6.1 // indirect
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
 	github.com/teambition/rrule-go v1.8.2 // indirect
+	github.com/tetratelabs/wazero v1.12.0 // indirect
 	github.com/theodorsm/covert-dtls v1.5.1 // indirect
 	github.com/urnetwork/operator-core v0.0.0 // indirect
 	github.com/urnetwork/userwireguard v0.0.0 // indirect
@@ -142,6 +145,11 @@ replace github.com/urnetwork/connect => ../connect
 
 replace github.com/pion/sctp => ../connect/sctp
 
+// go-yamux v5.1.0 with a refused memory reservation failing only its stream
+// (connect/yamux/URNETWORK.md). A dependency's replacements are ignored, so
+// select connect's copy here too, or the gossip node builds with v5.1.0.
+replace github.com/libp2p/go-yamux/v5 => ../connect/yamux
+
 replace github.com/urnetwork/glog => ../glog
 
 // URnetwork's quic-go, its own module (../quic-go/URNETWORK.md).
@@ -167,6 +175,8 @@ tool golang.org/x/mobile/cmd/gobind
 replace github.com/urnetwork/operator-core => ../operator-core
 
 replace github.com/urnetwork/sidecar => ../sidecar
+
+replace github.com/urnetwork/sidecar/smtpproof => ../sidecar/smtpproof
 
 // sidecar's go-smtp fork and mox subset, which a dependency's replaces cannot carry here
 // (sidecar/third_party/*/URNETWORK.md).

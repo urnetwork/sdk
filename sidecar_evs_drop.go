@@ -176,7 +176,7 @@ func (self *sidecarEvsDropGate) check(repoId sidecar.Id, act sidecarEvsDropAct) 
 	}
 	state, err := self.state()
 	if err != nil || state == nil {
-		return refuse(errSidecarEvsDropNoState.Error())
+		return sidecarFixedError(refuse(errSidecarEvsDropNoState.Error()), err)
 	}
 	if decision := state.MayDrop(identity.SidecarId, repoId, self.now()); !decision.Allowed {
 		return refuse(fmt.Sprintf("only a repo admin drops history, and in an owner-bound repo only its owner's consented devices that are not read only (%s)", decision.Reason))
@@ -236,13 +236,16 @@ type SidecarDropPreview struct {
 	// The versions the drop lists, in all.
 	VersionCount int64 `json:"version_count,omitempty"`
 	// What evs's dry run reported: bytes only the listed versions name, which the drop frees; bytes a kept version
-	// shares, which stay; the listed versions' inline records, kept until a compaction; candidates in packs; and
-	// candidates too young to delete yet, which a later round deletes.
+	// shares, which stay; the listed versions' inline records, small files the drop leaves in storage, sealed and never
+	// served; candidates in packs, which stay too; and candidates too young to delete yet, which a later round deletes.
 	FreedBytes  int64 `json:"freed_bytes,omitempty"`
 	SharedBytes int64 `json:"shared_bytes,omitempty"`
 	InlineBytes int64 `json:"inline_bytes,omitempty"`
 	PackedBytes int64 `json:"packed_bytes,omitempty"`
 	YoungBytes  int64 `json:"young_bytes,omitempty"`
+	// Changes to the deleted files among them that were made on this device and never stored: the drop takes them too, and
+	// nobody else has them.
+	UnsentCount int64 `json:"unsent_count,omitempty"`
 	// The oldest and the newest listed version's signed times over every lineage, in unix milliseconds.
 	OldestMillis int64                   `json:"oldest_millis,omitempty"`
 	NewestMillis int64                   `json:"newest_millis,omitempty"`
@@ -367,6 +370,7 @@ func sidecarDropPreviewOf(preview *sidecar.EvsDropPreview) (*SidecarDropPreview,
 		InlineBytes:  sidecarDropInt64Of(preview.InlineBytes),
 		PackedBytes:  sidecarDropInt64Of(preview.PackedBytes),
 		YoungBytes:   sidecarDropInt64Of(preview.YoungBytes),
+		UnsentCount:  int64(preview.UnsentCount),
 		Lineages:     NewSidecarDropLineageList(),
 		PushCount:    int32(min(len(preview.Batches), math.MaxInt32)),
 	}
@@ -519,8 +523,8 @@ func (self *SidecarEvs) Drops(repoId *Id, callback SidecarDropsCallback) {
 	})
 }
 
-// The bound row of one drop evs listed: its state by the core's one mapping, a held drop's and an observed one's done
-// (sidecar.SidecarDropStateOf), and nothing of the status that could show a hold, its phase and progress left out.
+// The bound row of one drop evs listed: its state by the core's one mapping, a held drop's done and one only checked still
+// executing (sidecar.SidecarDropStateOf), and nothing of the status that could show a hold, its phase and progress left out.
 func sidecarDropOf(drop *sidecar.EvsDrop) *SidecarDrop {
 	status := drop.Status
 	row := &SidecarDrop{

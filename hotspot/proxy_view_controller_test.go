@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package hotspot
 
 // The proxy screen's controller (sdk proxy_view_controller.go) on a real

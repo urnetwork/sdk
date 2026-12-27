@@ -1,0 +1,230 @@
+//go:build !ios_extension && !sidecar_http && !js && !ios && !android
+
+package sdk
+
+// The Team's sessions, and a teammate's request on Pending approvals, over ur daemon: each call as the daemon takes it, and
+// its replies as the page has them.
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The sessions come with the person's own access and request, and every act goes as the person's, a read as nobody's.
+func TestSidecarTeamAgentsOverADaemon(t *testing.T) {
+	ref := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+	memberId, requestId, ownId, answerId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	given := sidecar.TeamAgentGiven{GrantKey: "a1", Level: sidecar.TeamAgentLevelPrompt, UntilMillis: 9, LimitNanoUsd: 10_000_000_000}
+	answers := map[string]any{
+		sidecar.DaemonMethodTeamAgents: &sidecar.TeamAgents{Closed: true, CanChangeRules: true, Agents: []*sidecar.TeamAgent{nil, {
+			TeamAgentRef: ref, Name: "build\u202e", HarnessName: "ur", DeviceName: "Laptop", MemberId: memberId, MemberName: "ana@example.com", Open: true,
+			Given: &given, Work: sidecar.TeamAgentWorks,
+			Request: &sidecar.TeamAgentRequest{RequestId: requestId, State: sidecar.DirectoryRequestApproved, Level: sidecar.TeamAgentLevelPrompt, LimitNanoUsd: 5, AccessUntilMillis: 9, Mine: true},
+		}}},
+		sidecar.DaemonMethodTeamAgentPage: &sidecar.TeamAgentPage{
+			Name: "own", AgentId: ownId, HarnessName: "claude", Here: true, Offered: true, NotShown: sidecar.TeamAgentNotShownHarness,
+			Access: []*sidecar.TeamAgentAccess{nil, {TeamAgentGiven: given, MemberId: memberId, MemberName: "ana@example.com", SpentNanoUsd: 1, Works: true}},
+			Answers: []*sidecar.TeamAgentWaitingAnswer{
+				{AnswerId: answerId, AgentName: "own", DeviceName: "Phone", Task: "fix it", Text: "Done", Digest: "d1", UntilMillis: 9},
+				{AnswerId: answerId, Text: "Do\u202ene", Digest: "d2"},
+				{AnswerId: answerId, Text: "long", Digest: "d3", Blocked: sidecar.TeamAgentBlockedLong},
+			},
+		},
+		sidecar.DaemonMethodTeamAgentUse: &sidecar.TeamAgentUse{TeamAgentRef: ref, Work: sidecar.TeamAgentWaits, CanSend: true, Held: sidecar.TeamAgentHeldLimit,
+			// no text before it was sent, whatever a device says
+			Answer: &sidecar.TeamAgentAnswer{State: sidecar.TeamAgentAnswerWaiting, Text: "early"}},
+		sidecar.DaemonMethodTeamAgentAsk: &sidecar.DaemonTeamAgentAskReply{RequestId: requestId},
+	}
+	refusal := ""
+	sent := map[string]map[string]any{}
+	owner, daemon := testProjectsOverADaemon(t, func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if !strings.HasPrefix(request.Method, "team.agents") {
+			return nil, nil, false
+		}
+		params := map[string]any{}
+		if err := json.Unmarshal(request.Params, &params); err != nil {
+			t.Error(err)
+		}
+		params["confirmed"] = request.UrConfirmed
+		sent[request.Method] = params
+		if refusal != "" {
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: refusal}, true
+		}
+		if answer := answers[request.Method]; answer != nil {
+			return answer, nil, true
+		}
+		return map[string]any{}, nil, true
+	})
+	source := &sidecarTeamAgentsCoreSource{owner: owner, settings: defaultSidecarTeamAgentsSourceSettings()}
+	reading, err := source.read(t.Context(), "own")
+	if err != nil || len(reading.agents) != 1 || reading.page == nil || !reading.closed || !reading.canChangeRules {
+		t.Fatalf("read %+v, %v", reading, err)
+	}
+	if fact := reading.agents[0]; fact.key != ref.String() || fact.name != "build" || fact.harnessName != "URnetwork" || fact.personName != "ana@example.com" ||
+		fact.given.key != "a1" || fact.given.limitNanoUsd != 10_000_000_000 || fact.request.id != requestId.String() || !fact.request.mine ||
+		fact.stateId(time.UnixMilli(1)) != SidecarTeamAgentAllowed || fact.workId != SidecarAgentWorkWorks {
+		t.Errorf("a session: %+v", fact)
+	}
+	page := reading.page
+	if page.agentId != ownId.String() || page.harnessName != "Claude Code" || !page.here || page.showReasonId != SidecarAgentShowHarness || len(page.access) != 1 || len(page.answers) != 3 {
+		t.Fatalf("the page: %+v", page)
+	}
+	if access := page.access[0]; access.Key != "a1" || access.LevelId != SidecarAgentLevelPrompt || access.SpentText != sidecarUsdText(10_000_000) || !access.IsWorking {
+		t.Errorf("who has access: %+v", access)
+	}
+	if answer := page.answers[0]; !answer.CanSend || answer.PersonName != "Phone" || answer.Text != "Done" || answer.TaskText != "fix it" || answer.answerId != answerId.String() || answer.digest != "d1" {
+		t.Errorf("an answer: %+v", answer)
+	}
+	if page.answers[1].CanSend || page.answers[2].CanSend || page.answers[0].Id == page.answers[1].Id {
+		t.Errorf("what isn't shown to the letter, and what is too long: %+v, %+v", page.answers[1], page.answers[2])
+	}
+	if params := sent[sidecar.DaemonMethodTeamAgentPage]; params["name"] != "own" || params["confirmed"] != false {
+		t.Errorf("the read asks %v", params)
+	}
+	if use, err := source.use(t.Context(), ref.String()); err != nil || use.stateId != SidecarAgentUseWaits || !use.canSend || use.canStop || use.heldId != SidecarAgentHeldLimit ||
+		use.answer.StateId != SidecarAgentAnswerWaiting || use.answer.Text != "" {
+		t.Errorf("it is used: %+v, %v", use, err)
+	}
+
+	began := time.Now()
+	if err := source.ask(t.Context(), sidecarTeamAgentAsking{key: ref.String(), levelId: SidecarAgentLevelPrompt, hours: 1, limitUsd: 25, reason: "why"}); err != nil {
+		t.Fatal(err)
+	}
+	asked := sent[sidecar.DaemonMethodTeamAgentAsk]
+	until, _ := asked["until_millis"].(float64)
+	if asked["level"] != SidecarAgentLevelPrompt || asked["limit_nano_usd"] != float64(25_000_000_000) || asked["reason"] != "why" || asked["confirmed"] != true ||
+		int64(until) < began.Add(time.Hour).UnixMilli() || time.Now().Add(time.Hour+time.Minute).UnixMilli() < int64(until) {
+		t.Errorf("it asks %v", asked)
+	}
+	// a limit without work that costs, and work without a limit
+	for _, asking := range []sidecarTeamAgentAsking{
+		{key: ref.String(), levelId: SidecarAgentLevelPrompt, hours: 1},
+		{key: ref.String(), levelId: SidecarAgentLevelLook, hours: 1, limitUsd: 5},
+		{key: ref.String(), levelId: SidecarAgentLevelLook},
+		{key: "no session", levelId: SidecarAgentLevelLook, hours: 1},
+	} {
+		delete(sent, sidecar.DaemonMethodTeamAgentAsk)
+		if err := source.ask(t.Context(), asking); err == nil || sent[sidecar.DaemonMethodTeamAgentAsk] != nil {
+			t.Errorf("%+v is asked: %v", asking, err)
+		}
+	}
+	for method, act := range map[string]func() error{
+		sidecar.DaemonMethodTeamAgentCancel: func() error { return source.takeBack(t.Context(), requestId.String()) },
+		sidecar.DaemonMethodTeamAgentTask:   func() error { return source.task(t.Context(), ref.String(), "fix it") },
+		sidecar.DaemonMethodTeamAgentStop:   func() error { return source.stop(t.Context(), ref.String()) },
+		sidecar.DaemonMethodTeamAgentShow:   func() error { return source.setShown(t.Context(), ownId.String(), true) },
+		sidecar.DaemonMethodTeamAgentEnd:    func() error { return source.end(t.Context(), "a1") },
+		sidecar.DaemonMethodTeamAgentAnswer: func() error { return source.answer(t.Context(), answerId.String(), "d1", true) },
+	} {
+		if err := act(); err != nil {
+			t.Errorf("%s: %v", method, err)
+		}
+		if params := sent[method]; params == nil || params["confirmed"] != true {
+			t.Errorf("%s was sent %v", method, params)
+		}
+	}
+	firstTaskId := sent[sidecar.DaemonMethodTeamAgentTask]["task_id"]
+	if err := source.task(t.Context(), ref.String(), "fix it"); err != nil || firstTaskId == nil || sent[sidecar.DaemonMethodTeamAgentTask]["task_id"] == firstTaskId {
+		t.Errorf("a second press isn't a task of its own: %v, %v", firstTaskId, err)
+	}
+	if answer := sent[sidecar.DaemonMethodTeamAgentAnswer]; answer["digest"] != "d1" || answer["send"] != true || sent[sidecar.DaemonMethodTeamAgentEnd]["grant_key"] != "a1" {
+		t.Errorf("sent %v", sent)
+	}
+
+	refuse := func(text string) {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		refusal = text
+	}
+	for text, id := range map[string]string{
+		sidecar.ErrTeamAgentRules.Error():         SidecarTeamAgentErrorRules,
+		sidecar.ErrTeamAgentBusy.Error():          SidecarTeamAgentErrorBusy,
+		sidecar.ErrTeamAgentLevel.Error():         SidecarTeamAgentErrorLevel,
+		sidecar.ErrTeamAgentRequestLimit.Error():  SidecarTeamProjectErrorLimit,
+		sidecar.ErrTeamAgentClosed.Error():        SidecarTeamProjectErrorClosed,
+		sidecar.ErrTeamAgentElsewhere.Error():     SidecarTeamProjectErrorElsewhere,
+		sidecar.ErrTeamAgentGone.Error():          SidecarTeamProjectErrorGone,
+		sidecar.ErrTeamAgentAnswerBlocked.Error(): SidecarTeamProjectErrorGone,
+		sidecar.ErrTeamAgentTaskUnsure.Error():    SidecarTeamProjectErrorUnsure,
+		sidecar.ErrTeamAgentsNone.Error():         SidecarTeamProjectErrorOff,
+		sidecar.ErrSidecarActPending.Error():      SidecarTeamProjectErrorUnsure,
+		"something else":                          SidecarTeamProjectErrorFailed,
+	} {
+		refuse(text)
+		if err := source.end(t.Context(), "a1"); sidecarTeamProjectErrorIdOf(err) != id {
+			t.Errorf("%q is %q", text, sidecarTeamProjectErrorIdOf(err))
+		}
+	}
+	refuse(sidecar.ErrTeamAgentGone.Error())
+	if use, err := source.use(t.Context(), ref.String()); err != nil || use.stateId != SidecarAgentUseEnded {
+		t.Errorf("access that ended: %+v, %v", use, err)
+	}
+	refuse(sidecar.ErrTeamAgentsNone.Error())
+	if _, err := source.read(t.Context(), ""); err != errSidecarViewUnavailable {
+		t.Errorf("a Team with none of it: %v", err)
+	}
+	if waiting, err := owner.waitingTeamAgentAnswers(t.Context()); err != nil || len(waiting) != 0 {
+		t.Errorf("a Team with none of it has answers: %v, %v", waiting, err)
+	}
+}
+
+// A teammate's request on Pending approvals says who asks, for which session, at which level and limit and what a yes
+// replaces, and is decided as it was asked. An answer that waits stands beside the requests, and a daemon that can't say
+// them takes nothing from the list.
+func TestSidecarAgentRequestOverADaemon(t *testing.T) {
+	approvalId, memberId := sidecar.NewId(), sidecar.NewId()
+	facts := &sidecar.TeamAgentRequestFacts{
+		AgentId: sidecar.NewId(), AgentName: "build", MemberId: memberId, MemberName: "ana@example.com", DeviceId: sidecar.NewId(), DeviceName: "Ana's laptop",
+		TeamAgentGiven: sidecar.TeamAgentGiven{Level: sidecar.TeamAgentLevelPrompt, UntilMillis: 90, LimitNanoUsd: 25_000_000_000}, Reason: "to fix\u202e it",
+		Replaces: &sidecar.TeamAgentGiven{Level: sidecar.TeamAgentLevelLook, UntilMillis: 9},
+	}
+	answersErr := &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "something else"}
+	owner, daemon := testProjectsOverADaemon(t, func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodApprovalsAppRequests:
+			return map[string]any{"items": []any{map[string]any{
+				"approval_id": approvalId, "entry_id": sidecar.NewId(), "sidecar_id": facts.DeviceId, "kind": "agent_access", "channel": "device",
+				"text": "ana@example.com asks for build", "request_sha256": testShownSha256, "decisions": []string{SidecarDecisionApprove, SidecarDecisionDeny}, "team_agent": facts,
+			}}}, nil, true
+		case sidecarControlMethodApprovalsList:
+			return map[string]any{"items": []any{}}, nil, true
+		case sidecarControlMethodDirectoryRequests:
+			return map[string]any{"requests": []any{}}, nil, true
+		case sidecar.DaemonMethodTeamAgentAnswers:
+			if answersErr != nil {
+				return nil, answersErr, true
+			}
+			return &sidecar.DaemonTeamAgentAnswersReply{Answers: []*sidecar.TeamAgentWaitingAnswer{{AnswerId: sidecar.NewId(), AgentName: "build", Text: "Done", Digest: "d"}}}, nil, true
+		}
+		return nil, nil, false
+	})
+	source := &sidecarApprovalsCoreSource{owner: owner}
+	cards, err := source.pending(t.Context())
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("%d cards, %v", len(cards), err)
+	}
+	detail := cards[0].detail
+	if detail.KindId != SidecarApprovalKindAgentRequest || detail.ActionId != SidecarApprovalKindAgentRequest || detail.Agent == nil {
+		t.Fatalf("it is shown as %+v", detail)
+	}
+	if agent := detail.Agent; agent.AgentName != "build" || agent.PersonName != "ana@example.com" || agent.DeviceName != "Ana's laptop" || agent.LevelId != SidecarAgentLevelPrompt ||
+		agent.LimitText != sidecarUsdText(25_000_000_000) || agent.UntilMillis != 90 || agent.Reason != "to fix it" ||
+		!agent.Replaces || agent.ReplacesLevelId != SidecarAgentLevelLook || agent.ReplacesUntilMillis != 9 {
+		t.Errorf("it says %+v", agent)
+	}
+	if _, err := source.waitingAnswers(t.Context()); err == nil {
+		t.Error("answers that can't be read are none")
+	}
+	func() {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		answersErr = nil
+	}()
+	if answers, err := source.waitingAnswers(t.Context()); err != nil || len(answers) != 1 || answers[0].AgentName != "build" {
+		t.Errorf("the answers: %v, %v", answers, err)
+	}
+}

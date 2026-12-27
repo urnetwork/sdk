@@ -47,6 +47,8 @@ const (
 	CodeErased = "erased"
 	// The server or the log refused this sidecar the read.
 	CodeRefused = "refused"
+	// The person's passkey is being asked for something else on this page: nothing was decided, and they can try again.
+	CodePresenceBusy = "presence_busy"
 	// What came back did not verify: a head below its pin or forking from it, a broken chain, a bad seal or
 	// statement. The page shows nothing of it and says so.
 	CodeUnverified = "unverified"
@@ -60,6 +62,9 @@ const (
 	CodeCancelled = "cancelled"
 	// The network has no team directory: a personal network, or a team's before its directory exists (§16.11).
 	CodeNoDirectory = "no_directory"
+	// An alarm's removal that would leave files unreadable: nothing was signed. The page opens the alarm's plan, which shows
+	// them.
+	CodeLosesFiles = "loses_files"
 	// More than one writer's run or worker item uses the announcement id (id_reuse): ask again naming the writer.
 	CodeAmbiguous = "ambiguous"
 	// The search a search_more names is no longer held here (it ended, went idle, or its Worker's tab closed), or the
@@ -68,12 +73,15 @@ const (
 	// An answer named another TLS group than X25519MLKEM768: the browser offers no ML-KEM key exchange, so this Worker
 	// signs, seals and opens nothing, and the page asks the person to update the browser (§18.8's tls row).
 	CodeUpdateBrowser = "update_browser"
+	// The network is a Team that nobody has paid for yet, so its first device can't be set up.
+	CodeTeamUnpaid = sidecar.SidecarApiCodeTeamUnpaid
 	// Anything else.
 	CodeFailed = "failed"
 )
 
 // Each code's message, the only text a refusal carries.
 var codeMessages = map[string]string{
+	CodeTeamUnpaid:       "this team isn't paid for yet",
 	CodeInvalid:          "the request is not one this Worker takes",
 	CodeUnknownOperation: "no such operation",
 	CodeUnavailable:      "not available now",
@@ -105,6 +113,10 @@ type AdmissionView struct {
 	VaultId       string `json:"vault_id,omitempty"`
 	RequestedMode string `json:"requested_mode,omitempty"`
 	Mode          string `json:"mode,omitempty"`
+	// Beside the state "unenrolled": this browser's sign-in expired while it was away, and its data are still here.
+	Expired bool `json:"expired,omitempty"`
+	// Where this browser stands with the network's first record, "" for a network that has one (sidecar.SidecarNetworkStart).
+	NetworkStart string `json:"network_start,omitempty"`
 	// The stores of its Community network a waiting browser found on other devices, which it may join (sidecar
 	// D-SOCK-18).
 	Stores []*AdmissionStore `json:"stores,omitempty"`
@@ -190,6 +202,8 @@ func codeOf(err error) string {
 		return CodeTooLarge
 	case errors.Is(err, sidecar.ErrSidecarNoIdentity):
 		return CodeNotEnrolled
+	case sidecar.SidecarTeamUnpaid(err):
+		return CodeTeamUnpaid
 	case errors.Is(err, sidecar.ErrSidecarStoreLocked):
 		return CodeLocked
 	case errors.Is(err, sidecar.ErrDirectoryNone):
@@ -200,7 +214,8 @@ func codeOf(err error) string {
 		return CodeErased
 	case errors.Is(err, sidecar.ErrEvsPathAbsent), errors.Is(err, sidecar.ErrSidecarStoreAbsent), errors.Is(err, sidecar.ErrDirectoryItemNone):
 		return CodeNotFound
-	case errors.Is(err, sidecar.ErrEvsUnauthorized), errors.Is(err, sidecar.ErrRecordNotReader), errors.Is(err, sidecar.ErrDirectoryReadLost):
+	case errors.Is(err, sidecar.ErrEvsUnauthorized), errors.Is(err, sidecar.ErrRecordNotReader), errors.Is(err, sidecar.ErrDirectoryReadLost),
+		errors.Is(err, sidecar.ErrSidecarOtherMember):
 		return CodeRefused
 	case errors.Is(err, sidecar.ErrEvsStatementRefused), errors.Is(err, sidecar.ErrEvsEntryRefused),
 		errors.Is(err, sidecar.ErrEvsSealInvalid), errors.Is(err, sidecar.ErrEvsVersionRule), errors.Is(err, sidecar.ErrEvsReplyInvalid):

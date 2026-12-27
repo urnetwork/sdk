@@ -324,8 +324,8 @@ func TestPreferenceBindingGeneratedFilesCarryGettersAndAdditiveAbi(t *testing.T)
 		signature string
 		call      string
 	}{
-		{signature: "inline void DeviceLocal::saveKeyMaterial() const", call: "urnet_device_local_save_key_material"},
-		{signature: "inline void DeviceLocal::saveProvideSecretKeys() const", call: "urnet_device_local_save_provide_secret_keys"},
+		{signature: "URNETWORK_SDK_INLINE void DeviceLocal::saveKeyMaterial() const", call: "urnet_device_local_save_key_material"},
+		{signature: "URNETWORK_SDK_INLINE void DeviceLocal::saveProvideSecretKeys() const", call: "urnet_device_local_save_provide_secret_keys"},
 	} {
 		_, tail, found := strings.Cut(cpp, expected.signature+" {\n")
 		body, _, ended := strings.Cut(tail, "\n}\n")
@@ -336,7 +336,7 @@ func TestPreferenceBindingGeneratedFilesCarryGettersAndAdditiveAbi(t *testing.T)
 			t.Fatal("generated C++ explicit key save discarded operation failure")
 		}
 	}
-	_, secretTail, found := strings.Cut(cpp, "inline std::optional<ProvideSecretKeyList> LocalState::loadProvideSecretKeys() const {\n")
+	_, secretTail, found := strings.Cut(cpp, "URNETWORK_SDK_INLINE std::optional<ProvideSecretKeyList> LocalState::loadProvideSecretKeys() const {\n")
 	secretBody, _, ended := strings.Cut(secretTail, "\n}\n")
 	if !found || !ended ||
 		!strings.Contains(secretBody, "char* r_c = urnet_local_state_load_provide_secret_keys(handle(), &err_c);\n\tif (err_c) {\n\t\tdetail::throwError(err_c);\n\t}\n\tauto r_s = detail::takeStringOpt(r_c);\n\tif (!r_s) {\n\t\treturn std::nullopt;\n\t}\n\treturn detail::parseJson<ProvideSecretKeyList>(r_s->c_str());") ||

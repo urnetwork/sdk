@@ -49,7 +49,23 @@ func TestMain(m *testing.M) {
 	// the seed tests that exercise it turn it back on
 	extenderSeedLoopDisabled.Store(true)
 	newNetworkSpaceConnectSettings = testOfflineConnectSettings
+	// the startup trace and its glog flush run in their own tests, on their
+	// own tracers (startup_trace_test.go): the suite's devices and log
+	// directories start neither, so no trace outlives a leak test's device
+	processStartupTracerValue.Store(newStartupTracer(&startupTraceSettings{}))
 	os.Exit(m.Run())
+}
+
+// Turns the provider extender role on for one test. The suite keeps it off, so
+// a test that turns providing on does not bind the carrier ports. The switch
+// is on every platform, so the helper is too: a desktop-only role test file
+// and an untagged one (device_local_proxied_space_test.go) both call it.
+func testEnableExtenderProvideRole(t *testing.T) {
+	t.Helper()
+	extenderProvideRoleEnabled = true
+	t.Cleanup(func() {
+		extenderProvideRoleEnabled = false
+	})
 }
 
 // testOfflineResolver answers every name in the process, with nothing: the
@@ -154,14 +170,4 @@ func testing_freeHostPort() string {
 	}
 	defer listener.Close()
 	return fmt.Sprintf("127.0.0.1:%d", listener.Addr().(*net.TCPAddr).Port)
-}
-
-// Turns the provider extender role on for one test. The suite keeps it off, so
-// a test that turns providing on does not bind the carrier ports.
-func testEnableExtenderProvideRole(t *testing.T) {
-	t.Helper()
-	extenderProvideRoleEnabled = true
-	t.Cleanup(func() {
-		extenderProvideRoleEnabled = false
-	})
 }

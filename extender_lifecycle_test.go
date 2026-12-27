@@ -231,127 +231,10 @@ func TestExtenderStatusListenerSurvivesASettingsRestart(t *testing.T) {
 	waitKnownCount(known + 1)
 }
 
-// The controller subscribes on Start, releases on Stop, and Close leaves
-// nothing subscribed however the app got there (K5).
-func TestExtenderViewControllerStartStopAndClose(t *testing.T) {
-	vc, networkSpace, _ := testExtenderViewController(t)
-	// the subscription is lock-guarded state of the controller, so it is read
-	// the way the controller reads it
-	subscription := func() Sub {
-		vc.stateLock.Lock()
-		defer vc.stateLock.Unlock()
-		return vc.extenderStatusChangedSub
-	}
-
-	statuses := make(chan *ExtenderStatus, 16)
-	vc.AddStatusListener(extenderViewControllerListenerFunc(func(status *ExtenderStatus) {
-		select {
-		case statuses <- status:
-		default:
-		}
-	}))
-
-	// nothing is subscribed before Start, so a directory change reaches no ui
-	networkSpace.extenderDirectory.AddBootstrap(
-		netip.MustParseAddr("198.51.100.10"),
-		connect.ExtenderSourceDns,
-	)
-
-	vc.Start()
-	// Start seeds the ui with the current state rather than waiting for the
-	// next change, which is what an app renders on open
-	select {
-	case status := <-statuses:
-		if status.KnownCount != 1 {
-			t.Fatalf("seeded status known = %d, expected the current directory", status.KnownCount)
-		}
-	case <-time.After(testingScaled(30 * time.Second)):
-		t.Fatal("Start did not seed the ui with the current status")
-	}
-	if subscription() == nil {
-		t.Fatal("Start did not subscribe to the device")
-	}
-	// Start twice keeps the one subscription rather than stacking a second
-	started := subscription()
-	vc.Start()
-	if subscription() != started {
-		t.Fatal("a second Start replaced the subscription")
-	}
-
-	// re-published until a callback arrives, for the reason above: the space's
-	// watch is armed on its own goroutine
-	serial := 0
-	networkSpace.extenderDirectory.AddBootstrap(
-		netip.MustParseAddr("198.51.100.11"),
-		connect.ExtenderSourceDns,
-	)
-	deadline := time.Now().Add(testingScaled(60 * time.Second))
-	for reported := 0; reported < 2; {
-		select {
-		case status := <-statuses:
-			reported = status.KnownCount
-		case <-time.After(1 * time.Second):
-			if deadline.Before(time.Now()) {
-				t.Fatal("a directory change did not reach the controller's listeners")
-			}
-			serial += 1
-			networkSpace.extenderDirectory.AddBootstrap(
-				netip.MustParseAddr(fmt.Sprintf("203.0.113.%d", serial)),
-				connect.ExtenderSourceDns,
-			)
-		}
-	}
-
-	vc.Stop()
-	if subscription() != nil {
-		t.Fatal("Stop left the device subscription in place")
-	}
-	// Stop twice is the app closing a screen it already closed
-	vc.Stop()
-
-	// and Close after a Start releases it too
-	vc.Start()
-	if subscription() == nil {
-		t.Fatal("Start after Stop did not subscribe again")
-	}
-	vc.Close()
-	if subscription() != nil {
-		t.Fatal("Close left the device subscription in place")
-	}
-}
-
 type extenderViewControllerListenerFunc func(status *ExtenderStatus)
 
 func (self extenderViewControllerListenerFunc) ExtenderStatusChanged(status *ExtenderStatus) {
 	self(status)
-}
-
-// The controller is owned by the view controller manager like every other one,
-// so an app that opens it and closes the device leaks nothing (K5).
-func TestOpenExtenderViewControllerIsManaged(t *testing.T) {
-	device := newViewControllerCloseTestDevice(t)
-
-	vc := device.OpenExtenderViewController()
-	if vc == nil {
-		t.Fatal("OpenExtenderViewController returned nil")
-	}
-	if count := openedViewControllerCount(device); count != 1 {
-		t.Fatalf("opened view controllers = %d, want 1", count)
-	}
-	// the `test` space keys no extender network, so the controller answers the
-	// empty surface rather than failing
-	if status := vc.GetStatus(); status == nil || status.Extenders == nil {
-		t.Fatal("the controller reported no status at all")
-	}
-	if settings := vc.GetSettings(); settings.NetworkHost != "" {
-		t.Fatalf("network host = %q, expected none for a space that keys no network", settings.NetworkHost)
-	}
-	if share := vc.BuildShare(false); share.Text != "" || share.Count != 0 {
-		t.Fatalf("share = %+v, expected nothing to share", share)
-	}
-
-	device.CloseViewController(vc)
-	requireNoOwnedViewControllers(t, device)
 }
 
 // A space built directly, with no manager to persist through -- a headless
@@ -481,19 +364,33 @@ func TestExtenderStatusRpcListenerSubscriptionLifecycle(t *testing.T) {
 	connect.AssertEqual(t, status.ExtenderStatus.Extenders[0].Ip, "192.0.2.1")
 }
 
-// The attesting provider and the reporter a space keeps for its network
-// client (GEOMAP §2.5), read under the lock the space writes them under.
+// The attesting provider installed last in a space, and the reporter its
+// probes go to (GEOMAP §2.5), nil for none, read under the lock the space
+// writes them under.
 func testNetworkSpaceProbeAttestor(
 	networkSpace *NetworkSpace,
 ) (*connect.ExtenderProbeAttestor, *connect.ExtenderPingReporter) {
-	networkSpace.stateLock.Lock()
-	defer networkSpace.stateLock.Unlock()
-	return networkSpace.extenderProbeAttestor, networkSpace.extenderProbeReporter
+	probeAttestors := networkSpace.extenderProbeAttestorsValue()
+	if len(probeAttestors) == 0 {
+		return nil, nil
+	}
+	last := probeAttestors[len(probeAttestors)-1]
+	return last.attestor, last.reporter
 }
 
-// Fails unless the network client carries exactly this attestor and reporter,
-// nil for none. The client reports the pair it uses through ProbeAttestor, so
-// the comparison is by identity against what the probe pass will sign with.
+// The attesting providers a space keeps, in the order installed.
+func testNetworkSpaceProbeAttestors(networkSpace *NetworkSpace) []*connect.ExtenderProbeAttestor {
+	attestors := []*connect.ExtenderProbeAttestor{}
+	for _, probeAttestor := range networkSpace.extenderProbeAttestorsValue() {
+		attestors = append(attestors, probeAttestor.attestor)
+	}
+	return attestors
+}
+
+// Fails unless the network client carries exactly this attestor and reporter
+// as its only one, nil for none. The client reports the pair it uses through
+// ProbeAttestor, so the comparison is by identity against what the probe pass
+// will sign with.
 func testAssertExtenderNetworkClientProbeAttestor(
 	t *testing.T,
 	networkClient *connect.ExtenderNetworkClient,
@@ -507,6 +404,13 @@ func testAssertExtenderNetworkClientProbeAttestor(
 	}
 	if installedReporter != reporter {
 		t.Fatalf("the network client carries reporter %p, expected %p", installedReporter, reporter)
+	}
+	expected := []*connect.ExtenderProbeAttestor{}
+	if attestor != nil {
+		expected = append(expected, attestor)
+	}
+	if attestors := networkClient.ProbeAttestors(); !slices.Equal(attestors, expected) {
+		t.Fatalf("the network client carries attestors %v, expected %v", attestors, expected)
 	}
 }
 
@@ -623,9 +527,11 @@ func TestDeviceLocalProviderInstallsItsProbeAttestor(t *testing.T) {
 // Only a provider identifies itself to an extender (THREAT-MODEL.md §4): a
 // device with no provider installs no attestor, and neither does a hosted
 // device, which never provides and whose space is shared across unrelated
-// customers. Of two providing devices in one space the later attests, and the
-// earlier one closing -- a device replaced at a re-login, say -- leaves the
-// later one's in place rather than leaving the space ranking only.
+// customers. Of two providing devices in one space both attest, each with its
+// own attestor (B5), the earlier in the probe pass and the later through the
+// client's runner; and the earlier one closing -- a device replaced at a
+// re-login, say -- leaves the later one's in place, now attesting in the
+// pass, rather than leaving the space ranking only.
 func TestDeviceLocalProbeAttestorBelongsToOneProvider(t *testing.T) {
 	testEnableExtenderManualHostsNetwork(t)
 	_, networkSpace := testExtenderStatusSpace(t)
@@ -679,7 +585,13 @@ func TestDeviceLocalProbeAttestorBelongsToOneProvider(t *testing.T) {
 	if earlierAttestor == nil || laterAttestor == nil || earlierAttestor == laterAttestor {
 		t.Fatal("each provider did not install an attestor of its own")
 	}
-	testAssertExtenderNetworkClientProbeAttestor(t, networkClient, laterAttestor, laterReporter)
+	both := []*connect.ExtenderProbeAttestor{earlierAttestor, laterAttestor}
+	if attestors := testNetworkSpaceProbeAttestors(networkSpace); !slices.Equal(attestors, both) {
+		t.Fatalf("the space keeps attestors %v, expected both providers' %v", attestors, both)
+	}
+	if attestors := networkClient.ProbeAttestors(); !slices.Equal(attestors, both) {
+		t.Fatalf("the network client carries attestors %v, expected both providers' %v", attestors, both)
+	}
 
 	if err := earlier.CloseAndWait(context.Background()); err != nil {
 		t.Fatal(err)

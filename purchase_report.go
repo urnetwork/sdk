@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Purchase reporting policy, shared by every store client (UPGRADE.md §4

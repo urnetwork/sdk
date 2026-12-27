@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // §18.5's bound search types (SDK-M10-01; R-SDK-13, D-SDK-22): the query an app asks, the hits and progress a search
 // streams, a repo's status and the indexer a remote search names. Each crosses gobind, and as json the C ABI and js
@@ -106,6 +106,14 @@ type SidecarSearchProgress struct {
 	FetchedByteCount int64 `json:"fetched_byte_count,omitempty"`
 	// Recent changes not yet searchable.
 	Uncovered int32 `json:"uncovered,omitempty"`
+	// What the search left out of the mail it was asked to search. While any of the three is set, an app never says that
+	// there are no matches, only that none was found in what was searched. Of mail without an index, each message's sender,
+	// address, subject and the start of its text were searched:
+	LeftOutText bool `json:"left_out_text,omitempty"`
+	// mail from before this time wasn't searched, or not all of it, in unix milliseconds; 0 for none:
+	LeftOutBeforeMillis int64 `json:"left_out_before_millis,omitempty"`
+	// some mail couldn't be read.
+	LeftOutUnread bool `json:"left_out_unread,omitempty"`
 	// "", metered, offline or update. metered waits until the app asks again with AllowMetered.
 	Waiting string `json:"waiting,omitempty"`
 	// The oldest time this search covered, in unix milliseconds; 0 for none yet.
@@ -189,6 +197,12 @@ var sidecarSearchCodeMessages = map[string]string{
 	SidecarSearchCodeExpired:     "what was searched changed: search again",
 	SidecarSearchCodeRefused:     "this device does not do that",
 	SidecarSearchCodeFailed:      "the search failed",
+	SidecarVaultNotReady:         "your storage is being set up",
+	SidecarVaultOtherDevice:      "your storage is set up by another of your devices",
+	SidecarVaultKeyWaiting:       "this device waits for the key of your storage",
+	SidecarVaultKeyNoDevice:      "no device of yours that is known holds the key of your storage",
+	SidecarStorageSwitching:      "your storage is moving",
+	SidecarStorageSwitchingWaits: "your storage is moving, and waits for another device",
 }
 
 // A repo's search status (§18.5). json in the C ABI and js.

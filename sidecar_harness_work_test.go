@@ -104,8 +104,8 @@ func TestSidecarHarnessWorkReadsExactLocalRun(t *testing.T) {
 	}
 	remote := &SidecarHarness{args: &sidecarComputeArgs{remote: sidecarHarnessNoBackend{}}}
 	if remoteWork, err := remote.Work(agent.Id().String(), agent.Run().Id().String()); remoteWork != nil ||
-		!errors.Is(err, errSidecarHarnessWorkLocal) {
-		t.Fatalf("a remote Harness admitted the local work view: %v", err)
+		!errors.Is(err, errSidecarHarnessNoCore) {
+		t.Fatalf("a Harness with no daemon opened a work view: %v", err)
 	}
 	initial := readSidecarHarnessWorkTest[sidecarHarnessWorkState](t, work.State)
 	if initial.Agent != agent.Id() || initial.Run != agent.Run().Id() || initial.Work != nil || initial.Revision != 0 ||

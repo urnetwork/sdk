@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // post_quantum_unavailable.go -- the notice that the selected location has
@@ -96,11 +98,11 @@ func postQuantumUnavailableEqual(a *PostQuantumUnavailable, b *PostQuantumUnavai
 	return connectLocationTransportEqual(a.Location, b.Location)
 }
 
-// Whether a connection is connected: its window reached its minimum, or its
-// active providers cover the location's provider count, since then there is
+// Whether a connection is connected: its window counts its minimum as met, or
+// its active providers cover the location's provider count, since then there is
 // no provider left to connect to (see gridConnectionStatus). A location
 // without a provider count (best available, a group, a client id) relies on
-// the window minimum alone. The one rule for the connect screen's status and
+// the window alone. The one rule for the connect screen's status and
 // the device's post-quantum notice.
 func connectionSatisfied(minSatisfied bool, activeProviderCount int, locationProviderCount int32) bool {
 	if minSatisfied {

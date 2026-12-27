@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // QD-2139 preserves every flat string map. Only an object of inputs
 // alongside the exact enclave name requests an attended remote entry.

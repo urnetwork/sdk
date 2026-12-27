@@ -1,4 +1,4 @@
-//go:build js
+//go:build js && !sidecar_page
 
 package sdk
 

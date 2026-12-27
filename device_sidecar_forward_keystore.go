@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The VPN component's forwarding key store as apps implement it (DESIGN-DETAILS 4.2.2's key store; §18.6's Setup,
 // §5.9's table; owner decision 197; SDK-M8-16): the bound types, on every leg the bindings build, beside the key sets
 // kept in it (device_sidecar_forward_keys.go), which a browser never runs (D-BRIDGE-11).

@@ -35,46 +35,39 @@ const (
 	sidecarChildDeviceSpec  = "sdk"
 )
 
-// POST /network/auth-client's body for an app's sidecar: a child of the bearer's client, with §7.4's marks and §20.8's
-// declaration.
+// POST /network/auth-client's body for an app's sidecar: a child of the bearer's client, or, with no source, a client of
+// the account's own, with §7.4's marks and §20.8's declaration.
 type sidecarChildMintArgs struct {
-	SourceClientId   connect.Id `json:"source_client_id"`
-	Description      string     `json:"description"`
-	DeviceSpec       string     `json:"device_spec"`
-	AdminRefused     bool       `json:"admin_refused"`
-	StrictExp        bool       `json:"strict_exp"`
-	DeclaresNoEgress bool       `json:"declares_no_egress"`
+	SourceClientId   *connect.Id `json:"source_client_id,omitempty"`
+	Description      string      `json:"description"`
+	DeviceSpec       string      `json:"device_spec"`
+	AdminRefused     bool        `json:"admin_refused"`
+	StrictExp        bool        `json:"strict_exp"`
+	DeclaresNoEgress bool        `json:"declares_no_egress"`
 	// the sidecar's ClientKey, by which api answers a repeat of a mint whose answer was lost with the client it made
 	ClientPublicKey []byte `json:"client_public_key,omitempty"`
 }
 
 // Its answer.
 type sidecarChildMintResult struct {
-	ByClientJwt  string                  `json:"by_client_jwt,omitempty"`
-	ClientId     *Id                     `json:"client_id,omitempty"`
-	AdminRefused bool                    `json:"admin_refused,omitempty"`
-	StrictExp    bool                    `json:"strict_exp,omitempty"`
-	Error        *AuthNetworkClientError `json:"error,omitempty"`
-}
-
-// An API refusal, including the stable code an app uses to distinguish it.
-type sidecarChildMintRefusal struct {
-	code    string
-	message string
-}
-
-func (self *sidecarChildMintRefusal) Error() string {
-	return self.message
+	ByClientJwt      string                  `json:"by_client_jwt,omitempty"`
+	ClientId         *Id                     `json:"client_id,omitempty"`
+	AdminRefused     bool                    `json:"admin_refused,omitempty"`
+	StrictExp        bool                    `json:"strict_exp,omitempty"`
+	DeclaresNoEgress bool                    `json:"declares_no_egress,omitempty"`
+	ForwardOnly      bool                    `json:"forward_only,omitempty"`
+	Error            *AuthNetworkClientError `json:"error,omitempty"`
 }
 
 // Enrolls this sidecar as a child of device's client, and answers with its sidecar_id. A refusal's result carries
-// the API's code and message when minting was refused.
+// the API's code and message when minting was refused. The answer can come a moment before the state moves, which the
+// state listeners tell, so an app shows what they say and nothing on the answer alone.
 func (self *Sidecar) EnrollWithDevice(device Device, callback SidecarResultCallback) {
 	trace(func() {
 		go func() {
 			result, err := traceWithReturnError(func() (*SidecarResult, error) {
 				if device == nil {
-					return sidecarResultOf("", errors.New("an enrollment needs the app's device")), nil
+					return sidecarEnrollResultOf("", errors.New("an enrollment needs the app's device")), nil
 				}
 				sidecarId, err := self.enrollWithDeviceApi(self.ctx, device.GetApi())
 				if err == nil {
@@ -82,7 +75,7 @@ func (self *Sidecar) EnrollWithDevice(device Device, callback SidecarResultCallb
 					// (sidecar_forward_setup.go)
 					self.SetForwardingDevice(device)
 				}
-				return sidecarResultOf(sidecarId, err), nil
+				return sidecarEnrollResultOf(sidecarId, err), nil
 			})
 			if callback != nil {
 				callback.Result(result, err)
@@ -121,51 +114,33 @@ func (self *Sidecar) enrollWithDeviceApi(ctx context.Context, deviceApi *Api) (s
 	if err != nil {
 		return "", err
 	}
-	before := local.Enrollment()
-	// the invite the person accepted in this app, by which their first device joins the Team (sidecar_team_join.go)
-	invite, joined, err := self.teamJoinOf(deviceJwt)
-	if err != nil {
-		return "", err
-	}
-	if before.Enrolled {
-		invite = ""
-	}
-	session := newSidecarApiSession(deviceApi.newSession(self.ctx))
-	previous := self.host.swapSession(session)
-	err = local.Enroll(ctx, &sidecar.SidecarEnrollCredential{
-		ParentClientId: sidecar.Id(parentClientId),
-		Invite:         invite,
-		MintChild: func(ctx context.Context, clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
-			result, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId, clientPublicKey)
-			if err != nil {
-				return nil, err
-			}
-			// only a child the core will keep is ever presented by the session; one a close of the Sidecar ended
-			// meanwhile takes no token
-			if result.AdminRefused && result.StrictExp {
+	// zero for a sign-in that names nobody: then the core asks the minted child
+	memberId, _ := sidecar.SidecarTokenMemberId(deviceJwt)
+	err = self.bindOnSession(local, deviceApi, func(session *sidecarApiSession) error {
+		return local.Enroll(ctx, &sidecar.SidecarEnrollCredential{
+			ParentClientId: sidecar.Id(parentClientId),
+			MemberId:       memberId,
+			MintChild: func(ctx context.Context, clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
+				result, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId, clientPublicKey)
+				if err != nil {
+					return nil, err
+				}
+				// only a child the core will keep is ever presented by the session; one a close of the Sidecar ended
+				// meanwhile takes no token
+				if result.AdminRefused && result.StrictExp {
+					session.install(result.ByClientJwt)
+				}
+				return result, nil
+			},
+			// the child of a tap whose bind got no answer, which the core checked when it was minted
+			UseChild: func(result *sidecar.SidecarAuthClientResult) {
 				session.install(result.ByClientJwt)
-			}
-			return result, nil
-		},
-		// the child of a tap whose bind got no answer, which the core checked when it was minted
-		UseChild: func(result *sidecar.SidecarAuthClientResult) {
-			session.install(result.ByClientJwt)
-		},
+			},
+		})
 	})
 	if err != nil {
-		if previous != nil && errors.Is(err, sidecar.ErrSidecarBindingPending) && local.Enrollment().Generation != before.Generation {
-			// Recovery committed another generation. Its own token refreshes from the core's keychain.
-			previous.close()
-			previous = nil
-		}
-		self.host.swapSession(previous)
-		session.close()
 		return "", err
 	}
-	if previous != nil {
-		previous.close()
-	}
-	joined()
 	identity, err := awaitSidecarIdentity(ctx, local)
 	if err != nil {
 		return "", err
@@ -173,6 +148,28 @@ func (self *Sidecar) enrollWithDeviceApi(ctx context.Context, deviceApi *Api) (s
 	// the components that waited for a network, sockets among them, now the enrollment has given one
 	self.addDeferredComponents(local)
 	return identity.SidecarId.String(), nil
+}
+
+// Runs bind with a new session as the host's, which the generation it starts finds, and puts the session that was there
+// back if bind is refused. enrollmentLock is held.
+func (self *Sidecar) bindOnSession(local *sidecar.Sidecar, deviceApi *Api, bind func(session *sidecarApiSession) error) error {
+	before := local.Enrollment()
+	session := newSidecarApiSession(deviceApi.newSession(self.ctx))
+	previous := self.host.swapSession(session)
+	if err := bind(session); err != nil {
+		if previous != nil && errors.Is(err, sidecar.ErrSidecarBindingPending) && local.Enrollment().Generation != before.Generation {
+			// Recovery committed another generation. Its own token refreshes from the core's keychain.
+			previous.close()
+			previous = nil
+		}
+		self.host.swapSession(previous)
+		session.close()
+		return err
+	}
+	if previous != nil {
+		previous.close()
+	}
+	return nil
 }
 
 // The identity an enrollment made, once the core's run loop has adopted it, which it does before the new
@@ -221,11 +218,17 @@ func sidecarDeviceParent(deviceJwt string) (connect.Id, error) {
 // Mints against the same device token that supplied the recorded parent, even if the device signs in again meanwhile.
 // clientPublicKey is nil where the sidecar's key is not the caller's to know, as a daemon's that pairs.
 func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt string, parentClientId connect.Id, clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
+	return mintSidecarClient(ctx, deviceApi, deviceJwt, &parentClientId, sidecarChildDescription, clientPublicKey)
+}
+
+// A child of parentClientId's on its device's token, or a client of the account's own on its sign-in, byJwt being either.
+func mintSidecarClient(ctx context.Context, deviceApi *Api, byJwt string, parentClientId *connect.Id, description string,
+	clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
 	rawPost := deviceApi.getHttpPostRaw()
 	withCodedError := func(ctx context.Context, url string, body []byte, byJwt string) ([]byte, error) {
 		encoded, err := rawPost(ctx, url, body, byJwt)
 		var status *connect.HttpStatusError
-		if !errors.As(err, &status) || status == nil {
+		if !errors.As(err, &status) || status == nil || sidecarFailedAtServer(status.StatusCode) {
 			return encoded, err
 		}
 		// API results nest error fields. Session refusals can put the code next to a plain error string.
@@ -263,14 +266,14 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 		fmt.Sprintf("%s/network/auth-client", deviceApi.apiUrl),
 		&sidecarChildMintArgs{
 			SourceClientId:   parentClientId,
-			Description:      sidecarChildDescription,
+			Description:      description,
 			DeviceSpec:       sidecarChildDeviceSpec,
 			AdminRefused:     true,
 			StrictExp:        true,
 			DeclaresNoEgress: true,
 			ClientPublicKey:  clientPublicKey,
 		},
-		deviceJwt,
+		byJwt,
 		&sidecarChildMintResult{},
 		connect.NewNoopApiCallback[*sidecarChildMintResult](),
 	)
@@ -278,6 +281,10 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 		var status *connect.HttpStatusError
 		if !errors.As(err, &status) || status == nil {
 			return nil, err
+		}
+		if sidecarFailedAtServer(status.StatusCode) {
+			// without the body, which can repeat the token
+			return nil, fmt.Errorf("%w (HTTP %d)", errSidecarNoAnswer, status.StatusCode)
 		}
 		if !status.PaymentRequired() {
 			return nil, fmt.Errorf("api refused the sidecar's client (HTTP %d)", status.StatusCode)
@@ -295,7 +302,7 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 			fallbackCode, fallbackMessage = "client_limit_exceeded", "the network has no room for another client"
 		}
 		holdsToken := func(value string) bool {
-			return strings.Contains(value, deviceJwt) || reply.ByClientJwt != "" && strings.Contains(value, reply.ByClientJwt)
+			return strings.Contains(value, byJwt) || reply.ByClientJwt != "" && strings.Contains(value, reply.ByClientJwt)
 		}
 		if code == "" || holdsToken(code) {
 			code = fallbackCode
@@ -303,18 +310,43 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 		if message == "" || holdsToken(message) {
 			message = fallbackMessage
 		}
-		return nil, &sidecarChildMintRefusal{code: code, message: message}
+		refused := &sidecarChildMintRefusal{code: code, message: message}
+		if limitKey := reply.Error.LimitKey; limitKey != "" && !holdsToken(limitKey) {
+			refused.limit = sidecarDeviceLimitOf(reply.Error)
+		}
+		return nil, refused
 	}
 	if reply == nil || reply.ByClientJwt == "" {
 		return nil, errors.New("api answered no token for the sidecar's client")
 	}
 	result := &sidecar.SidecarAuthClientResult{
-		ByClientJwt:  reply.ByClientJwt,
-		AdminRefused: reply.AdminRefused,
-		StrictExp:    reply.StrictExp,
+		ByClientJwt:      reply.ByClientJwt,
+		AdminRefused:     reply.AdminRefused,
+		StrictExp:        reply.StrictExp,
+		DeclaresNoEgress: reply.DeclaresNoEgress,
+		ForwardOnly:      reply.ForwardOnly,
 	}
 	if reply.ClientId != nil {
 		result.ClientId = sidecar.Id(reply.ClientId.id)
 	}
 	return result, nil
+}
+
+// An enrollment's result, with SidecarErrorNoAnswer where the server gave none, and SidecarErrorServerUntrusted.
+func sidecarEnrollResultOf(sidecarId string, err error) *SidecarResult {
+	result := sidecarResultOf(sidecarId, err)
+	switch {
+	case result.Ok || result.Code != "":
+	case sidecarServerUntrusted(err):
+		result.Code = SidecarErrorServerUntrusted
+	case sidecarGotNoAnswer(err):
+		result.Code = SidecarErrorNoAnswer
+	}
+	return result
+}
+
+// The limit that refused a new device. A sign-in says it in the apps' own words with
+// the list of devices (ClientLimitPrompt).
+func sidecarDeviceLimitOf(refusal *AuthNetworkClientError) *sidecar.QuotaRefusal {
+	return &sidecar.QuotaRefusal{LimitKey: refusal.LimitKey, Limit: refusal.Limit, Used: refusal.Used, Upgrade: refusal.UpgradeRequired}
 }

@@ -7,23 +7,21 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	gojwt "github.com/golang-jwt/jwt/v5"
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
-// A synthetic invite link, whole, and the fragment its client-only part holds.
-func testTeamInviteLink(t *testing.T, inviteId sidecar.Id) (string, *sidecar.MemberInviteFragment) {
+// A synthetic invite link, whole.
+func testTeamInviteLink(t *testing.T, inviteId sidecar.Id) string {
 	t.Helper()
 	encoding := base32.StdEncoding.WithPadding(base32.NoPadding)
 	fill := func(size int, start byte) []byte {
@@ -43,14 +41,13 @@ func testTeamInviteLink(t *testing.T, inviteId sidecar.Id) (string, *sidecar.Mem
 	if err != nil {
 		t.Fatal(err)
 	}
-	return link, fragment
+	return link
 }
 
 // A person joins a Team with this app: the invite its Team() accepted waits in the app's key store through a stop of
-// the app and a binding api refuses, the Team's own Sidecar joins by it at its first enrollment, and it is then gone.
+// the app and an asking that fails, the Team's own Sidecar asks to be let in by it, by itself, and it is then gone.
 func TestAnAcceptedInviteJoinsTheTeamsFirstDevice(t *testing.T) {
-	inviteId := teamTestSidecarId(t, teamTestInviteId)
-	link, fragment := testTeamInviteLink(t, inviteId)
+	link := testTeamInviteLink(t, teamTestSidecarId(t, teamTestInviteId))
 	_, clientOnly, _ := strings.Cut(link, "#")
 
 	// the person's own network's Sidecar accepts, and the app stops
@@ -72,96 +69,91 @@ func TestAnAcceptedInviteJoinsTheTeamsFirstDevice(t *testing.T) {
 		t.Fatalf("the acceptance: %v", answer)
 	}
 	personal.close(t, first)
-	kept := func() string {
-		value, _ := base64.StdEncoding.DecodeString(personal.keyStore.GetSecret(sidecarTeamJoinsItemName).ValueBase64)
-		return string(value)
+	kept := func() bool {
+		t.Helper()
+		value, err := base64.StdEncoding.DecodeString(personal.keyStore.GetSecret(sidecarTeamJoinsItemName).ValueBase64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(string(value), clientOnly)
 	}
-	if !strings.Contains(kept(), clientOnly) {
+	if !kept() {
 		t.Fatal("the invite is not in the app's key store")
 	}
 
-	// the Team's Sidecar, its own state and the app's one key store
-	refuseBind := true
-	binds := make(chan *sidecar.SidecarInviteJoin, 4)
-	var bound sidecar.SidecarIdentityBinding
-	core := newTestSessionServer(func(request testSessionRequest) (int, any) {
-		if request.path == "/network/remove-client" {
-			return http.StatusOK, map[string]any{}
+	// the Team's Sidecar, with the app's one key store, whose device has asked nobody yet
+	teamServer := newTeamTestServer()
+	core := &testTeamCore{network: teamTestConnectId(t, credentialTestOtherNetworkId), networkKnown: true, joined: &sidecar.SidecarJoinState{}}
+	_, teamApi := newTestApi(t, teamServer)
+	teamApi.SetByJwt(teamTestNetworkJwt(t, credentialTestOtherNetworkId, teamTestOtherMemberId))
+	team := newTestTeam(t, core)
+	team.owner = &Sidecar{}
+	team.owner.SetTeamJoinStore(personal.keyStore)
+	team.SetApi(teamApi)
+	source := &sidecarTeamCoreSource{api: teamApi, team: team, settings: defaultSidecarTeamSourceSettings()}
+	look := func() []string {
+		t.Helper()
+		before := len(core.taken())
+		if _, err := source.askDevice(t.Context()); err != nil {
+			t.Fatal(err)
 		}
-		if request.path != "/sidecar/bind" {
-			return http.StatusNotFound, map[string]string{"error": "not found"}
-		}
-		body := &struct {
-			Binding    []byte                     `json:"binding"`
-			InviteJoin *sidecar.SidecarInviteJoin `json:"invite_join"`
-		}{}
-		if err := json.Unmarshal(request.body, body); err != nil {
-			t.Errorf("the binding: %v", err)
-		}
-		if strings.Contains(string(request.body), clientOnly) {
-			t.Error("the link's client-only part was sent")
-		}
-		if refuseBind {
-			refuseBind = false
-			return http.StatusBadRequest, map[string]string{"error": "The invite's join is invalid."}
-		}
-		binding, err := sidecar.VerifySidecarIdentityBinding(body.Binding)
-		if err != nil {
-			t.Errorf("the binding: %v", err)
-		} else {
-			bound = *binding
-		}
-		binds <- body.InviteJoin
-		return http.StatusOK, map[string]int64{"generation": 1}
-	})
-	coreServer := httptest.NewServer(core)
-	t.Cleanup(coreServer.Close)
-	claims := func(clientId string) gojwt.MapClaims {
-		return gojwt.MapClaims{
-			"network_id": credentialTestOtherNetworkId, "user_id": credentialTestUserId, "member_id": teamTestOtherMemberId,
-			"client_id": clientId, "device_id": credentialTestDeviceId,
-		}
+		return core.taken()[before:]
 	}
-	childClientId := sidecar.NewId()
-	childClaims := claims(childClientId.String())
-	childClaims["admin_refused"], childClaims["strict_exp"] = true, true
-	ctx, deviceApi := newTestApi(t, newTestSessionServer(func(request testSessionRequest) (int, any) {
-		switch request.path {
-		case "/network/auth-client":
-			return http.StatusOK, map[string]any{
-				"by_client_jwt": credentialTestJwt(t, childClaims), "client_id": childClientId.String(),
-				"admin_refused": true, "strict_exp": true,
-			}
-		case "/network/remove-client":
-			return http.StatusOK, map[string]any{}
-		}
-		return http.StatusNotFound, map[string]string{"error": "not found"}
-	}))
-	deviceApi.SetByJwt(credentialTestJwt(t, claims(credentialTestClientId)))
-	team := newTestSidecarWorld(t)
-	team.keyStore = personal.keyStore
-	second := openTestEnrollingSidecar(t, team, coreServer.URL)
-	if _, err := second.enrollWithDeviceApi(ctx, deviceApi); err == nil || !strings.Contains(err.Error(), "/sidecar/bind refused: 400") {
-		t.Fatalf("an enrollment api refused: %v", err)
+	asked := []string{"ask " + teamTestOtherMemberId}
+
+	core.askErr = errors.New("the network is gone")
+	if calls := look(); !slices.Equal(calls, asked) || !kept() {
+		t.Fatalf("an asking that failed did %q and kept the invite: %t", calls, kept())
 	}
-	if !strings.Contains(kept(), clientOnly) {
-		t.Fatal("a refused enrollment lost the invite")
-	}
-	if _, err := second.enrollWithDeviceApi(ctx, deviceApi); err != nil {
-		t.Fatal(err)
-	}
-	join := <-binds
-	if join == nil || join.InviteId != inviteId {
-		t.Fatalf("the device joined by %+v", join)
-	}
-	networkId, memberId := teamTestSidecarId(t, credentialTestOtherNetworkId), teamTestSidecarId(t, teamTestOtherMemberId)
-	if err := sidecar.VerifyMemberInviteJoin(fragment, &sidecar.MemberInviteJoin{
-		NetworkId: networkId, InviteId: inviteId, SidecarId: bound.SidecarId, IdentityPublicKey: bound.IdentityPublicKey, MemberId: memberId,
-	}, join.Mac); err != nil {
-		t.Errorf("the join: %v", err)
+	core.askErr = nil
+	if calls := look(); !slices.Equal(calls, asked) {
+		t.Fatalf("the device did %q", calls)
 	}
 	if status := personal.keyStore.GetSecret(sidecarTeamJoinsItemName).Status; status != SidecarSecretAbsent {
-		t.Errorf("the invite is still kept after the enrollment: %d", status)
+		t.Errorf("the invite is still kept once the device asked: %d", status)
+	}
+	if calls := look(); len(calls) != 0 {
+		t.Errorf("a device with no invite did %q", calls)
+	}
+	for _, request := range append(server.seen(), teamServer.seen()...) {
+		if strings.Contains(request.body, clientOnly) || strings.Contains(request.rawQuery, clientOnly) {
+			t.Error("the link's client-only part was sent")
+		}
+	}
+}
+
+// A device that waits already, or is in, asks nobody again by a kept invite, and one to another team than this device's
+// is dropped.
+func TestAKeptInviteIsAskedByOnceAndByItsTeamAlone(t *testing.T) {
+	link := testTeamInviteLink(t, teamTestSidecarId(t, teamTestInviteId))
+	networkId := teamTestConnectId(t, credentialTestNetworkId)
+	for name, trial := range map[string]struct {
+		joined *sidecar.SidecarJoinState
+		askErr error
+		calls  []string
+		kept   bool
+	}{
+		"waits":        {joined: &sidecar.SidecarJoinState{Waits: true}, calls: []string{}, kept: true},
+		"is in":        {joined: &sidecar.SidecarJoinState{LetIn: true}, calls: []string{}, kept: true},
+		"another team": {joined: &sidecar.SidecarJoinState{}, askErr: sidecar.ErrSidecarAnchorMismatch, calls: []string{"ask " + teamTestMemberId}},
+	} {
+		core := &testTeamCore{network: networkId, networkKnown: true, joined: trial.joined, askErr: trial.askErr}
+		team, api, _ := newTestTeamWithApi(t, newTeamTestServer(), core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+		team.owner = &Sidecar{}
+		team.owner.SetTeamJoinStore(newTestSidecarKeyStore())
+		if err := team.owner.teamJoins().keep(networkId, credentialTestUserId, link); err != nil {
+			t.Fatal(err)
+		}
+		source := &sidecarTeamCoreSource{api: api, team: team, settings: defaultSidecarTeamSourceSettings()}
+		if _, err := source.askDevice(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if calls := core.taken(); !slices.Equal(calls, trial.calls) {
+			t.Errorf("%s: the device did %q", name, calls)
+		}
+		if invite, err := team.owner.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || (invite == link) != trial.kept {
+			t.Errorf("%s: the invite is kept: %t, %v", name, invite != "", err)
+		}
 	}
 }
 
@@ -220,7 +212,7 @@ func TestAcceptedInvitesAreKeptNoLongerThanNeeded(t *testing.T) {
 	expect("a new record", "after")
 }
 
-// Two people who use one app each hold their own link to the same Team, and neither's device joins by the other's,
+// Two people who use one app each hold their own link to the same Team, and neither's device asks by the other's,
 // which api would refuse it for. A sign-in that names nobody takes whichever is there.
 func TestAcceptedInvitesAreTheirPersonsAlone(t *testing.T) {
 	const otherUserId = "00000000-0000-0000-0000-00000000b002"
@@ -248,10 +240,10 @@ func TestAcceptedInvitesAreTheirPersonsAlone(t *testing.T) {
 	expect("hers joined", map[string]string{credentialTestUserId: "", otherUserId: "his"})
 }
 
-// An app over a daemon gives its own store: the daemon's pairing carries the invite the person accepted, which stays
-// for a pairing the daemon refuses and goes with the one it takes.
-func TestARemoteSidecarPairsWithTheAcceptedInvite(t *testing.T) {
-	link, _ := testTeamInviteLink(t, teamTestSidecarId(t, teamTestInviteId))
+// An app over a daemon gives its own store: the invite the person accepted stays there through a pairing the daemon
+// refuses and one it takes, which never carries it, and goes once the device is in.
+func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
+	link := testTeamInviteLink(t, teamTestSidecarId(t, teamTestInviteId))
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	daemon.start()
@@ -269,15 +261,11 @@ func TestARemoteSidecarPairsWithTheAcceptedInvite(t *testing.T) {
 	if err := remote.teamJoins().keep(networkId, credentialTestUserId, link); err != nil {
 		t.Fatal(err)
 	}
-	invites := func() []string {
+	pairings := func() []string {
 		sent := []string{}
 		for _, request := range daemon.seen() {
 			if request.Method == sidecar.DaemonMethodPair {
-				params := &sidecar.DaemonPairParams{}
-				if err := json.Unmarshal(request.Params, params); err != nil {
-					t.Fatal(err)
-				}
-				sent = append(sent, params.Invite)
+				sent = append(sent, string(request.Params))
 			}
 		}
 		return sent
@@ -303,11 +291,12 @@ func TestARemoteSidecarPairsWithTheAcceptedInvite(t *testing.T) {
 	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); err != nil {
 		t.Fatal(err)
 	}
-	if sent := invites(); len(sent) != 2 || sent[0] != link || sent[1] != link {
-		t.Errorf("the pairings carried %d invites", len(sent))
+	_, clientOnly, _ := strings.Cut(link, "#")
+	if sent := pairings(); len(sent) != 2 || strings.Contains(strings.Join(sent, ""), clientOnly) {
+		t.Errorf("%d pairings, and one of them may carry the invite", len(sent))
 	}
-	if status := keyStore.GetSecret(sidecarTeamJoinsItemName).Status; status != SidecarSecretAbsent {
-		t.Errorf("the invite is still kept after the pairing: %d", status)
+	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
+		t.Fatalf("a pairing lost the invite its device asks by: %v", err)
 	}
 
 	// The daemon's new device waits, and the app shows its number, asked of the network it paired in.
@@ -322,13 +311,15 @@ func TestARemoteSidecarPairsWithTheAcceptedInvite(t *testing.T) {
 		}
 		return map[string]any{"network_id": daemon.networkId.String(), "waiting": true, "safety_number": number}, nil, true
 	})
-	// the link an app that stopped right after the pairing would have left, to the team the daemon is in
 	if err := remote.teamJoins().keep(connect.Id(daemon.networkId), credentialTestUserId, link); err != nil {
 		t.Fatal(err)
 	}
 	shown := teamTestAnswerOf(t)(remote.Team().DeviceAdmission())
 	if shown["ok"] != true || shown["waiting"] != true || shown["admitted"] != false || shown["safety_number"] != number {
 		t.Errorf("the waiting device reads %v", shown)
+	}
+	if invite, err := remote.teamJoins().inviteOf(connect.Id(daemon.networkId), credentialTestUserId); err != nil || invite != link {
+		t.Errorf("a waiting device's link is gone: %v", err)
 	}
 	// an Admin lets it in, and it waits for its own person's approval, by the same number
 	answer(func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
@@ -342,7 +333,7 @@ func TestARemoteSidecarPairsWithTheAcceptedInvite(t *testing.T) {
 		t.Errorf("the device an Admin let in reads %v", shown)
 	}
 	if status := keyStore.GetSecret(sidecarTeamJoinsItemName).Status; status != SidecarSecretAbsent {
-		t.Errorf("a paired device's link is still kept: %d", status)
+		t.Errorf("the link of a device that is in is still kept: %d", status)
 	}
 }
 

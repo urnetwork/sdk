@@ -1,3 +1,5 @@
+//go:build !ios_extension && !ios && !android && !js
+
 // Which remote dial each slice gomobile binds selects (§18.10's tags; owner decisions 493, 554). The macOS slices are
 // desktops, and gomobile runs each of them in two configurations, failing the bind if either fails: its binding step
 // type-checks with GOOS=ios and the macos tag, and the archive the slice links compiles with GOOS=darwin and the
@@ -149,11 +151,16 @@ func TestEveryMacosRowCompilesTheSdk(t *testing.T) {
 	if bindingStepCount == 0 || bindingStepCount != compileCount || bindingStepCount+compileCount != len(legs) {
 		t.Fatalf("CONTROL FAILED: %d macOS rows, %d binding steps and %d compiles, want each slice's two steps", len(legs), bindingStepCount, compileCount)
 	}
+	purego := testingPuregoWithoutCgo(t)
 	failures := make([]string, len(legs))
 	waitGroup := sync.WaitGroup{}
+	// a compile of the core takes about 6 GB
+	slots := make(chan struct{}, 3)
 	for i, leg := range legs {
 		waitGroup.Go(func() {
-			arguments := []string{"build", "-o", os.DevNull}
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			arguments := slices.Concat([]string{"build"}, purego, []string{"-o", os.DevNull})
 			if leg.tags != "" {
 				arguments = append(arguments, "-tags", leg.tags)
 			}

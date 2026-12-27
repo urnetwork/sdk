@@ -55,7 +55,7 @@ func (self *testSidecarWorld) open(t *testing.T) *Sidecar {
 func (self *testSidecarWorld) openWith(t *testing.T, settings *SidecarSettings, options *sidecarLocalOptions) *Sidecar {
 	t.Helper()
 	settings.StateDir = self.stateDir
-	local, err := newSidecarLocal(context.Background(), self.space, self.keyStore, nil, settings, options)
+	local, err := newTestSidecarLocal(context.Background(), self.space, self.keyStore, nil, settings, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +63,22 @@ func (self *testSidecarWorld) openWith(t *testing.T, settings *SidecarSettings, 
 		self.close(t, local)
 	})
 	return local
+}
+
+// What the tests' cores read their callers' processes from; nil takes the system's (sidecar_process_top_test.go).
+var testSidecarProcesses sidecar.ProcessTable
+
+// newSidecarLocal with the test's own processes and no address of the signed list, unless the test gives it others.
+func newTestSidecarLocal(ctx context.Context, space *NetworkSpace, keyStore SidecarKeyStore, signer SidecarPresenceSigner, settings *SidecarSettings, options *sidecarLocalOptions) (*Sidecar, error) {
+	own := *options
+	own.adjustCoreSettings = func(settings *sidecar.SidecarSettings) {
+		settings.Ingest.Processes = testSidecarProcesses
+		settings.Attest.FetchBaseUrls = nil
+		if options.adjustCoreSettings != nil {
+			options.adjustCoreSettings(settings)
+		}
+	}
+	return newSidecarLocal(ctx, space, keyStore, signer, settings, &own)
 }
 
 // Closes local and waits for it.
@@ -207,6 +223,7 @@ func TestNewSidecarLocalRefusesWhatItCannotRun(t *testing.T) {
 		{name: "relative state dir", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.StateDir = "relative/dir" })},
 		{name: "no state dir", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.StateDir = "" })},
 		{name: "negative budget", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.MemoryBudgetByteCount = -1 })},
+		{name: "negative run text", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.SessionCopyByteCount = -1 })},
 		{name: "unknown component", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.Components.Add("ntp") })},
 		// an app lists no bridge, since forwarding is its VPN component's (§18.5), so no factory binds it
 		{name: "unbound component", space: world.space, keyStore: world.keyStore, settings: newSettings(func(settings *SidecarSettings) { settings.Components.Add(SidecarComponentBridge) })},
@@ -437,8 +454,19 @@ func TestSidecarResultCarriesTheGate(t *testing.T) {
 	if refused.Ok || refused.Code != "REVOKE_NOT_CAPABLE" {
 		t.Errorf("refused %+v", refused)
 	}
+	for err, code := range map[error]string{
+		sidecar.ErrApprovalDenied:      SidecarErrorActionDenied,
+		sidecar.ErrApprovalExpired:     SidecarErrorActionExpired,
+		sidecar.ErrSidecarActionPolicy: SidecarErrorActionPolicy,
+		sidecar.ErrApprovalNoState:     SidecarErrorActionNotReady,
+		sidecar.ErrSidecarGateDenied:   SidecarErrorActionRefused,
+	} {
+		if refused := sidecarResultOf("", errors.Join(errors.New("context"), err)); refused.Ok || refused.Code != code || refused.Value != "" {
+			t.Errorf("%v: %+v", err, refused)
+		}
+	}
 	failed := sidecarResultOf("", errors.New("synthetic failure"))
-	if failed.Ok || failed.Message != "synthetic failure" || failed.Value != "" {
+	if failed.Ok || failed.Message != "synthetic failure" || failed.Value != "" || failed.Code != "" {
 		t.Errorf("failed %+v", failed)
 	}
 	if ok := sidecarResultOf("repo-id", nil); !ok.Ok || ok.Value != "repo-id" {
@@ -551,10 +579,13 @@ func TestNoSidecarTypeCrosses(t *testing.T) {
 	}
 }
 
-// No leg the sdk ships links mcp/, cli/ or sidecarctl (R-SDK-4), and the iOS extension's links of the sidecar module
+// No leg the sdk ships links mcp/, cli/ or sidecarctl (R-SDK-4) but the library of the Windows and Linux apps, which
+// holds ur's daemon (cgo/in_app_daemon.go; owner decisions 1226 and 1227) and so mcp/ and cli/, and the iOS extension's links of the sidecar module
 // only the forwarding role: sidecar/device and protocol/bridge, and the root and protocol, whose files the sidecar
 // module's ios_extension leg list holds (D-SDK-20, DESIGN-DETAILS 4.2.3; owner decision 197), which
 // TestSdkImportsTheSidecarModuleByRole's list rule checks file by file. The sidecar role is !ios_extension.
+//
+// The legs that hold it are sidecarDaemonLegNames.
 func TestBindingsLinkNoMcpOrCli(t *testing.T) {
 	refused := []string{
 		"github.com/urnetwork/sidecar/mcp",
@@ -576,6 +607,9 @@ func TestBindingsLinkNoMcpOrCli(t *testing.T) {
 		packages, _ := messagingBoundaryLegPackages(t, ".", leg)
 		for _, packagePath := range packages {
 			for _, root := range refused {
+				if slices.Contains(sidecarDaemonLegNames, leg.name) && strings.HasPrefix(root, sidecarImportModulePath+"/") {
+					continue
+				}
 				if packagePath == root || strings.HasPrefix(packagePath, root+"/") {
 					t.Errorf("%s links %s", leg.name, packagePath)
 				}

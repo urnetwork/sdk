@@ -22,7 +22,10 @@ func TestMobileProfilesSpendTargetInSharedOwners(t *testing.T) {
 				t.Fatalf("wrong profile split: dns=%d client=%d carrier=%d provider=%d", dns, client, carrier, provider)
 			}
 			root := device.transferMemory.root
-			if total := dns + root.TotalByteCount() + carrier; total > target || target-total > 3 {
+			// the connect and flows ledgers, out of the root, are spent beside it
+			dial := device.transferMemory.dialBudget().TotalByteCount()
+			flows := device.transferMemory.flowBudget().TotalByteCount()
+			if total := dns + root.TotalByteCount() + dial + flows + carrier; total > target || target-total > 3 {
 				t.Fatalf("admission leaves unallocated capacity: total=%d target=%d", total, target)
 			}
 			if !device.dnsMemoryTarget.TryReserve(dns) || !device.transferMemory.client.TryReserve(root.TotalByteCount()) {
@@ -32,12 +35,15 @@ func TestMobileProfilesSpendTargetInSharedOwners(t *testing.T) {
 				t.Fatal("shared admission overran its target")
 			}
 			usage := device.MemoryUsed()
-			if usage.TotalByteCount != dns+root.TotalByteCount() || usage.TransferRootUsedByteCount != root.TotalByteCount() {
+			if usage.TotalByteCount != dns+root.TotalByteCount()+usage.poolRetainedByteCount()+usage.ExtenderDirectoryByteCount || usage.TransferRootUsedByteCount != root.TotalByteCount() {
 				t.Fatalf("overlapping owner telemetry counted bytes twice: %+v", usage)
 			}
 			device.transferMemory.client.Release(root.TotalByteCount())
 			device.dnsMemoryTarget.Release(dns)
-			if got := device.MemoryUsed().TotalByteCount; got != 0 {
+			// the process's pools hold free buffers whoever returned them, and
+			// the space's directory what it has learned
+			usage = device.MemoryUsed()
+			if got := usage.TotalByteCount - usage.poolRetainedByteCount() - usage.ExtenderDirectoryByteCount; got != 0 {
 				t.Fatalf("ownership survived release: %d", got)
 			}
 			for _, active := range []bool{false, true} {
@@ -58,11 +64,13 @@ func TestMobileProfilesSpendTargetInSharedOwners(t *testing.T) {
 					t.Fatalf("sequence advertisement undercuts the unchanged logical grant: %d < %d", r.ReceiveQueueMaxByteCount, want)
 				}
 			}
-			packet, large := messagePoolMemoryTargetsForPlatform(target, true)
-			if packet != 256<<10 || large != 512<<10 {
-				t.Fatalf("larger target retained idle burst memory: packet=%d large=%d", packet, large)
+			// the returned pools are sized from the process budget, a
+			// sixteenth of it, never from a device's target
+			pools := connect.MessagePoolMemoryBudgetShareByteCount(target)
+			if pools != target/16 {
+				t.Fatalf("returned pools at a %d budget = %d, want a sixteenth", target, pools)
 			}
-			t.Logf("target=%d DNS=%d transfer=%d carrier=%d returned_pool=%d", target, dns, root.TotalByteCount(), carrier, packet+large)
+			t.Logf("target=%d DNS=%d transfer=%d carrier=%d returned_pool=%d", target, dns, root.TotalByteCount(), carrier, pools)
 		})
 	}
 }

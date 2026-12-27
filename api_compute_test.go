@@ -186,7 +186,7 @@ func TestComputeApiRefusalIsAComputeApiError(t *testing.T) {
 		case "/compute/promo/redeem":
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
-			w.Write([]byte(`{"code":"rate_limited","retry_after_ms":3600000}`))
+			w.Write([]byte(`{"code":"rate_limited","retry_after_ms":3600000,"max_nano_usd":40000000000}`))
 		case "/compute/balance":
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusNotImplemented)
@@ -201,7 +201,8 @@ func TestComputeApiRefusalIsAComputeApiError(t *testing.T) {
 
 	_, err := api.ComputePromoRedeemSync(&ComputeApiArgs{Json: `{"code":"TESTCODE1234"}`})
 	var refusal *ComputeApiError
-	if !errors.As(err, &refusal) || refusal.StatusCode != http.StatusTooManyRequests || refusal.Code != "rate_limited" || refusal.RetryAfterMs != 3600000 {
+	if !errors.As(err, &refusal) || refusal.StatusCode != http.StatusTooManyRequests || refusal.Code != "rate_limited" || refusal.RetryAfterMs != 3600000 ||
+		refusal.MaxNanoUsd != 40_000_000_000 {
 		t.Fatalf("a 429: %v", err)
 	}
 	if ComputeApiErrorCode(err) != "rate_limited" || ComputeApiErrorRetryAfterMs(err) != 3600000 {

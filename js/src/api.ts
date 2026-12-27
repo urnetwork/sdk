@@ -382,7 +382,11 @@ export class URNetworkAPI {
     token: string,
   ): Promise<CreateApiKeyResult> {
     try {
-      const result = await this.client.accountCreateApiKey(params, { token });
+      // the Go type's agent policy may be null, which the spec's never says
+      const result = await this.client.accountCreateApiKey(
+        wire<OpenAPI.CreateApiKeyArgs>(params),
+        { token },
+      );
       return wire<CreateApiKeyResult>(result);
     } catch (error) {
       logFailure("Create API key", error);

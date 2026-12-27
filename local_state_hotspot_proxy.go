@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // local_state_hotspot_proxy.go — what the hotspot proxy (sdk/hotspot)

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The saved performance profile record, which the app's local state
 // (LocalState.SetPerformanceProfile) and the device's preference catalog
 // ("performance-profile") both write as `.performance_profile`.

@@ -1,141 +1,11 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
 	"encoding/json"
-	"reflect"
 	"slices"
-	"time"
 )
-
-// use a exported lists since arrays of structs are not exportable
-// (see notes in `client.go`)
-
-// conforms to `json.Marshaler` and `json.Unmarshaler`
-type exportedList[T any] struct {
-	values []T
-}
-
-func newExportedList[T any]() *exportedList[T] {
-	return &exportedList[T]{}
-}
-
-func (self *exportedList[T]) Len() int {
-	return len(self.values)
-}
-
-func (self *exportedList[T]) Get(i int) T {
-	return self.values[i]
-}
-
-func (self *exportedList[T]) Add(value T) {
-	self.values = append(self.values, value)
-}
-
-func (self *exportedList[T]) addAll(values ...T) {
-	self.values = append(self.values, values...)
-}
-
-func (self *exportedList[T]) getAll() []T {
-	return slices.Clone(self.values)
-}
-
-func (self *exportedList[T]) Contains(v T) bool {
-	for _, value := range self.values {
-		if reflect.DeepEqual(value, v) {
-			return true
-		}
-	}
-	return false
-}
-
-func (self *exportedList[T]) UnmarshalJSON(b []byte) error {
-	return json.Unmarshal(b, &self.values)
-}
-
-// An empty list marshals as `[]`, not as `null`.
-//
-// `json.Marshal` renders a nil slice as the document `null`, and every one of
-// these lists starts out with a nil `values`. That is valid json and it is
-// what Go always does, but it makes an empty list indistinguishable from an
-// absent one for consumers that unwrap the document into a typed container:
-// the generated c++ wrapper's `parseJson<T>` fed `null` threw
-// `type_error.302` out of every list getter at session start, because at that
-// moment every list is empty. A list type that cannot render "empty" is the
-// root cause; the wrapper also guards `null` now, but this is the fix that
-// makes the wire correct rather than merely survivable.
-func (self *exportedList[T]) MarshalJSON() ([]byte, error) {
-	if self.values == nil {
-		return []byte("[]"), nil
-	}
-	return json.Marshal(self.values)
-}
-
-type StringList struct {
-	exportedList[string]
-}
-
-func NewStringList() *StringList {
-	return &StringList{
-		exportedList: *newExportedList[string](),
-	}
-}
-
-func (self *StringList) Contains(v string) bool {
-	return slices.Contains(self.values, v)
-}
-
-type Int64List struct {
-	exportedList[int64]
-}
-
-func NewInt64List() *Int64List {
-	return &Int64List{
-		exportedList: *newExportedList[int64](),
-	}
-}
-
-func (self *Int64List) Contains(v int64) bool {
-	return slices.Contains(self.values, v)
-}
-
-type IdList struct {
-	exportedList[*Id]
-}
-
-func NewIdList() *IdList {
-	return &IdList{
-		exportedList: *newExportedList[*Id](),
-	}
-}
-
-func (self *IdList) Contains(v *Id) bool {
-	for _, value := range self.values {
-		if value == v {
-			return true
-		}
-		if value == nil || v == nil {
-			continue
-		}
-		if value.Cmp(v) == 0 {
-			return true
-		}
-	}
-	return false
-}
-
-type IntList struct {
-	exportedList[int]
-}
-
-func NewIntList() *IntList {
-	return &IntList{
-		exportedList: *newExportedList[int](),
-	}
-}
-
-func (self *IntList) Contains(v int) bool {
-	return slices.Contains(self.values, v)
-}
 
 type Float32List struct {
 	exportedList[float32]
@@ -546,69 +416,17 @@ type PublicAccountApiKey struct {
 	Id         *Id    `json:"id"`
 	Name       string `json:"name"`
 	CreateTime *Time  `json:"create_time"`
+	// what the key may do, when it expires and who made it, by user id. Nil
+	// for a key made before the server kept them, which has its creator's
+	// whole reach and never expires.
+	Scopes     *StringList `json:"scopes,omitempty"`
+	ExpireTime *Time       `json:"expire_time,omitempty"`
+	Creator    *Id         `json:"creator,omitempty"`
+	// an agent key's policy, its revoke included (api_agent_key.go); nil for
+	// a key without one
+	Agent *AgentKeyPolicy `json:"agent,omitempty"`
 }
 
 type PublicAccountApiKeyList struct {
 	exportedList[*PublicAccountApiKey]
-}
-
-// conforms to `json.Marshaler` and `json.Unmarshaler`
-type Time struct {
-	impl time.Time
-	// store this on the object to support gomobile "equals" and "hashCode"
-	TimeStr string
-}
-
-func NewTimeUnixMilli(unixMilli int64) *Time {
-	return newTime(time.UnixMilli(unixMilli))
-}
-
-func newTime(impl time.Time) *Time {
-	return &Time{
-		impl:    impl,
-		TimeStr: impl.String(),
-	}
-}
-
-func (self *Time) String() string {
-	return self.TimeStr
-}
-
-func (self *Time) Cmp(b *Time) int {
-	if self.impl.Before(b.impl) {
-		return -1
-	}
-	if b.impl.Before(self.impl) {
-		return 1
-	}
-	return 0
-}
-
-func (self *Time) toTime() time.Time {
-	return self.impl
-}
-
-func (self *Time) UnixMilli() int64 {
-	return self.impl.UnixMilli()
-}
-
-func (self *Time) MillisUntil() int64 {
-	return int64(self.impl.Sub(time.Now()) / time.Millisecond)
-}
-
-func (self *Time) Format(layout string) string {
-	return self.impl.Format(layout)
-}
-
-func (self *Time) UnmarshalJSON(b []byte) error {
-	err := json.Unmarshal(b, &self.impl)
-	if err != nil {
-		return err
-	}
-	self.TimeStr = self.impl.String()
-	return nil
-}
-
-func (self *Time) MarshalJSON() ([]byte, error) {
-	return json.Marshal(self.impl)
 }

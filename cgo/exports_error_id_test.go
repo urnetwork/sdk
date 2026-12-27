@@ -1,3 +1,5 @@
+//go:build cgo
+
 // The real error-id exports: the sdk's verdict passes through, and every call
 // that cannot run answers the internal id rather than NULL.
 package main

@@ -1,4 +1,4 @@
-//go:build !ios_extension && (sidecar_http || js)
+//go:build !ios_extension && (sidecar_http || js) && !sidecar_page
 
 // Browser and HTTP-only bindings have no private decision backend.
 package sdk

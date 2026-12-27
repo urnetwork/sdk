@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The lines a provider's status shows when the url checks downgraded it
 // (server FP2-PROTOCOL.md §5.5, D11.6): what it is offered for, and how many
 // checks took the rest away. The server tells it on the url_checks number,

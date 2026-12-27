@@ -3,9 +3,11 @@ module github.com/urnetwork/sdk/js
 go 1.27.5
 
 require (
+	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1
 	github.com/urnetwork/connect v0.0.0
 	github.com/urnetwork/sdk v0.0.0
 	github.com/urnetwork/sidecar v0.0.0
+	github.com/urnetwork/sidecar/smtpproof v0.0.0
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261123192653-4dc4fb521066
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
@@ -24,7 +26,6 @@ require (
 	github.com/cosmos/go-bip39 v1.0.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/davidlazar/go-crypto v0.0.0-20200604182044-b73af7476f6c // indirect
-	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723 // indirect
 	github.com/emersion/go-imap/v2 v2.0.0-beta.9 // indirect
@@ -115,6 +116,7 @@ require (
 	github.com/russellhaering/goxmldsig v1.6.1 // indirect
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
 	github.com/teambition/rrule-go v1.8.2 // indirect
+	github.com/tetratelabs/wazero v1.12.0 // indirect
 	github.com/theodorsm/covert-dtls v1.5.1 // indirect
 	github.com/urnetwork/glog v0.0.0 // indirect
 	github.com/urnetwork/goidenticons v0.0.0 // indirect
@@ -124,9 +126,10 @@ require (
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/crypto v0.60.0
 	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
 	golang.org/x/image v0.48.0 // indirect
+	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
@@ -144,6 +147,11 @@ replace github.com/urnetwork/connect => ../../connect
 
 replace github.com/pion/sctp => ../../connect/sctp
 
+// go-yamux v5.1.0 with a refused memory reservation failing only its stream
+// (connect/yamux/URNETWORK.md). A dependency's replacements are ignored, so
+// select connect's copy here too, or the gossip node builds with v5.1.0.
+replace github.com/libp2p/go-yamux/v5 => ../../connect/yamux
+
 replace github.com/urnetwork/glog => ../../glog
 
 // URnetwork's quic-go, its own module (../../quic-go/URNETWORK.md).
@@ -158,6 +166,8 @@ replace gvisor.dev/gvisor => ../../gvisor
 replace github.com/urnetwork/operator-core => ../../operator-core
 
 replace github.com/urnetwork/sidecar => ../../sidecar
+
+replace github.com/urnetwork/sidecar/smtpproof => ../../sidecar/smtpproof
 
 // sidecar's go-smtp fork and mox subset, which a dependency's replaces cannot carry here
 // (sidecar/third_party/*/URNETWORK.md).

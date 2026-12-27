@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // provider_family_transport_status.go — the per-family readout of the

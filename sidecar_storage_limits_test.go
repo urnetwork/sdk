@@ -2,12 +2,13 @@
 
 package sdk
 
-// The storage component on every host (QD-1887): the core's storage component asks api for the network's limits at each
-// generation and each LimitsRefreshInterval, so an app learns its tier as a daemon does: Pro reads hosted with the
-// store in use known, so T56's history may leave the device, and Community's island turns D-PROTO-25's restricted
-// sessions on, which a host handed no storage engines does while no store opens there. The api is in process; the
-// clock is real time but for the refresh waits, which the test releases. An app's own island, on the engines this sdk
-// hands the core, is sidecar_storage_engines_test.go's. Synthetic values only.
+// The storage component on every host (QD-1887): only an app's own build links storage engines, yet the core's storage component
+// asks api for the network's limits at each generation and each LimitsRefreshInterval, so an app learns its tier as a
+// daemon does: Pro reads hosted with the store in use known, so T56's history may leave the device, and Community's
+// island turns D-PROTO-25's restricted sessions on while no store opens here. The api is in process; the clock is
+// real time but for the refresh waits, which the test releases. A phone's store that opens late is here too, since the
+// mode it opens by is one of these limits. An app's own island, on the engines this sdk hands the core, is
+// sidecar_storage_engines_test.go's. Synthetic values only.
 
 import (
 	"context"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -111,15 +113,8 @@ func (self testStorageLimitsPlatform) RoundTrip(request *http.Request) (*http.Re
 	return reply.Result(), nil
 }
 
-// A local Sidecar, composed as an app's with its storage engines taken away, enrolls; its generation asks api for the limits on
-// the child's token and keeps the tier.
-func TestSdkLocalSidecarWithNoEnginesLearnsItsStorageTier(t *testing.T) {
-	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
-	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
-	clock := &testStorageLimitsClock{armed: sidecar.NewMonitorValue(0)}
-	var tierLock sync.Mutex
-	tier := "pro"
-	asks := 0
+// The api of one device's child: its bind, and the limits of the tier that tier answers.
+func newTestStorageLimitsApi(networkId sidecar.Id, childId sidecar.Id, childToken string, tier func() string) http.Handler {
 	api := http.NewServeMux()
 	api.Handle("POST /sidecar/bind", newTestSessionServer(func(request testSessionRequest) (int, any) {
 		if request.authorization != "Bearer "+childToken {
@@ -141,11 +136,26 @@ func TestSdkLocalSidecarWithNoEnginesLearnsItsStorageTier(t *testing.T) {
 		if request.authorization != "Bearer "+childToken {
 			return http.StatusUnauthorized, nil
 		}
+		return http.StatusOK, &sidecar.QuotaLimits{Tier: tier(), Limits: map[string]int64{}}
+	}))
+	return api
+}
+
+// A local Sidecar, composed as an app's with its storage engines taken away, enrolls; its generation asks api for the limits on
+// the child's token and keeps the tier.
+func TestSdkLocalSidecarWithNoEnginesLearnsItsStorageTier(t *testing.T) {
+	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
+	clock := &testStorageLimitsClock{armed: sidecar.NewMonitorValue(0)}
+	var tierLock sync.Mutex
+	tier := "pro"
+	asks := 0
+	api := newTestStorageLimitsApi(networkId, childId, childToken, func() string {
 		tierLock.Lock()
 		defer tierLock.Unlock()
 		asks += 1
-		return http.StatusOK, &sidecar.QuotaLimits{Tier: tier, Limits: map[string]int64{}}
-	}))
+		return tier
+	})
 	engines := false
 	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
@@ -157,8 +167,8 @@ func TestSdkLocalSidecarWithNoEnginesLearnsItsStorageTier(t *testing.T) {
 		},
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 	})
-	if !engines {
-		t.Fatal("the sdk handed the core no storage engines")
+	if linked := sidecarAppStorageEngines != nil; engines != linked {
+		t.Fatalf("the core has storage engines: %t, and this build links them: %t", engines, linked)
 	}
 	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
 	core := local.Core()
@@ -210,5 +220,95 @@ func TestSdkLocalSidecarWithNoEnginesLearnsItsStorageTier(t *testing.T) {
 	defer tierLock.Unlock()
 	if asks != 2 {
 		t.Fatalf("%d limits asks, want one per generation start and refresh", asks)
+	}
+}
+
+// An engine that serves nothing, for a store that only has to open.
+type testStorageNoEngine struct{}
+
+func (testStorageNoEngine) Ready() bool { return true }
+
+func (testStorageNoEngine) Drain() {}
+
+func (testStorageNoEngine) Close() {}
+
+func (testStorageNoEngine) Handler() http.Handler { return http.NotFoundHandler() }
+
+// A phone starts while its own store stays closed, as after a restore that was cut. The parts that read the network's
+// data are there as soon as the store opens, in the same run of the app.
+func TestAPhoneWhoseStoreOpensLateReadsItWithoutARestart(t *testing.T) {
+	// as a phone's build links it with its engines
+	sidecar.LinkStorageService()
+	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
+	api := newTestStorageLimitsApi(networkId, childId, childToken, func() string { return "free" })
+	world := newTestSidecarWorld(t)
+	var opens atomic.Bool
+	open := func() (*Sidecar, *testStorageLimitsClock, <-chan struct{}) {
+		clock := &testStorageLimitsClock{armed: sidecar.NewMonitorValue(0)}
+		built := make(chan struct{})
+		settings := DefaultSidecarSettings()
+		settings.HostClass = SidecarHostClassAndroid
+		settings.Components.Add(SidecarComponentEvs)
+		return world.openWith(t, settings, &sidecarLocalOptions{
+			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+				settings.Connect.Platform = testStorageLimitsPlatform{api: api}
+				settings.Clock = clock
+				settings.Storage.Device.LimitsRefreshInterval = testStorageLimitsInterval
+			},
+			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+			storageEngines: func(*sidecar.SidecarStorageSettings) sidecar.SidecarStorageEngines {
+				return func(*sidecar.ServiceHost) (sidecar.HttpEngine, sidecar.HttpEngine, error) {
+					if !opens.Load() {
+						return nil, nil, sidecar.ErrStorageRecoveryUnfinished
+					}
+					return testStorageNoEngine{}, testStorageNoEngine{}, nil
+				}
+			},
+			deferredComponentsBuilt: func() { close(built) },
+		}), clock, built
+	}
+
+	first, clock, _ := open()
+	awaitTestSidecarState(t, first, sidecar.SidecarStateUnenrolled, "")
+	if err := first.Core().Enroll(t.Context(), &sidecar.SidecarEnrollCredential{
+		ParentClientId: parentId,
+		MintChild: func(context.Context, []byte) (*sidecar.SidecarAuthClientResult, error) {
+			return &sidecar.SidecarAuthClientResult{
+				ByClientJwt: childToken, ClientId: childId, AdminRefused: true, StrictExp: true,
+			}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// it knows now that its storage is its own
+	clock.awaitArmed(t, 1)
+	world.close(t, first)
+
+	local, clock, built := open()
+	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	select {
+	case <-built:
+	case <-ctx.Done():
+		t.Fatal("the app's parts were not built")
+	}
+	core := local.Core()
+	clock.awaitArmed(t, 1)
+	if mode := core.StorageMode(); mode != sidecar.StorageModeIsland {
+		t.Fatalf("the phone's storage is %q", mode)
+	}
+	if core.MemberReplica() != nil || local.GetEvs() != nil {
+		t.Fatal("something reads a store that is closed")
+	}
+
+	opens.Store(true)
+	clock.release(t)
+	for core.MemberReplica() == nil || local.GetEvs() == nil {
+		select {
+		case <-time.After(10 * time.Millisecond):
+		case <-ctx.Done():
+			t.Fatalf("the store is open (%v), and nothing reads it: replica %t, files %t", core.CurrentStore().Err(), core.MemberReplica() != nil, local.GetEvs() != nil)
+		}
 	}
 }

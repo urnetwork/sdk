@@ -149,7 +149,7 @@ func TestPagePartsOutliveAPanicInTheirWork(t *testing.T) {
 		done  func(component pageComponent) <-chan struct{}
 	}{
 		{name: "approvals", start: startPageApprovals, done: func(component pageComponent) <-chan struct{} { return component.(*pageApprovals).done }},
-		{name: "stores", start: startPageStores, done: func(component pageComponent) <-chan struct{} { return component.(*pageStores).done }},
+		{name: "sockets", start: startPageSockets, done: func(component pageComponent) <-chan struct{} { return component.(*pageSockets).done }},
 	} {
 		network := &pageNetwork{networkId: sidecar.NewId(), ctx: t.Context(), local: worker.current().local, memberDevice: true}
 		component, err := part.start(network)

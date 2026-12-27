@@ -15,7 +15,8 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The list a member with no other device answers.
+// The list a member with no other device answers, in a team: the access policy it
+// starts with lets a member's own devices in, so nothing is named that keeps them out.
 const testRemoteHarnessesEmptyList = `{"harnesses":[],"not_built":["enclaves","probe","reach","agents"]}`
 
 // The answer a member other than the enrolled one gets.

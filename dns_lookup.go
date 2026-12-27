@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The device's on-device record of its dns lookups and their results, for the
 // dns screen's live lookup list (owner, 2026-12-01: "a real time window of dns
 // lookups and results similar to how local traffic is shown", with "the same
@@ -31,6 +33,7 @@ package sdk
 
 import (
 	"time"
+	"unsafe"
 
 	"github.com/urnetwork/connect"
 )
@@ -70,6 +73,10 @@ const (
 	// URnetwork on the device itself: the locally served resolver.arpa zone,
 	// and an empty AAAA while no exit carries ipv6.
 	DnsLookupSourceLocal = connect.DnsLookupSourceLocal
+	// The device's own resolver, outside the tunnel, for a name a split
+	// tunnel bypass decides (owner, 2026-12-21: bypassed names resolve
+	// natively).
+	DnsLookupSourceNative = connect.DnsLookupSourceNative
 )
 
 type DnsLookupWindowChangeListener interface {
@@ -99,9 +106,12 @@ type DnsLookup struct {
 	// gets an empty NOERROR.
 	Rcode string
 	// the addresses answered: the A and AAAA records, a block's 0.0.0.0 or ::
-	// included, and the hint addresses of an SVCB or HTTPS answer
+	// included, and the hint addresses of an SVCB or HTTPS answer. At most the
+	// first 8 in the answer's order on iOS, which keeps a window of large
+	// answers small (DeviceLocalSettings.dnsLookupMaxAddrCount); AnswerCount
+	// still counts every record
 	Addrs *StringList
-	// the records in the answer
+	// the records in the answer, whether or not Addrs keeps their addresses
 	AnswerCount int
 	// DnsLookupSource*, empty when nothing answered
 	Source string
@@ -127,10 +137,15 @@ type DnsLookup struct {
 }
 
 // A lookup as the device keeps it, from the mux's record and the selection in
-// force (DnsResolverSettings.PresetId).
-func newDnsLookup(lookup *connect.DnsLookup, presetId string) *DnsLookup {
+// force (DnsResolverSettings.PresetId), with at most maxAddrCount of its
+// addresses, the first in the answer's order
+// (DeviceLocalSettings.dnsLookupMaxAddrCount). Non-positive keeps every one.
+func newDnsLookup(lookup *connect.DnsLookup, presetId string, maxAddrCount int) *DnsLookup {
 	addrs := NewStringList()
 	for _, addr := range lookup.Addrs {
+		if 0 < maxAddrCount && maxAddrCount <= addrs.Len() {
+			break
+		}
 		addrs.Add(addr.String())
 	}
 	dnsLookup := &DnsLookup{
@@ -197,8 +212,11 @@ type dnsLookupRing struct {
 
 type dnsLookupEntry struct {
 	// when the lookup was answered, on the monotonic clock: its age
-	time   time.Time
+	time time.Time
+	// nil while the entry is packed (device_local_traffic_window_memory.go)
 	lookup *DnsLookup
+	// the packed lookup, empty while lookup is set
+	packed string
 }
 
 // Adds a lookup as the newest. At maxCount the oldest is overwritten;
@@ -257,27 +275,52 @@ func (self *dnsLookupRing) clear() {
 }
 
 // The lookups no older than duration, oldest first, in a new list that
-// shares the lookups. A lookup handed over late (a retired mux's last batch)
-// can sit behind a newer one, so the age is checked for each.
+// shares the unpacked lookups. A lookup handed over late (a retired mux's last
+// batch) can sit behind a newer one, so the age is checked for each.
 func (self *dnsLookupRing) snapshot(now time.Time, duration time.Duration) *DnsLookupList {
 	lookups := NewDnsLookupList()
 	lookups.values = make([]*DnsLookup, 0, self.count)
 	for i := range self.count {
 		entry := self.entries[(self.head+i)%len(self.entries)]
 		if now.Sub(entry.time) <= duration {
-			lookups.values = append(lookups.values, entry.lookup)
+			lookups.values = append(lookups.values, entry.value())
 		}
 	}
 	return lookups
 }
 
+// Packs or unpacks every lookup.
+func (self *dnsLookupRing) pack() {
+	for i := range self.count {
+		self.entries[(self.head+i)%len(self.entries)].pack()
+	}
+}
+
+func (self *dnsLookupRing) unpack() {
+	for i := range self.count {
+		self.entries[(self.head+i)%len(self.entries)].unpack()
+	}
+}
+
+// The bytes the ring holds, its free slots included.
+func (self *dnsLookupRing) byteCount() int64 {
+	byteCount := heapObjectByteCount(cap(self.entries) * int(unsafe.Sizeof(dnsLookupEntry{})))
+	for i := range self.count {
+		byteCount += self.entries[(self.head+i)%len(self.entries)].byteCount()
+	}
+	return byteCount
+}
+
 // The mux's lookup callback: the epoch's lookups join the window, which is
 // trimmed and handed to the listeners. The lookups are converted outside the
-// state lock; the selection they name is read under it.
+// state lock; the selection they name is read under it. The window the
+// listeners share is built only when one listens: with none, an epoch
+// allocates only its own lookups, however full the window.
 func (self *DeviceLocal) updateDnsLookups(lookups []*connect.DnsLookup) {
 	if len(lookups) == 0 {
 		return
 	}
+	listeners := self.dnsLookupWindowChangeListeners.Get()
 	presetId := func() string {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -287,7 +330,7 @@ func (self *DeviceLocal) updateDnsLookups(lookups []*connect.DnsLookup) {
 	for _, lookup := range lookups {
 		entries = append(entries, dnsLookupEntry{
 			time:   lookup.Time,
-			lookup: newDnsLookup(lookup, presetId),
+			lookup: newDnsLookup(lookup, presetId, self.settings.dnsLookupMaxAddrCount),
 		})
 	}
 	window := func() *DnsLookupWindow {
@@ -296,11 +339,19 @@ func (self *DeviceLocal) updateDnsLookups(lookups []*connect.DnsLookup) {
 		if self.closed {
 			return nil
 		}
+		defer self.trafficWindowChangedWithLock()
 		for _, entry := range entries {
 			self.dnsLookups.add(entry, self.settings.BlockActionWindowMaxCount)
 		}
 		now := time.Now()
 		self.dnsLookups.trim(now, self.settings.BlockActionWindowDuration)
+		// past the epoch's own, the entries are in this form already, unless
+		// a listener came or left since the last one
+		if len(listeners) == 0 {
+			self.dnsLookups.pack()
+			return nil
+		}
+		self.dnsLookups.unpack()
 		return self.dnsLookupWindowWithLock(now)
 	}()
 	if window != nil {
@@ -321,6 +372,7 @@ func (self *DeviceLocal) GetDnsLookups() *DnsLookupWindow {
 	defer self.stateLock.Unlock()
 	now := time.Now()
 	self.dnsLookups.trim(now, self.settings.BlockActionWindowDuration)
+	self.trafficWindowChangedWithLock()
 	return self.dnsLookupWindowWithLock(now)
 }
 
@@ -328,6 +380,7 @@ func (self *DeviceLocal) AddDnsLookupWindowChangeListener(listener DnsLookupWind
 	callbackId := self.dnsLookupWindowChangeListeners.Add(listener)
 	return newSub(func() {
 		self.dnsLookupWindowChangeListeners.Remove(callbackId)
+		self.packUnwatchedDnsLookups()
 	})
 }
 

@@ -1,0 +1,146 @@
+{
+  "compute": {
+    "unversioned": [
+      "clearNotices", "closeRefund", "loadNewer", "loadNewerCredits", "loadOlder", "loadOlderCredits", "openRefund", "redeem", "refresh", "setActivityShown",
+      "setAtNewest", "setBuild", "setCreditsAtNewest", "setCreditsShown", "setWindow"
+    ]
+  },
+  "computeBar": {
+    "unversioned": ["refresh", "setOn"],
+    "left_out": {
+      "attachSidecar": "a page's own acts are over its Api, which tells of them by itself",
+      "readsApi": "the page opens its controllers again with another sign-in"
+    }
+  },
+  "computePlans": {
+    "unversioned": [
+      "advanceSuggestion", "askPaygo", "choose", "chooseAnother", "closePaygo", "dismiss", "handoffDone", "manageRenewal", "open", "openBilling", "openPaygo",
+      "openPaygoWeb", "openPlan", "openRequest", "payAgain", "proceed", "refresh", "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod",
+      "setPaygoLimit", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
+    ],
+    "left_out": {
+      "cancelStart": "an enclave is started by a device the network approved",
+      "chooseEnclave": "an enclave is started by a device the network approved",
+      "chooseSeller": "an enclave is started by a device the network approved",
+      "moreSellers": "an enclave is started by a device the network approved",
+      "openEnclave": "an enclave is started by a device the network approved",
+      "reportPurchase": "a browser has no store",
+      "searchSellers": "an enclave is started by a device the network approved",
+      "setEnclaveName": "an enclave is started by a device the network approved",
+      "setEnclaveShape": "an enclave is started by a device the network approved",
+      "setReserve": "an enclave is started by a device the network approved",
+      "storeProduct": "a browser has no store",
+      "storeSubscription": "a browser has no store"
+    }
+  },
+  "networkMail": {
+    "unversioned": ["turnOff", "turnOn"]
+  },
+  "connectedApps": {
+    "unversioned": [
+      "closeChange", "closeSite", "confirmChange", "loadEarlier", "loadMore", "openChange", "openSite", "refresh", "setAtStart", "setQuery"
+    ]
+  },
+  "storageMove": {
+    "unversioned": ["choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "refresh"],
+    "left_out": {
+      "answer": "only one of the network's devices holds storage to move, and this browser is none",
+      "answerRemovedDevice": "it's done on the device that does the moving",
+      "goOnWithout": "a removal is signed by a device the network approved",
+      "pause": "it's done on the device that does the moving",
+      "pauseSession": "it's done on the device that does the moving",
+      "resume": "it's done on the device that does the moving",
+      "startMove": "only one of the network's devices holds storage to move, and this browser is none",
+      "useMobileData": "it's done on the device that does the moving"
+    }
+  },
+  "supportForm": {
+    "unversioned": ["restore", "save", "send", "setDraft", "setOffline", "setReason"]
+  },
+  "team": {
+    "unversioned": ["closeCharges", "confirmCharges", "listedMembers", "openCharges", "openNetworks", "refresh", "stayHere", "switchNetwork"],
+    "left_out": {
+      "cancelDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
+      "closeOwnKeys": "the Team's rules are the page Worker's (teamOwnKeys)",
+      "confirmDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
+      "confirmOwnKeys": "the Team's rules are the page Worker's (teamOwnKeys)",
+      "openDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
+      "openOwnKeys": "the Team's rules are the page Worker's (teamOwnKeys)",
+      "repairSignIn": "the page asks for the repair itself, which its sign-in dialog shows alone",
+      "setDeletionName": "a Team is deleted by an Owner whose role an approved device has verified"
+    }
+  },
+  "teamAdd": {
+    "unversioned": [
+      "cancelEnd", "closeForm", "confirmEnd", "leaveEmail", "openEnd", "openForm", "refresh", "send", "setEmail", "setEphemeral",
+      "setExpireDays", "setExpireSeconds", "setRole", "setScope", "setUses"
+    ],
+    "left_out": {
+      "setKeyRole": "a key's roles are the tags of the policy, which an approved device has verified"
+    }
+  },
+  "teamAudit": {
+    "unversioned": [
+      "closeChange", "confirmChange", "leaveWebhookUrl", "loadNewer", "loadOlder", "openAddWebhook", "openNewest", "openRemoveWebhook",
+      "refresh", "setAtNewest", "setTimeZone", "setWebhookUrl"
+    ]
+  },
+  "teamBilling": {
+    "unversioned": [
+      "refresh"
+    ]
+  },
+  "teamDomains": {
+    "unversioned": [
+      "add", "cancelRemoval", "checkNow", "closeAdd", "confirmRemoval", "leaveDomain", "openAdd", "openRemoval", "refresh", "setDomain"
+    ]
+  },
+  "teamInvites": {
+    "unversioned": ["cancelTakeBack", "confirmTakeBack", "openTakeBack", "refresh"]
+  },
+  "teamJoin": {
+    "unversioned": ["join", "openTeam", "refresh", "setInvite", "stayHere"]
+  },
+  "teamLeave": {
+    "unversioned": ["confirmLeave", "retry"],
+    "left_out": {
+      "confirm": "a page reads in the snapshot that the person left (confirmLeave)"
+    }
+  },
+  "teamPeople": {
+    "unversioned": ["closePerson", "loadNewer", "loadOlder", "openPerson", "refresh", "setAtNewest", "setQuery"],
+    "left_out": {
+      "cancelRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "chooseRole": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "confirmRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "openRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "cancelRemoval": "a removal is signed by a device the network approved",
+      "cancelRoleChange": "a change of a role is signed by a device the network approved",
+      "chooseRole": "a change of a role is signed by a device the network approved",
+      "closeSuspension": "the end of a person's access is offered by a removal, which a device the network approved signs",
+      "confirmRemoval": "a removal is signed by a device the network approved",
+      "confirmRoleChange": "a change of a role is signed by a device the network approved",
+      "openRemoval": "a removal is signed by a device the network approved",
+      "openRoleChange": "a change of a role is signed by a device the network approved",
+      "restorePerson": "a person's access is given back where it can be ended",
+      "suspendPerson": "the end of a person's access is offered by a removal, which a device the network approved signs"
+    }
+  },
+  "teamSignIn": {
+    "unversioned": [
+      "chooseLate", "closeChange", "closeConnect", "closeSync", "confirmChange", "confirmSync", "connect", "leaveIssuer", "openConnect",
+      "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire", "openTurnOff", "refresh",
+      "setAuth", "setClientId", "setClientSecret", "setIssuer", "setNewSecret"
+    ]
+  },
+  "teamPlan": {
+    "unversioned": [
+      "askSeats", "cancelPurchase", "cancelSeats", "chooseTerm", "confirmSeats", "handoffDone", "manageRenewal", "payAgain", "proceed", "refresh",
+      "setBuild", "setGuest", "setSeats", "takeHandoff"
+    ],
+    "left_out": {
+      "reportPurchase": "a browser has no store",
+      "storeProduct": "a browser has no store"
+    }
+  }
+}

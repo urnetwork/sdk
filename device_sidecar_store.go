@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The device role's posture store (§18.6's stored row, §17.8's persist row): the network process's own store, so one
 // directory per network under the NetworkSpace's storage path, <storagePath>/.bridge_posture/<network_id>. That is
 // beside LocalState's .by and never inside it, since a sign-out empties .by, and a store emptied by anything but this

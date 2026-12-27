@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // network_space_strategy.go -- a strategy beside the space's own that dials as

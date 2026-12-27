@@ -5,7 +5,6 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -210,33 +209,91 @@ func TestSidecarAreasAndBadgesOfAClosedSidecar(t *testing.T) {
 	}
 }
 
-// The remote backend answers ErrSidecarComputeNotBuilt for both, dials nothing, and never calls its listeners.
-func TestSidecarAreasAndBadgesRefuseOnTheRemoteBackend(t *testing.T) {
-	var dials atomic.Int32
+// A daemon's areas and counts are read there, and a listener hears the first answer, then a change. One that answers
+// neither count, or has no areas, is no answer of nothing: the call refuses, and a listener hears nothing.
+func TestSidecarAreasAndBadgesOfADaemon(t *testing.T) {
+	var stateLock sync.Mutex
+	methodReplies := map[string]string{}
+	answer := func(replies map[string]string) {
+		stateLock.Lock()
+		defer stateLock.Unlock()
+		methodReplies = replies
+	}
 	remote, err := newSidecarRemote(t.Context(), nil, DefaultSidecarSettings(), &sidecarRemoteOptions{
 		noStatusPoll: true,
 		dial: func(context.Context) (sidecarControlChannel, error) {
-			dials.Add(1)
-			return nil, errors.New("unexpected daemon read")
+			return testAreasChannel(func(method string) (string, bool) {
+				stateLock.Lock()
+				defer stateLock.Unlock()
+				reply, ok := methodReplies[method]
+				return reply, ok
+			}), nil
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(remote.Close)
-	if encoded, err := remote.Areas(); !errors.Is(err, ErrSidecarComputeNotBuilt) || encoded != "" {
-		t.Fatalf("remote areas: %q, %v", encoded, err)
+	if encoded, err := remote.Areas(); err != errSidecarRemoteNoMethod || encoded != "" {
+		t.Fatalf("an older daemon's areas: %q, %v", encoded, err)
 	}
-	if encoded, err := remote.Badges(); !errors.Is(err, ErrSidecarComputeNotBuilt) || encoded != "" {
-		t.Fatalf("remote badges: %q, %v", encoded, err)
+	if encoded, err := remote.Badges(); err == nil || encoded != "" {
+		t.Fatalf("a daemon that answers no count: %q", encoded)
 	}
-	var calls atomic.Int32
-	remote.AddAreasListener(testFuncAreasListener(func(string) { calls.Add(1) })).Close()
-	remote.AddBadgesListener(testFuncBadgesListener(func(string) { calls.Add(1) })).Close()
-	if dials.Load() != 0 || calls.Load() != 0 {
-		t.Fatalf("remote areas dialed %d times and called %d listeners", dials.Load(), calls.Load())
+
+	const areasJson = `{"v":1,"areas":[{"area":"bot","state":"open","reason":"","gates":[]}]}`
+	const offJson = `{"v":1,"areas":[{"area":"bot","state":"off","reason":"revoked","gates":[]}]}`
+	answer(map[string]string{sidecarControlMethodAreas: areasJson, sidecarControlMethodMailUnread: `{"inboxes":3,"complete":true}`})
+	if encoded, err := remote.Areas(); err != nil || encoded != areasJson {
+		t.Fatalf("areas %q, %v", encoded, err)
 	}
+	// support that does not read leaves its own count out alone
+	const mailBadges = `{"v":1,"burner_unread":3,"burner_unread_complete":true}`
+	if encoded, err := remote.Badges(); err != nil || encoded != mailBadges {
+		t.Fatalf("badges %q, %v", encoded, err)
+	}
+
+	heard := make(chan string, 8)
+	hears := func(answer string) { heard <- answer }
+	requireHeard := func(want string) {
+		t.Helper()
+		select {
+		case answer := <-heard:
+			if answer != want {
+				t.Fatalf("heard %q, want %q", answer, want)
+			}
+		case <-time.After(testSidecarTimeout):
+			t.Fatalf("never heard %q", want)
+		}
+	}
+	areas := remote.AddAreasListener(testFuncAreasListener(hears))
+	requireHeard(areasJson)
+	answer(map[string]string{sidecarControlMethodAreas: offJson})
+	remote.events.offer(sidecar.SidecarEvent{Kind: sidecar.SidecarEventState})
+	requireHeard(offJson)
+	areas.Close()
+
+	answer(map[string]string{
+		sidecarControlMethodMailUnread:  `{"inboxes":0,"complete":true}`,
+		sidecarControlMethodSupportList: `{"items":[{"entry":"100171","unread_replies":2},{"entry":"100172"}]}`,
+	})
+	badges := remote.AddBadgesListener(testFuncBadgesListener(hears))
+	requireHeard(`{"v":1,"burner_unread":0,"burner_unread_complete":true,"support_unread":2}`)
+	badges.Close()
 }
+
+// A daemon's session that answers each method's reply, and has no other method.
+type testAreasChannel func(method string) (string, bool)
+
+func (self testAreasChannel) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	reply, ok := self(method)
+	if !ok {
+		return &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}
+	}
+	return json.Unmarshal([]byte(reply), result)
+}
+
+func (self testAreasChannel) close() {}
 
 // The follow tells each change once: nothing for an unchanged or unreadable answer, a change from a wake, from the
 // channel taken before the read, or from the interval alone; offers made while one waits coalesce; a listener that

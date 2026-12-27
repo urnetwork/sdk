@@ -50,7 +50,7 @@ func (self *testAuthFeaturesDaemon) refresh(ctx context.Context) error {
 	return nil
 }
 
-func (self *testAuthFeaturesDaemon) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
+func (self *testAuthFeaturesDaemon) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
 	return nil, errors.New("this daemon pairs nothing")
 }
 
@@ -79,6 +79,10 @@ func (self *testAuthFeaturesDaemon) call(ctx context.Context, method string, par
 	replyJson, err := json.Marshal(reply)
 	if err != nil {
 		return err
+	}
+	if result == nil {
+		// as the client's: a call that wants no answer
+		return nil
 	}
 	return json.Unmarshal(replyJson, result)
 }

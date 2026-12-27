@@ -203,6 +203,43 @@ func TestIndexedDbBackendWritesReadsListsAndRemoves(t *testing.T) {
 	}
 }
 
+// The storage's mover counts its refs so, page by page, and goes no further without a count.
+func TestIndexedDbCountsADirectorysFiles(t *testing.T) {
+	control := testFakeIndexedDb(t)
+	backend := newIndexedDbStoreBackend(testIndexedDb(t))
+	for _, path := range []string{"net/a/moves/ref/1", "net/a/moves/ref/2", "net/a/moves/ref/3", "net/a/moves/ref.old", "net/a/moves/reg/1", "net/a/search/shard-00"} {
+		if err := testBackendWrite(backend, path, "sealed"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, pageCount := range []int{1, 2, 3, 4} {
+		if count, err := backend.CountFlatFiles(t.Context(), "net/a/moves/ref", pageCount); err != nil || count != 3 {
+			t.Errorf("in pages of %d: %d files, %v", pageCount, count, err)
+		}
+	}
+	if count, err := backend.CountFlatFiles(t.Context(), "net/a/search", 8); err != nil || count != 1 {
+		t.Errorf("in the search's store: %d files, %v", count, err)
+	}
+	if count, err := backend.CountFlatFiles(t.Context(), "net/b/moves/ref", 8); err != nil || count != 0 {
+		t.Errorf("in no directory: %d files, %v", count, err)
+	}
+	if _, err := backend.CountFlatFiles(t.Context(), "net/a/moves", 8); !errors.Is(err, sidecar.ErrSidecarStoreFailed) {
+		t.Errorf("a directory with directories in it: %v", err)
+	}
+	if _, err := backend.CountFlatFiles(t.Context(), "net/a/moves/ref", 0); !errors.Is(err, sidecar.ErrSidecarStoreFailed) {
+		t.Errorf("in pages of nothing: %v", err)
+	}
+	ended, end := context.WithCancel(t.Context())
+	end()
+	if _, err := backend.CountFlatFiles(ended, "net/a/moves/ref", 8); !errors.Is(err, context.Canceled) {
+		t.Errorf("after its end: %v", err)
+	}
+	control.Set("readFault", "UnknownError")
+	if _, err := backend.CountFlatFiles(t.Context(), "net/a/moves/ref", 8); !errors.Is(err, sidecar.ErrSidecarStoreFailed) {
+		t.Errorf("a failed read: %v", err)
+	}
+}
+
 // A file written in pieces reads back whole, takes no more of the Worker's memory than its own bytes while it waits for
 // its Rename, and keeps none of a piece's memory, which its writer uses again.
 func TestIndexedDbFileOfPieces(t *testing.T) {

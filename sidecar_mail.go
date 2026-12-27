@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // SidecarMail (§18.5, §15.9's app seams, D-SDK-2, D-SDK-31, R-SDK-1; SDK-M8-04): an app's calls on its network's
 // mail, each a thin mapping onto the core's MailClient on the local backend, or onto ur daemon's control methods on
@@ -67,10 +67,6 @@ import (
 	"github.com/urnetwork/sidecar/protocol"
 )
 
-func init() {
-	registerSidecarComponentFactory(SidecarComponentMail, newSidecarMailComponent)
-}
-
 // What an app's mail calls are held to.
 type sidecarMailSettings struct {
 	// The bound of one call that answers through a callback: 30 s, a confirmed designation's signing and filing
@@ -94,6 +90,11 @@ type sidecarMailSettings struct {
 	// paired receiver and the state's read after it, within the window an OS gives a background push: 25 s, as
 	// Support().Wake's.
 	WakeTimeout time.Duration
+	// The longest one file of a message takes to be read and written (sidecar_mail_file.go): 12 min, a little more than
+	// the core and its daemon give it.
+	FileTimeout time.Duration
+	// The longest one message with files takes to go: 21 min, a little more than its daemon gives it.
+	SendFilesTimeout time.Duration
 }
 
 // The defaults, a fresh value each call.
@@ -105,6 +106,8 @@ func defaultSidecarMailSettings() *sidecarMailSettings {
 		BookRefreshInterval:  30 * time.Second,
 		InboxRefreshInterval: 30 * time.Second,
 		WakeTimeout:          25 * time.Second,
+		FileTimeout:          12 * time.Minute,
+		SendFilesTimeout:     21 * time.Minute,
 	}
 }
 
@@ -113,11 +116,15 @@ const (
 	// The Sidecar closed, the call's context ended, no daemon answered, this host's core or daemon has no such call
 	// yet, or this device waits for the mail's keys.
 	sidecarMailCodeUnavailable = "MAIL_UNAVAILABLE"
+	// The daemon was busy before it started anything: nothing was sent or made, and the same again may work.
+	sidecarMailCodeBusy = "MAIL_BUSY"
 	// The core or the daemon refused the call, or the local backend's SetReceiverEnabled (owner decision 197).
 	sidecarMailCodeRefused = "MAIL_REFUSED"
 	// The call names nothing it can act on: no draft, site, address, entry or message, a message id, folder or cursor
 	// out of shape, or a message this device's view does not hold.
 	sidecarMailCodeInvalid = "MAIL_INVALID"
+	// An Owner or Admin turned mail off for the whole network, so no device turns it on (sidecar_mail_switch.go).
+	sidecarMailCodeTurnedOff = "MAIL_TURNED_OFF"
 	// This device is not a consented device of the mailbox's owner, who alone reads vault entries (§8.5, §15.8).
 	sidecarMailCodeNotConsented = "MAIL_NOT_CONSENTED"
 	// This device's member has no mailbox, or the network has no mailcfg: mail is not enabled.
@@ -125,8 +132,12 @@ const (
 	// The address is another's already, a burner's use made and burned its burner since, or a category's address was
 	// rotated already, so only its current one rotates (§15.9's Rotation).
 	sidecarMailCodeTaken = "MAIL_TAKEN"
+	// A send that no longer waits is not taken back: it went, it ended, or a computer is sending it.
+	sidecarMailCodeNotWaiting = "MAIL_NOT_WAITING"
 	// The selected group no longer stands at the address.
 	sidecarMailCodeGroupChanged = "group_changed"
+	// a file of the message is not on this device as it was attached
+	sidecarMailCodeFiles = SidecarMailErrorFiles
 )
 
 // GetReceiverCoverage's values (§18.5's Coverage). A format value: apps read them.
@@ -207,6 +218,27 @@ type SidecarDraft struct {
 	// The subject and the plain-text body, UTF-8.
 	Subject string `json:"subject,omitempty"`
 	Body    string `json:"body,omitempty"`
+	// For an answer: the Message-ID it answers and the ids of the thread before that one, oldest first and at most 20,
+	// each without its brackets, so mail programs keep the thread together. "" and none for a new message.
+	InReplyTo  string      `json:"in_reply_to,omitempty"`
+	References *StringList `json:"references,omitempty"`
+	// The subject of the message it answers, on one line, for the person who is asked before it goes; "" where it isn't
+	// known, and for a new message. It is no part of the message.
+	ReplySubject string `json:"reply_subject,omitempty"`
+
+	// the draft its files were attached to, and they (sidecar_mail_attach.go)
+	key   string
+	files []*sidecar.MailDraftFile
+}
+
+// The id of the draft that has the message's files, zero for one without files.
+func (self *SidecarDraft) filesId() sidecar.Id {
+	if len(self.files) == 0 {
+		return sidecar.Id{}
+	}
+	// one that does not parse is zero, and the core refuses files of no draft
+	id, _ := sidecar.ParseId(self.key)
+	return id
 }
 
 // The recipients of draft, To then Cc then Bcc.
@@ -237,6 +269,8 @@ type sidecarMailBackend interface {
 	pauseBurner(ctx context.Context, address string, paused bool) error
 	burners(ctx context.Context) ([]*sidecarMailBurnerInfo, error)
 	oneTimeCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error)
+	// The ones that arrived by mail, none that a login makes.
+	mailedCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error)
 	// sidecar_mail_vault.go's calls, each the owner's consented devices' alone.
 	vaultEntries(ctx context.Context) ([]*SidecarVaultEntry, error)
 	vaultEntry(ctx context.Context, entryId sidecar.Id) (*SidecarVaultEntry, error)
@@ -268,18 +302,6 @@ type sidecarMailRotateBackend interface {
 type sidecarMailInboxSettingsBackend interface {
 	inboxSettings(ctx context.Context) (map[string]*sidecar.MailInboxPreference, error)
 	setInboxSettings(ctx context.Context, update *sidecar.MailInboxPreferenceUpdate) error
-}
-
-// The mail component's factory: the core's MailClient, which attaches to the core's generations as the "mail"
-// component (sidecar/mail_component.go) and runs this device's receiver where policy grants the listen, the receiver
-// hosting API, or errSidecarComponentNotEnrolled while the core has no network or identity to make it for.
-func newSidecarMailComponent(ctx context.Context, local *sidecar.Sidecar, settings *SidecarSettings) (sidecar.SidecarComponent, error) {
-	client, err := local.Mail()
-	if err != nil {
-		// no network or identity yet: it waits for the enrollment, or for the keychain at a restart
-		return nil, fmt.Errorf("%w: %w", errSidecarComponentNotEnrolled, err)
-	}
-	return client, nil
 }
 
 // One network's mail for an app. Safe for concurrent use.
@@ -319,55 +341,6 @@ func (self *SidecarMail) close() {
 	self.cancel()
 }
 
-// This Sidecar's mail (§18.5): on the local backend nil unless the settings named mail and the core's mail component
-// is attached, and on the remote backend its daemon's.
-func (self *Sidecar) GetMail() *SidecarMail {
-	mail, err := traceWithReturn(func() *SidecarMail {
-		local, remote := self.backends()
-		existing, settings, backend, closed := func() (*SidecarMail, *sidecarMailSettings, sidecarMailBackend, bool) {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			return self.mail, self.mailSettings, self.mailBackend, self.closed
-		}()
-		if closed {
-			return nil
-		}
-		if existing != nil {
-			return existing
-		}
-		if settings == nil {
-			settings = defaultSidecarMailSettings()
-		}
-		if backend == nil {
-			switch {
-			case local != nil:
-				client, ok := self.component(SidecarComponentMail).(*sidecar.MailClient)
-				if !ok || client == nil {
-					return nil
-				}
-				backend = &sidecarMailCoreBackend{client: client}
-			case remote != nil:
-				backend = &sidecarMailRemoteBackend{remote: remote}
-			default:
-				return nil
-			}
-		}
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.closed {
-			return nil
-		}
-		if self.mail == nil {
-			self.mail = newSidecarMail(self.ctx, backend, settings)
-		}
-		return self.mail
-	})
-	if err != nil {
-		return nil
-	}
-	return mail
-}
-
 // Runs call on a goroutine of its own within CallTimeout and answers callback once with what it answers, or with
 // call's panic as the error.
 func sidecarMailAnswer[T any](self *SidecarMail, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
@@ -393,7 +366,24 @@ func sidecarMailAnswerWithin[T any](self *SidecarMail, timeout time.Duration, ca
 	}()
 }
 
-// The code of err (the file's comment): "" for none.
+// Whether err leaves it open that what was asked for was done: it was asked, and no answer came.
+func sidecarMailMayBeDone(err error) bool {
+	var refusal *sidecarControlError
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		errors.Is(err, errSidecarMailReadEmpty) || errors.Is(err, errSidecarRemoteClosed) ||
+		errors.Is(err, sidecar.ErrMailSendUncertain) || errors.Is(err, sidecar.ErrMailConfigUncertain) ||
+		errors.As(err, &refusal) && refusal.Code == sidecarControlCodeTimeout
+}
+
+// The error of a part that a view reads, with the reason where the person's storage is moving (sidecarViewCall): a part
+// that fails fails no read, which is what the view's own call would have told of.
+func sidecarMailPartError(ctx context.Context, err error) error {
+	_, told := sidecarViewCall(ctx, func(context.Context) (struct{}, error) { return struct{}{}, err })
+	return told
+}
+
+// The code of err (the file's comment): "" for none. That the logins or their storage can't be used now
+// (sidecarVaultWaiting) comes before a code that says no more than that it failed, except where it may have been done.
 func sidecarMailCodeOf(err error) string {
 	var notLanded *sidecarMailNotLandedError
 	var refusal *sidecarControlError
@@ -402,13 +392,31 @@ func sidecarMailCodeOf(err error) string {
 		return ""
 	case errors.Is(err, sidecar.ErrMailBlockFull):
 		return "MAIL_BLOCK_FULL"
-	case errors.Is(err, sidecar.ErrMailBlockChoice):
+	case errors.Is(err, sidecar.ErrMailBlockChoice), errors.Is(err, sidecar.ErrMailListRuleInvalid):
 		return sidecarMailCodeInvalid
+	case errors.Is(err, sidecar.ErrMailTurnedOff):
+		return sidecarMailCodeTurnedOff
+	case errors.Is(err, sidecar.ErrMailListRuleChanged):
+		return sidecarMailCodeRuleChanged
+	case errors.Is(err, sidecar.ErrMailListRuleNotHere):
+		return sidecarMailCodeRuleNotHere
+	case errors.Is(err, sidecar.ErrMailListRuleBusy):
+		return sidecarMailCodeBusy
+	case errors.Is(err, sidecar.ErrMemberTeamScopeBusy):
+		return sidecarMailCodeBusy
 	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
 		return sidecarMailCodeGroupChanged
+	case errors.Is(err, sidecar.ErrMailDraftFileAbsent), errors.Is(err, sidecar.ErrMailRemoteSendFiles):
+		return sidecarMailCodeFiles
+	case errors.Is(err, sidecar.ErrMailReceiverChoice):
+		return SidecarMailErrorReceiveHere
+	case errors.Is(err, sidecar.ErrSmtpTlsAllowanceFull):
+		return SidecarMailErrorAllowedFull
 	case errors.Is(err, sidecar.ErrMailOnReceiver):
 		// the mail is on a receiver this device is not paired with (sidecar_mail_place.go)
 		return sidecarMailCodeOnReceiver
+	case !sidecarMailMayBeDone(err) && sidecarVaultWaiting(err) != "":
+		return sidecarVaultWaiting(err)
 	case errors.Is(err, sidecar.ErrEvsHolderOffline):
 		// the paired receiver is away: an act, or a read this device did not keep, never queued
 		return sidecarMailCodeHolderOffline
@@ -429,6 +437,8 @@ func sidecarMailCodeOf(err error) string {
 	case errors.Is(err, sidecar.ErrMailConfigAddressTaken), errors.Is(err, sidecar.ErrMailConfigBurned),
 		errors.Is(err, sidecar.ErrMailConfigRotated):
 		return sidecarMailCodeTaken
+	case errors.Is(err, sidecar.ErrMailSendNotWaiting):
+		return sidecarMailCodeNotWaiting
 	case errors.Is(err, sidecar.ErrMailClientInvalid), errors.Is(err, sidecar.ErrMailVaultEntryInvalid),
 		errors.Is(err, sidecar.ErrMailVaultEntryAbsent), errors.Is(err, sidecar.ErrMailVaultEntryDeleted),
 		errors.Is(err, sidecar.ErrMailSendInvalid), errors.Is(err, sidecar.ErrMailSendUnknown),
@@ -436,8 +446,16 @@ func sidecarMailCodeOf(err error) string {
 		errors.Is(err, sidecar.ErrMailConfigAddressAbsent), errors.Is(err, sidecar.ErrMailLocalPartInvalid),
 		errors.Is(err, sidecar.ErrMailLocalPartReserved), errors.Is(err, sidecar.ErrMailReposInvalid),
 		errors.Is(err, sidecar.ErrMailReposAbsent), errors.Is(err, sidecar.ErrMailViewEntryAbsent),
-		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid):
+		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid),
+		errors.Is(err, sidecar.ErrSmtpTlsRequest), errors.Is(err, sidecar.ErrSmtpTlsAllowanceEnded):
 		return sidecarMailCodeInvalid
+	case errors.Is(err, sidecar.ErrMailConfigNoGrant):
+		return SidecarMailErrorNotAllowed
+	case errors.Is(err, sidecar.ErrMailBegunElsewhere):
+		// ahead of ErrMailConfigUnseated, which it comes with
+		return SidecarMailErrorBegunElsewhere
+	case errors.Is(err, sidecar.ErrMailNotUnfinished):
+		return SidecarMailErrorRecordsChanged
 	case errors.Is(err, sidecar.ErrMailConfigNotSynced), errors.Is(err, sidecar.ErrMailConfigUnseated),
 		errors.Is(err, sidecar.ErrMailConfigNoZone), errors.Is(err, sidecar.ErrMailConfigNoGate),
 		errors.Is(err, sidecar.ErrMailReposNoState):
@@ -468,11 +486,21 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		err  error
 		code string
 	}{
+		{sidecar.ErrMailReceiverChoice, SidecarMailErrorReceiveHere},
+		{sidecar.ErrSmtpTlsAllowanceFull, SidecarMailErrorAllowedFull},
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
+		{sidecar.ErrMailTurnedOff, sidecarMailCodeTurnedOff},
+		{sidecar.ErrMailDraftFileAbsent, sidecarMailCodeFiles},
+		{sidecar.ErrMailRemoteSendFiles, sidecarMailCodeFiles},
+		{sidecar.ErrMemberTeamScopeBusy, sidecarMailCodeBusy},
 		{sidecar.ErrMailSendUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailUnbound, sidecarMailCodeUnavailable},
 		{sidecar.ErrGkmUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrApprovalNoLookup, sidecarMailCodeUnavailable},
+		{sidecar.ErrMailConfigNoGrant, SidecarMailErrorNotAllowed},
+		// ahead of ErrMailConfigUnseated, which it comes with
+		{sidecar.ErrMailBegunElsewhere, SidecarMailErrorBegunElsewhere},
+		{sidecar.ErrMailNotUnfinished, SidecarMailErrorRecordsChanged},
 		{sidecar.ErrMailConfigNotSynced, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailConfigUnseated, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailConfigNoZone, sidecarMailCodeUnavailable},
@@ -487,7 +515,12 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailConfigRotated, sidecarMailCodeTaken},
 		{sidecar.ErrMailBlockFull, "MAIL_BLOCK_FULL"},
 		{sidecar.ErrMailBlockChoice, sidecarMailCodeInvalid},
+		{sidecar.ErrMailListRuleInvalid, sidecarMailCodeInvalid},
+		{sidecar.ErrMailListRuleChanged, sidecarMailCodeRuleChanged},
+		{sidecar.ErrMailListRuleNotHere, sidecarMailCodeRuleNotHere},
+		{sidecar.ErrMailListRuleBusy, sidecarMailCodeBusy},
 		{sidecar.ErrMailSendUnknown, sidecarMailCodeInvalid},
+		{sidecar.ErrMailSendNotWaiting, sidecarMailCodeNotWaiting},
 		{sidecar.ErrMailSendInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailClientInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailVaultEntryInvalid, sidecarMailCodeInvalid},
@@ -655,6 +688,8 @@ func sidecarMailAliasKind(kind protocol.MailAddressKind) string {
 // as before the mail component attached, answers ErrMailUnbound.
 type sidecarMailCoreBackend struct {
 	client *sidecar.MailClient
+	// whether this device may make another one the network's storage; nil: it never may, as a page
+	canSetUpStore func() bool
 }
 
 // The native core's preferences for the member's own mailbox.
@@ -694,7 +729,7 @@ func (self *sidecarMailCoreBackend) send(ctx context.Context, draft *SidecarDraf
 	if self.client == nil {
 		return "", sidecar.ErrMailUnbound
 	}
-	result, err := self.client.SubmitSend(ctx, sidecarMailSendArgsOf(draft))
+	result, err := self.client.SubmitSend(sidecarMailPersonActs(ctx), sidecarMailSendArgsOf(draft))
 	if err != nil {
 		return "", err
 	}
@@ -717,7 +752,30 @@ func sidecarMailSubmitted(result *sidecar.MailSendResult) (string, error) {
 			}
 		}
 	}
+	for _, recipient := range result.Recipients {
+		if recipient != nil && recipient.Limit != nil {
+			return "", &sidecarMailKeptInside{limit: recipient.Limit}
+		}
+	}
 	return "", errors.New("no recipient accepted the message")
+}
+
+// No recipient accepted the message, and limit is what keeps the network's mail inside.
+type sidecarMailKeptInside struct {
+	limit *sidecar.QuotaRefusal
+}
+
+func (self *sidecarMailKeptInside) Error() string {
+	return "no recipient accepted the message: " + self.limit.LimitKey
+}
+
+// The words of the limit that err met, nil for none.
+func sidecarMailLimitOf(err error) *SidecarLimitText {
+	var inside *sidecarMailKeptInside
+	if !errors.As(err, &inside) {
+		return nil
+	}
+	return sidecarLimitTextOf(inside.limit, time.Now())
 }
 
 // See sidecarMailBackend: an app host is never a mail indexer (owner decision 197).
@@ -744,6 +802,20 @@ type sidecarMailRemoteBackend struct {
 	remote sidecarBackend
 	// Set only on temporary backends for a Book.State snapshot or an inbox wake.
 	bookSelection *sidecarMailNetworkSelection
+
+	stateLock sync.Mutex
+	// the network of the daemon's last keys_lost (sidecar_mail_secret.go)
+	lostNetworkId *sidecar.Id
+
+	heldLock sync.Mutex
+	// the daemon's action that waits for each approval (sidecar_mail_completion_remote.go)
+	approvalIdActions map[sidecar.Id]*sidecarMailHeldAction
+}
+
+// An action that `ur daemon` holds until its approval is answered, on the network it was started for.
+type sidecarMailHeldAction struct {
+	network  string
+	actionId sidecar.Id
 }
 
 // Ordinary calls use the pairing's network. Snapshots and wakes pin reads to the followed network.
@@ -838,6 +910,26 @@ func (self *sidecarMailRemoteBackend) aliases(ctx context.Context) ([]*SidecarAl
 	return aliases, nil
 }
 
+// Calls on a session of its own where the backend has them, so the app's other
+// calls do not wait for a file; leave closes it.
+func (self *sidecarMailRemoteBackend) ownCall(ctx context.Context) (call func(ctx context.Context, method string, params any, reply any) error, leave func(), err error) {
+	dialer, ok := self.remote.(interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	})
+	if !ok {
+		return func(ctx context.Context, method string, params any, reply any) error {
+			return self.remote.call(ctx, method, params, false, reply)
+		}, func() {}, nil
+	}
+	channel, err := dialer.dialOwn(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	return func(ctx context.Context, method string, params any, reply any) error {
+		return channel.call(ctx, method, params, false, reply)
+	}, func() { channel.close() }, nil
+}
+
 // See sidecarMailBackend: ur daemon's mail.send on the pairing's network (the file's comment), sent unconfirmed: I-8's
 // approval is the daemon's gate's, which no word of the app's stands in for. A send the gate holds answers
 // *sidecar.ApprovalPendingError, approval_pending:<id> to the app, and one that went its send_id; a null answer, or one
@@ -863,7 +955,7 @@ func (self *sidecarMailRemoteBackend) send(ctx context.Context, draft *SidecarDr
 			result.Recipients = append(result.Recipients, nil)
 			continue
 		}
-		result.Recipients = append(result.Recipients, &sidecar.MailSendRecipient{Outcome: sidecar.MailSendOutcome(recipient.Outcome)})
+		result.Recipients = append(result.Recipients, &sidecar.MailSendRecipient{Outcome: sidecar.MailSendOutcome(recipient.Outcome), Limit: recipient.Limit})
 	}
 	return sidecarMailSubmitted(result)
 }
@@ -946,3 +1038,25 @@ var (
 	_ sidecarMailInboxSettingsBackend = (*sidecarMailCoreBackend)(nil)
 	_ sidecarMailInboxSettingsBackend = (*sidecarMailRemoteBackend)(nil)
 )
+
+// Takes the native call's grant before its worker starts. The worker uses its normal Mail call timeout.
+func sidecarMailFillAnswer[T any](mail *SidecarMail, call func(context.Context) T, callback connect.ApiCallback[T]) {
+	if backend, ok := mail.backend.(*sidecarMailCoreBackend); ok && backend.client != nil {
+		withFill := backend.client.CaptureForegroundFillRead()
+		sidecarMailAnswer(mail, func(ctx context.Context) T { return call(withFill(ctx)) }, callback)
+		return
+	}
+	sidecarMailAnswer(mail, call, callback)
+}
+
+// Whether the login was gone, burned or without a password when it was to be
+// changed, here or at the daemon.
+func sidecarMailLoginGone(err error) bool {
+	var refusal *sidecarControlError
+	for _, gone := range []error{sidecar.ErrMailSecretNoLogin, sidecar.ErrMailVaultEntryAbsent, sidecar.ErrMailVaultEntryDeleted} {
+		if errors.Is(err, gone) || errors.As(err, &refusal) && strings.Contains(refusal.Message, gone.Error()) {
+			return true
+		}
+	}
+	return false
+}

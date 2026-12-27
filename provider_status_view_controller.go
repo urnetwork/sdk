@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // The provider status screen's controller: it polls GET
 // /network/provider-status while started and publishes this device's status

@@ -22,7 +22,7 @@ func TestPageApprovalGateWaitsForAdmission(t *testing.T) {
 		}
 	}
 	worker := testPageWorker(t)
-	status, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), Urls: testPageServiceUrls(), MemberDevice: true})
+	status, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), MemberId: testMemberId.String(), Urls: testPageServiceUrls(), MemberDevice: true})
 	if err != nil {
 		t.Fatal(err)
 	}

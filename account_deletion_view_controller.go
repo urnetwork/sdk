@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -38,6 +38,10 @@ package sdk
 // shows its general caution. A Team sign-in always takes this caution
 // (QD-2022). Its active network's subscriptions belong to the Team.
 //
+// Beside the subscriptions it reads what the deletion deletes of the network's
+// own content (account_deletion_storage.go), and which of the person's Teams
+// still need their signature (account_deletion_teams.go).
+//
 // Safe for concurrent use. Listeners and callbacks are called on a goroutine
 // of the controller's, never with its lock held.
 
@@ -61,6 +65,13 @@ const (
 	// no page could be made: the Stripe billing portal did not open, or the
 	// store has no subscription the sheet warns about. Tapping again retries.
 	AccountDeletionCancelPageErrorFailed = "failed"
+	// no page could be made, and none can until the person signs in again: the
+	// Stripe billing portal needs the network credential, and the server
+	// rejected it (a 401, which drops it from the api), or the api no longer
+	// holds it, so the portal was refused before it was sent (not_sent, for
+	// example after a renewal the server rejected). The sheet says to sign in
+	// again, the line every app shows for not_sent (owner 2026-12-17).
+	AccountDeletionCancelPageErrorSignInAgain = "sign_in_again"
 )
 
 // The stores' subscription pages, for an App Store or Google Play entry the
@@ -119,6 +130,23 @@ type AccountDeletionSnapshot struct {
 	// the App Store's first (deleting the account does not stop it), then
 	// Google Play's, then Stripe's. Never nil; empty while no check answered.
 	Subscriptions *AccountDeletionSubscriptionList `json:"subscriptions"`
+	// what the deletion does to the network's mail, saved logins, sessions
+	// and files, an AccountDeletionStorage* value, once Checking is false: the
+	// sheet says so under its question, before the delete button, with that an
+	// exported copy can't be opened afterwards, and nothing for ""
+	Storage string `json:"storage"`
+	// the sign-in is a Team's, or isn't known to be the person's own: the
+	// deletion takes another network than the one that this app shows, and a
+	// takeout made here has nothing of it. The sheet then sends the person to
+	// their personal network, and offers no takeout
+	OtherNetwork bool `json:"other_network"`
+	// the Teams that still need the person's signature, once Checking is false:
+	// the sheet names each before the delete button, with what to do first.
+	// Never nil
+	Teams *AccountDeletionTeamList `json:"teams"`
+	// whether a Team does couldn't be read: the sheet says that an Owner or
+	// Admin of a Team looks there first
+	TeamsUnread bool `json:"teams_unread"`
 	// later whenever the snapshot changes, its subscriptions alone included
 	// (snapshot_versions.go). For the bindings that compare the snapshot by
 	// its generated equals; the json the web reads stays as it was.
@@ -147,11 +175,20 @@ type accountDeletionSettings struct {
 	// it the check fails and the sheet shows its general caution.
 	// Non-positive does not bound them, and Close still ends them.
 	RequestTimeout time.Duration
+	// bounds one try at reading where the network's content is, two requests
+	// in turn, and a try that fails is made once more. The delete button waits
+	// for them too, so they get less; past it the sheet says the sentence for
+	// what isn't known. Non-positive does not bound them.
+	StorageTimeout time.Duration
+	// the same for the person's Teams, one request
+	TeamsTimeout time.Duration
 }
 
 func defaultAccountDeletionSettings() *accountDeletionSettings {
 	return &accountDeletionSettings{
 		RequestTimeout: 20 * time.Second,
+		StorageTimeout: 5 * time.Second,
+		TeamsTimeout:   10 * time.Second,
 	}
 }
 
@@ -172,6 +209,8 @@ type AccountDeletionViewController struct {
 	// the latest check that ended failed
 	failed        bool
 	subscriptions []*AccountDeletionSubscription
+	storage       accountDeletionStorage
+	teams         accountDeletionTeams
 	// the check whose end the state takes; a later Refresh replaces it
 	checkGeneration uint64
 	// the snapshots' versions
@@ -212,7 +251,7 @@ func newAccountDeletionViewController(ctx context.Context, api *Api, settings *a
 	return vc
 }
 
-// Checks the network's subscriptions.
+// Checks the network's subscriptions, and where its content is.
 func (self *AccountDeletionViewController) Start() {
 	self.Refresh()
 }
@@ -231,6 +270,12 @@ func (self *AccountDeletionViewController) Current() bool {
 	return self.api != nil && self.ctx.Err() == nil && self.api.networkTargetCurrent(self.target)
 }
 
+// Whether the sheet's sign-in ended and no other took its place: the server
+// rejected its credential, so the person signs in again to go on.
+func (self *AccountDeletionViewController) signInEnded() bool {
+	return self.api != nil && self.ctx.Err() == nil && self.target.byJwt != "" && !self.api.HasNetworkCredential()
+}
+
 func (self *AccountDeletionViewController) AddAccountDeletionListener(listener AccountDeletionListener) Sub {
 	callbackId := self.listeners.Add(listener)
 	return newSub(func() {
@@ -241,6 +286,7 @@ func (self *AccountDeletionViewController) AddAccountDeletionListener(listener A
 // The current readout. Never nil.
 func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapshot {
 	current := self.Current()
+	_, own := self.personalTarget()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	subscriptions := NewAccountDeletionSubscriptionList()
@@ -250,11 +296,21 @@ func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapsho
 			subscriptions.Add(&copied)
 		}
 	}
+	storage := self.storage
+	teams := self.teams
+	if !current {
+		storage, teams = accountDeletionStorageUnknown, accountDeletionTeams{}
+	}
+	checking := !self.answered && !self.failed
 	snapshot := &AccountDeletionSnapshot{
-		Checking:      !self.answered && !self.failed,
+		Checking:      checking,
 		CheckFailed:   (!self.answered && self.failed) || (self.answered && !current),
 		ShowWarning:   0 < subscriptions.Len(),
 		Subscriptions: subscriptions,
+		Storage:       storage.id,
+		OtherNetwork:  !own,
+		Teams:         teams.list(),
+		TeamsUnread:   !checking && !teams.known,
 	}
 	snapshot.Version = self.snapshotVersions.of(snapshot)
 	return snapshot
@@ -309,7 +365,21 @@ func (self *AccountDeletionViewController) Refresh() {
 	}
 	self.changed()
 	go connect.HandleError(func() {
+		storage := accountDeletionStorageUnknown
+		storageRead := make(chan struct{})
+		go connect.HandleError(func() {
+			defer close(storageRead)
+			storage = self.checkStorage()
+		})
+		teams := accountDeletionTeams{}
+		teamsRead := make(chan struct{})
+		go connect.HandleError(func() {
+			defer close(teamsRead)
+			teams = self.checkTeams()
+		})
 		subscriptions, err := self.check()
+		<-storageRead
+		<-teamsRead
 		current := self.Current()
 		// A pre-conversion credential can retain the same bytes while the
 		// service adopts its Owner membership. A refusal invalidates the
@@ -332,6 +402,16 @@ func (self *AccountDeletionViewController) Refresh() {
 			} else {
 				self.answered = true
 				self.subscriptions = subscriptions
+			}
+			if !current || refused {
+				self.storage = accountDeletionStorageUnknown
+			} else if storage.known || !self.storage.known {
+				self.storage = storage
+			}
+			if !current {
+				self.teams = accountDeletionTeams{}
+			} else if teams.known {
+				self.teams = teams
 			}
 			return true
 		}()
@@ -359,7 +439,7 @@ func (self *AccountDeletionViewController) personalTarget() (networkRenewalTarge
 
 // Reads the network's subscriptions and picks those to warn about.
 func (self *AccountDeletionViewController) check() ([]*AccountDeletionSubscription, error) {
-	ctx, cancel := self.requestContext()
+	ctx, cancel := self.requestContext(self.settings.RequestTimeout)
 	defer cancel()
 	target, ok := self.personalTarget()
 	if !ok {
@@ -379,9 +459,9 @@ func (self *AccountDeletionViewController) check() ([]*AccountDeletionSubscripti
 	return accountDeletionSubscriptionsFor(details), nil
 }
 
-func (self *AccountDeletionViewController) requestContext() (context.Context, context.CancelFunc) {
-	if 0 < self.settings.RequestTimeout {
-		return context.WithTimeout(self.ctx, self.settings.RequestTimeout)
+func (self *AccountDeletionViewController) requestContext(timeout time.Duration) (context.Context, context.CancelFunc) {
+	if 0 < timeout {
+		return context.WithTimeout(self.ctx, timeout)
 	}
 	return context.WithCancel(self.ctx)
 }
@@ -391,7 +471,9 @@ func (self *AccountDeletionViewController) requestContext() (context.Context, co
 // once, and for Stripe a billing portal session made now. A portal link
 // expires minutes after it is made, so the sheet opens the url as soon as it
 // has it. A store the snapshot does not list, or a portal that did not open,
-// answers AccountDeletionCancelPageErrorFailed.
+// answers AccountDeletionCancelPageErrorFailed; a portal whose network
+// credential the server rejected, or that was refused before it was sent for
+// want of one, AccountDeletionCancelPageErrorSignInAgain.
 func (self *AccountDeletionViewController) CancelPage(store string, callback AccountDeletionCancelPageCallback) {
 	subscription := func() *AccountDeletionSubscription {
 		self.stateLock.Lock()
@@ -411,6 +493,9 @@ func (self *AccountDeletionViewController) CancelPage(store string, callback Acc
 		url, errorId := self.cancelPage(subscription)
 		if !self.Current() {
 			url, errorId = "", AccountDeletionCancelPageErrorFailed
+			if subscription != nil && self.signInEnded() {
+				errorId = AccountDeletionCancelPageErrorSignInAgain
+			}
 		}
 		if callback != nil {
 			callback.Result(url, errorId)
@@ -426,7 +511,7 @@ func (self *AccountDeletionViewController) cancelPage(subscription *AccountDelet
 	case subscription.CancelUrl != "":
 		return subscription.CancelUrl, AccountDeletionCancelPageErrorNone
 	case subscription.Store == SubscriptionStoreStripe:
-		ctx, cancel := self.requestContext()
+		ctx, cancel := self.requestContext(self.settings.RequestTimeout)
 		defer cancel()
 		result, err := connect.HttpPostWithRawFunction(
 			ctx,
@@ -437,6 +522,9 @@ func (self *AccountDeletionViewController) cancelPage(subscription *AccountDelet
 			&StripeCreateCustomerPortalResult{},
 			connect.NewNoopApiCallback[*StripeCreateCustomerPortalResult](),
 		)
+		if accountDeletionCancelPageNeedsSignIn(err) {
+			return "", AccountDeletionCancelPageErrorSignInAgain
+		}
 		if err != nil || result == nil || result.Error != nil {
 			return "", AccountDeletionCancelPageErrorFailed
 		}
@@ -447,6 +535,17 @@ func (self *AccountDeletionViewController) cancelPage(subscription *AccountDelet
 	default:
 		return "", AccountDeletionCancelPageErrorFailed
 	}
+}
+
+// Whether the portal call's error means no portal opens until the person
+// signs in again: the server rejected the network credential it carried (a
+// confirmed 401, after which the api no longer holds it), or the call was
+// refused before it was sent for want of one (ApiErrorKindNotSent).
+func accountDeletionCancelPageNeedsSignIn(err error) bool {
+	if err == nil {
+		return false
+	}
+	return ApiErrorKindFor(err) == ApiErrorKindNotSent || ConfirmedClientRefreshRejection(err)
 }
 
 // Picks the subscriptions the delete-account sheet warns about from GET

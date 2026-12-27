@@ -87,11 +87,13 @@ type deviceRpcBenchCountConn struct {
 	counts *deviceRpcBenchCounts
 }
 
+// Counts at entry. The peer can read the frame and answer it, and the measured
+// call can return, before this Write returns on its own goroutine: a count after
+// it could miss a sample's last reply, or add the last warmup reply to a sample.
 func (c *deviceRpcBenchCountConn) Write(p []byte) (int, error) {
-	n, err := c.Conn.Write(p)
 	c.counts.writes.Add(1)
-	c.counts.bytes.Add(uint64(n))
-	return n, err
+	c.counts.bytes.Add(uint64(len(p)))
+	return c.Conn.Write(p)
 }
 
 type deviceRpcBenchListener struct {
@@ -502,7 +504,7 @@ func measureDeviceRpc(t testing.TB, framed bool, direction string, size, iterati
 		TLSSocketWritesPerRPC: float64(tlsWrites) / float64(rpcs), TLSSocketBytesPerRPC: float64(tlsBytes) / float64(rpcs),
 		GCCount: after.NumGC - before.NumGC, GCPauseNS: after.PauseTotalNs - before.PauseTotalNs,
 		Before: deviceRpcBenchMemoryAt(&before), After: deviceRpcBenchMemoryAt(&after),
-		ProcessPeakRSSBytes: usageAfter.Maxrss,
+		ProcessPeakRSSBytes: int64(usageAfter.Maxrss),
 		GoVersion:           runtime.Version(), GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, GOMAXPROCS: runtime.GOMAXPROCS(0),
 	}
 	if runtime.GOOS != "darwin" {

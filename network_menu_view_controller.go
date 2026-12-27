@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -55,7 +55,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -73,6 +72,10 @@ const (
 	NetworkMenuErrorSignInRequired = ManageDevicesErrorSignInRequired
 	// the devices could not be read; a later opening reads again
 	NetworkMenuErrorLoadFailed = ManageDevicesErrorLoadFailed
+	// the network has more devices than the sdk keeps in one list, so the
+	// read refused them whole (ApiErrorKindListTooLong), and the devices shown
+	// before stay as they were; a later opening reads again
+	NetworkMenuErrorListTooLong = ManageDevicesErrorListTooLong
 )
 
 const (
@@ -191,16 +194,16 @@ const (
 )
 
 var (
-	networkMenuWindowsSpecPattern   = regexp.MustCompile(`\bwindows\b`)
-	networkMenuLinuxSpecPattern     = regexp.MustCompile(`\blinux\b`)
-	networkMenuAndroidSpecPattern   = regexp.MustCompile(`\bandroid\b`)
-	networkMenuIphoneSpecPattern    = regexp.MustCompile(`\biphone`)
-	networkMenuIpadSpecPattern      = regexp.MustCompile(`\bipad`)
-	networkMenuVisionSpecPattern    = regexp.MustCompile(`\b(apple vision|realitydevice)`)
-	networkMenuTvSpecPattern        = regexp.MustCompile(`\bapple ?tv`)
-	networkMenuMacSpecPattern       = regexp.MustCompile(`\b(macos|imac|macbook|mac ?mini|mac ?pro|mac ?studio|mac[0-9]|xserve)`)
-	networkMenuVersionSpecPattern   = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*\s+\S`)
-	networkMenuAppleWordSpecPattern = regexp.MustCompile(`\bapple\b`)
+	networkMenuWindowsSpecPattern   = &lazyRegexp{expression: `\bwindows\b`}
+	networkMenuLinuxSpecPattern     = &lazyRegexp{expression: `\blinux\b`}
+	networkMenuAndroidSpecPattern   = &lazyRegexp{expression: `\bandroid\b`}
+	networkMenuIphoneSpecPattern    = &lazyRegexp{expression: `\biphone`}
+	networkMenuIpadSpecPattern      = &lazyRegexp{expression: `\bipad`}
+	networkMenuVisionSpecPattern    = &lazyRegexp{expression: `\b(apple vision|realitydevice)`}
+	networkMenuTvSpecPattern        = &lazyRegexp{expression: `\bapple ?tv`}
+	networkMenuMacSpecPattern       = &lazyRegexp{expression: `\b(macos|imac|macbook|mac ?mini|mac ?pro|mac ?studio|mac[0-9]|xserve)`}
+	networkMenuVersionSpecPattern   = &lazyRegexp{expression: `^[0-9]+(\.[0-9]+)*\s+\S`}
+	networkMenuAppleWordSpecPattern = &lazyRegexp{expression: `\bapple\b`}
 )
 
 // One device of the network in the menu (DESIGN-UI D1, D2).
@@ -398,8 +401,19 @@ type NetworkMenuSnapshot struct {
 	ThreadWork      int
 	ThreadProblems  int
 	ThreadAmber     bool
+	// a SidecarLeftOpenKept* value: whether this device keeps folders with
+	// unsaved work, and how many, whatever ThreadsState says
+	KeptId    string
+	KeptCount int
+	// the one leave to say that nothing is left behind: the counts, the folders
+	// and the messages that wait for the person were read, and there is nothing
+	// (owner decision 1273)
+	NothingLeft bool
 	// Even an unchanged count can represent different work. Invalidate old clicks.
 	ThreadVersion int64
+	// The menu's rows for all of the above, in order: what a menu draws. Never
+	// nil.
+	Rows *NetworkMenuRowList
 	// the state's version: later for each change, its lists alone included
 	// (snapshot_versions.go)
 	Version int64
@@ -503,6 +517,17 @@ type networkMenuThreads struct {
 	problems  int
 	amber     bool
 	cursor    string
+	// a SidecarLeftOpenKept* value, and how many
+	keptId    string
+	keptCount int
+	// no message that a run would send waits for the person
+	noneHeld bool
+}
+
+// Whether nothing is left behind, as NetworkMenuSnapshot.NothingLeft.
+func (self networkMenuThreads) nothingLeft() bool {
+	return self.state == NetworkMenuThreadsReady && self.questions == 0 && self.work == 0 && self.problems == 0 &&
+		self.keptId == SidecarLeftOpenKeptNone && self.noneHeld
 }
 
 // Only display data crosses from storage. No pairing numbers or credentials.
@@ -912,7 +937,7 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		programsState, rows, programOverflowCount = programSection.readout()
 		programs.addAll(rows...)
 	}
-	return &NetworkMenuSnapshot{
+	snapshot := &NetworkMenuSnapshot{
 		ShowPairDevice:        storage.showPair,
 		ShowSyncStatus:        storage.showSync,
 		SyncHolder:            storage.holder,
@@ -934,8 +959,12 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		ThreadsState:          threads.state, ThreadVersion: threadVersion,
 		ThreadQuestions: threads.questions, ThreadWork: threads.work,
 		ThreadProblems: threads.problems, ThreadAmber: threads.amber,
+		KeptId: threads.keptId, KeptCount: threads.keptCount, NothingLeft: threads.nothingLeft(),
 		Version: int64(self.stateVersion),
 	}
+	snapshot.Rows = NewNetworkMenuRowList()
+	snapshot.Rows.addAll(networkMenuRowsOf(snapshot)...)
+	return snapshot
 }
 
 // Marks a change of the state for the publish loop. Callers hold stateLock.
@@ -1077,17 +1106,18 @@ func (self *NetworkMenuViewController) readDevices(readStartTime time.Time) {
 }
 
 // A signed-in desktop may restore the network credential first, before
-// opening a tunnel. Only a client on that same network names this device.
+// opening a tunnel. Only a client of that same person names this device: the
+// one another member of the team left here is not this sign-in's.
 func desktopClientId(byJwt string, localState *LocalState) (connect.Id, bool) {
 	if id, err := parseByJwtClientId(byJwt); err == nil {
 		return id, id != (connect.Id{})
 	}
-	network, ok := credentialNetworkId(byJwt)
+	person, ok := sidecarPersonOf(byJwt)
 	if !ok || localState == nil {
 		return connect.Id{}, false
 	}
 	clientJwt := localState.GetByClientJwt()
-	if clientNetwork, ok := credentialNetworkId(clientJwt); !ok || network != clientNetwork {
+	if client, ok := sidecarPersonOf(clientJwt); !ok || person != client {
 		return connect.Id{}, false
 	}
 	id, err := parseByJwtClientId(clientJwt)

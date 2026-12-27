@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Bind a T57 action to the enrolled controller's current private card.
 // An import name, an old review or a caller-supplied address grants nothing.

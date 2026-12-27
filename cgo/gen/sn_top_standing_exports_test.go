@@ -61,7 +61,7 @@ func TestSnTopStandingBindingsUseDeviceHandles(t *testing.T) {
 	var wrapper strings.Builder
 	g.hppCallable(&wrapper, add, controller)
 	for _, want := range []string{
-		"inline Sub SnTopStandingViewController::addStandingListener(SnTopStandingListener listener) const",
+		"URNETWORK_SDK_INLINE Sub SnTopStandingViewController::addStandingListener(SnTopStandingListener listener) const",
 		"&detail::retained_sn_top_standing, listener_fn.release()",
 		"delete static_cast<SnTopStandingListener*>(user_data)",
 	} {

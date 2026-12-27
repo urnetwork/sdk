@@ -38,9 +38,27 @@ func testing_newHostedRpcDevice(t *testing.T, ctx context.Context) *testingHoste
 
 	networkSpace, byJwt, err := testing_newNetworkSpace(t, ctx)
 	connect.AssertEqual(t, err, nil)
+	return testing_newHostedRpcDeviceInSpace(t, ctx, networkSpace, byJwt)
+}
+
+func testing_newHostedRpcDeviceInSpace(t *testing.T, ctx context.Context, networkSpace *NetworkSpace, byJwt string) *testingHostedRpcDevice {
+	t.Helper()
+	return testing_newHostedRpcDeviceWithSettings(t, ctx, networkSpace, byJwt, func(settings *DeviceLocalSettings) {})
+}
+
+func testing_newHostedRpcDeviceWithSettings(
+	t *testing.T,
+	ctx context.Context,
+	networkSpace *NetworkSpace,
+	byJwt string,
+	configure func(settings *DeviceLocalSettings),
+) *testingHostedRpcDevice {
+	t.Helper()
+
 	settings := testDeviceLocalSettingsRpc()
 	// the hosted listener replaces the localhost one
 	settings.EnableRpc = false
+	configure(settings)
 	instanceId := NewId()
 	deviceLocal, err := newDeviceLocalWithOverrides(
 		networkSpace, byJwt, "", "", "", instanceId, settings, connect.NewId(),
@@ -92,10 +110,16 @@ func (self *testingHostedRpcDevice) serveGeneration(deviceGeneration string) {
 // from the sync snapshot while writes resync.
 func (self *testingHostedRpcDevice) newRemote(t *testing.T) *DeviceRemote {
 	t.Helper()
+	return self.newRemoteWithSettings(t, func(settings *deviceRpcSettings) {})
+}
+
+func (self *testingHostedRpcDevice) newRemoteWithSettings(t *testing.T, configure func(settings *deviceRpcSettings)) *DeviceRemote {
+	t.Helper()
 
 	settings := defaultDeviceRpcSettings()
 	settings.DisableHostedIncompatible = true
 	settings.BrowserStateOnly = true
+	configure(settings)
 	dialer := NewPlatformDeviceRpcDialer(
 		"ws"+self.server.URL[len("http"):],
 		"synthetic-signed-proxy-id",

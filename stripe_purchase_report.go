@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Reporting a card payment (support inbox 7247): the Stripe half of the

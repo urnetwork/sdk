@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // post quantum identity: the exported surface for provider identity keys.
 // A provider identity is a peer with an established, identity-verified e2e
 // session (the session cipher completed its handshake and the peer proved

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Low-profile defaults follow one device target, independently of other
 // devices and the host process. Desktop and targetless callers keep legacy
 // process-default sizing.

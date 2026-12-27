@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Explicit local preference persistence is separate from authentication,
 // device construction, and transport teardown. It never owns native VPN intent.
 package sdk
@@ -260,12 +262,6 @@ func (self *DeviceLocal) ReconnectChecked(location *ConnectLocation) error {
 func (self *DeviceLocal) setConnectLocationChecked(location *ConnectLocation, rebuild bool) error {
 	location = cloneConnectLocation(location)
 	return self.setDestinationChecked(location, locationProviderSpecs(location), rebuild)
-}
-
-// Sync defers this operation's notification until its service lock is released.
-func (self *DeviceLocal) setConnectLocationCheckedDeferred(location *ConnectLocation, rebuild bool) (func(), error) {
-	location = cloneConnectLocation(location)
-	return self.setDestinationCheckedDeferred(location, locationProviderSpecs(location), rebuild)
 }
 
 // The existing location record stores one selector, never a list of custom

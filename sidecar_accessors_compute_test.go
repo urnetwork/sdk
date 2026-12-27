@@ -23,7 +23,7 @@ import (
 
 // The files CSURF-M11-01 creates or fills: the accessors' and hosts' and each area's shell.
 var testComputeSdkFiles = []string{
-	"sidecar_compute_host.go", "sidecar_harness.go", "sidecar_compute.go", "sidecar_models.go", "sidecar_plans.go", "sidecar_enclaves.go",
+	"sidecar_compute_host.go", "sidecar_connect_host.go", "sidecar_harness.go", "sidecar_compute.go", "sidecar_models.go", "sidecar_plans.go", "sidecar_enclaves.go",
 	"sidecar_ssh.go", "sidecar_agents.go", "sidecar_calendar.go", "sidecar_connections.go", "sidecar_listeners.go",
 	"sidecar_disclosures.go", "sidecar_auto_approvals.go", "sidecar_attached_runs.go",
 }

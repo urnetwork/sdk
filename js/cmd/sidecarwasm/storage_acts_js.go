@@ -39,9 +39,9 @@ import (
 
 // The acts' part, and the global's calls that carry the page's port and files.
 const (
-	pageStorageActsPartName   = "storage_acts"
-	pageStorageExportCallName = "storageExport"
-	pageStorageImportCallName = "storageImport"
+	pageStorageActsPartName  = "storage_acts"
+	pageFolderExportCallName = "storageExport"
+	pageFolderImportCallName = "storageImport"
 )
 
 // An export or an import runs in this browser already: a code this file adds to sidecarworker's and the core's.
@@ -91,8 +91,8 @@ func init() {
 			})
 		})
 	}
-	fileCall(pageStorageExportCallName, (*pageStorageActs).export)
-	fileCall(pageStorageImportCallName, (*pageStorageActs).importCheck)
+	fileCall(pageFolderExportCallName, (*pageStorageActs).export)
+	fileCall(pageFolderImportCallName, (*pageStorageActs).importCheck)
 }
 
 // What the acts ask of the network's Sidecar.
@@ -117,10 +117,12 @@ type pageStorageActs struct {
 	member func(write bool) (sidecar.Id, error)
 	// whether this browser waits for a store another device holds, which it may choose before any device admitted it
 	waiting func() bool
-	// the directory tar parts are staged in, opened for one export at a time
+	// the directory tar parts are staged in, the network's one for an export's parts, opened for one export at a time
 	staging func() (*opfsRoot, error)
-	cancel  context.CancelFunc
-	ctx     context.Context
+	// held by whichever export has that directory, storage_export_js.go's too
+	roomLock *sync.Mutex
+	cancel   context.CancelFunc
+	ctx      context.Context
 
 	// held through an export or an import, so one at a time reads the store
 	fileLock sync.Mutex
@@ -131,13 +133,13 @@ func startPageStorageActs(network *pageNetwork) (pageComponent, error) {
 	if network == nil || network.ctx == nil || network.local == nil || network.ephemeral || !network.memberDevice {
 		return nil, errPageView
 	}
-	stagingName := network.networkId.String() + ".export"
+	disk := newOpfsFs(sidecar.SidecarInstanceForMember(network.networkId, network.memberId), defaultOpfsSettings())
 	settings := defaultPageStorageFolderSettings()
 	ctx, cancel := context.WithCancel(network.ctx)
 	self := &pageStorageActs{
 		core: network.local, settings: settings, member: network.viewMember, waiting: network.awaitsStore,
 		staging: func() (*opfsRoot, error) {
-			root, err := pageStorageFs().OpenStorageRoot(stagingName)
+			root, err := disk.OpenStorageRoot(network.networkId.String() + pageStorageExportSuffix)
 			if err != nil {
 				return nil, err
 			}
@@ -148,7 +150,7 @@ func startPageStorageActs(network *pageNetwork) (pageComponent, error) {
 			}
 			return staging, nil
 		},
-		ctx: ctx, cancel: cancel,
+		roomLock: &network.exportRoomLock, ctx: ctx, cancel: cancel,
 	}
 	go connect.HandleError(func() {
 		self.fileLock.Lock()
@@ -157,6 +159,11 @@ func startPageStorageActs(network *pageNetwork) (pageComponent, error) {
 			// closed first: the staging directory may be the next page's by now
 			return
 		}
+		if !self.roomLock.TryLock() {
+			// an export has it, and cleared it as it began
+			return
+		}
+		defer self.roomLock.Unlock()
 		// a browser without these files has staged none
 		if staging, err := self.staging(); err == nil {
 			staging.Close()
@@ -216,6 +223,8 @@ func pageStorageCode(err error) string {
 		return sidecarworker.CodeUnverified
 	case errors.Is(err, errPageFolderEnded):
 		return sidecarworker.CodeCancelled
+	case errors.Is(err, errPageExportRunning):
+		return pageStorageCodeRunning
 	case !unanswered && errors.Is(err, context.Canceled):
 		return sidecarworker.CodeCancelled
 	case errors.Is(err, errPagePickedFiles):
@@ -307,7 +316,7 @@ func answerPageStore(core pageStoreJoiner, number string, decision string) error
 }
 
 // An export as the page shows it, once whole or as it goes.
-type pageStorageExportView struct {
+type pageFolderExportView struct {
 	Objects int64 `json:"objects"`
 	// What it holds, what this run wrote, and what the folder already held of it.
 	Bytes   int64 `json:"bytes,omitempty"`
@@ -350,8 +359,8 @@ func (self *pageStorageActs) export(ctx context.Context, raw []byte, files js.Va
 }
 
 // See export. The caller holds fileLock.
-func (self *pageStorageActs) exportTo(ctx context.Context, into string, value js.Value) (*pageStorageExportView, error) {
-	port, err := newPagePort(value)
+func (self *pageStorageActs) exportTo(ctx context.Context, into string, value js.Value) (*pageFolderExportView, error) {
+	port, err := newPageFolderPort(value)
 	if err != nil {
 		return nil, err
 	}
@@ -370,6 +379,10 @@ func (self *pageStorageActs) exportTo(ctx context.Context, into string, value js
 	var folder sidecar.StorageFolder = &pagePortFolder{ctx: ctx, port: port, settings: self.settings}
 	finish := func() error { return nil }
 	if into == pageStorageIntoParts {
+		if !self.roomLock.TryLock() {
+			return nil, errPageExportRunning
+		}
+		defer self.roomLock.Unlock()
 		staging, err := self.staging()
 		if err != nil {
 			return nil, err
@@ -390,7 +403,7 @@ func (self *pageStorageActs) exportTo(ctx context.Context, into string, value js
 		}
 		return nil, err
 	}
-	view := &pageStorageExportView{Written: result.WrittenByteCount, Kept: result.KeptByteCount}
+	view := &pageFolderExportView{Written: result.WrittenByteCount, Kept: result.KeptByteCount}
 	if result.Manifest != nil {
 		view.Objects = int64(min(result.Manifest.GetObjectCount(), uint64(1)<<62))
 	}
@@ -421,7 +434,7 @@ func (self *pageStorageActs) importCheck(ctx context.Context, raw []byte, files 
 }
 
 // A checked export as the page shows it.
-type pageStorageImportView struct {
+type pageFolderImportView struct {
 	Objects uint64 `json:"objects"`
 	Repos   int    `json:"repos"`
 	// When the export was made, in milliseconds.
@@ -429,7 +442,7 @@ type pageStorageImportView struct {
 }
 
 // See importCheck. The caller holds fileLock.
-func (self *pageStorageActs) importFrom(ctx context.Context, files js.Value) (*pageStorageImportView, error) {
+func (self *pageStorageActs) importFrom(ctx context.Context, files js.Value) (*pageFolderImportView, error) {
 	picked, err := newPagePickedFiles(ctx, files, self.settings)
 	if err != nil {
 		return nil, err
@@ -440,7 +453,7 @@ func (self *pageStorageActs) importFrom(ctx context.Context, files js.Value) (*p
 	}
 	defer offer.Reader.Close()
 	manifest := offer.Reader.Manifest()
-	return &pageStorageImportView{Objects: manifest.GetObjectCount(), Repos: len(manifest.GetRepos()), Time: manifest.GetTimeMs()}, nil
+	return &pageFolderImportView{Objects: manifest.GetObjectCount(), Repos: len(manifest.GetRepos()), Time: manifest.GetTimeMs()}, nil
 }
 
 // How this browser joins its network's store, as the page shows it: the stage, and each store that waits for the
@@ -470,8 +483,6 @@ func pageJoinViewOf(status *sidecar.StorageJoinStatus) *pageJoinView {
 
 // Whether the browser promised to keep this origin's storage under pressure.
 func pageStoragePersisted() bool {
-	persisted, err := awaitBrowserCall(func() js.Value {
-		return js.Global().Get("navigator").Get("storage").Call("persisted")
-	})
+	persisted, err := awaitBrowser(js.Global().Get("navigator").Get("storage"), "persisted")
 	return err == nil && persisted.Type() == js.TypeBoolean && persisted.Bool()
 }

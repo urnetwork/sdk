@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_remote_extender_always.go -- always use extenders through a remote
@@ -68,14 +70,26 @@ func (self *DeviceRemote) GetAlwaysUseExtenders() bool {
 	if self.state.AlwaysUseExtenders.IsSet {
 		return self.state.AlwaysUseExtenders.Value
 	}
-	deviceRemoteNewerNoArgGetterReadWithLock(
+	deviceRemoteUnreportedReadWithLock(
 		self,
 		"DeviceLocalRpc.GetAlwaysUseExtenders",
+		func() any {
+			return self.state.AlwaysUseExtenders.Get(self.lastKnownState.AlwaysUseExtenders.Get(false))
+		},
 		func(alwaysUseExtenders bool) func() {
 			self.lastKnownState.AlwaysUseExtenders.Set(alwaysUseExtenders)
 			return self.learnAlwaysUseExtendersWithLock(alwaysUseExtenders, deviceRemoteSettingReported)
 		},
 		nil,
+		// the extender panel shows it beside the status
+		func() {
+			deviceRemoteTellListeners(
+				self,
+				self.extenderStatusChangeListeners,
+				self.extenderStatusWithLock,
+				ExtenderStatusChangeListener.ExtenderStatusChanged,
+			)
+		},
 	)
 	return self.lastKnownState.AlwaysUseExtenders.Get(false)
 }

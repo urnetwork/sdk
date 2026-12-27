@@ -4,7 +4,7 @@
 // each sidecar's StorageFolder. The Worker holds the island, and the page, another origin, holds what the person picked,
 // so a sealed file crosses between them and nothing else does:
 //
-//	pagePort          one MessagePort to the page. The Worker posts {call, op, ...} and the page answers {call, ok, code,
+//	pageFolderPort    one MessagePort to the page. The Worker posts {call, op, ...} and the page answers {call, ok, code,
 //	                  value}; {cancel: true} from the page, or the act's end, ends every call
 //	pagePortFolder    the folder the person picked by showDirectoryPicker(), which the page writes, reads and lists for the
 //	                  Worker, so a killed export goes on where it stopped
@@ -66,7 +66,7 @@ func defaultPageStorageFolderSettings() *pageStorageFolderSettings {
 }
 
 // The Worker's end of one act's MessagePort.
-type pagePort struct {
+type pageFolderPort struct {
 	port      js.Value
 	onMessage js.Func
 	// closed once the page cancelled or the act ended
@@ -80,12 +80,12 @@ type pagePort struct {
 }
 
 // Takes the page's port, or errPageFolderRefused where value is none.
-func newPagePort(value js.Value) (*pagePort, error) {
+func newPageFolderPort(value js.Value) (*pageFolderPort, error) {
 	portType := js.Global().Get("MessagePort")
 	if value.Type() != js.TypeObject || portType.Type() != js.TypeFunction || !value.InstanceOf(portType) {
 		return nil, errPageFolderRefused
 	}
-	self := &pagePort{port: value, ended: make(chan struct{}), calls: map[int]chan js.Value{}}
+	self := &pageFolderPort{port: value, ended: make(chan struct{}), calls: map[int]chan js.Value{}}
 	self.onMessage = js.FuncOf(func(this js.Value, args []js.Value) any {
 		if 0 < len(args) {
 			self.receive(args[0].Get("data"))
@@ -97,7 +97,7 @@ func newPagePort(value js.Value) (*pagePort, error) {
 }
 
 // One message of the page's, on the event loop: never waits.
-func (self *pagePort) receive(message js.Value) {
+func (self *pageFolderPort) receive(message js.Value) {
 	if message.Type() != js.TypeObject {
 		return
 	}
@@ -119,12 +119,12 @@ func (self *pagePort) receive(message js.Value) {
 }
 
 // Ends every call, now and from here on.
-func (self *pagePort) end() {
+func (self *pageFolderPort) end() {
 	self.endedOnce.Do(func() { close(self.ended) })
 }
 
 // Whether the page cancelled, or the act ended.
-func (self *pagePort) hasEnded() bool {
+func (self *pageFolderPort) hasEnded() bool {
 	select {
 	case <-self.ended:
 		return true
@@ -134,7 +134,7 @@ func (self *pagePort) hasEnded() bool {
 }
 
 // Ends the act: the page hears that no call follows.
-func (self *pagePort) Close() {
+func (self *pageFolderPort) Close() {
 	self.end()
 	self.port.Set("onmessage", js.Null())
 	self.port.Call("close")
@@ -142,14 +142,14 @@ func (self *pagePort) Close() {
 }
 
 // Tells the page, which answers nothing.
-func (self *pagePort) tell(message map[string]any) {
+func (self *pageFolderPort) tell(message map[string]any) {
 	if !self.hasEnded() {
 		self.port.Call("postMessage", js.ValueOf(message))
 	}
 }
 
 // Asks the page for operation and waits for its answer's value, the values in transfer moving to the page with it.
-func (self *pagePort) call(ctx context.Context, operation string, fields map[string]any, transfer ...any) (js.Value, error) {
+func (self *pageFolderPort) call(ctx context.Context, operation string, fields map[string]any, transfer ...any) (js.Value, error) {
 	answers := make(chan js.Value, 1)
 	self.stateLock.Lock()
 	self.callCount += 1
@@ -165,7 +165,7 @@ func (self *pagePort) call(ctx context.Context, operation string, fields map[str
 	for name, value := range fields {
 		message[name] = value
 	}
-	if _, err := callBrowser(func() js.Value { return self.port.Call("postMessage", js.ValueOf(message), js.ValueOf(transfer)) }); err != nil {
+	if _, err := callBrowser(self.port, "postMessage", message, transfer); err != nil {
 		return js.Undefined(), err
 	}
 	select {
@@ -199,7 +199,7 @@ func pageFolderError(operation string, code js.Value) error {
 // The folder the person picked, which the page holds. Safe for concurrent use.
 type pagePortFolder struct {
 	ctx      context.Context
-	port     *pagePort
+	port     *pageFolderPort
 	settings *pageStorageFolderSettings
 }
 
@@ -313,7 +313,7 @@ const pageTarEndByteCount = 2 * 512
 // The tar parts of an export, made one at a time in staging. Safe for concurrent use.
 type pageTarParts struct {
 	ctx      context.Context
-	port     *pagePort
+	port     *pageFolderPort
 	settings *pageStorageFolderSettings
 	staging  *opfsRoot
 
@@ -332,7 +332,7 @@ type pageTarParts struct {
 var _ sidecar.StorageFolder = (*pageTarParts)(nil)
 
 // The parts of an export whose files are staged in staging, which holds nothing yet (clearPageStaging).
-func newPageTarParts(ctx context.Context, port *pagePort, staging *opfsRoot, settings *pageStorageFolderSettings) *pageTarParts {
+func newPageTarParts(ctx context.Context, port *pageFolderPort, staging *opfsRoot, settings *pageStorageFolderSettings) *pageTarParts {
 	return &pageTarParts{ctx: ctx, port: port, settings: settings, staging: staging}
 }
 
@@ -444,7 +444,7 @@ func (self *pageTarParts) saveWithLock(last bool) error {
 		return err
 	}
 	self.part = nil
-	file, err := self.staging.browserFile(self.partName)
+	file, err := self.staging.BrowserFile(self.partName)
 	if err != nil {
 		return err
 	}
@@ -585,9 +585,7 @@ func (self *pageBlobSeeker) Read(p []byte) (int, error) {
 		return 0, io.EOF
 	}
 	end := min(self.byteCount, self.offset+int64(len(p)))
-	buffer, err := awaitBrowserCall(func() js.Value {
-		return self.blob.Call("slice", float64(self.offset), float64(end)).Call("arrayBuffer")
-	})
+	buffer, err := awaitBrowser(self.blob.Call("slice", float64(self.offset), float64(end)), "arrayBuffer")
 	if err != nil {
 		return 0, err
 	}

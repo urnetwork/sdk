@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Go goroutine stack capture shared by the Android binding and host tests.
 // The buffer grows until runtime.Stack confirms that one complete snapshot fit.
 package sdk

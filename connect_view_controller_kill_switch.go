@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -68,8 +68,11 @@ func (self *ConnectViewController) GetKillSwitchNoticeVisible() bool {
 	return self.killSwitchNoticeVisibleWithLock()
 }
 
+// A system stop hides it: the kill switch holds nothing until the user
+// connects again, and the system stop notice says why the VPN is off
+// (connect_view_controller_system_stop.go).
 func (self *ConnectViewController) killSwitchNoticeVisibleWithLock() bool {
-	return KillSwitchNoticeVisible(self.killSwitch, self.connectionStatus)
+	return KillSwitchNoticeVisible(self.killSwitch && !self.systemStopped, self.connectionStatus)
 }
 
 func (self *ConnectViewController) AddKillSwitchNoticeListener(listener KillSwitchNoticeListener) Sub {
@@ -109,11 +112,8 @@ func (self *ConnectViewController) setRouteLocal(routeLocal bool, fromListener b
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if !fromListener && self.routeLocalHeard {
+		if !self.routeLocalRead.applies(fromListener) {
 			return
-		}
-		if fromListener {
-			self.routeLocalHeard = true
 		}
 		self.killSwitch = !routeLocal
 	}()

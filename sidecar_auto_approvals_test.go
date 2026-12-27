@@ -125,7 +125,7 @@ func (self *testAutoApprovalsChannel) call(ctx context.Context, method string, p
 	var reply any
 	switch method {
 	case sidecarControlMethodPair:
-		if confirmed || string(encoded) != `{"child_jwt":"synthetic approval settings pairing"}` {
+		if !confirmed || string(encoded) != `{"child_jwt":"synthetic approval settings pairing"}` {
 			return errors.New("the pairing sent unexpected parameters")
 		}
 		self.generation += 1
@@ -183,7 +183,7 @@ func TestAutoApprovalsReadsPairedRemoteSettings(t *testing.T) {
 	if data, err := approvals.Settings(); data != "" || !errors.Is(err, errSidecarAutoApprovalsUnpaired) || channel.calls.Load() != 0 {
 		t.Fatalf("settings before pairing answered %q, %v after %d control calls", data, err, channel.calls.Load())
 	}
-	if _, err := backend.pair(t.Context(), "synthetic approval settings pairing", ""); err != nil {
+	if _, err := backend.pair(t.Context(), "synthetic approval settings pairing"); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := approvals.Settings(); err != nil || data != `{"mode":"ask","disclosure_version":7,"acknowledged":true}` {
@@ -239,7 +239,7 @@ func TestAutoApprovalsRequiresPairingAfterLogout(t *testing.T) {
 	}
 	owner, backend := openTestAutoApprovalsRemote(t, channel)
 	approvals := owner.AutoApprovals()
-	if _, err := backend.pair(t.Context(), "synthetic approval settings pairing", ""); err != nil {
+	if _, err := backend.pair(t.Context(), "synthetic approval settings pairing"); err != nil {
 		t.Fatal(err)
 	}
 	taken, _ := backend.takeEvent(&sidecarControlEvent{
@@ -252,7 +252,7 @@ func TestAutoApprovalsRequiresPairingAfterLogout(t *testing.T) {
 	if data, err := approvals.Settings(); data != "" || !errors.Is(err, errSidecarAutoApprovalsUnpaired) || channel.calls.Load() != 1 {
 		t.Fatalf("settings after logout answered %q, %v after %d control calls", data, err, channel.calls.Load())
 	}
-	if _, err := backend.pair(t.Context(), "synthetic approval settings pairing", ""); err != nil {
+	if _, err := backend.pair(t.Context(), "synthetic approval settings pairing"); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := approvals.Settings(); err != nil || data != `{"mode":"ask","disclosure_version":7,"acknowledged":true}` || channel.calls.Load() != 3 {
@@ -301,7 +301,7 @@ func TestAutoApprovalsDiscardsHeldRemoteReply(t *testing.T) {
 		}
 		owner, backend := openTestAutoApprovalsRemote(t, channel)
 		t.Cleanup(releaseReply)
-		if _, err := backend.pair(t.Context(), "synthetic approval settings pairing", ""); err != nil {
+		if _, err := backend.pair(t.Context(), "synthetic approval settings pairing"); err != nil {
 			t.Fatal(err)
 		}
 		if taken, _ := backend.takeEvent(&sidecarControlEvent{

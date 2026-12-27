@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,25 +99,6 @@ func TestSidecarRecoveryEntryRefusesClosingProfileBeforeParsing(t *testing.T) {
 	}
 }
 
-type testSidecarRecoveryRemote struct {
-	sidecarBackend
-	calls atomic.Int64
-}
-
-func (self *testSidecarRecoveryRemote) call(context.Context, string, any, bool, any) error {
-	self.calls.Add(1)
-	return errors.New("a recovery submission must not reach control mode")
-}
-
-func TestSidecarRecoveryEntryNeverUsesRemoteControl(t *testing.T) {
-	remote := &testSidecarRecoveryRemote{}
-	app := &Sidecar{ctx: t.Context(), remote: remote}
-	reply := testSidecarRecover(t, app, testSidecarRecoveryInput(t, false))
-	if reply.Ok || reply.Code != SidecarCodeRecoveryLocalOnly || reply.Phase != "" || remote.calls.Load() != 0 {
-		t.Fatal("a remote-mode SDK did not refuse recovery without a control call")
-	}
-}
-
 func TestSidecarRecoveryEntryErasesAndRedactsAPanic(t *testing.T) {
 	input := testSidecarRecoveryInput(t, false)
 	defer clear(input)
@@ -191,6 +171,17 @@ func TestSidecarRecoveryEntryDoesNotDiscloseBindingExistence(t *testing.T) {
 		result := sidecarAppRecoveryResult(nil, err)
 		if result.Ok || result.Phase != "" || result.Code != SidecarCodeRecoveryCodeNotCurrent || result.MemberId != nil {
 			t.Fatal("a wrong recovery context exposed binding detail")
+		}
+	}
+}
+
+// A removed device is told so, and not to try again, by its own core and over a daemon.
+func TestSidecarRecoveryOnARemovedDeviceSaysSo(t *testing.T) {
+	pending := &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryPending, StatementId: make([]byte, 32)}
+	overDaemon := sidecarRemoteKnown(&sidecarControlError{Message: sidecar.ErrSidecarRevoked.Error()}, sidecarRecoveryDaemonErrs...)
+	for _, err := range []error{sidecar.ErrSidecarRevoked, overDaemon} {
+		if result := sidecarAppRecoveryResult(pending, err); result.Ok || result.Code != SidecarCodeRecoveryRemoved {
+			t.Fatalf("a removed device: %+v", result)
 		}
 	}
 }

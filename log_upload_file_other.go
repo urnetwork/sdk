@@ -1,4 +1,4 @@
-//go:build !darwin && !linux && !android && !ios && !windows
+//go:build !darwin && !linux && !android && !ios && !windows && !sidecar_page
 
 package sdk
 

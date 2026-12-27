@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // SidecarMail's send capability (§18.5's Send capability, D-SDK-31, owner decision 125, §14.5, FS-123; SDK-M9-01):
 // CheckSend runs as the person composes, and GetSendResult and the mail_send event follow the send, from the outbox
@@ -88,6 +88,11 @@ const (
 	// TL4 without the person's allowance for the domain, or below the MX host's pin (§14.4).
 	SidecarSendOutcomeTlsRefused = "tls_refused"
 	SidecarSendOutcomeFailed     = "failed"
+	// A person took it back while it waited: never sent.
+	SidecarSendOutcomeCancelled = "cancelled"
+	// The MX got the whole message and its answer never came: it may have arrived or not. An end, since sending it again
+	// could deliver it twice, which only the person can decide.
+	SidecarSendOutcomeUnconfirmed = "unconfirmed"
 	// A kind this sdk does not know, which claims nothing: neither delivery nor failure.
 	SidecarSendOutcomeUnknown = "unknown"
 )
@@ -111,16 +116,18 @@ type SidecarSendDomain struct {
 	// CheckSend: BDAT's proofs, or a DATA send's parts at the proving host's measured rate, plus through an outbox the
 	// wait for a prover host, in milliseconds.
 	ExpectedDelayMillis int64 `json:"expected_delay_millis,omitempty"`
+	// About what this device uploads to send the message, in whole MB; 0 for not known, or where another device sends
+	// it: CheckSend, and a result's queued.
+	UploadByteCount int64 `json:"upload_byte_count,omitempty"`
 	// GetSendResult: sent, queued, deferred, too_large, refused, tls_refused or failed.
 	Outcome string `json:"outcome,omitempty"`
 	// GetSendResult, deferred: how long the queue holds the message from the result's write, in milliseconds.
 	RetryAfterMillis int64 `json:"retry_after_millis,omitempty"`
 	// GetSendResult, deferred: when it is tried again, in unix milliseconds.
 	RetryAtMillis int64 `json:"retry_at_millis,omitempty"`
-	// GetSendResult, deferred by a daily limit the network has used up: the limit's §20.4 key and its number, for an
-	// app that words the line in the person's language. Copy names them in English.
-	LimitKey   string `json:"limit_key,omitempty"`
-	LimitCount int64  `json:"limit_count,omitempty"`
+	// GetSendResult, deferred at a limit of the plan, a daily one that is used up among them: which, and what helps; nil
+	// for any other wait. Copy names a daily one in English.
+	Limit *SidecarLimitText `json:"limit,omitempty"`
 	// GetSendResult, refused: the MX's reply code, such as 550; 0 where it gave none.
 	ReplyCode int32 `json:"reply_code,omitempty"`
 	// GetSendResult: the TLS level the send reached, 1 to 4 for §14.4's TL1 to TL4; 0 for none.
@@ -267,6 +274,7 @@ func sidecarSendCheckDomainsOf(check *sidecar.SmtpSendCheck) *SidecarSendDomainL
 			CapByteCount:        sidecarSendByteCountOf(domainCheck.CapByteCount),
 			Prediction:          sidecarSendPredictionOf(domainCheck.Prediction),
 			ExpectedDelayMillis: max(domainCheck.ExpectedDelay.Milliseconds(), 0),
+			UploadByteCount:     sidecarSendByteCountOf(domainCheck.UploadByteCount),
 		}
 		domain.Copy = sidecarSendCheckCopy(domain)
 		list.Add(domain)
@@ -292,6 +300,8 @@ func sidecarSendResultDomainsOf(result *sidecar.SmtpSendResult, now time.Time) *
 		case SidecarSendOutcomeTooLarge:
 			domain.ByteCount = sidecarSendByteCountOf(outcome.ByteCount)
 			domain.CapByteCount = sidecarSendByteCountOf(outcome.CapByteCount)
+		case SidecarSendOutcomeQueued:
+			domain.UploadByteCount = sidecarSendByteCountOf(outcome.UploadByteCount)
 		case SidecarSendOutcomeDeferred:
 			// retry_after_ms counts from the result's write; with no write time, from this read, the nearest known
 			retryAfter := max(outcome.RetryAfter, 0)
@@ -301,6 +311,15 @@ func sidecarSendResultDomainsOf(result *sidecar.SmtpSendResult, now time.Time) *
 			}
 			domain.RetryAfterMillis = retryAfter.Milliseconds()
 			domain.RetryAtMillis = from.Add(retryAfter).UnixMilli()
+			limit := outcome.Limit
+			if limit == nil {
+				limit = sidecarSendDayLimitOf(outcome.DayLimit)
+			}
+			if limit != nil {
+				waiting := *limit
+				waiting.RetryAfterMs = uint32(min(max(domain.RetryAtMillis-now.UnixMilli(), 0), math.MaxUint32))
+				domain.Limit = sidecarLimitTextOf(&waiting, now)
+			}
 		case SidecarSendOutcomeRefused:
 			domain.ReplyCode = int32(min(outcome.ReplyCode, math.MaxInt32))
 		case SidecarSendOutcomeSent:
@@ -310,7 +329,6 @@ func sidecarSendResultDomainsOf(result *sidecar.SmtpSendResult, now time.Time) *
 		if domain.Outcome == SidecarSendOutcomeDeferred {
 			if limitCopy := sidecarSendDayLimitCopy(outcome.DayLimit); limitCopy != "" {
 				domain.Copy = limitCopy + " " + domain.Copy
-				domain.LimitKey, domain.LimitCount = outcome.DayLimit.Key, outcome.DayLimit.Count
 			}
 		}
 		list.Add(domain)
@@ -358,6 +376,10 @@ func sidecarSendOutcomeOf(kind sidecar.SmtpOutcomeKind) string {
 		return SidecarSendOutcomeTlsRefused
 	case sidecar.SmtpOutcomeFailed:
 		return SidecarSendOutcomeFailed
+	case sidecar.SmtpOutcomeCancelled:
+		return SidecarSendOutcomeCancelled
+	case sidecar.SmtpOutcomeUnconfirmed:
+		return SidecarSendOutcomeUnconfirmed
 	}
 	return SidecarSendOutcomeUnknown
 }
@@ -411,7 +433,7 @@ func sidecarSendTooLargeCopy(domain *SidecarSendDomain) string {
 func sidecarSendResultCopy(domain *SidecarSendDomain, now time.Time) string {
 	switch domain.Outcome {
 	case SidecarSendOutcomeQueued:
-		return "Waiting for one of your computers to send it."
+		return "Waiting for another of your devices to send it."
 	case SidecarSendOutcomeDeferred:
 		return fmt.Sprintf("Sending again at %s.", sidecarSendTimeCopy(time.UnixMilli(domain.RetryAtMillis), now))
 	case SidecarSendOutcomeTooLarge:
@@ -426,17 +448,29 @@ func sidecarSendResultCopy(domain *SidecarSendDomain, now time.Time) string {
 		return fmt.Sprintf("Didn't send to %s: its mail server can't be authenticated, so an active URnetwork edge could read the message.", domain.Domain)
 	case SidecarSendOutcomeFailed:
 		return fmt.Sprintf("Couldn't send to %s.", domain.Domain)
+	case SidecarSendOutcomeCancelled:
+		return "Canceled. It wasn't sent."
+	case SidecarSendOutcomeUnconfirmed:
+		return fmt.Sprintf("We can't tell whether %s took this mail. Check with the recipient before you send it again: it could arrive twice.", domain.Domain)
 	}
 	return ""
 }
 
-// Why a message waits for the next day, ahead of deferred's line: the daily limit the network has used up, in the
-// words every limit is told in (sidecar.LimitSentence). None for no limit, or one this sdk does not know.
-func sidecarSendDayLimitCopy(limit *sidecar.SmtpDayLimit) string {
+// The daily limit the network has used up, as every limit is told. Nil for none, or one this sdk does not know.
+func sidecarSendDayLimitOf(limit *sidecar.SmtpDayLimit) *sidecar.QuotaRefusal {
 	if limit == nil || limit.Count <= 0 || !sidecar.LimitKeyKnown(limit.Key) {
-		return ""
+		return nil
 	}
-	return sidecar.LimitSentence(&sidecar.QuotaRefusal{LimitKey: limit.Key, Limit: limit.Count, Used: limit.Count})
+	return &sidecar.QuotaRefusal{LimitKey: limit.Key, Limit: limit.Count, Used: limit.Count}
+}
+
+// Why a message waits for the next day, ahead of deferred's line, in the words every limit is told in
+// (sidecar.LimitSentence). None for no limit, or one this sdk does not know.
+func sidecarSendDayLimitCopy(limit *sidecar.SmtpDayLimit) string {
+	if refusal := sidecarSendDayLimitOf(limit); refusal != nil {
+		return sidecar.LimitSentence(refusal)
+	}
+	return ""
 }
 
 // The size and the cap as a person reads them (the file's comment): the cap rounded down and the size up.
@@ -519,7 +553,9 @@ func (self *sidecarMailCoreBackend) sendResult(ctx context.Context, sendId sidec
 // draft as the core's MailSendArgs: its body as the text, its lists the draft's own copies. A person's own act in the
 // app, so no run and no agent (§16.6's spend step 1).
 func sidecarMailSendArgsOf(draft *SidecarDraft) *sidecar.MailSendArgs {
-	args := &sidecar.MailSendArgs{From: draft.From, Subject: draft.Subject, Text: draft.Body}
+	args := &sidecar.MailSendArgs{
+		From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject, DraftId: draft.filesId(), Files: draft.files,
+	}
 	if draft.To != nil {
 		args.To = draft.To.getAll()
 	}
@@ -528,6 +564,9 @@ func sidecarMailSendArgsOf(draft *SidecarDraft) *sidecar.MailSendArgs {
 	}
 	if draft.Bcc != nil {
 		args.Bcc = draft.Bcc.getAll()
+	}
+	if draft.References != nil {
+		args.References = draft.References.getAll()
 	}
 	return args
 }
@@ -543,18 +582,27 @@ const (
 // mail.check_send's and mail.send's params, as the daemon reads them strictly (sidecar.DaemonMailDraftParams): the
 // draft's fields, its body as the text, and the pairing's network.
 type sidecarControlMailDraftParams struct {
-	Network string   `json:"network,omitempty"`
-	From    string   `json:"from"`
-	To      []string `json:"to,omitempty"`
-	Cc      []string `json:"cc,omitempty"`
-	Bcc     []string `json:"bcc,omitempty"`
-	Subject string   `json:"subject,omitempty"`
-	Text    string   `json:"text,omitempty"`
+	Network      string   `json:"network,omitempty"`
+	From         string   `json:"from"`
+	To           []string `json:"to,omitempty"`
+	Cc           []string `json:"cc,omitempty"`
+	Bcc          []string `json:"bcc,omitempty"`
+	Subject      string   `json:"subject,omitempty"`
+	Text         string   `json:"text,omitempty"`
+	InReplyTo    string   `json:"in_reply_to,omitempty"`
+	References   []string `json:"references,omitempty"`
+	ReplySubject string   `json:"reply_subject,omitempty"`
+
+	DraftId *sidecar.Id              `json:"draft_id,omitempty"`
+	Files   []*sidecar.MailDraftFile `json:"files,omitempty"`
 }
 
 // The params of draft on network.
 func sidecarControlMailDraftOf(network string, draft *SidecarDraft) *sidecarControlMailDraftParams {
-	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Subject: draft.Subject, Text: draft.Body}
+	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject}
+	if draftId := draft.filesId(); 0 < len(draft.files) {
+		params.DraftId, params.Files = &draftId, draft.files
+	}
 	if draft.To != nil {
 		params.To = draft.To.getAll()
 	}
@@ -563,6 +611,9 @@ func sidecarControlMailDraftOf(network string, draft *SidecarDraft) *sidecarCont
 	}
 	if draft.Bcc != nil {
 		params.Bcc = draft.Bcc.getAll()
+	}
+	if draft.References != nil {
+		params.References = draft.References.getAll()
 	}
 	return params
 }
@@ -585,6 +636,7 @@ type sidecarControlMailDomainCheck struct {
 	ByteCount           uint64 `json:"byte_count"`
 	CapByteCount        uint64 `json:"cap_byte_count"`
 	ExpectedDelayMillis int64  `json:"expected_delay_ms"`
+	UploadByteCount     uint64 `json:"upload_byte_count,omitempty"`
 	Prediction          uint32 `json:"prediction"`
 }
 
@@ -596,12 +648,13 @@ func (self *sidecarControlMailSendCheckReply) smtpSendCheck() *sidecar.SmtpSendC
 			continue
 		}
 		check.Domains = append(check.Domains, &sidecar.SmtpDomainCheck{
-			Domain:        domain.Domain,
-			Mode:          sidecar.SmtpMode(domain.Mode),
-			ByteCount:     domain.ByteCount,
-			CapByteCount:  domain.CapByteCount,
-			ExpectedDelay: sidecarControlMillisDuration(domain.ExpectedDelayMillis),
-			Prediction:    sidecar.SmtpCheckPrediction(domain.Prediction),
+			Domain:          domain.Domain,
+			Mode:            sidecar.SmtpMode(domain.Mode),
+			ByteCount:       domain.ByteCount,
+			CapByteCount:    domain.CapByteCount,
+			ExpectedDelay:   sidecarControlMillisDuration(domain.ExpectedDelayMillis),
+			UploadByteCount: domain.UploadByteCount,
+			Prediction:      sidecar.SmtpCheckPrediction(domain.Prediction),
 		})
 	}
 	return check
@@ -623,7 +676,9 @@ type sidecarControlMailDomainOutcome struct {
 	RetryAfterMillis int64  `json:"retry_after_ms"`
 	UpdateTimeMillis int64  `json:"update_time_ms"`
 	TlsLevel         uint32 `json:"tls_level"`
-	// absent from a daemon that predates it, and where no limit holds the message
+	UploadByteCount  uint64 `json:"upload_byte_count,omitempty"`
+	// the limit of the plan the send met, and a daily one that is used up, both absent where none holds the message
+	Limit    *sidecar.QuotaRefusal `json:"limit,omitempty"`
 	DayLimit *sidecar.SmtpDayLimit `json:"day_limit"`
 }
 
@@ -635,15 +690,17 @@ func (self *sidecarControlMailSendResultReply) smtpSendResult() *sidecar.SmtpSen
 			continue
 		}
 		outcome := &sidecar.SmtpDomainOutcome{
-			Domain:       domain.Domain,
-			Mode:         sidecar.SmtpMode(domain.Mode),
-			ByteCount:    domain.ByteCount,
-			CapByteCount: domain.CapByteCount,
-			Outcome:      sidecar.SmtpOutcomeKind(domain.Outcome),
-			ReplyCode:    domain.ReplyCode,
-			RetryAfter:   sidecarControlMillisDuration(domain.RetryAfterMillis),
-			TlsLevel:     sidecar.SmtpTlsLevel(domain.TlsLevel),
-			DayLimit:     domain.DayLimit,
+			Domain:          domain.Domain,
+			Mode:            sidecar.SmtpMode(domain.Mode),
+			ByteCount:       domain.ByteCount,
+			CapByteCount:    domain.CapByteCount,
+			Outcome:         sidecar.SmtpOutcomeKind(domain.Outcome),
+			ReplyCode:       domain.ReplyCode,
+			RetryAfter:      sidecarControlMillisDuration(domain.RetryAfterMillis),
+			TlsLevel:        sidecar.SmtpTlsLevel(domain.TlsLevel),
+			UploadByteCount: domain.UploadByteCount,
+			Limit:           domain.Limit,
+			DayLimit:        domain.DayLimit,
 		}
 		if 0 < domain.UpdateTimeMillis {
 			outcome.UpdateTime = time.UnixMilli(domain.UpdateTimeMillis)
@@ -664,8 +721,9 @@ type sidecarControlMailSendReply struct {
 
 // One recipient's outcome of a send (sidecar.DaemonMailSendRecipient).
 type sidecarControlMailSendRecipient struct {
-	Address string `json:"address"`
-	Outcome string `json:"outcome"`
+	Address string                `json:"address"`
+	Outcome string                `json:"outcome"`
+	Limit   *sidecar.QuotaRefusal `json:"limit,omitempty"`
 }
 
 // millis as a duration: none below 1 ms, and the longest a duration holds past it.

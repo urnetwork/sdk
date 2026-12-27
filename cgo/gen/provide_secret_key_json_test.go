@@ -68,8 +68,8 @@ func TestProvideSecretKeyBindingEmitsSpecializedSerde(t *testing.T) {
 	for _, required := range []string{
 		"struct ProvideSecretKey {\n\tint64_t provide_mode{};\n\tstd::string provide_secret_key{};\n};",
 		"using ProvideSecretKeyList = std::vector<ProvideSecretKey>;",
-		"inline void to_json(nlohmann::json& j, const ProvideSecretKey& v) {",
-		"inline void from_json(const nlohmann::json& j, ProvideSecretKey& v) {",
+		"URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const ProvideSecretKey& v) {",
+		"URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, ProvideSecretKey& v) {",
 		"detail::provideSecretKeyIsUtf8(v.provide_secret_key)",
 		"j[\"provide_secret_key_base64\"] = detail::encodeProvideSecretKeyBase64(v.provide_secret_key);",
 		"next.provide_secret_key = detail::decodeProvideSecretKeyBase64(it->get<std::string>());",
@@ -122,8 +122,8 @@ func TestProvideSecretKeyBindingLeavesOtherSerdeUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, signature := range []string{
-		"inline void to_json(nlohmann::json& j, const ProxyConfig& v) {\n",
-		"inline void from_json(const nlohmann::json& j, ProxyConfig& v) {\n",
+		"URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const ProxyConfig& v) {\n",
+		"URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, ProxyConfig& v) {\n",
 	} {
 		_, original, found := strings.Cut(before.String(), signature)
 		body, _, ended := strings.Cut(original, "\n}\n")

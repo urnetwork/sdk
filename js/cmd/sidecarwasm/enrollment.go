@@ -58,6 +58,11 @@ func (self *pageNetwork) enroll(ctx context.Context, code string) error {
 		if err != nil {
 			return nil, sidecar.ErrSidecarApiReply
 		}
+		// The frame asked the same of a client it minted, but another tab's comes sealed through it, and this database is
+		// one person's.
+		if memberId, ok := sidecar.SidecarTokenMemberId(token.String()); !self.ephemeral && (!ok || memberId != self.memberId) {
+			return nil, sidecar.ErrSidecarOtherMember
+		}
 		marked := func(key string) bool {
 			value := reply.Get(key)
 			return value.Type() == js.TypeBoolean && value.Bool()
@@ -69,10 +74,36 @@ func (self *pageNetwork) enroll(ctx context.Context, code string) error {
 	})
 }
 
-// The stores a waiting browser may join, where this leg reaches any (storage_engines_js.go); nil on the HTTP leg.
+// Tells the core when the browser is online again, which the Worker hears for itself, until the Worker ends.
+func (self *pageNetwork) followConnection() {
+	worker := js.Global()
+	if worker.Get("addEventListener").Type() != js.TypeFunction {
+		return
+	}
+	online := js.FuncOf(func(js.Value, []js.Value) any {
+		go self.local.ConnectionReturned()
+		return nil
+	})
+	worker.Call("addEventListener", "online", online)
+	go func() {
+		<-self.ctx.Done()
+		worker.Call("removeEventListener", "online", online)
+		online.Release()
+	}()
+}
+
+// Whether the server told this browser's core that its network was deleted.
+func (self *pageNetwork) isDeleted() bool {
+	if self.local.Status().Reason == sidecar.SidecarReasonNetworkDeleted {
+		self.deleted.Store(true)
+	}
+	return self.deleted.Load()
+}
+
+// The stores a waiting browser may join, where this leg reaches any (store_waiting_js.go); nil on the HTTP leg.
 var pageWaitingStores func(network *pageNetwork) []*sidecarworker.AdmissionStore
 
-// Whether a waiting browser can hold no island of its own (storage_engines_js.go); nil on the HTTP leg, which holds none.
+// Whether a waiting browser can hold no island of its own (store_waiting_js.go); nil on the HTTP leg, which holds none.
 var pageKeepsNoIsland func(network *pageNetwork) bool
 
 // What a waiting browser shows beside its number: the stores it may join, and that it can hold none itself.
@@ -105,13 +136,22 @@ func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 		view.RequestedMode = sidecar.BrowserAdmissionPage
 	}
 	switch {
+	case self.memberDevice && self.isDeleted():
+		view.State = "deleted"
+		return view
 	case status.State == sidecar.SidecarStateRevoked, status.State == sidecar.SidecarStateLocked:
 		view.State = string(status.State)
 		return view
 	case self.local.NetworkId() == nil, status.State == sidecar.SidecarStateUnenrolled && status.Reason != "":
+		// the browser still holds what it had, where the network ended here while it was away
+		view.Expired = self.local.NetworkId() != nil && status.Reason == sidecar.SidecarReasonExpired
 		return view
 	}
 	view.State = "waiting"
+	// a browser that only reads for its person starts nothing
+	if self.memberDevice && !self.ephemeral {
+		view.NetworkStart = string(self.local.NetworkStart())
+	}
 	if identity := self.local.Identity(); identity != nil {
 		view.SidecarId = identity.SidecarId.String()
 		if number, err := self.local.SafetyNumber(); err == nil {

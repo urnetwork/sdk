@@ -69,6 +69,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -359,8 +360,8 @@ func (self *SidecarConnections) UseHere(label string, listener SidecarConnectLis
 func (self *SidecarConnections) Replace(label string, listener SidecarConnectListener) error {
 	return traceWithError(func() error {
 		if remote := self.remote(); remote != nil {
-			return self.signInRemote(remote, sidecar.DaemonMethodConnectionsReplace, &sidecar.DaemonConnectionLabelParams{
-				Network: sidecarSupportNetwork(remote), Label: label}, listener)
+			return self.signInRemote(remote, sidecar.DaemonMethodConnectionsConnect, &sidecar.DaemonConnectionConnectParams{
+				Network: sidecarSupportNetwork(remote), Purpose: sidecar.ConnectPurposeReplace, Label: label}, listener)
 		}
 		local, host, err := self.signIn()
 		if err != nil {
@@ -395,8 +396,16 @@ func (self *SidecarConnections) Replace(label string, listener SidecarConnectLis
 func (self *SidecarConnections) ToReplace() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		if remote := self.remote(); remote != nil {
-			return readRemoteSidecarConnections[*sidecar.ConnectionReplaceOffer](self.ctx(), remote, sidecar.DaemonMethodConnectionsReplaceLs,
-				&sidecar.DaemonConnectionsParams{Network: sidecarSupportNetwork(remote)})
+			views, err := sidecarConnectionReplacesListed(self.ctx(), remote)
+			if err != nil {
+				return "", err
+			}
+			offers := make([]*sidecar.ConnectionReplaceOffer, 0, len(views))
+			for _, view := range views {
+				offers = append(offers, sidecarConnectionOfferOf(view))
+			}
+			data, err := json.Marshal(offers)
+			return string(data), err
 		}
 		local, err := self.local()
 		if err != nil {
@@ -415,12 +424,51 @@ func (self *SidecarConnections) ToReplace() (string, error) {
 	})
 }
 
+// The connections among what a daemon says a removed device could still sign in to; its calendars are the page's alone.
+func sidecarConnectionReplacesListed(ctx context.Context, remote sidecarBackend) ([]*sidecar.ConnectionReplaceView, error) {
+	views := []*sidecar.ConnectionReplaceView{}
+	refusal, err := sidecarConnectionsCallInto(ctx, remote, sidecar.DaemonMethodConnectionsReplaceLs,
+		&sidecar.DaemonConnectionsParams{Network: sidecarSupportNetwork(remote)}, false, &views)
+	if err != nil {
+		return nil, err
+	}
+	if refusal != nil {
+		return nil, sidecarConnectionsRefused(refusal)
+	}
+	return slices.DeleteFunc(views, func(view *sidecar.ConnectionReplaceView) bool {
+		return view == nil || view.Kind != sidecar.ReplaceKindConnection
+	}), nil
+}
+
+// view as the core in process offers it.
+func sidecarConnectionOfferOf(view *sidecar.ConnectionReplaceView) *sidecar.ConnectionReplaceOffer {
+	offer := &sidecar.ConnectionReplaceOffer{
+		ConnectionToReplace: sidecar.ConnectionToReplace{
+			RepoId: view.RepoId, Label: view.Label, Service: view.Service, Account: view.Account, Reason: sidecar.ConnectionReplaceReason(view.Reason),
+		},
+		SidecarId: view.SidecarId, Compromise: view.Compromise, AtMs: view.AtMs, Renewed: view.Renewed, KeepsOld: view.KeepsOld,
+		ServiceName: view.ServiceName, Here: view.Here,
+	}
+	if view.Page != "" {
+		offer.Pages = []*sidecar.ServiceRevocationPage{{Url: view.Page}}
+	}
+	return offer
+}
+
 // The person's answer that the connection labeled label need not be replaced (see the file header).
 func (self *SidecarConnections) DismissReplace(label string) error {
 	return traceWithError(func() error {
 		if remote := self.remote(); remote != nil {
+			views, err := sidecarConnectionReplacesListed(self.ctx(), remote)
+			if err != nil {
+				return err
+			}
+			index := slices.IndexFunc(views, func(view *sidecar.ConnectionReplaceView) bool { return view.Label == label })
+			if index < 0 {
+				return sidecar.ErrConnectionNotFound
+			}
 			return actRemoteSidecarConnections(self.ctx(), remote, sidecar.DaemonMethodConnectionsReplaceDismiss,
-				&sidecar.DaemonConnectionLabelParams{Network: sidecarSupportNetwork(remote), Label: label}, &sidecar.DaemonConnectionDismissed{})
+				&sidecar.DaemonConnectionReplaceDismissParams{Network: sidecarSupportNetwork(remote), RepoId: views[index].RepoId}, &struct{}{})
 		}
 		local, err := self.local()
 		if err != nil {
@@ -627,7 +675,7 @@ func (self *SidecarConnections) LeavePlan() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		plan := &sidecar.ConnectionLeavePlan{}
 		if remote := self.remote(); remote != nil {
-			if refusal, err := sidecarConnectionsCall(self.ctx(), remote, sidecar.DaemonMethodConnectionsLeavePlan,
+			if refusal, err := sidecarConnectionsCallInto(self.ctx(), remote, sidecar.DaemonMethodConnectionsLeavePlan,
 				&sidecar.DaemonConnectionsParams{Network: sidecarSupportNetwork(remote)}, false, plan); err != nil {
 				return "", err
 			} else if refusal != nil {
@@ -726,11 +774,11 @@ func (self *sidecarConnectionsRefusalError) Unwrap() error {
 }
 
 // One connections method through remote: a refusal's reply, else the answer into result.
-func sidecarConnectionsCall(ctx context.Context, remote sidecarBackend, method string, params any, confirmed bool, result any) (*sidecar.DaemonConnectionRefusalReply, error) {
+func sidecarConnectionsCallInto(ctx context.Context, remote sidecarBackend, method string, params any, confirmed bool, result any) (*sidecar.DaemonConnectionRefusalReply, error) {
 	return sidecarConnectionsCallBy(ctx, remote.call, method, params, confirmed, result)
 }
 
-// sidecarConnectionsCall by call, a session's.
+// sidecarConnectionsCallInto by call, a session's.
 func sidecarConnectionsCallBy(ctx context.Context, call sidecarControlCall, method string, params any, confirmed bool, result any) (*sidecar.DaemonConnectionRefusalReply, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -761,7 +809,7 @@ func (self *SidecarConnections) Answer(requestId string, answerJson string) erro
 			return errSidecarConnectRequest
 		}
 		if remote := self.remote(); remote != nil {
-			refusal, err := sidecarConnectionsCall(self.ctx(), remote, sidecar.DaemonMethodConnectionsAnswer, &sidecar.DaemonConnectionAnswerParams{
+			refusal, err := sidecarConnectionsCallInto(self.ctx(), remote, sidecar.DaemonMethodConnectionsAnswer, &sidecar.DaemonConnectionAnswerParams{
 				Network: sidecarSupportNetwork(remote), RequestId: requestId, Answer: *answer}, true, &sidecar.DaemonConnectionAnswered{})
 			switch {
 			case err != nil:

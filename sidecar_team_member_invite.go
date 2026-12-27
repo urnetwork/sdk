@@ -24,9 +24,6 @@ import (
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
-// An admitted invitation, or an IdP's removal, may have taken effect though no answer says so.
-const sidecarTeamCodeAmbiguous = "ambiguous"
-
 // The complete request sent to the invite route.
 type sidecarTeamInviteRequest struct {
 	Email      string `json:"email"`
@@ -97,7 +94,19 @@ func (self *SidecarTeam) InviteForMemberWithApi(api *Api, expectedMemberId strin
 	if err != nil {
 		return refuseTeamMemberInvite(sidecarTeamRequestRefusal("the invite request could not be encoded"))
 	}
-	return scope.sendInvite(ctx, body)
+	// before anything is sent: a device that could let nobody in invites nobody
+	inviter, err := self.core.inviter(ctx)
+	if err != nil {
+		return refuseTeamMemberInvite(self.inviterRefusal(err))
+	}
+	return scope.sendInvite(ctx, body, func(answer *sidecarTeamInviteAnswer) *sidecarTeamInviteAnswer {
+		link, refusal := self.inviteLink(ctx, inviter, answer.Invite, request.Email, request.Role, time.UnixMilli(answer.ExpireMillis))
+		if refusal != nil {
+			return &sidecarTeamInviteAnswer{sidecarTeamRefusal: *refusal}
+		}
+		answer.Invite, answer.Fragment = link, true
+		return answer
+	})
 }
 
 // Only the signed roles that may administer Team membership can invite.
@@ -139,8 +148,9 @@ func (self *sidecarTeamMemberRead) settledRefusal(ctx context.Context, ended *ne
 	}
 }
 
-// Uses a per-call transport and lets the connected attempt check the complete scope.
-func (self *sidecarTeamMemberRead) sendInvite(ctx context.Context, body []byte) (string, error) {
+// Uses a per-call transport and lets the connected attempt check the complete scope. linked turns a receipt's bearer
+// into the invite the person is given.
+func (self *sidecarTeamMemberRead) sendInvite(ctx context.Context, body []byte, linked func(answer *sidecarTeamInviteAnswer) *sidecarTeamInviteAnswer) (string, error) {
 	if refusal := self.settledRefusal(ctx, nil); refusal != nil {
 		return refuseTeamMemberInvite(refusal)
 	}
@@ -169,7 +179,11 @@ func (self *sidecarTeamMemberRead) sendInvite(ctx context.Context, body []byte) 
 	if err != nil {
 		return self.publishInvite(ctx, &sidecarTeamInviteAnswer{sidecarTeamRefusal: *teamMemberInviteAttemptRefusal(err)}, nil)
 	}
-	return self.publishInvite(ctx, decodeTeamMemberInviteReceipt(response, session.target.byJwt), nil)
+	answer := decodeTeamMemberInviteReceipt(response, session.target.byJwt)
+	if answer.Ok {
+		answer = linked(answer)
+	}
+	return self.publishInvite(ctx, answer, nil)
 }
 
 // Reuses the stock rejection transaction and checks its exact stamp after callbacks. The transaction's own check
@@ -217,6 +231,9 @@ func teamMemberInviteAttemptRefusal(err error) *sidecarTeamRefusal {
 		if status, ok := err.(*connect.HttpStatusError); ok && status != nil {
 			switch status.StatusCode {
 			case http.StatusBadRequest, http.StatusPaymentRequired, http.StatusForbidden, http.StatusTooManyRequests:
+				if sidecarTeamAsksSignIn(status) {
+					return sidecarTeamMemberRouteRefusal(status)
+				}
 				return sidecarTeamMemberRouteRefusal(&connect.HttpStatusError{StatusCode: status.StatusCode})
 			}
 			break

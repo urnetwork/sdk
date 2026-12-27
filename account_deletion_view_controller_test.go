@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -52,10 +52,21 @@ type testingAccountDeletionServer struct {
 	requests     []string
 	credentials  []string
 	portalArgs   []string
+	// where the network's content is (account_deletion_storage_test.go); none
+	// answers as a server from before the sidecar
+	storage *testingAccountDeletionStorage
+	// the Teams left short (account_deletion_teams_test.go), as above
+	teams *testingAccountDeletionTeams
 }
 
 func (self *testingAccountDeletionServer) install(t *testing.T, api *Api) {
 	api.setHttpGetRaw(func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
+		if strings.HasSuffix(requestUrl, "/account/removal-teams") {
+			return self.teams.answer(byJwt)
+		}
+		if !strings.Contains(requestUrl, "/subscription/") {
+			return self.storage.answer(ctx, t, requestUrl, byJwt)
+		}
 		gate := func() chan struct{} {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -646,6 +657,85 @@ func TestAccountDeletionCancelPageFailures(t *testing.T) {
 	}
 }
 
+// The Stripe billing portal needs the network credential. When the server
+// rejects it (a 401 on the portal itself, which drops it from the api), or the
+// api no longer holds it (the next tap, refused before it is sent: not_sent),
+// no portal opens until the person signs in again, and the sheet says so
+// (owner 2026-12-17). Both answered failed, which reads "try again", a tap
+// that can never work. Another failure still answers failed.
+func TestAccountDeletionCancelPageAfterARejectedNetworkCredentialSaysSignInAgain(t *testing.T) {
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	server := &testingAccountDeletionServer{
+		detailsBody: testingAccountDeletionDetails(
+			testingAccountDeletionDetail("stripe", testingAccountDeletionPeriodEnd(5), "true", false, ""),
+		),
+		portalStatus: http.StatusUnauthorized,
+	}
+	fixture := newTestingAccountDeletion(t, server, networkJwt)
+	fixture.vc.Start()
+	fixture.waitCheckEnded(t)
+	onlyAccountDeletionSubscription(t, fixture.vc.GetSnapshot())
+	connect.AssertEqual(t, fixture.vc.api.HasNetworkCredential(), true)
+
+	// the server rejects the credential the portal carried
+	url, errorId := cancelPageFor(t, fixture.vc, SubscriptionStoreStripe)
+	connect.AssertEqual(t, url, "")
+	connect.AssertEqual(t, errorId, AccountDeletionCancelPageErrorSignInAgain)
+	connect.AssertEqual(t, len(server.sentPortalArgs()), 1)
+	connect.AssertEqual(t, fixture.vc.api.HasNetworkCredential(), false)
+
+	// the next tap is refused before it is sent
+	url, errorId = cancelPageFor(t, fixture.vc, SubscriptionStoreStripe)
+	connect.AssertEqual(t, url, "")
+	connect.AssertEqual(t, errorId, AccountDeletionCancelPageErrorSignInAgain)
+	connect.AssertEqual(t, len(server.sentPortalArgs()), 1)
+}
+
+// A sheet whose sign-in another one replaced opens no page and asks for no
+// sign-in: the person has one, and the sheet isn't its own.
+func TestAccountDeletionCancelPageAfterAnotherSignInFails(t *testing.T) {
+	server := &testingAccountDeletionServer{
+		detailsBody: testingAccountDeletionDetails(
+			testingAccountDeletionDetail("stripe", testingAccountDeletionPeriodEnd(5), "true", false, ""),
+		),
+	}
+	fixture := newTestingAccountDeletion(t, server, credentialTestNetworkJwt(t, credentialTestNetworkId))
+	fixture.vc.Start()
+	fixture.waitCheckEnded(t)
+	onlyAccountDeletionSubscription(t, fixture.vc.GetSnapshot())
+
+	fixture.vc.api.SetByJwt(credentialTestNetworkJwt(t, connect.NewId().String()))
+	url, errorId := cancelPageFor(t, fixture.vc, SubscriptionStoreStripe)
+	connect.AssertEqual(t, url, "")
+	connect.AssertEqual(t, errorId, AccountDeletionCancelPageErrorFailed)
+	connect.AssertEqual(t, len(server.sentPortalArgs()), 0)
+}
+
+// A busy server or a failure the server did not pin on the credential is
+// still failed: tapping again may work.
+func TestAccountDeletionCancelPageOtherFailuresStayFailed(t *testing.T) {
+	server := &testingAccountDeletionServer{
+		detailsBody: testingAccountDeletionDetails(
+			testingAccountDeletionDetail("stripe", testingAccountDeletionPeriodEnd(5), "true", false, ""),
+		),
+	}
+	fixture := newTestingAccountDeletion(t, server, credentialTestNetworkJwt(t, credentialTestNetworkId))
+	fixture.vc.Start()
+	fixture.waitCheckEnded(t)
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusForbidden, http.StatusInternalServerError} {
+		func() {
+			server.stateLock.Lock()
+			defer server.stateLock.Unlock()
+			server.portalStatus = status
+		}()
+		url, errorId := cancelPageFor(t, fixture.vc, SubscriptionStoreStripe)
+		if url != "" || errorId != AccountDeletionCancelPageErrorFailed {
+			t.Errorf("status %d: url %q error %q", status, url, errorId)
+		}
+	}
+	connect.AssertEqual(t, fixture.vc.api.HasNetworkCredential(), true)
+}
+
 // The snapshot reaches the web (the account host) as json: snake_case keys,
 // the subscriptions an array.
 func TestAccountDeletionSnapshotJson(t *testing.T) {
@@ -658,7 +748,7 @@ func TestAccountDeletionSnapshotJson(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := fmt.Sprintf(
-		`{"checking":false,"check_failed":false,"show_warning":true,"subscriptions":[{"store":"apple","period_end_time":%d,"deletion_cancels":false,"cancel_url":%q}]}`,
+		`{"checking":false,"check_failed":false,"show_warning":true,"subscriptions":[{"store":"apple","period_end_time":%d,"deletion_cancels":false,"cancel_url":%q}],"storage":"","other_network":false,"teams":[],"teams_unread":false}`,
 		periodEnd.UnixMilli(),
 		testingAccountDeletionAppStoreUrl,
 	)

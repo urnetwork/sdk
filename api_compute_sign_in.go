@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The compute calls of a network whose log is on its own devices: Community, and a Pro network whose store is at home

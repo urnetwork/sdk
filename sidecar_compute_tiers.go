@@ -4,6 +4,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 
@@ -45,7 +46,7 @@ type sidecarControlComputeRequest struct {
 // clears any previous offer. A background upsell cannot refresh it.
 func (self *SidecarCompute) Tiers() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		word, plans, err := self.tiers()
+		word, plans, err := self.tiers(self.ctx())
 		reviews := map[sidecar.ComputeTier]*sidecar.ComputeTierReview{}
 		for _, level := range []sidecar.ComputeTier{sidecar.ComputeTierMini, sidecar.ComputeTierPro, sidecar.ComputeTierUltra} {
 			if review := plans.Review(level); review != nil {
@@ -61,12 +62,12 @@ func (self *SidecarCompute) Tiers() (string, error) {
 
 // The plans as the person may buy them. Where api takes the owner's own
 // sign-in for a purchase the device may not buy, and the sign-in may.
-func (self *SidecarCompute) tiers() (string, *sidecar.ComputeTiers, error) {
-	word, plans, err := self.deviceTiers()
+func (self *SidecarCompute) tiers(ctx context.Context) (string, *sidecar.ComputeTiers, error) {
+	word, plans, err := self.deviceTiers(ctx)
 	if err != nil || plans == nil || plans.MayBuy {
 		return word, plans, err
 	}
-	mayBuy, err := self.signInMayBuy(plans)
+	mayBuy, err := self.signInMayBuy(ctx, plans)
 	if err != nil {
 		word, err := sidecarComputeJson(nil, err)
 		return word, nil, err
@@ -81,21 +82,21 @@ func (self *SidecarCompute) tiers() (string, *sidecar.ComputeTiers, error) {
 
 // Bind local prices to the enrolled network, never an id from the
 // server response. Only the remote control daemon supplies its own id.
-func (self *SidecarCompute) deviceTiers() (string, *sidecar.ComputeTiers, error) {
+func (self *SidecarCompute) deviceTiers(ctx context.Context) (string, *sidecar.ComputeTiers, error) {
 	client, remote, err := self.backend()
 	if err != nil {
 		return "", nil, err
 	}
 	if remote == nil {
 		network := self.args.local.NetworkId()
-		plans, err := client.Tiers(self.ctx())
+		plans, err := client.Tiers(ctx)
 		if err != nil {
 			word, err := sidecarComputeJson(nil, err)
 			return word, nil, err
 		}
 		return sidecarLocalComputeTiers(plans, network, self.args.local.NetworkId())
 	}
-	word, err := self.remoteJson(remote, sidecarControlMethodComputeTiers, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
+	word, err := sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeTiers, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
 	if err != nil || sidecarComputeRemoteRefusal(word) != nil {
 		return word, nil, err
 	}
@@ -136,28 +137,40 @@ func (self *SidecarCompute) Subscribe(tier string) (string, error) {
 		reviewed := self.reviews[level]
 		self.reviews = nil
 		self.stateLock.Unlock()
-		word, plans, err := self.tiers()
+		checkout, _, err := self.subscribe(self.ctx(), level, reviewed)
 		if err != nil {
 			return "", err
 		}
-		if refusal := sidecarComputeRemoteRefusal(word); refusal != nil {
-			return "", &sidecarComputeRefusalError{code: refusal.Code}
-		}
-		if !plans.MayBuy {
-			return "", &sidecarComputeRefusalError{code: "may_not_buy"}
-		}
-		if !plans.SalesOpen {
-			return "", &sidecarComputeRefusalError{code: "sales_closed"}
-		}
-		if plans.Period != nil && plans.Period.Market != "stripe" {
-			return "", &sidecarComputeRefusalError{code: "manage_in_store"}
-		}
-		current := plans.Review(level)
-		if current == nil || reviewed == nil || *reviewed != *current {
-			return "", errSidecarComputeRequest
-		}
-		return self.checkout(&sidecar.ComputeCheckoutArgs{Tier: level}, plans)
+		return checkout.Url, nil
 	})
+}
+
+// Subscribe from the exact offer the person saw. sent is whether the
+// checkout was asked for: before that nothing can have been charged.
+func (self *SidecarCompute) subscribe(ctx context.Context, level sidecar.ComputeTier, reviewed *sidecar.ComputeTierReview) (checkout *sidecar.ComputeCheckout, sent bool, err error) {
+	word, plans, err := self.tiers(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	if refusal := sidecarComputeRemoteRefusal(word); refusal != nil {
+		return nil, false, &sidecarComputeRefusalError{code: refusal.Code}
+	}
+	if !plans.MayBuy {
+		return nil, false, &sidecarComputeRefusalError{code: "may_not_buy"}
+	}
+	if !plans.SalesOpen {
+		code := plans.NotForSale
+		if code == "" {
+			code = sidecar.ComputeRefusalPlansClosed
+		}
+		return nil, false, &sidecarComputeRefusalError{code: code}
+	}
+	current := plans.Review(level)
+	if current == nil || reviewed == nil || *reviewed != *current {
+		return nil, false, errSidecarComputeReviewMoved
+	}
+	checkout, err = self.checkout(ctx, &sidecar.ComputeCheckoutArgs{Tier: level}, plans)
+	return checkout, true, err
 }
 
 // A card checkout or an invoice in a supported coin. This never sends a
@@ -199,7 +212,7 @@ func (self *SidecarCompute) BuyCredits(usd int64, method string) (string, error)
 			invoice, err = client.Invoice(self.ctx(), usd, asset)
 		}
 		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
-			invoice, err = self.invoiceSignedIn(refusal.Refusal, asset, quantity)
+			invoice, err = self.invoiceSignedIn(self.ctx(), refusal.Refusal, asset, quantity)
 		}
 		return sidecarComputeJson(invoice, err)
 	})
@@ -207,8 +220,8 @@ func (self *SidecarCompute) BuyCredits(usd int64, method string) (string, error)
 
 // The invoice api refused the device, made with the person's own sign-in
 // where api takes that.
-func (self *SidecarCompute) invoiceSignedIn(refusal *sidecarComputeRefusal, asset string, quantity int64) (*sidecar.ComputeInvoice, error) {
-	body, err := self.actSignedIn(refusal, "/compute/credits/crypto", map[string]any{"asset": asset, "quantity": quantity})
+func (self *SidecarCompute) invoiceSignedIn(ctx context.Context, refusal *sidecarComputeRefusal, asset string, quantity int64) (*sidecar.ComputeInvoice, error) {
+	body, err := self.actSignedIn(ctx, refusal, "/compute/credits/crypto", map[string]any{"asset": asset, "quantity": quantity})
 	if err != nil {
 		return nil, err
 	}
@@ -321,7 +334,7 @@ func (self *SidecarCompute) Upsell(action string) (string, error) {
 		if input.Onboarding || input.Reason != "balance" || sidecar.ComputeSuggestedPlan(input.Action, "") == "" {
 			return sidecarComputeJson(&sidecar.ComputeUpsell{}, nil)
 		}
-		word, tiers, err := self.tiers()
+		word, tiers, err := self.tiers(self.ctx())
 		if err != nil || sidecarComputeRemoteRefusal(word) != nil {
 			return word, err
 		}

@@ -76,7 +76,7 @@ func newTestMailBookBackend() *testMailBackend {
 		entries: []*SidecarVaultEntry{
 			{
 				EntryId: newId([16]byte{0x21}), Address: "shop@otter-4821.net.example", Title: "shop.example", Username: "shop@otter-4821.net.example",
-				Password: "a synthetic password", Urls: urls, Notes: "a synthetic note", HasTotp: true, CreatedMillis: 1100, State: "live",
+				Password: "a synthetic password", HasPassword: true, Urls: urls, Notes: "a synthetic note", HasNotes: true, HasTotp: true, CreatedMillis: 1100, State: "live",
 			},
 			{EntryId: newId([16]byte{0x22}), Address: "sam@net.example", Title: "a login for the main address", Urls: NewStringList(), State: "live"},
 		},

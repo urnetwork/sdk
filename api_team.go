@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The Api's calls of the team routes the server serves (DESIGN.md §7.5-§7.11, §7.17's Network, role-gated list;
@@ -7,17 +9,22 @@ package sdk
 //
 //	POST /network/team-create            teamCreate
 //	POST /network/team-checkout          teamCheckout
-//	GET  /network/team-seats             teamSeats
-//	POST /network/team-seat-quote        teamSeatQuote
-//	POST /network/team-seat-approve      teamSeatApprove
-//	POST /network/team-seat-remove       teamSeatRemove
+//	GET  /network/team-billing           teamBilling
+//	POST /network/team-seats-quote       teamSeatsQuote
+//	POST /network/team-seats             teamSeats
 //	POST /auth/network-switch            teamNetworkSwitch
 //	GET  /account/networks               teamNetworksFor
 //	GET  /network/team-settings          teamSettingsFor
+//	GET, POST /network/team-charges      teamCharges
 //	GET  /network/members                teamMembers(after)
 //	POST /network/member-invite          teamInvite
 //	POST /network/member-invite-accept   teamInviteAccept
+//	GET  /network/member-invites         teamOpenInvites(after, session)
+//	POST /network/member-invite-revoke   teamInviteRevoke(body, session)
+//	GET  /network/member-invite-joins    teamInviteJoins(after, session)
 //	POST /network/member-remove          teamMemberRemove
+//	POST /network/member-suspend         teamMemberSuspend
+//	POST /network/member-restore         teamMemberRestore
 //	GET  /network/auth-keys              teamAuthKeys
 //	POST /network/auth-keys              teamAuthKeyCreate
 //	POST /network/auth-key-revoke        teamAuthKeyRevoke
@@ -25,10 +32,13 @@ package sdk
 //	POST /network/oauth-clients          teamOauthClientCreate
 //	POST /network/oauth-client-revoke    teamOauthClientRevoke
 //	POST /network/idp                    teamIdpCreate
+//	POST /network/idp-secret             teamIdpSecret
 //	POST /network/idp-remove             teamIdpRemove
-//	POST /network/scim-token             teamScimToken
 //	POST /network/sso-required           teamSsoRequired
+//	POST /network/member-readmit         teamMemberReadmit
+//	POST /network/scim-token             teamScimToken
 //	GET  /network/scim-changes           teamScimChanges(after)
+//	GET  /network/domains                teamDomains
 //	POST /network/domain-add             teamDomainAdd
 //	POST /network/domain-verify          teamDomainVerify
 //	POST /network/domain-remove          teamDomainRemove
@@ -151,42 +161,35 @@ func (self *Api) teamCreate(ctx context.Context, requestBody []byte) ([]byte, er
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-create", self.apiUrl), requestBody)
 }
 
-// POST /network/team-checkout {ui_mode, redirect_on_completion}: the Stripe Checkout that buys the team tier.
+// POST /network/team-checkout {term, seats, ui_mode, redirect_on_completion}: the Stripe Checkout that buys the team tier.
 func (self *Api) teamCheckout(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-checkout", self.apiUrl), requestBody)
 }
 
-// GET /network/team-seats: the team's bought seats and the joins that wait for one, an Owner's, an Admin's or a Billing
-// admin's.
-func (self *Api) teamSeats(ctx context.Context) ([]byte, error) {
-	return self.teamGet(ctx, fmt.Sprintf("%s/network/team-seats", self.apiUrl))
+// GET /network/team-billing: what is for sale, what bills the Team and its seats, for a network that is no team yet, the
+// Owner and a Billing admin.
+func (self *Api) teamBilling(ctx context.Context) ([]byte, error) {
+	return self.teamGet(ctx, self.apiUrl+"/network/team-billing")
 }
 
-// POST /network/team-seat-quote {seats}: what more seats cost, charging nothing; the Owner's or a Billing admin's, as
-// the two below.
-func (self *Api) teamSeatQuote(ctx context.Context, requestBody []byte) ([]byte, error) {
-	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-seat-quote", self.apiUrl), requestBody)
+// POST /network/team-seats-quote {seats}: what the Team having seats in all would cost.
+func (self *Api) teamSeatsQuote(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, self.apiUrl+"/network/team-seats-quote", requestBody)
 }
 
-// POST /network/team-seat-approve {order_id}: buys a quote's seats, once.
-func (self *Api) teamSeatApprove(ctx context.Context, requestBody []byte) ([]byte, error) {
-	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-seat-approve", self.apiUrl), requestBody)
-}
-
-// POST /network/team-seat-remove {seats, renews}: stops seats renewing at the period's end.
-func (self *Api) teamSeatRemove(ctx context.Context, requestBody []byte) ([]byte, error) {
-	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-seat-remove", self.apiUrl), requestBody)
-}
-
-// POST /network/team-seat-checkout {seats, ui_mode, redirect_on_completion}: the Stripe Checkout of the first further
-// seats of a team whose included ones a store bills.
-func (self *Api) teamSeatCheckout(ctx context.Context, requestBody []byte) ([]byte, error) {
-	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-seat-checkout", self.apiUrl), requestBody)
+// POST /network/team-seats: makes the change a quote described, which charges at once for seats added.
+func (self *Api) teamSeats(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, self.apiUrl+"/network/team-seats", requestBody)
 }
 
 // POST /auth/network-switch {network_id}: the person's sign-in token for another network it signs in to.
 func (self *Api) teamNetworkSwitch(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/auth/network-switch", self.apiUrl), requestBody)
+}
+
+// The same route with {network_id, repair}, for the captured person alone: the repair of that network's sign-in.
+func (self *Api) teamNetworkSwitchFor(ctx context.Context, session *apiTeamMemberSession, requestBody []byte) ([]byte, error) {
+	return session.send(ctx, fmt.Sprintf("%s/auth/network-switch", self.apiUrl), requestBody)
 }
 
 // GET /account/networks lists only the captured person's own sign-ins.
@@ -197,6 +200,12 @@ func (self *Api) teamNetworksFor(ctx context.Context, session *apiTeamMemberSess
 // GET /network/team-settings reads this team's nonsecret settings for the captured Owner or Admin.
 func (self *Api) teamSettingsFor(ctx context.Context, session *apiTeamMemberSession) ([]byte, error) {
 	return session.send(ctx, self.apiUrl+"/network/team-settings", nil)
+}
+
+// GET /network/team-charges, or POST with a body {allowed}: whether the team pays for its members' data on other networks'
+// sites (owner decision 1145), for the captured member.
+func (self *Api) teamCharges(ctx context.Context, session *apiTeamMemberSession, requestBody []byte) ([]byte, error) {
+	return session.send(ctx, self.apiUrl+"/network/team-charges", requestBody)
 }
 
 // GET /network/members?after=<member_id>: a page of the team's members, the first for an empty after.
@@ -237,9 +246,29 @@ func (self *Api) teamInviteAccept(ctx context.Context, requestBody []byte) ([]by
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-invite-accept", self.apiUrl), requestBody)
 }
 
+// GET /network/member-invite-joins?after=<sidecar_id>: a page of the invited devices that ask to be let in, unverified.
+// A device's token reads the joins of its own member's invites alone, so the call sends the captured member's sign-in.
+func (self *Api) teamInviteJoins(ctx context.Context, after string, session *apiTeamMemberSession) ([]byte, error) {
+	query := url.Values{}
+	if after != "" {
+		query.Set("after", after)
+	}
+	return session.send(ctx, teamRequestUrl(fmt.Sprintf("%s/network/member-invite-joins", self.apiUrl), query), nil)
+}
+
 // POST /network/member-remove {member_id}: the server's denial at once, the MemberRevoke owed to an admin device.
 func (self *Api) teamMemberRemove(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-remove", self.apiUrl), requestBody)
+}
+
+// POST /network/member-suspend {member_id}: the member's access ends at once and the membership stays.
+func (self *Api) teamMemberSuspend(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-suspend", self.apiUrl), requestBody)
+}
+
+// POST /network/member-restore {member_id}: a suspended member's access back.
+func (self *Api) teamMemberRestore(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-restore", self.apiUrl), requestBody)
 }
 
 // GET /network/auth-keys: the network's unexpired auth keys the caller may list, without their secrets.
@@ -286,19 +315,29 @@ func (self *Api) teamIdpCreate(ctx context.Context, requestBody []byte) ([]byte,
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/idp", self.apiUrl), requestBody)
 }
 
-// POST /network/idp-remove {idp_id, plan}: one of the team's OIDC IdPs taken away, or what that would do; the Owner's.
+// POST /network/idp-secret {idp_id, client_secret}: a new client secret for the team's IdP, the Owner's.
+func (self *Api) teamIdpSecret(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/idp-secret", self.apiUrl), requestBody)
+}
+
+// POST /network/idp-remove {idp_id, plan}: one of the team's IdPs removed, or with plan what that would do. The Owner's.
 func (self *Api) teamIdpRemove(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/idp-remove", self.apiUrl), requestBody)
+}
+
+// POST /network/sso-required {required}: whether the team takes its IdP's sign-ins alone, the Owner's.
+func (self *Api) teamSsoRequired(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/sso-required", self.apiUrl), requestBody)
+}
+
+// POST /network/member-readmit {member_ids}: members let in again whose IdP the team removed.
+func (self *Api) teamMemberReadmit(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-readmit", self.apiUrl), requestBody)
 }
 
 // POST /network/scim-token {remove}: a new SCIM bearer, or SCIM turned off; the Owner's.
 func (self *Api) teamScimToken(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/scim-token", self.apiUrl), requestBody)
-}
-
-// POST /network/sso-required {required}: whether the team refuses every sign-in but its IdP's; the Owner's.
-func (self *Api) teamSsoRequired(ctx context.Context, requestBody []byte) ([]byte, error) {
-	return self.teamPost(ctx, fmt.Sprintf("%s/network/sso-required", self.apiUrl), requestBody)
 }
 
 // GET /network/scim-changes?after=<change_id>: a page of the team's queued SCIM changes.
@@ -308,6 +347,11 @@ func (self *Api) teamScimChanges(ctx context.Context, after string) ([]byte, err
 		query.Set("after", after)
 	}
 	return self.teamGet(ctx, teamRequestUrl(fmt.Sprintf("%s/network/scim-changes", self.apiUrl), query))
+}
+
+// GET /network/domains: the network's own domains, verified or waiting, each with its TXT record.
+func (self *Api) teamDomains(ctx context.Context) ([]byte, error) {
+	return self.teamGet(ctx, fmt.Sprintf("%s/network/domains", self.apiUrl))
 }
 
 // POST /network/domain-add {domain}.

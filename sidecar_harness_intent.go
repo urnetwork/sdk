@@ -68,7 +68,8 @@ func (self *SidecarHarness) SetInstructions(vault string, before string, text st
 
 // Sends a confirmed edit of the preferences to the paired daemon.
 func (self *SidecarHarness) setPreferences(request *sidecar.HarnessInstructionsSetParams) error {
-	return sidecarSaveApart(self.ctx(), self.remote(), sidecar.HarnessDaemonMethodInstructionsSet, request)
+	err := sidecarSaveApart(self.ctx(), self.remote(), sidecar.HarnessDaemonMethodInstructionsSet, request)
+	return sidecarRemoteKnown(err, sidecar.ErrHarnessInstructionsChanged, sidecar.ErrHarnessConfigConflict)
 }
 
 // Sends a confirmed edit of the member's harness config to the paired daemon, which waits up to
@@ -188,6 +189,7 @@ func (self *SidecarHarness) RespondQuestion(agent string, run string, responseJs
 			return self.harness.AnswerQuestion(agentId, runId, response)
 		}
 		request := &sidecarControlAnswerQuestionParams{Network: self.network(), Agent: agentId.String(), Run: runId, Response: response}
-		return self.remote().call(self.ctx(), "harness.respond_question", request, true, &json.RawMessage{})
+		err = self.remote().call(self.ctx(), "harness.respond_question", request, true, &json.RawMessage{})
+		return sidecarRemoteKnown(err, sidecar.ErrHarnessQuestionNotPending)
 	})
 }

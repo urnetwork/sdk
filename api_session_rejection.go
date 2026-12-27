@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
@@ -183,7 +185,12 @@ func (self *Api) GetCredentialPersistenceError() error {
 // logout listener reads the rejected credential through it and then removes
 // the device's sign-in, its client credential included, before it notifies
 // the app.
+//
+// While the sign-in's rejection is held back it is as rejectByJwt's.
 func (self *Api) rejectNetworkCredential(target networkRenewalTarget, cause string) bool {
+	if self.signInHold.keeps(&self.signInHold.network, func() { self.rejectNetworkCredential(target, cause) }) {
+		return true
+	}
 	return self.endNetworkCredential(target, cause, false)
 }
 
@@ -235,8 +242,9 @@ func (self *Api) endNetworkCredentialWithCheck(target networkRenewalTarget, caus
 		return networkCredentialEndStamp{}, false
 	}
 	// this app's own sign-out ends the whole sign-in, also when the rejection
-	// of another request comes before the revoke's answer
-	signOut = signOut || self.selfRevokedWithLock(target.byJwt)
+	// of another request comes before the revoke's answer, and so does the end of
+	// the network itself
+	signOut = signOut || self.selfRevokedWithLock(target.byJwt) || self.networkEndedWithLock(target.byJwt, cause)
 	logout := signOut || self.byJwt == target.byJwt || self.byJwt == "" || sameTaggedSession(self.byJwt, target.byJwt)
 	deviceOwned := self.deviceAuthOwner != nil
 	// a rejection that keeps this device signed in is kept with the store, so
@@ -301,7 +309,8 @@ func (self *Api) endNetworkCredentialWithCheck(target networkRenewalTarget, caus
 	if logout {
 		self.rejectedByJwt = self.byJwt
 		self.authLogoutCause = cause
-		self.byJwt = ""
+		self.setByJwtWithLock("")
+		self.endClientSignInWithLock()
 		self.deviceAuthGeneration++
 		self.authLogoutGeneration = self.deviceAuthGeneration
 		logoutGeneration = self.authLogoutGeneration

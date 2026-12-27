@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Window identity persistence for the apps (PACKETRESEARCH1 §12).
@@ -275,8 +277,9 @@ func (self *windowIdentityStoreGenerations) isCurrent(generation uint64) bool {
 }
 
 // The device joins the generator's writer, but the optional load can
-// outlive it. Wait for an admitted clear or perform it here, then leave
-// late callbacks with no authority over the next device's storage.
+// outlive it. Wait for an admitted clear, then leave late callbacks with no
+// authority over the next device's storage. A clear no load came to is
+// dropped: a window closed before it loaded leaves the saved snapshot.
 func (self *windowIdentityStoreGenerations) close() {
 	if self == nil {
 		return
@@ -284,13 +287,9 @@ func (self *windowIdentityStoreGenerations) close() {
 	self.storeMutex.Lock()
 	defer self.storeMutex.Unlock()
 	self.mutex.Lock()
+	defer self.mutex.Unlock()
 	self.generation += 1
-	pending := self.pendingClear
 	self.pendingClear = nil
-	self.mutex.Unlock()
-	if pending != nil {
-		connect.HandleError(func() { pending.StoreWindowClientIdentities(nil) })
-	}
 }
 
 // Either the first live snapshot or the initial clear replaces the prior
@@ -320,6 +319,10 @@ func (self *generationWindowIdentityStore) LoadWindowClientIdentities() []*conne
 
 func (self *generationWindowIdentityStore) LoadWindowClientIdentitiesContext(ctx context.Context) []*connect.WindowClientIdentity {
 	if !self.owner.isCurrent(self.generation) {
+		return nil
+	}
+	if ctx.Err() != nil {
+		// the window was closed before it loaded
 		return nil
 	}
 	if !self.allowRestore {

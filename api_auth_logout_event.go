@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Rejection events retain their owner and cause across delayed delivery. A
 // callback-time read of the current credential or cause cannot identify an
 // earlier rejection after a new login has been accepted on the same API.

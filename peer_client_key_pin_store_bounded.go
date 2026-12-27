@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
@@ -17,10 +19,26 @@ import (
 )
 
 const (
-	peerPinStoreMemoryByteCount  = 1024 * 1024
+	// what an open store keeps, whatever its peer count: its 256 entries, 28
+	// KiB in a 32-KiB size class, and 4 KiB for the store itself and its path
+	peerPinStoreMemoryByteCount  = 36 * 1024
 	peerPinStoreMaxPeerCount     = 256
 	peerPinStoreMaxFileByteCount = 128 * 1024
 )
+
+// What a load of a file of fileByteCount allocates at most beside what the
+// store keeps: the input buffer, and the JSON decoder's window, tokens and
+// strings, which for a file that is one long name each take its size.
+func peerPinStoreLoadByteCount(fileByteCount int64) connect.ByteCount {
+	return 4*connect.ByteCount(max(0, fileByteCount)) + 16*1024
+}
+
+// What a commit of entryCount entries allocates: its output buffer of
+// bufferByteCount, a peer's name for each entry, the staged file, and the
+// allocator's rounding of the buffer.
+func peerPinStoreCommitByteCount(bufferByteCount int, entryCount int) connect.ByteCount {
+	return connect.ByteCount(bufferByteCount) + 64*connect.ByteCount(entryCount) + 12*1024
+}
 
 var (
 	errPeerPinStoreBudget     = errors.New("peer identity pin store memory budget is full")
@@ -38,9 +56,16 @@ type boundedPeerPinEntry struct {
 	pin  connect.ClientKeyPin
 }
 
-// One fixed owner, not a growing map or a global serialization pool. The
-// admission includes 29 KiB of entries, 129 KiB of owned input/output, and
-// bounded JSON decoder/token/scanner scratch below the 1 MiB envelope.
+// One fixed owner, not a growing map or a global serialization pool. The store
+// reserves what it keeps, peerPinStoreMemoryByteCount, once when it opens. The
+// input and output of a load or a commit (at most 129 KiB, sized to the file or
+// to the entries written) with their bounded JSON decoder/token/scanner scratch
+// are dropped when it returns, and are counted beside the reservation while it
+// runs (connect TransferMemoryBudget.Count): never refused and never waited
+// for, so no key is lost to a full root, and the locks a commit holds wait on
+// nothing. Until 2026-12-24 the store reserved 1 MiB for its life, room for the
+// largest load: with the root cut to half, 3.6 MiB of 7.2 at 32/32, that was
+// more than a quarter of what the received data could have.
 //
 // Entries are ordered least recently committed or admitted first, in memory
 // and in the file. A new peer in a full store takes the place of the first
@@ -51,7 +76,6 @@ type boundedPeerPinEntry struct {
 // session still needs signed evidence and can never fall back to unsigned.
 type boundedPeerPinData struct {
 	entries    [peerPinStoreMaxPeerCount]boundedPeerPinEntry
-	buffer     [peerPinStoreMaxFileByteCount + 1]byte
 	count      int
 	signedSeen bool
 }
@@ -209,14 +233,15 @@ func (self *boundedPeerClientKeyPinStore) loadWithLock() error {
 	if info.Size() > peerPinStoreMaxFileByteCount {
 		return errPeerPinStoreOversize
 	}
-	n, err := io.ReadFull(file, self.data.buffer[:])
-	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-		return fmt.Errorf("%w: %v", errPeerPinStoreIO, err)
+	loadByteCount := peerPinStoreLoadByteCount(info.Size())
+	self.budget.Count(loadByteCount)
+	defer self.budget.Uncount(loadByteCount)
+	buffer, n, err := readBoundedPeerPinFile(file, info.Size())
+	if err != nil {
+		return err
 	}
-	if n > peerPinStoreMaxFileByteCount {
-		return errPeerPinStoreOversize
-	}
-	encoded, err := compactBoundedPeerPinJSON(self.data.buffer[:n])
+	defer clear(buffer[:n])
+	encoded, err := compactBoundedPeerPinJSON(buffer[:n])
 	if err != nil {
 		return err
 	}
@@ -230,8 +255,36 @@ func (self *boundedPeerClientKeyPinStore) loadWithLock() error {
 	// Recover the global ratchet from a complete pin left by an older writer
 	// that crashed before its separate signed-history-latch write.
 	self.data.signedSeen = self.data.signedSeen || self.data.count != 0
-	clear(self.data.buffer[:n])
 	return nil
+}
+
+// Reads the pin file into a buffer sized from its stat size, the load's input
+// owner, and returns the buffer and the bytes read.
+// A file that grew after its stat is read on up to one byte past the 128 KiB
+// bound, as a fixed input owner of that size would read it, so a file over
+// the bound is refused however it got there.
+func readBoundedPeerPinFile(file *os.File, statByteCount int64) ([]byte, int, error) {
+	buffer := make([]byte, min(max(0, statByteCount), peerPinStoreMaxFileByteCount)+1)
+	n, err := io.ReadFull(file, buffer)
+	if err == nil && len(buffer) <= peerPinStoreMaxFileByteCount {
+		// the file is longer than its stat said: read on to the bound
+		grown := make([]byte, peerPinStoreMaxFileByteCount+1)
+		copy(grown, buffer[:n])
+		clear(buffer[:n])
+		buffer = grown
+		var m int
+		m, err = io.ReadFull(file, buffer[n:])
+		n += m
+	}
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		clear(buffer[:n])
+		return nil, 0, fmt.Errorf("%w: %v", errPeerPinStoreIO, err)
+	}
+	if n > peerPinStoreMaxFileByteCount {
+		clear(buffer[:n])
+		return nil, 0, errPeerPinStoreOversize
+	}
+	return buffer, n, nil
 }
 
 // A legal 128-KiB file may put nearly all its whitespace inside one byte
@@ -649,7 +702,19 @@ func appendBoundedPeerPin(dst []byte, entry boundedPeerPinEntry) []byte {
 // entry but replace (the committed peer's old place) and evict, then the
 // committed pin last when hasPin. Negative indexes name no entry.
 func (self *boundedPeerClientKeyPinStore) persistWithLock(peer connect.Id, pin connect.ClientKeyPin, replace int, evict int, hasPin bool) error {
-	buffer := append(self.data.buffer[:0:peerPinStoreMaxFileByteCount], `{"signed_history_seen":true,"pins":{`...)
+	// the output owner, sized to the entries written: each is under 512
+	// bytes with its comma, so append never grows it
+	entryCount := self.data.count
+	if hasPin {
+		entryCount += 1
+	}
+	const header = `{"signed_history_seen":true,"pins":{`
+	bufferByteCount := min(peerPinStoreMaxFileByteCount, len(header)+entryCount*(512+1)+2)
+	commitByteCount := peerPinStoreCommitByteCount(bufferByteCount, entryCount)
+	self.budget.Count(commitByteCount)
+	defer self.budget.Uncount(commitByteCount)
+	buffer := make([]byte, 0, bufferByteCount)
+	buffer = append(buffer, header...)
 	written := 0
 	write := func(entry boundedPeerPinEntry) error {
 		// A canonical entry is <512 bytes even with every byte 255 and a

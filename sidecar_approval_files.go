@@ -17,49 +17,11 @@ package sdk
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
-
-// An approval of a message whose files the app did not all show.
-var errSidecarApprovalFiles = errors.New("show each of the message's files whole before approving it")
-
-// One file of a waiting message. json in the C ABI and js.
-type SidecarApprovalFileCard struct {
-	// Its place in the message, which ReadFile takes.
-	Index int64 `json:"index"`
-	// Escaped as untrusted text.
-	Name string `json:"name"`
-	// text, png or jpeg.
-	Type      string `json:"type"`
-	ByteCount int64  `json:"byte_count"`
-	// The hash the request signed, in hex.
-	Sha256 string `json:"sha256"`
-	// The item's Text holds it whole.
-	InText bool `json:"in_text,omitempty"`
-}
-
-// A message's files, in its order.
-type SidecarApprovalFileCardList struct {
-	exportedList[*SidecarApprovalFileCard]
-}
-
-// An empty list.
-func NewSidecarApprovalFileCardList() *SidecarApprovalFileCardList {
-	return &SidecarApprovalFileCardList{
-		exportedList: *newExportedList[*SidecarApprovalFileCard](),
-	}
-}
-
-// The files of a waiting message as this device can show them.
-type SidecarApprovalFiles struct {
-	Files *SidecarApprovalFileCardList `json:"files"`
-	// Why this device takes no approval of them; empty where it holds each whole.
-	Withheld string `json:"withheld,omitempty"`
-}
 
 // One file whole.
 type SidecarApprovalFile struct {
@@ -70,20 +32,6 @@ type SidecarApprovalFile struct {
 	Text string `json:"text,omitempty"`
 	// An image's bytes, for the app to draw.
 	Image []byte `json:"image,omitempty"`
-}
-
-// The core's cards as the app binds them; nil for none.
-func sidecarApprovalFilesOf(cards *sidecar.SupportFileCards) *SidecarApprovalFiles {
-	if cards == nil {
-		return nil
-	}
-	bound := &SidecarApprovalFiles{Files: NewSidecarApprovalFileCardList(), Withheld: cards.Withheld}
-	for _, card := range cards.Files {
-		bound.Files.Add(&SidecarApprovalFileCard{
-			Index: int64(card.Index), Name: card.Name, Type: card.Type, ByteCount: card.Bytes, Sha256: card.Sha256, InText: card.InText,
-		})
-	}
-	return bound
 }
 
 // A backend whose device holds the files of a waiting message.

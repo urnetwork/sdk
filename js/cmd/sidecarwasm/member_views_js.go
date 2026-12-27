@@ -25,13 +25,15 @@ var pageViewFields = map[string][]string{
 	"app_runs_stop":   {"view_id", "run", "confirmed"},
 	"app_runs_answer": {"view_id", "run", "prompt", "decision", "confirmed"},
 	"app_storage":     nil,
-	"app_sessions":    {"query"},
-	"app_threads":     nil,
-	"app_inboxes":     nil,
-	"app_messages":    {"folder", "address", "category", "cursor"},
-	"app_search":      {"query"},
-	"app_read":        {"message"},
-	"app_compose":     {"from", "to", "subject", "text", "confirmed"},
+	// what other people left in this browser
+	"app_storage_left": nil,
+	"app_sessions":     {"query"},
+	"app_threads":      nil,
+	"app_inboxes":      nil,
+	"app_messages":     {"folder", "address", "category", "cursor"},
+	"app_search":       {"query"},
+	"app_read":         {"message"},
+	"app_compose":      {"from", "to", "subject", "text", "confirmed"},
 }
 
 // A refusal tells the frame nothing about a missing component or a changed member.
@@ -64,7 +66,9 @@ type pageViews struct {
 	runs    *pageAttachedRuns
 	member  func(write bool) (sidecar.Id, error)
 	storage func() *sidecar.SidecarStorageState
-	// how many of her chats' words this browser still holds alone; nil in a test that asks nothing
+	// what other people left in this browser
+	left func() (*pageLeftStorages, error)
+	// how many of the person's chats' words this browser still holds alone; nil in a test that asks nothing
 	unsent func() (int, error)
 	// how this browser joins its network's store, and whether it granted this origin's storage persistence; nil in a
 	// test that asks neither
@@ -85,7 +89,7 @@ func (self *pageNetwork) viewMember(write bool) (sidecar.Id, error) {
 		return sidecar.Id{}, err
 	}
 	own := self.admittedMember(replica.State())
-	if own == nil || (write && own.Row.GetCapabilities() != 0) {
+	if own == nil || (write && !pageActsAsMember(own)) {
 		return sidecar.Id{}, errPageView
 	}
 	return own.MemberId, nil
@@ -100,6 +104,10 @@ func startPageViews(network *pageNetwork) (pageComponent, error) {
 		runs:    newPageAttachedRuns(network),
 		member:  network.viewMember,
 		storage: network.local.StorageStatus,
+		left: func() (*pageLeftStorages, error) {
+			instance := sidecar.SidecarInstanceForMember(network.networkId, network.memberId)
+			return newOpfsFs(instance, defaultOpfsSettings()).LeftStorages()
+		},
 		unsent: func() (int, error) {
 			record, err := network.local.Record()
 			if err != nil {
@@ -331,6 +339,12 @@ func (self *pageViews) view(ctx context.Context, member sidecar.Id, args map[str
 			view["join"] = pageJoinViewOf(self.joins())
 		}
 		return view, nil
+	case "app_storage_left":
+		left, err := self.left()
+		if err != nil {
+			return nil, errPageView
+		}
+		return left, nil
 	case "app_sessions":
 		query := strings.TrimSpace(args["query"])
 		if _, explicit := args["query"]; explicit && query == "" {
@@ -442,7 +456,16 @@ func pageMessages(ctx context.Context, mail pageViewMail, args map[string]string
 				"snippet": message.Snippet, "seen": message.Seen, "time": message.TimeMillis, "category": message.CategoryLabel})
 		}
 	}
-	return map[string]any{"messages": rows, "cursor": page.NextCursor, "unreadable": page.Unreadable}, nil
+	// what has arrived and is not let in yet, on the first page alone: it opens nothing, so its row says no text
+	waiting := []map[string]any{}
+	for _, message := range page.Waiting {
+		if message != nil {
+			waiting = append(waiting, map[string]any{"id": message.Id, "from": message.From, "subject": message.Subject,
+				"time": message.TimeMillis, "category": message.CategoryLabel})
+		}
+	}
+	return map[string]any{"messages": rows, "cursor": page.NextCursor, "unreadable": page.Unreadable,
+		"waiting": waiting, "waiting_more": page.WaitingMore}, nil
 }
 
 // Search the member's local index only. Do not open any message to fill a
@@ -471,5 +494,5 @@ func pageSearch(ctx context.Context, mail pageViewMail, text string) (any, error
 			rows = append(rows, map[string]any{"id": ref.String(), "snippet": hit.Snippet})
 		}
 	}
-	return map[string]any{"messages": rows, "incomplete": !done || progress.Uncovered > 0}, nil
+	return map[string]any{"messages": rows, "incomplete": !done || progress.Uncovered > 0 || progress.LeftOut != nil}, nil
 }

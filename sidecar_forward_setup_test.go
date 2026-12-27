@@ -35,6 +35,7 @@ type testingSetupCore struct {
 	witnessPanicCount int
 	witnessPin        *bridge.AuthPin
 	fork              bool
+	refused           *bridge.AuthPin
 	// the zones the network's names answer under, and who is told when they move
 	nameZones          []string
 	nameZonesCallbacks connect.CallbackList[func()]
@@ -117,7 +118,7 @@ func (self *testingSetupCore) ForwardingWitness(networkId sidecar.Id) (*sidecar.
 		self.witnessPanicCount -= 1
 		panic(errors.New("a synthetic panic"))
 	}
-	return &sidecar.ForwardingWitness{Pin: self.witnessPin, Fork: self.fork, SetupDue: self.due, NameZones: self.nameZones}, nil
+	return &sidecar.ForwardingWitness{Pin: self.witnessPin, Fork: self.fork, Refused: self.refused, SetupDue: self.due, NameZones: self.nameZones}, nil
 }
 
 // The VPN component's side of the channel, recording what reached it.
@@ -127,6 +128,7 @@ type testingForwardingChannel struct {
 	handOffs    []*bridge.ForwardingHandOff
 	witnesses   []*bridge.AuthPin
 	forks       []bool
+	refused     []*bridge.AuthPin
 	unreachable bool
 	// signaled at each witness, when set
 	witnessed chan struct{}
@@ -206,11 +208,12 @@ func (self *testingForwardingChannel) forwardingHandOff(handOff *bridge.Forwardi
 	return nil
 }
 
-func (self *testingForwardingChannel) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
+func (self *testingForwardingChannel) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.witnesses = append(self.witnesses, pin)
 	self.forks = append(self.forks, fork)
+	self.refused = append(self.refused, refused)
 	if self.witnessed != nil {
 		select {
 		case self.witnessed <- struct{}{}:
@@ -241,16 +244,16 @@ func testingSetupSidecar(t *testing.T, core *testingSetupCore, channel *testingF
 }
 
 // A VPN component that takes name zones once it holds a hand-off, as the forwarding host does.
-type testingNameZonesDevice struct {
+type testingZonesDevice struct {
 	*testingForwardingChannel
 	zones chan []string
 }
 
-func (self *testingNameZonesDevice) forwardingNameZones(networkId connect.Id, zones []string) error {
+func (self *testingZonesDevice) forwardingNameZones(names *DeviceRemoteForwardingNameZones) error {
 	if self.handOffCount() == 0 {
 		return errDeviceBridgeLegacy
 	}
-	self.zones <- zones
+	self.zones <- names.Zones
 	return nil
 }
 
@@ -260,7 +263,7 @@ func (self *testingNameZonesDevice) forwardingNameZones(networkId connect.Id, zo
 func TestNameZonesFollowTheHandOff(t *testing.T) {
 	core := &testingSetupCore{networkId: sidecar.NewId(), witnessPin: &bridge.AuthPin{Version: 4}}
 	channel := &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}, witnessed: make(chan struct{}, 1)}
-	device := &testingNameZonesDevice{testingForwardingChannel: channel, zones: make(chan []string, 8)}
+	device := &testingZonesDevice{testingForwardingChannel: channel, zones: make(chan []string, 8)}
 	local := testingSetupSidecar(t, core, channel)
 	forwarding := local.forwardingState()
 	forwarding.stateLock.Lock()
@@ -699,6 +702,16 @@ func TestHandOffQueuedWhileDisconnected(t *testing.T) {
 	core.stateLock.Unlock()
 	if !local.sendForwardingWitness(context.Background()) || !channel.forks[len(channel.forks)-1] {
 		t.Error("a fork did not go to the component")
+	}
+	// so does the base the fork refused, once
+	core.stateLock.Lock()
+	core.refused = &bridge.AuthPin{Version: 7, Chain: bytes.Repeat([]byte{7}, 32)}
+	core.stateLock.Unlock()
+	if !local.sendForwardingWitness(context.Background()) || channel.refused[len(channel.refused)-1].GetVersion() != 7 {
+		t.Error("the refused base did not go to the component")
+	}
+	if local.sendForwardingWitness(context.Background()) {
+		t.Error("the refused base went again")
 	}
 }
 

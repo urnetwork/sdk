@@ -127,32 +127,6 @@ func (self *sidecarTeamRead) guidedMailTier(ctx context.Context, role string, pe
 	return nil
 }
 
-// Validate a single copyable ASCII record and its one policy tag, without reconstructing the
-// customer's other tags. Only the device's original bytes may reach the clipboard.
-func guidedMailRecord(record, next string, limit int) bool {
-	if record == "" || len(record) > limit {
-		return false
-	}
-	for _, ch := range record {
-		if ch < ' ' || ch > '~' {
-			return false
-		}
-	}
-	tags := map[string]string{}
-	for index, field := range strings.Split(strings.TrimSuffix(strings.TrimSpace(record), ";"), ";") {
-		name, value, found := strings.Cut(field, "=")
-		name, value = strings.ToLower(strings.TrimSpace(name)), strings.TrimSpace(value)
-		if !found || name == "" || value == "" || tags[name] != "" {
-			return false
-		}
-		if index == 0 && (name != "v" || value != "DMARC1") {
-			return false
-		}
-		tags[name] = value
-	}
-	return strings.EqualFold(tags["p"], next) && strings.EqualFold(tags["adkim"], "s")
-}
-
 // Read only through the installed mail component. Do not construct a missing component
 // or issue a daemon command. The component belongs to the same scope as the signed role.
 type guidedMailReader func(*sidecar.MailClient, context.Context, *sidecar.GuidedMailPolicyRequest) (*sidecar.GuidedMailPolicy, error)
@@ -167,7 +141,7 @@ func (self *SidecarTeam) changeGuidedMailPolicy(expectedId, requestJson string, 
 func (self *SidecarTeam) guidedMailPolicy(expectedId, requestJson string, personal bool, readPolicy guidedMailReader) (string, error) {
 	previous, epoch := self.takeGuidedMailReview()
 	request := &sidecarTeamGuidedDecision{}
-	if !request.decode(requestJson) || !self.settings.mailPolicyName(request.Domain) {
+	if !request.decode(requestJson) || !self.settings.mailDomainLimits().holdsName(request.Domain) {
 		return sidecarTeamJson(sidecarTeamRequestRefusal("Review one guided policy first."))
 	}
 	copying := request.Action == "copy"

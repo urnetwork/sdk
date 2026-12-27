@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // A sign-up whose answer was lost resumes with its idempotency key (owner
@@ -187,6 +189,16 @@ func (self *apiSignUps) setStore(store *LocalState) {
 	defer self.stateLock.Unlock()
 	self.store = store
 	self.seedphrase = nil
+}
+
+// The local state set last, nil for none.
+func (self *apiSignUps) getStore() *LocalState {
+	if self == nil {
+		return nil
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.store
 }
 
 // Starts a call of the sign-up args asks for, whose operation's own key is

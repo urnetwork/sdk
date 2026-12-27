@@ -52,27 +52,33 @@ func TestSidecarCalendarLinksNoSecret(t *testing.T) {
 	}
 }
 
-// The native member-bound call refuses an invalid or missing identity. It never sends the daemon's unscoped method.
+// The member-bound call refuses an invalid or missing identity before it asks. Over a daemon it names the member, and
+// one that does not serve it answers unsupported: never the list with no member instead.
 func TestSidecarCalendarLinksForMemberRefusesUnboundRead(t *testing.T) {
 	memberId := sidecar.NewId().String()
-	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodCalendarLinkLs: testSidecarCalendarViews()})
-	remote := newSidecarCalendar(&sidecarComputeArgs{remote: daemon}, nil)
+	older := newTestComputeDaemon(map[string]any{sidecarControlMethodCalendarLinkLs: testSidecarCalendarViews()})
+	remote := newSidecarCalendar(&sidecarComputeArgs{remote: older}, nil)
 	for _, invalid := range []string{"", "malformed", (sidecar.Id{}).String()} {
 		if answer, err := remote.LinksForMember(invalid); answer != "" || !errors.Is(err, errSidecarCalendarRequest) {
 			t.Fatalf("an invalid ID returned %q and %v", answer, err)
 		}
 	}
-	if answer, err := remote.LinksForMember(memberId); answer != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
-		t.Fatalf("a daemon-backed scoped call returned %q and %v", answer, err)
+	if calls := older.taken(); len(calls) != 0 {
+		t.Fatalf("an invalid ID reached the daemon: %+v", calls)
 	}
-	if calls := daemon.taken(); len(calls) != 0 {
-		t.Fatal("a scoped request reached the daemon")
+	if answer, err := remote.LinksForMember(memberId); answer != "" || !errors.Is(err, errSidecarRemoteNoMethod) {
+		t.Fatalf("an older daemon returned %q and %v", answer, err)
 	}
-	if answer, err := remote.Links(); err != nil || !strings.Contains(answer, `"label":"holidays"`) {
-		t.Fatalf("the legacy daemon list returned %q and %v", answer, err)
+	if calls := older.taken(); len(calls) != 1 || calls[0].method != sidecarControlMethodCalendarLinkMember {
+		t.Fatalf("the member's list sent %+v", calls)
 	}
-	if calls := daemon.taken(); len(calls) != 1 || calls[0].method != sidecarControlMethodCalendarLinkLs || calls[0].confirmed {
-		t.Fatalf("the legacy list sent %+v", calls)
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodCalendarLinkMember: testSidecarCalendarViews()})
+	remote = newSidecarCalendar(&sidecarComputeArgs{remote: daemon}, nil)
+	if answer, err := remote.LinksForMember(memberId); err != nil || !strings.Contains(answer, `"label":"holidays"`) {
+		t.Fatalf("the daemon's member list returned %q and %v", answer, err)
+	}
+	if calls := daemon.taken(); len(calls) != 1 || calls[0].confirmed || !strings.Contains(string(calls[0].params), `"member_id":"`+memberId+`"`) {
+		t.Fatalf("the member's list sent %+v", calls)
 	}
 
 	local := newSidecarCalendar(&sidecarComputeArgs{local: &sidecar.Sidecar{}}, nil)

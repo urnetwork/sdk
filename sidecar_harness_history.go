@@ -71,6 +71,9 @@ func (self *sidecarHarnessLocalHistory) Continue(ctx context.Context, spec *side
 	return continues.ContinueConfirmed(ctx, spec, sidecar.SidecarActConfirmed)
 }
 
+// What keeps a run from being continued, by its own error over a daemon too.
+var sidecarSessionContinueErrors = []error{sidecar.ErrSessionContinueLive, sidecar.ErrSessionContinueUnheld, sidecar.ErrSessionContinueRefused}
+
 // The daemon's methods, for a desktop app in remote mode.
 type sidecarHarnessRemoteHistory struct {
 	harness *SidecarHarness
@@ -80,7 +83,7 @@ func (self *sidecarHarnessRemoteHistory) ContinuePlan(ctx context.Context, spec 
 	plan := &sidecar.SessionContinuePlan{}
 	params := &sidecarControlHarnessContinueParams{Network: self.harness.network(), SessionContinueSpec: *spec}
 	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessContinuePlan, params, false, plan); err != nil {
-		return nil, err
+		return nil, sidecarRemoteKnown(err, sidecarSessionContinueErrors...)
 	}
 	return plan, nil
 }
@@ -93,7 +96,7 @@ func (self *sidecarHarnessRemoteHistory) Continue(ctx context.Context, spec *sid
 	// the app calls it from the person's Switch: their confirmed act (D-CORE-13). It may wait for a key to reach the
 	// daemon's log, and goes on without the app: asked again, it starts a second run
 	if err := sidecarConfigSaveApart(ctx, self.harness.remote(), sidecarControlMethodHarnessContinue, params, continued); err != nil {
-		return nil, err
+		return nil, sidecarRemoteKnown(err, sidecarSessionContinueErrors...)
 	}
 	if spec.Enclave != "" {
 		// Its agent belongs to that Harness. Do not give it a local daemon event feed.
@@ -173,29 +176,38 @@ func (self *SidecarHarness) Continue(specJson string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		history, err := self.historyOf()
+		continued, err := self.continueRun(self.ctx(), spec)
 		if err != nil {
 			return "", err
-		}
-		if spec.Enclave != "" {
-			review := spec.Confirmed
-			if review == nil || review.RunId != spec.RunId || review.Enclave == nil ||
-				review.Enclave.Target.Name != spec.Enclave || review.Enclave.ConfirmationId == (sidecar.Id{}) {
-				return "", sidecar.ErrSessionContinueEnclave
-			}
-		} else if spec.Confirmed != nil {
-			return "", sidecar.ErrSessionEnclaveConfirm
-		}
-		continued, err := history.Continue(self.ctx(), spec)
-		if err != nil {
-			return "", err
-		}
-		if spec.Enclave == "" && self.harness != nil {
-			if agent, ok := self.harness.Agent(continued.AgentId); ok {
-				// the person is attached to its run while a listener is added, as to an agent NewAgent starts
-				self.attachWhileListened(agent)
-			}
 		}
 		return continued.NewRunId.String(), nil
 	})
+}
+
+// See Continue.
+func (self *SidecarHarness) continueRun(ctx context.Context, spec *sidecar.SessionContinueSpec) (*sidecar.SessionContinued, error) {
+	history, err := self.historyOf()
+	if err != nil {
+		return nil, err
+	}
+	if spec.Enclave != "" {
+		review := spec.Confirmed
+		if review == nil || review.RunId != spec.RunId || review.Enclave == nil ||
+			review.Enclave.Target.Name != spec.Enclave || review.Enclave.ConfirmationId == (sidecar.Id{}) {
+			return nil, sidecar.ErrSessionContinueEnclave
+		}
+	} else if spec.Confirmed != nil {
+		return nil, sidecar.ErrSessionEnclaveConfirm
+	}
+	continued, err := history.Continue(ctx, spec)
+	if err != nil {
+		return nil, err
+	}
+	if spec.Enclave == "" && self.harness != nil {
+		if agent, ok := self.harness.Agent(continued.AgentId); ok {
+			// the person is attached to its run while a listener is added, as to an agent NewAgent starts
+			self.attachWhileListened(agent)
+		}
+	}
+	return continued, nil
 }

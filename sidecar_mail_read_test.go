@@ -3,7 +3,9 @@
 package sdk
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -50,6 +52,22 @@ func TestMailMarkSeenSetsTheSeenFlagAlone(t *testing.T) {
 	}
 	if len(backend.flagged) != 1 {
 		t.Errorf("a refused MarkSeen reached the backend: %d", len(backend.flagged))
+	}
+}
+
+// After the idle lock a phone's receiving begins again at the next touch, and no page calls that a problem.
+func TestAReceiverThatBeginsIsNoProblem(t *testing.T) {
+	for _, test := range []struct {
+		receiver sidecar.MailClientReceiverStatus
+		problem  string
+	}{
+		{receiver: sidecar.MailClientReceiverStatus{Starting: true, Problem: "nothing yet"}},
+		{receiver: sidecar.MailClientReceiverStatus{Running: true}},
+		{receiver: sidecar.MailClientReceiverStatus{Running: true, Problem: "refused"}, problem: "refused"},
+	} {
+		if problem := sidecarMailReceiverProblem(&test.receiver); problem != test.problem {
+			t.Errorf("%+v is shown as %q", test.receiver, problem)
+		}
 	}
 }
 
@@ -196,6 +214,13 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 			if params["id"] != message.Id {
 				return nil, &sidecar.DaemonRpcError{Code: -32000, Message: sidecar.ErrMailViewEntryAbsent.Error()}, true
 			}
+			if params["head"] == true {
+				// a daemon reads its params strictly
+				if len(params) != 3 && len(params) != 4 || params["withhold_sign_in"] != true {
+					t.Errorf("the head's params %s", request.Params)
+				}
+				return map[string]any{"message": &sidecar.MailInboxRead{MailInboxMessage: *message}}, nil, true
+			}
 			return map[string]any{"message": &sidecar.MailInboxRead{MailInboxMessage: *message, Text: "a synthetic text", ReplyFrom: "sam@net.example"}}, nil, true
 		case sidecarControlMethodMailUnread:
 			return &sidecar.MailInboxUnread{Inboxes: 3, Complete: true, Addresses: []*sidecar.MailInboxUnreadAddress{{Address: "sam@net.example", Unread: 3}}}, nil, true
@@ -218,6 +243,17 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	read := testMailInboxAnswerer(t)(inbox.Read(message.Id))
 	if !read.Ok || read.Read == nil || read.Read.Text != "a synthetic text" || read.Read.ReplyFrom != "sam@net.example" {
 		t.Fatalf("the remote read %+v", read)
+	}
+	backend, err := remote.GetMail().readBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	messageRef, err := sidecar.ParseMailMessageRef(message.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head, err := backend.readMessageHead(t.Context(), messageRef, true); err != nil || head.Id != message.Id || head.Subject != message.Subject {
+		t.Errorf("the remote head %+v, %v", head, err)
 	}
 	if absent := testMailInboxAnswerer(t)(inbox.Read(testMailInboxMessage(2).Id)); absent.Ok || absent.Code != sidecarMailCodeInvalid {
 		t.Errorf("a message the daemon's core does not hold %+v", absent)
@@ -291,9 +327,66 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 			archiveFlagged = archiveFlagged || (len(params) == 2 && params["archive"] == true)
 		}
 	}
-	if seen[sidecarControlMethodMailList] != 2 || seen[sidecarControlMethodMailRead] != 2 || seen[sidecarControlMethodMailFlags] != 3 ||
+	if seen[sidecarControlMethodMailList] != 2 || seen[sidecarControlMethodMailRead] != 3 || seen[sidecarControlMethodMailFlags] != 3 ||
 		seen[sidecarControlMethodMailUnread] != 1 || seen[sidecarControlMethodMailStatus] != 1 || !archiveListed || !archiveFlagged {
 		t.Errorf("the daemon saw %v, the archive listed %t and flagged %t", seen, archiveListed, archiveFlagged)
+	}
+}
+
+// A file comes from the daemon in parts, unconfirmed, each asked for where the last ended and again while ur still
+// reads it; one whose message was erased says so, and a part that does not fit is refused.
+func TestMailFileFromTheDaemon(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	message := testMailInboxMessage(1)
+	data := []byte("a synthetic file in three parts")
+	waited := false
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecarControlMethodMailReadFile {
+			return nil, nil, false
+		}
+		params := &sidecarControlMailFileParams{}
+		if err := json.Unmarshal(request.Params, params); err != nil || params.Id != message.Id || request.UrConfirmed {
+			t.Errorf("asked with %s, confirmed %t", request.Params, request.UrConfirmed)
+		}
+		reply := &sidecarControlMailFileReply{File: &sidecar.MailSentFile{Number: params.File, ByteCount: int64(len(data))}, Offset: params.Offset}
+		switch params.File {
+		case 1:
+			if params.Offset == 12 && !waited {
+				waited = true
+				return &sidecarControlMailFileReply{Waiting: true}, nil, true
+			}
+			reply.Data = data[params.Offset:min(params.Offset+12, int64(len(data)))]
+		case 2:
+			return nil, &sidecar.DaemonRpcError{Code: -32000, Message: sidecar.ErrMailViewEntryAbsent.Error()}, true
+		case 3:
+			// another place than was asked for
+			reply.Offset, reply.Data = 5, data
+		case 4:
+			// it would never end
+			reply.Data = nil
+		case 5:
+			reply.File.ByteCount = 0
+		}
+		return reply, nil, true
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	source := &sidecarMailOwnerSource{owner: remote}
+	for number, want := range map[int]error{1: nil, 2: errSidecarMailFileGone, 5: nil} {
+		out := &bytes.Buffer{}
+		if err := source.readSentFile(t.Context(), message.Id, number, out); !errors.Is(err, want) || number == 1 && !bytes.Equal(out.Bytes(), data) {
+			t.Errorf("file %d is %q: %v", number, out.Bytes(), err)
+		}
+	}
+	for _, number := range []int{3, 4} {
+		out := &bytes.Buffer{}
+		if err := source.readSentFile(t.Context(), message.Id, number, out); err == nil || out.Len() != 0 {
+			t.Errorf("file %d is %q", number, out.Bytes())
+		}
+	}
+	if !waited {
+		t.Error("nothing was waited for")
 	}
 }
 
@@ -309,5 +402,71 @@ func TestMailInboxCodesOfTheCoreErrors(t *testing.T) {
 	}
 	if code := sidecarMailCodeOf(errSidecarMailReadEmpty); code != sidecarMailCodeUnavailable {
 		t.Errorf("a null answer reads %s", code)
+	}
+}
+
+// A message that waits, as the core names one: with no text and no code.
+func testMailWaitingMessage(n byte) *sidecar.MailInboxMessage {
+	message := testMailInboxMessage(n)
+	message.Code, message.Waiting = "", true
+	return message
+}
+
+// The core's page names the mail that has arrived and is not let in yet (D-MAIL-21). List answers it beside the
+// messages, and the lists' source gives it to them apart; a page with none says nothing of it.
+func TestMailInboxNamesTheMailThatWaits(t *testing.T) {
+	backend := newTestMailReadBackend()
+	backend.page.Waiting = []*sidecar.MailInboxMessage{testMailWaitingMessage(2), testMailWaitingMessage(3)}
+	backend.page.WaitingMore = true
+	answer := testMailInboxAnswerer(t)(newTestSidecarMail(t, backend).Inbox().List(`{"inboxes":true}`))
+	if !answer.Ok || len(answer.Messages) != 1 || answer.Messages[0].Waiting || len(answer.Waiting) != 2 || !answer.WaitingMore ||
+		answer.Waiting[0].Id != testMailWaitingMessage(2).Id || !answer.Waiting[0].Waiting {
+		t.Fatalf("the page %+v", answer)
+	}
+	source := newTestMailOwnerSource(t, backend)
+	page, err := source.readMail(t.Context(), &sidecarDeskMailRequest{folder: SidecarMailFolderInbox, limit: 20})
+	if err != nil || len(page.mails) != 1 || len(page.waiting) != 2 || !page.waitingMore ||
+		page.waiting[1].id != testMailWaitingMessage(3).Id || page.waiting[1].subject != "Saturday plans" {
+		t.Fatalf("the lists' page %+v, %v", page, err)
+	}
+
+	backend.setRead(func() { backend.page = &sidecar.MailInboxPage{} })
+	if none, err := newTestSidecarMail(t, backend).Inbox().List(`{}`); err != nil || strings.Contains(none, "waiting") {
+		t.Errorf("a page with none that waits %s, %v", none, err)
+	}
+	if page, err := source.readMail(t.Context(), &sidecarDeskMailRequest{limit: 20}); err != nil || len(page.waiting) != 0 || page.waitingMore {
+		t.Errorf("the lists' page with none %+v, %v", page, err)
+	}
+}
+
+// The same over the daemon's wire: its mail.list names what waits, and one that says nothing of it, a daemon of before
+// among them, has none that waits.
+func TestMailInboxNamesTheMailThatWaitsAtTheDaemon(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecarControlMethodMailList {
+			return nil, nil, false
+		}
+		params := struct {
+			Folder string `json:"folder"`
+		}{}
+		json.Unmarshal(request.Params, &params)
+		reply := map[string]any{"messages": []*sidecar.MailInboxMessage{testMailInboxMessage(1)}, "unreadable": 0}
+		if params.Folder == "inbox" {
+			reply["waiting"], reply["waiting_more"] = []*sidecar.MailInboxMessage{testMailWaitingMessage(2)}, true
+		}
+		return reply, nil, true
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	inbox := remote.GetMail().Inbox()
+	page := testMailInboxAnswerer(t)(inbox.List(`{"inboxes":true,"folder":"inbox"}`))
+	if !page.Ok || len(page.Messages) != 1 || len(page.Waiting) != 1 || !page.WaitingMore ||
+		page.Waiting[0].Id != testMailWaitingMessage(2).Id || !page.Waiting[0].Waiting {
+		t.Fatalf("the daemon's page %+v", page)
+	}
+	if page := testMailInboxAnswerer(t)(inbox.List(`{"folder":"archive"}`)); !page.Ok || len(page.Messages) != 1 || len(page.Waiting) != 0 || page.WaitingMore {
+		t.Errorf("a page that says nothing of it %+v", page)
 	}
 }

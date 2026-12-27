@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // SidecarMail's burner and one-time-code calls (§15.9's app seams, §18.5; SDK-M8-04, wired by sdk-mail-wiring):
 // CreateBurner(site), Burn(address) and GetOneTimeCodes(since), with the pause, resume and listing the book makes
@@ -19,17 +19,18 @@
 // A category's rotation (§15.9's Rotation, AN-10) is the book's RotateAddress over rotateBurner, MailClient.RotateBurner,
 // an outward action as a creation is.
 //
-// The remote backend calls ur burner's methods (cli's cmd_burner.go): burner.create and burner.rotate unconfirmed,
-// since the daemon's gate holds them for I-8 and no word of the app's stands in for that; burner.burn, a Confirm method, sent confirmed,
-// the bound call being the person's act in the app's UI; burner.pause and burner.ls, plain. mail.codes is a Confirm
-// method (cli's daemon_mail.go), since its TOTP codes come from vault secrets, sent confirmed as the vault's are. A
-// code is never logged (I-7). Safe for concurrent use.
+// The remote backend calls ur burner's methods (cli's cmd_burner.go): burner.create unconfirmed, since the daemon's gate
+// holds it for I-8 and no word of the app's stands in for that; burner.burn, burner.rotate and burner.pause, Confirm
+// methods, sent confirmed, the bound call being the person's act in the app's UI (owner decision 1171), and a rotation
+// still held by the gate; burner.ls, plain. mail.codes is a Confirm method (cli's daemon_mail.go), since its TOTP codes
+// come from vault secrets, sent confirmed as the vault's are. A code is never logged (I-7). Safe for concurrent use.
 
 package sdk
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -193,8 +194,8 @@ func (self *SidecarMail) createBurner(ctx context.Context, site string) *Sidecar
 }
 
 // Burns the burner at address, or named by its label (§15.9): receivers answer 550 5.1.1 for its label from then on,
-// the label is never reissued, and its vault entry reads burned. Local to the network's devices: DNS and the server
-// change only when a replying burner's selector retires.
+// the label is never reissued, and its vault entry reads burned. DNS then refuses the label's mail for good, so it
+// bounces with every device off; a device that is offline has that published once it is back.
 func (self *SidecarMail) Burn(address string, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarMailAnswer(self, func(ctx context.Context) *SidecarResult {
@@ -289,7 +290,7 @@ func (self *sidecarMailCoreBackend) createBurner(ctx context.Context, site strin
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
-	created, err := self.client.CreateBurner(ctx, &sidecar.MailBurnerCreateArgs{Site: site})
+	created, err := self.client.CreateBurner(sidecarMailPersonActs(ctx), &sidecar.MailBurnerCreateArgs{Site: site})
 	noVaultEntry := false
 	switch {
 	case errors.Is(err, sidecar.ErrMailBurnerNoVaultEntry) && created != nil:
@@ -347,7 +348,7 @@ func (self *sidecarMailCoreBackend) rotateBurner(ctx context.Context, address st
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
-	rotated, err := self.client.RotateBurner(ctx, &sidecar.MailBurnerRotateArgs{Address: address, StopNow: stopNow})
+	rotated, err := self.client.RotateBurner(sidecarMailPersonActs(ctx), &sidecar.MailBurnerRotateArgs{Address: address, StopNow: stopNow})
 	if err != nil {
 		return nil, err
 	}
@@ -355,6 +356,22 @@ func (self *sidecarMailCoreBackend) rotateBurner(ctx context.Context, address st
 		address: rotated.Address, label: rotated.Label, previousAddress: rotated.PreviousAddress, previousLabel: rotated.PreviousLabel,
 		endsMillis: sidecarMailMillisOf(rotated.EndsMillis),
 	}, nil
+}
+
+// See sidecarMailBackend: MailClient.MailedOneTimeCodes.
+func (self *sidecarMailCoreBackend) mailedCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	codes, err := self.client.MailedOneTimeCodes(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	bound := []*SidecarOneTimeCode{}
+	for _, code := range codes {
+		bound = append(bound, sidecarOneTimeCodeOf(code))
+	}
+	return bound, nil
 }
 
 // See sidecarMailBackend: MailClient.OneTimeCodes.
@@ -432,11 +449,9 @@ type sidecarControlMailCode struct {
 	Code      string `json:"code"`
 	Source    string `json:"source"`
 	Address   string `json:"address,omitempty"`
-	EntryId   *Id    `json:"entry_id,omitempty"`
 	MessageId *Id    `json:"message_id,omitempty"`
 	Month     uint32 `json:"month,omitempty"`
 	TimeMs    int64  `json:"time_ms,omitempty"`
-	UntilMs   int64  `json:"until_ms,omitempty"`
 }
 
 type sidecarControlMailCodesReply struct {
@@ -472,10 +487,10 @@ func (self *sidecarMailRemoteBackend) burn(ctx context.Context, address string) 
 	return nil
 }
 
-// See sidecarMailBackend: burner.pause, local and plain.
+// See sidecarMailBackend: burner.pause, local, and a Confirm method: a paused address refuses the person's mail.
 func (self *sidecarMailRemoteBackend) pauseBurner(ctx context.Context, address string, paused bool) error {
 	params := &sidecarControlBurnerParams{Network: self.network(), Burner: address, Paused: paused}
-	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodBurnerPause, params, false, &sidecarControlBurnerReply{}); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodBurnerPause, params, true, &sidecarControlBurnerReply{}); err != nil {
 		return sidecarMailRemoteErr(err, "pause burners through its daemon")
 	}
 	return nil
@@ -500,12 +515,12 @@ func (self *sidecarMailRemoteBackend) burners(ctx context.Context) ([]*sidecarMa
 	return burners, nil
 }
 
-// See sidecarMailRotateBackend: burner.rotate, unconfirmed as burner.create is: the daemon's gate holds it for I-8,
-// answered with the approval it waits on.
+// See sidecarMailRotateBackend: burner.rotate, a Confirm method, since it ends an address. The daemon's gate may still
+// hold it for I-8, answered with the approval it waits on.
 func (self *sidecarMailRemoteBackend) rotateBurner(ctx context.Context, address string, stopNow bool) (*sidecarMailBurnerRotated, error) {
 	reply := &sidecarControlBurnerReply{}
 	params := &sidecarControlBurnerParams{Network: self.network(), Burner: address, StopNow: stopNow}
-	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodBurnerRotate, params, false, reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodBurnerRotate, params, true, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "rotate burners through its daemon")
 	}
 	if reply.ApprovalId != nil {
@@ -519,7 +534,19 @@ func (self *sidecarMailRemoteBackend) rotateBurner(ctx context.Context, address 
 	}, nil
 }
 
-// See sidecarMailBackend: mail.codes, a Confirm method, sent confirmed, as the vault's calls are.
+// See sidecarMailBackend: mail.codes, without what a login makes.
+func (self *sidecarMailRemoteBackend) mailedCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error) {
+	codes, err := self.oneTimeCodes(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(codes, func(code *SidecarOneTimeCode) bool {
+		return code.Source != sidecarOneTimeCodeSourceMail
+	}), nil
+}
+
+// See sidecarMailBackend: mail.codes, a Confirm method, sent confirmed, as the vault's calls are. They are the codes
+// mail brought: a login's own takes the computer's unlock (sidecar_mail_secret.go).
 func (self *sidecarMailRemoteBackend) oneTimeCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error) {
 	params := &sidecarControlMailCodesParams{Network: self.network()}
 	if !since.IsZero() {
@@ -535,8 +562,8 @@ func (self *sidecarMailRemoteBackend) oneTimeCodes(ctx context.Context, since ti
 			continue
 		}
 		codes = append(codes, &SidecarOneTimeCode{
-			Code: code.Code, Source: sidecarOneTimeCodeSourceOf(code.Source), Address: code.Address, EntryId: code.EntryId,
-			MessageId: code.MessageId, Month: int32(code.Month), TimeMillis: code.TimeMs, ExpiresMillis: code.UntilMs,
+			Code: code.Code, Source: sidecarOneTimeCodeSourceOf(code.Source), Address: code.Address,
+			MessageId: code.MessageId, Month: int32(code.Month), TimeMillis: code.TimeMs,
 		})
 	}
 	return codes, nil

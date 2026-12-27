@@ -1,5 +1,5 @@
 // Cold pacing observations share the explicit native-loop diagnostic owner.
-//go:build !windows
+//go:build !windows && !sidecar_page
 
 package sdk
 

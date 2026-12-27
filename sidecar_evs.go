@@ -118,6 +118,9 @@ const (
 	// holder's config device name, which the app shows as "on <holder>, offline", reading again once a storage event
 	// says it is back.
 	sidecarEvsCodeHolderOffline = "EVS_HOLDER_OFFLINE"
+	// A write made while the store's holder is away or full, for which this device has no more room beside the changes
+	// that wait and those that weren't saved (sidecar's owner decision 1458). Nothing of it is kept.
+	sidecarEvsCodeQueueFull = sidecar.EvsQueueFullCode
 	// The repo's prefix write rules hold the path (DESIGN-DETAILS 16.2.7, 16.2.5, 8.2.8; §18.5's {path, detail}): the
 	// message carries the detail, one of refused, pending, update, depth, unavailable, base and tag, and the result's
 	// Value the path the rules hold, the first file outside the device's prefixes for base and tag, empty where there
@@ -126,7 +129,8 @@ const (
 )
 
 // Write's Value for a push the write queue holds while the store's holder is away (D-SDK-37; §18.5's Write), a format
-// value apps read; it lands once the holder is back, a newer version there answering PATH_CONFLICT as evs_conflict.
+// value apps read; it lands once the holder is back. Where a newer version is there, or the store refuses it for good, it
+// stays on this device until the person decides (SidecarStorageConflictsViewController), and evs_conflict says so.
 const sidecarEvsValueQueued = "queued"
 
 // The kinds CreateRepo takes, as §11.12 names them: the ones an app makes for a person. Owner-bound kinds and the
@@ -327,29 +331,6 @@ func newSidecarEvsComponent(ctx context.Context, local *sidecar.Sidecar, setting
 	}
 	return replica.EvsComponent(), nil
 }
-
-// One read's terminal answer: the file's bytes and the version they are, or why not. json in the C ABI and js.
-type SidecarBytes struct {
-	// The read answered the file.
-	Ok bool `json:"ok"`
-	// Its content.
-	Data []byte `json:"data,omitempty"`
-	// The path's version, and the ref version its push committed at.
-	Version       int64 `json:"version,omitempty"`
-	CommitVersion int64 `json:"commit_version,omitempty"`
-	// When its push was signed, in unix milliseconds, and by which sidecar.
-	TimeMillis      int64 `json:"time_millis,omitempty"`
-	SignerSidecarId *Id   `json:"signer_sidecar_id,omitempty"`
-	// The content is this device's own change, which waits for the store's holder: it has no version, time or signer yet.
-	Queued bool `json:"queued,omitempty"`
-	// An EVS_ code, for a refusal that has one.
-	Code string `json:"code,omitempty"`
-	// What went wrong, for a person. Never a token or a key (I-7).
-	Message string `json:"message,omitempty"`
-}
-
-// Answers a read once.
-type SidecarBytesCallback connect.ApiCallback[*SidecarBytes]
 
 // One version of a path (§11.7's history row). json in the C ABI and js.
 type SidecarHistoryVersion struct {
@@ -629,6 +610,8 @@ func sidecarEvsCodeOf(err error) string {
 		return code
 	}
 	switch {
+	case errors.Is(err, sidecar.ErrEvsQueueFull):
+		return sidecarEvsCodeQueueFull
 	case errors.Is(err, sidecar.ErrEvsGitRef):
 		return sidecarEvsCodeGitRef
 	case errors.Is(err, sidecar.ErrEvsErased):
@@ -1004,42 +987,6 @@ func (self *SidecarEvs) Erasures(repoId *Id, callback SidecarErasuresCallback) {
 			return &SidecarErasures{Ok: true, Erasures: list, UnknownCopies: sidecar.SidecarErasureUnknownCopies}
 		}, connect.ApiCallback[*SidecarErasures](callback))
 	})
-}
-
-// The bound erasure of the core's.
-func sidecarErasureOf(erasure *sidecar.SidecarErasure) *SidecarErasure {
-	bound := &SidecarErasure{
-		ErasureId:      newId([16]byte(erasure.ErasureId)),
-		State:          erasure.State,
-		ObjectsLeft:    erasure.ObjectsLeft,
-		BytesLeft:      erasure.BytesLeft,
-		NextTryMillis:  sidecarMillisOf(erasure.NextTry),
-		FinishMillis:   sidecarMillisOf(erasure.Finish),
-		Path:           erasure.Path,
-		ErasedAtMillis: sidecarMillisOf(erasure.ErasedAt),
-		HoldersKnown:   erasure.HoldersKnown,
-	}
-	if erasure.EraserSidecarId != (sidecar.Id{}) {
-		bound.EraserSidecarId = newId([16]byte(erasure.EraserSidecarId))
-	}
-	if 0 < len(erasure.Holders) {
-		bound.Holders = sidecarErasureHoldersOf(erasure.Holders)
-	}
-	return bound
-}
-
-// The bound holders of the core's.
-func sidecarErasureHoldersOf(holders []*sidecar.SidecarErasureHolder) *SidecarErasureHolderList {
-	list := NewSidecarErasureHolderList()
-	for _, holder := range holders {
-		list.Add(&SidecarErasureHolder{
-			SidecarId:      newId([16]byte(holder.SidecarId)),
-			MemberId:       sidecarIdOf(holder.MemberId),
-			LastSyncMillis: sidecarMillisOf(holder.LastSync),
-			Removed:        holder.Removed,
-		})
-	}
-	return list
 }
 
 // Calls listener with each commit the core verifies on any ref of repoId, once each, in order, on a Go thread, until

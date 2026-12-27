@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The log upload behind "send feedback with logs": one zip of glog files,
@@ -36,8 +38,8 @@ package sdk
 // outside the upload; one id is still one token across all of its files.
 
 import (
-	"archive/zip"
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -74,6 +76,9 @@ const uploadLogsEntryByteCount = int64(1024)
 // MiB), so this only stops a caller that hands over
 // far more descriptors than any log directory holds.
 const uploadLogsMaxOpenFileCount = 64
+
+// The upload's answer on a hosted device, where this tool is not available.
+var errUploadLogsHosted = errors.New("log upload is not available on a hosted device")
 
 // Bounds the length of a folder name (UploadLogsFile.Source).
 const uploadLogsMaxSourceLength = 32
@@ -313,14 +318,26 @@ func isUploadLogsFileName(name string) bool {
 // (exitDiagnosticsSettings, goCrashSettings, javaCrashSettings) and rarely
 // written, so it is the oldest file of its directory, and the glog files of the
 // app and the extension can fill the cap on their own: newest first, it would
-// be the file left out, while it is the one that says why the app closed.
+// be the file left out, while it is the one that says why the app closed. A
+// lead file (logSpecialFile.Lead: the network extension's memory summary)
+// goes before even those, so it is the zip's first entry.
 func selectUploadLogFiles(logFileInfos []*LogFileInfo, maxByteCount int64, entryByteCount int64) []*LogFileInfo {
 	isExitDiagnostics := func(logFileInfo *LogFileInfo) bool {
 		specialFile, special := logSpecialFileOf(logFileInfo.Name)
 		return special && specialFile.First
 	}
+	isLead := func(logFileInfo *LogFileInfo) bool {
+		specialFile, special := logSpecialFileOf(logFileInfo.Name)
+		return special && specialFile.Lead
+	}
 	newestLogFileInfos := slices.Clone(logFileInfos)
 	slices.SortStableFunc(newestLogFileInfos, func(a *LogFileInfo, b *LogFileInfo) int {
+		if aLead, bLead := isLead(a), isLead(b); aLead != bLead {
+			if aLead {
+				return -1
+			}
+			return 1
+		}
 		if aExit, bExit := isExitDiagnostics(a), isExitDiagnostics(b); aExit != bExit {
 			if aExit {
 				return -1
@@ -367,7 +384,8 @@ func (self *uploadLogsPlan) zipName(logFileInfo *LogFileInfo) string {
 // duplicate, never opened by a path. Failing to write the zip is an error.
 func (self *uploadLogsPlan) writeZip(w io.Writer, log connect.Logger) (int, error) {
 	fileCount := 0
-	zipWriter := zip.NewWriter(w)
+	// one deflate writer for all the entries (log_upload_memory.go)
+	zipWriter := newSharedDeflateZipWriter(w)
 	// one redactor for the upload, so an id or an address masked in two files
 	// is one token in both. Without it every file is left out, never sent as
 	// written.
@@ -387,14 +405,14 @@ func (self *uploadLogsPlan) writeZip(w io.Writer, log connect.Logger) (int, erro
 		var section io.Reader
 		if specialFile, special := logSpecialFileOf(logFileInfo.Name); special {
 			var err error
-			section, err = logSpecialFileSection(file, size, specialFile.carriedByteCount(size))
+			section, err = logSpecialFileSection(file, size, specialFile.carriedByteCount(size), redactor)
 			if err != nil {
 				return err
 			}
 		} else {
 			section = io.NewSectionReader(file, 0, logFileInfo.ByteCount)
 		}
-		byteCount, err := zipWriteMaskedEntry(zipWriter, self.zipName(logFileInfo), section, fileInfo, redactor.maskLogLine, remainingByteCount)
+		byteCount, err := zipWriteMaskedEntry(zipWriter, self.zipName(logFileInfo), section, fileInfo, redactor.linesOf(redactor.maskLogLine), remainingByteCount)
 		remainingByteCount -= byteCount
 		return err
 	}
@@ -503,15 +521,25 @@ func zipUploadLogs(maxByteCount int64, uploadLogsFiles []*UploadLogsFile, log co
 // Zips what an upload from this process sends, with the files of other
 // processes (uploadLogsFiles), and posts it through api to the feedback with
 // feedbackId. The zip is built before this returns, so the other processes'
-// descriptors are no longer needed then. The post runs in the background,
-// callback (when not nil) gets its result, and the zip is removed when the post
-// is done.
-func uploadLogs(api *Api, log connect.Logger, feedbackId string, uploadLogsFiles []*UploadLogsFile, callback UploadLogsCallback) error {
+// descriptors are no longer needed then. The zip first waits for its memory
+// (memory, nil for none: log_upload_memory.go), and gives it back once it is
+// written; the error that ends the wait ends the upload. The post runs in the
+// background and waits for its own memory after that, callback (when not nil)
+// gets its result, and the zip is removed when the post is done.
+func uploadLogs(api *Api, log connect.Logger, feedbackId string, uploadLogsFiles []*UploadLogsFile, memory *uploadLogsMemory, callback UploadLogsCallback) error {
 	if api != nil {
 		logKeyExchangeStats(api.clientStrategy, log)
 		logPlatformAuthStats(api.clientStrategy, log)
 	}
-	zipPath, err := zipUploadLogs(uploadLogsMaxByteCount, uploadLogsFiles, log)
+	zipPath, err := func() (string, error) {
+		release, err := memory.reserve()
+		// given back on every way out, a panic too
+		defer release()
+		if err != nil {
+			return "", err
+		}
+		return zipUploadLogs(uploadLogsMaxByteCount, uploadLogsFiles, log)
+	}()
 	if err != nil {
 		log.Errorf("Failed to zip the log files: %v", err)
 		return err
@@ -531,7 +559,7 @@ func uploadLogs(api *Api, log connect.Logger, feedbackId string, uploadLogsFiles
 	}
 	log.Infof("Uploading log file %q (%d bytes)", zipPath, zipStat.Size())
 
-	api.postLogsZip(feedbackId, zipFile, connect.NewApiCallback[*UploadLogsResult](func(res *UploadLogsResult, err error) {
+	api.postLogsZip(feedbackId, zipFile, memory, connect.NewApiCallback[*UploadLogsResult](func(res *UploadLogsResult, err error) {
 		// Ensure resources are cleaned up after upload completes (success or error)
 		zipFile.Close()
 		os.Remove(zipPath)
@@ -560,5 +588,6 @@ func uploadLogs(api *Api, log connect.Logger, feedbackId string, uploadLogsFiles
 // call it off the ui thread. The post runs in the background, and callback,
 // when not nil, gets its result.
 func (self *Api) UploadLogs(feedbackId string, callback UploadLogsCallback) error {
-	return uploadLogs(self, self.logger(), feedbackId, nil, callback)
+	// a process with no device has no ledger: the zip waits for nothing
+	return uploadLogs(self, self.logger(), feedbackId, nil, nil, callback)
 }

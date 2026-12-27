@@ -14,7 +14,7 @@
 //	SetCap             this device's cap on the store it holds: 0 none (storage.cap, confirmed)
 //	SetCacheCap        the cache of a store another device holds: 0 none, -1 the host class's default (storage.cache)
 //	SetKeepOffline     whether that cache keeps a repo offline, evicting nothing of it, and KeepsOffline, whether it
-//	                   does (storage.keep)
+//	                   does (storage.keep_offline)
 //	SetStoreIndexer    an Owner's designation of the network's store indexer, or with neither id its removal
 //	                   (storage.designate, confirmed)
 //	Export             the held store, sealed, into a folder; resumable; Value the bytes written (storage.export)
@@ -32,12 +32,11 @@
 // an answer, SidecarResult{Ok: false, Code: STORAGE_..., Message}; an error is a fault: a closed Sidecar, a daemon
 // that does not answer, a store that cannot be read. Nothing here logs a path, a name or an id (I-13).
 //
-// Incomplete: the local backend's migration acts (sidecar_storage_migrations.go) answer UNAVAILABLE. A phone, or a desktop app's own Sidecar,
-// holds its own island on Community with no store indexer, through the engines this sdk hands the core
-// (sidecar_storage_engines.go), and never the network store. The core's storage component asks api for the limits at
-// each generation on this sdk's hosts too (QD-1887), so an app knows its tier as a daemon does: its history,
+// A phone, or a desktop app's own Sidecar, holds its own island on Community with no store indexer, through the engines
+// this sdk hands the core (sidecar_storage_engines.go), and never the network store. The core's storage component asks api for the
+// limits at each generation on this sdk's hosts too (QD-1887), so an app knows its tier as a daemon does: its history,
 // restricted sessions and grace notices follow it. The js leg has no Storage(): D-SDK-36's browser island is
-// js/cmd/sidecarwasm's own (storage_engines_js.go), and its acts there are storage_acts_js.go's.
+// js/cmd/sidecarwasm's own.
 
 package sdk
 
@@ -46,10 +45,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -58,8 +60,8 @@ import (
 type sidecarStorageSettings struct {
 	// The bound of one act or one read of one part: 30 s, a control call's bound.
 	CallTimeout time.Duration
-	// The person's time for a presence check, beside CallTimeout, in an act that may stop for one: 2 min, past the 60 s
-	// ur daemon's own prompt waits and what it signs and sends after it.
+	// The person's time for a presence check, or to unlock a computer for a pairing's match, beside CallTimeout, in an act
+	// that may stop for one: 2 min, past the 60 s ur daemon's own prompt waits and what it signs and sends after it.
 	PresenceTimeout time.Duration
 	// The least time from one read's end to the next, so a burst of storage events reads once: 1 s. Non-positive
 	// reads again at once.
@@ -120,25 +122,9 @@ const (
 	sidecarStorageRefusedImportNotBuilt = "the export checked whole, but bringing it back over the store this device uses is not built yet"
 )
 
-// A storage refusal, as an act answers it: an answer for the app, never a fault.
-type sidecarStorageRefusal struct {
-	code    string
-	message string
-}
-
-// The code and message.
-func (self *sidecarStorageRefusal) Error() string {
-	if self.message == "" {
-		return self.code
-	}
-	return self.code + ": " + self.message
-}
-
 var (
 	// A daemon's reply that names neither the answer nor a refusal.
 	errSidecarStorageReply = errors.New("the daemon's storage reply named nothing")
-	// The Sidecar has no core and no daemon, or it closed.
-	errSidecarStorageClosed = errors.New("the sidecar's storage is closed")
 )
 
 // An export as the state carries it: the one this controller runs, and how it ended. json in State.
@@ -162,6 +148,16 @@ type sidecarStorageUnavailable struct {
 	Part    string `json:"part"`
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Its daemon did not answer.
+	offline bool
+	// what Code and Message were made of, which is in no JSON
+	cause error
+}
+
+// Whether that is the part's answer rather than a failed read: a hosted or a network store refuses to list pairings,
+// for it has none.
+func (self *sidecarStorageUnavailable) isAnswer() bool {
+	return self.Part == sidecarStoragePartPairings && self.Code == sidecarStorageRefused
 }
 
 // State's JSON.
@@ -188,17 +184,6 @@ type sidecarStoragePairings struct {
 	candidates      []*SidecarDevice
 }
 
-// What a backend's storage.migrate takes: a migration and its destination, or a clash and its answer.
-type sidecarStorageMigrateArgs struct {
-	migrationId   *Id
-	destinationId *Id
-	clashId       *Id
-	choice        string
-	// the answer to a clash's review, in place of a choice, and the items it signs
-	approve  bool
-	approved []string
-}
-
 // What Storage() reaches: the core in this process, or ur daemon. Each answers a *sidecarStorageRefusal for a refusal.
 type sidecarStorageBackend interface {
 	status(ctx context.Context) (*SidecarStorageStatus, error)
@@ -219,6 +204,16 @@ type sidecarStorageBackend interface {
 	migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error)
 	pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
 	resume(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
+	// What would move to a plan's hosted storage or why it can't, at sidecarMigrationPartOffer; nil where nothing of the
+	// network's storage is outside it.
+	lookForTeam(ctx context.Context) (*SidecarMigration, error)
+	useMobileData(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
+	goOnWithout(ctx context.Context, migrationId *Id, leave []*Id) (*SidecarMigration, error)
+	answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error)
+	pauseSession(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
+	// migration is the one that the person read: the yes is to whom it names. An answer that
+	// still asks names others.
+	approveSecond(ctx context.Context, migration *SidecarMigration) (*SidecarMigration, error)
 	pairings(ctx context.Context) (*sidecarStoragePairings, error)
 	openPairing(ctx context.Context) (*sidecarStoragePairings, error)
 	startPairing(ctx context.Context, peerId *Id) (*SidecarPairing, error)
@@ -256,9 +251,15 @@ type SidecarStorage struct {
 	// held across one apply of the backup switch (sidecar_storage_backup.go), never under stateLock
 	backupLock sync.Mutex
 
+	// Each end of a read, whatever it found.
+	readMonitor *connect.Monitor
+
 	stateLock sync.Mutex
 	state     sidecarStorageState
+	// State's answer, "" until it is asked for after a change.
 	stateJson string
+	// What the listeners last heard of. What it points at is never written again.
+	told      sidecarStorageState
 	listeners map[*sidecarStorageListen]struct{}
 	// The clash's migration, as the last list read it, which a raised clash's answer names.
 	clashMigrations map[[16]byte][16]byte
@@ -303,11 +304,12 @@ func newSidecarStorageIdle(ctx context.Context, backend sidecarStorageBackend, e
 		after:           time.After,
 		now:             time.Now,
 		wake:            make(chan struct{}, 1),
+		readMonitor:     connect.NewMonitor(),
 		listeners:       map[*sidecarStorageListen]struct{}{},
 		clashMigrations: map[[16]byte][16]byte{},
 	}
 	self.state = sidecarStorageState{Migrations: []*SidecarMigration{}, Pairings: []*SidecarPairing{}, Candidates: []*SidecarDevice{}}
-	self.stateJson = self.encodeWithLock()
+	self.told = self.toldWithLock()
 	self.migrationsView = &SidecarMigrations{storage: self}
 	self.pairingsView = &SidecarPairings{storage: self}
 	if events != nil {
@@ -357,7 +359,11 @@ func (self *Sidecar) Storage() *SidecarStorage {
 		switch {
 		case local != nil:
 			backend = &sidecarStorageLocalBackend{
-				local: local, beginWork: self.beginStorageWork, jobs: sidecar.NewStorageMigrationJobs(self.ctx, self.beginStorageWork),
+				sidecarStorageMoveRunner: sidecarStorageMoveRunner{
+					local: local, beginWork: self.beginStorageWork, check: sidecarPresenceCheckOf(self.presenceSigner),
+					jobs: sidecar.NewStorageMigrationJobs(self.ctx, self.beginStorageWork),
+				},
+				unlocker: self.approvalUnlocker,
 			}
 		case remote != nil:
 			backend = &sidecarStorageRemoteBackend{remote: remote, exportPollInterval: settings.ExportPollInterval, after: time.After}
@@ -371,6 +377,7 @@ func (self *Sidecar) Storage() *SidecarStorage {
 			storage.phone = self.hostClass != nil && (self.hostClass.name == SidecarHostClassIos || self.hostClass.name == SidecarHostClassAndroid)
 			storage.storeRoot = sidecarStorageStoreRootOf(local, self.settings.StateDir)
 		}
+		storage.folders = self.storageFolders
 		if self.closed {
 			storage.close()
 		}
@@ -409,14 +416,17 @@ func (self *SidecarStorage) close() {
 
 // Reads every part when woken, RefreshMinInterval apart, until close.
 func (self *SidecarStorage) run() {
+	var started <-chan struct{}
 	for {
 		select {
 		case <-self.ctx.Done():
 			return
 		case <-self.wake:
+		case <-started:
 		}
 		// a read that panics changes nothing, and the next one goes on
-		trace(self.read)
+		started = nil
+		trace(func() { started = self.read().through(self.ctx) })
 		if 0 < self.settings.RefreshMinInterval {
 			select {
 			case <-self.ctx.Done():
@@ -437,10 +447,24 @@ func (self *SidecarStorage) Refresh() {
 	})
 }
 
-// One read of every part: the status first, since the others' refusals depend on its mode. A part whose read panics is
-// unavailable, as one whose read fails.
-func (self *SidecarStorage) read() {
-	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+// One read of every part, which a device that still starts makes again before it tells of one (sidecar_view_starting.go).
+func (self *SidecarStorage) read() *sidecarViewStart {
+	defer self.readMonitor.NotifyAll()
+	apply := func() {}
+	start := sidecarReadStarted(self.ctx, func(ctx context.Context) (err error) {
+		apply, err = self.readParts(ctx)
+		return
+	})
+	if self.ctx.Err() == nil {
+		apply()
+	}
+	return start
+}
+
+// Reads every part: the status first, since the others' refusals depend on its mode. Answers what puts it in the state,
+// and what failed. A part's own refusal is no failure, and one whose read panics is unavailable, as one whose read fails.
+func (self *SidecarStorage) readParts(ctx context.Context) (apply func(), failure error) {
+	ctx, cancel := context.WithTimeout(ctx, self.settings.CallTimeout)
 	defer cancel()
 	unavailable := []*sidecarStorageUnavailable{}
 	status, err := traceWithReturnError(func() (*SidecarStorageStatus, error) { return self.backend.status(ctx) })
@@ -459,9 +483,17 @@ func (self *SidecarStorage) read() {
 	if err == nil && migrationsErr == nil {
 		owner = self.readBarOwner(ctx, status, migrations)
 	}
-	if self.ctx.Err() != nil {
-		return
+	for _, part := range unavailable {
+		if !part.isAnswer() {
+			failure = errors.Join(err, migrationsErr, pairingsErr)
+		}
 	}
+	return func() {
+		self.applyParts(owner, status, err, migrations, migrationsErr, pairings, pairingsErr, unavailable)
+	}, failure
+}
+
+func (self *SidecarStorage) applyParts(owner bool, status *SidecarStorageStatus, err error, migrations []*SidecarMigration, migrationsErr error, pairings *sidecarStoragePairings, pairingsErr error, unavailable []*sidecarStorageUnavailable) {
 	self.update(func(state *sidecarStorageState) {
 		self.barOwner = owner
 		if err == nil {
@@ -512,7 +544,7 @@ func sidecarStorageClashMigrations(migrations []*SidecarMigration) map[[16]byte]
 
 // err as the part's unavailable row: a refusal's code and words, else a fault's words, cut.
 func (self *SidecarStorage) unavailableOf(part string, err error) *sidecarStorageUnavailable {
-	row := &sidecarStorageUnavailable{Part: part, Code: SidecarCodeUnavailable, Message: self.cut(err.Error())}
+	row := &sidecarStorageUnavailable{Part: part, Code: SidecarCodeUnavailable, Message: self.cut(err.Error()), offline: sidecarIsOffline(err), cause: err}
 	var refusal *sidecarStorageRefusal
 	if errors.As(err, &refusal) {
 		row.Code, row.Message = refusal.code, self.cut(refusal.message)
@@ -550,7 +582,7 @@ func (self *SidecarStorage) applyStatus(status *SidecarStorageStatus) {
 	self.applyBackup()
 }
 
-// Changes the state under the lock and tells each listener once the JSON differs; the bar reads it again, its listeners
+// Changes the state under the lock and tells each listener once State's answer differs; the bar reads it again, its listeners
 // hearing a change of its answer.
 func (self *SidecarStorage) update(change func(state *sidecarStorageState)) {
 	self.updateAt(0, change)
@@ -569,11 +601,12 @@ func (self *SidecarStorage) updateAt(floorMillis int64, change func(state *sidec
 		}
 		change(&self.state)
 		bar, barOk, barMillis = self.beginBarWithLock(floorMillis)
-		encoded := self.encodeWithLock()
-		if encoded == self.stateJson {
+		told := self.toldWithLock()
+		if reflect.DeepEqual(&told, &self.told) {
 			return nil
 		}
-		self.stateJson = encoded
+		self.told = told
+		self.stateJson = ""
 		listeners := []SidecarStorageListener{}
 		for listen := range self.listeners {
 			listeners = append(listeners, listen.listener)
@@ -586,15 +619,22 @@ func (self *SidecarStorage) updateAt(floorMillis int64, change func(state *sidec
 	self.finishBar(bar, barOk, barMillis)
 }
 
-// The state as JSON. Called with stateLock held.
-func (self *SidecarStorage) encodeWithLock() string {
+// The state with what State adds to it. The parts are replaced and never written to, so one of them that did not
+// change compares at once, however long it is. Called with stateLock held.
+func (self *SidecarStorage) toldWithLock() sidecarStorageState {
 	state := self.state
 	state.PairingControls = state.pairingControls(self.now().UnixMilli())
-	if self.export != nil {
-		export := *self.export
-		state.Export = &export
-	}
+	state.Export = self.export
 	state.BackupApplied = self.backupApplied && self.backupAppliedIncluded
+	if len(state.Unavailable) == 0 {
+		state.Unavailable = nil
+	}
+	return state
+}
+
+// The state as JSON. Called with stateLock held.
+func (self *SidecarStorage) encodeWithLock() string {
+	state := self.toldWithLock()
 	encoded, err := json.Marshal(&state)
 	if err != nil {
 		return `{"status":null,"migrations":[],"pairings":[],"candidates":[]}`
@@ -610,6 +650,9 @@ func (self *SidecarStorage) State() string {
 		// A click can land after expiry and before the next daemon event.
 		if self.state.PairingOpen && self.state.PairingOpenUntilMillis <= self.now().UnixMilli() {
 			return self.encodeWithLock()
+		}
+		if self.stateJson == "" {
+			self.stateJson = self.encodeWithLock()
 		}
 		return self.stateJson
 	})
@@ -715,7 +758,7 @@ func (self *SidecarStorage) resultOf(value string, err error) (*SidecarResult, e
 	}
 	var refusal *sidecarStorageRefusal
 	if errors.As(err, &refusal) {
-		return &SidecarResult{Ok: false, Code: refusal.code, Message: self.cut(refusal.message)}, nil
+		return &SidecarResult{Ok: false, Code: refusal.code, Message: self.cut(refusal.message), left: refusal.left}, nil
 	}
 	var controlErr *sidecarControlError
 	if errors.As(err, &controlErr) {
@@ -797,7 +840,7 @@ func (self *SidecarStorage) SetCacheCap(byteCount int64, callback SidecarResultC
 }
 
 // Keeps a repo offline on this device, or stops, at once: this device's cache of a store another device holds never
-// evicts it (storage.keep). STORAGE_REFUSED where this device caches no other device's store, or knows no such repo.
+// evicts it (storage.keep_offline). STORAGE_REFUSED where this device caches no other device's store, or knows no such repo.
 func (self *SidecarStorage) SetKeepOffline(repoId *Id, keep bool, callback SidecarResultCallback) {
 	self.keepOffline(repoId, &keep, callback)
 }

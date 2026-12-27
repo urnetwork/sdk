@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The blocker's network updates (connect issue 80; connect ip_blocker_update.go
@@ -50,12 +52,9 @@ func (self *DeviceLocal) startBlockerUpdater(
 	if blockerUpdater == nil {
 		return
 	}
+	// the device's lifecycle join waits for it on its done channel
+	// (waitLifecycleWorkers)
 	self.blockerUpdater = blockerUpdater
-	self.lifecycleWorkers.Add(1)
-	go func() {
-		defer self.lifecycleWorkers.Done()
-		<-blockerUpdater.Done()
-	}()
 }
 
 // Gets the published signed list through the transport every api call of this

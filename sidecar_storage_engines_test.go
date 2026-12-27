@@ -21,6 +21,7 @@ import (
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
+	"github.com/urnetwork/sidecar/storageengines"
 )
 
 // A Community network's api for one child: its binding and limits, and every other request it was sent.
@@ -100,6 +101,8 @@ func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
 			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 				settings.Connect.Platform = testStorageLimitsPlatform{api: api}
 			},
+			// an app's build links them by itself (sidecar_storage_engines_app.go), and this test's build is no app's
+			storageEngines:       storageengines.New,
 			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 		})
 	}
@@ -250,6 +253,7 @@ func newTestIslandApp(t *testing.T, ctx context.Context, hostClass string) *Side
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.Connect.Platform = testStorageLimitsPlatform{api: api}
 		},
+		storageEngines:       storageengines.New,
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 	})
 	awaitTestSidecarState(t, app, sidecar.SidecarStateUnenrolled, "")

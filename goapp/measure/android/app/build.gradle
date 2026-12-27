@@ -1,0 +1,25 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+// the app's checkout, for its goapp/ files
+def app = providers.gradleProperty('androidDir').getOrElse("$rootDir/../../../../android")
+android {
+    // the app's own namespace, so its files compile as they are; another id, so it is another app
+    namespace = 'com.bringyour.network'
+    compileSdk = 36
+    defaultConfig { applicationId 'com.example.goapp.measure'; minSdk = 26; targetSdk = 36; versionCode 1; versionName '1' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+    sourceSets { main {
+        java.srcDirs += ["$projectDir/build/engine"]
+        // written by ../../prepare.mjs
+        assets.srcDirs += ["$rootDir/../assets"]
+    } }
+    androidResources { noCompress 'z', 'wasm' }
+    lint { checkReleaseBuilds = false; abortOnError = false }
+}
+// all but the class that speaks with the sdk, which this app doesn't have
+def engine = tasks.register('engine', Sync) {
+    from("$app/app/app/src/main/java/com/bringyour/network/goapp") { exclude 'SdkGoAppEngineHost.kt' }
+    into "$projectDir/build/engine/com/bringyour/network/goapp"
+}
+tasks.named('preBuild') { dependsOn engine }
+dependencies { implementation 'androidx.webkit:webkit:1.15.0' }

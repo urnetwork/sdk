@@ -1,4 +1,4 @@
-//go:build !sdk_mobile_bind
+//go:build !sdk_mobile_bind && !sidecar_page
 
 // Getters for the session API's result types, for hosts that bind methods
 // only: the C ABI exports a handle type's methods, never its fields. Gobind

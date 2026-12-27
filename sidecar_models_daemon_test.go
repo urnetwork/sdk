@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,11 +65,11 @@ func TestModelsControlWireMatchesTheDaemon(t *testing.T) {
 	strict("remove", &sidecarControlModelsNameParams{Network: "n", Name: "local-gemma-4-e2b-off"}, remove)
 	settings := &sidecar.DaemonModelsParams{}
 	strict("settings", &sidecarControlModelsParams{Network: "n"}, settings)
-	teeOnly := true
+	tiers := []sidecar.ModelTier{sidecar.ModelTierEnterprise, sidecar.ModelTierLight}
 	set := &sidecar.DaemonModelsSetParams{}
-	strict("set", &sidecarControlModelsSetParams{Network: "n", InferModelsChange: &sidecar.InferModelsChange{TeeOnly: &teeOnly}}, set)
+	strict("set", &sidecarControlModelsSetParams{Network: "n", InferModelsChange: &sidecar.InferModelsChange{Tiers: &tiers}}, set)
 	if list.Network != "n" || pull.Name != "local-gemma-4-e2b-off" || pull.Follow || remove.Name != "local-gemma-4-e2b-off" ||
-		settings.Network != "n" || set.TeeOnly == nil || !*set.TeeOnly || set.Network != "n" {
+		settings.Network != "n" || set.Tiers == nil || !slices.Equal(*set.Tiers, tiers) || set.Network != "n" {
 		t.Errorf("the daemon reads %+v %+v %+v %+v %+v", list, pull, remove, settings, set)
 	}
 	// the reply a poll reads is the daemon's own
@@ -81,9 +82,10 @@ func TestModelsControlWireMatchesTheDaemon(t *testing.T) {
 // handler refuses the same call unconfirmed before it reads its params or the models key, so an unconfirmed call
 // records nothing; an empty or unknown change never leaves the app.
 func TestModelsSetSettingsRemoteNeedsConfirm(t *testing.T) {
+	tiers := []sidecar.ModelTier{sidecar.ModelTierEnterprise, sidecar.ModelTierLight}
 	daemon := newTestModelsDaemon(nil)
 	models := testModelsRemote(t, daemon)
-	if err := models.SetSettings(`{"tee_only": true}`); err != nil {
+	if err := models.SetSettings(`{"tiers": ["enterprise", "light"]}`); err != nil {
 		t.Fatal(err)
 	}
 	calls := daemon.taken(sidecarControlMethodModelsSet)
@@ -93,10 +95,10 @@ func TestModelsSetSettingsRemoteNeedsConfirm(t *testing.T) {
 	set := &sidecar.DaemonModelsSetParams{}
 	decoder := json.NewDecoder(bytes.NewReader(calls[0].params))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(set); err != nil || set.TeeOnly == nil || !*set.TeeOnly || set.Network != "the paired network" {
+	if err := decoder.Decode(set); err != nil || set.Tiers == nil || !slices.Equal(*set.Tiers, tiers) || set.Network != "the paired network" {
 		t.Errorf("models.set had %s: %v", calls[0].params, err)
 	}
-	if !daemon.key.TeeOnly {
+	if !slices.Equal(daemon.key.Tiers, tiers) {
 		t.Error("the confirmed change was not written")
 	}
 
@@ -115,11 +117,11 @@ func TestModelsSetSettingsRemoteNeedsConfirm(t *testing.T) {
 	}
 
 	// nothing the app sends unconfirmed or malformed changes the key
-	daemon.key.TeeOnly = false
-	if err := daemon.call(context.Background(), sidecarControlMethodModelsSet, &sidecarControlModelsSetParams{InferModelsChange: &sidecar.InferModelsChange{TeeOnly: &[]bool{true}[0]}}, false, &json.RawMessage{}); err == nil || daemon.key.TeeOnly {
-		t.Errorf("an unconfirmed call answered %v, the key tee_only %v", err, daemon.key.TeeOnly)
+	daemon.key.Tiers = nil
+	if err := daemon.call(context.Background(), sidecarControlMethodModelsSet, &sidecarControlModelsSetParams{InferModelsChange: &sidecar.InferModelsChange{Tiers: &tiers}}, false, &json.RawMessage{}); err == nil || daemon.key.Tiers != nil {
+		t.Errorf("an unconfirmed call answered %v, the key's tiers %v", err, daemon.key.Tiers)
 	}
-	for _, change := range []string{``, `{}`, `{"tee_only": "yes"}`, `{"teeonly": true}`} {
+	for _, change := range []string{``, `{}`, `{"tiers": "light"}`, `{"tier": ["light"]}`} {
 		before := len(daemon.taken(sidecarControlMethodModelsSet))
 		if err := models.SetSettings(change); err == nil {
 			t.Errorf("the change %q was taken", change)
@@ -135,7 +137,7 @@ func TestModelsSetSettingsRemoteNeedsConfirm(t *testing.T) {
 func TestModelsPlacement(t *testing.T) {
 	daemon := newTestModelsDaemon(nil)
 	models := testModelsRemote(t, daemon)
-	for _, bad := range []string{`{"residency":"US"}`, `{"residency":{"deny":[]}}`, `{"residency":"custodian"} {"tee_only":true}`, `{"residency":{"allow":["US"],"allow":["GB"]}}`} {
+	for _, bad := range []string{`{"residency":"US"}`, `{"residency":{"deny":[]}}`, `{"residency":"custodian"} {"tiers":["light"]}`, `{"residency":{"allow":["US"],"allow":["GB"]}}`} {
 		if models.SetSettings(bad) == nil {
 			t.Fatalf("accepted %q", bad)
 		}
@@ -175,7 +177,7 @@ func TestModelsPlacement(t *testing.T) {
 func TestModelsCacheLonger(t *testing.T) {
 	daemon := newTestModelsDaemon(nil)
 	models := testModelsRemote(t, daemon)
-	for _, bad := range []string{`{"cache_longer":"always"}`, `{"cache_longer":"off","residency":"custodian"}`, `{"cache_longer":"auto","any_seller":["ptest-model-high"]}`, `{"cache_longer":"off","tee_only":true}`} {
+	for _, bad := range []string{`{"cache_longer":"always"}`, `{"cache_longer":"off","residency":"custodian"}`, `{"cache_longer":"auto","any_seller":["ptest-model-high"]}`, `{"cache_longer":"off","tiers":["light"]}`} {
 		if err := models.SetSettings(bad); err == nil {
 			t.Fatal("invalid cache choice accepted")
 		}

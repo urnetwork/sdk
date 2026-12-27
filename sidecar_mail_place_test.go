@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,8 +30,16 @@ type testMailPlaceBackend struct {
 	place    *sidecar.MailPlace
 	placeErr error
 	enabled  bool
+	// this device may make another one the network's storage
+	store bool
 	// the place calls it took
 	placeCalls int
+}
+
+func (self *testMailPlaceBackend) offersStore(ctx context.Context) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.store
 }
 
 func (self *testMailPlaceBackend) mailPlace(ctx context.Context) (*sidecar.MailPlace, error) {
@@ -123,6 +132,7 @@ func TestSidecarMailPlaceOverTheDaemon(t *testing.T) {
 	daemon := newTestRemoteDaemon(t, socketPath)
 	receiverId, clientId := sidecar.NewId(), sidecar.NewId()
 	var answerPlace *sidecar.MailPlace
+	var storeAllowed *sidecar.DaemonMailStoreAllowedReply
 	enabled := false
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
@@ -136,12 +146,27 @@ func TestSidecarMailPlaceOverTheDaemon(t *testing.T) {
 			return answerPlace, nil, true
 		case sidecarControlMethodMailStatus:
 			return map[string]any{"enabled": enabled}, nil, true
+		case sidecar.DaemonMethodMailStoreAllowed:
+			if storeAllowed == nil {
+				return nil, nil, false
+			}
+			return storeAllowed, nil, true
 		}
 		return nil, nil, false
 	}
 	daemon.start()
 	remote, _, _ := openTestRemoteSidecar(t, socketPath)
 	mail := remote.GetMail()
+	offer, ok := mail.backend.(sidecarMailStoreOffer)
+	if !ok || offer.offersStore(t.Context()) {
+		t.Fatal("a daemon older than the setup offers it")
+	}
+	for _, allowed := range []bool{true, false} {
+		storeAllowed = &sidecar.DaemonMailStoreAllowedReply{Allowed: allowed}
+		if offer.offersStore(t.Context()) != allowed {
+			t.Errorf("the daemon's answer %t isn't the offer", allowed)
+		}
+	}
 
 	if place := testMailPlace(t, mail); place.Ok || place.Code != sidecarMailCodeUnavailable {
 		t.Fatalf("a daemon with no mail.place answered %+v", place)
@@ -225,8 +250,8 @@ func TestSidecarMailPlaceCodes(t *testing.T) {
 	}
 }
 
-// The book on an unpaired device: the place, "Mail is on <receiver>" and the offers, in place of every list, none of
-// which it reads; with the receiver unlisted, "another of your devices, offline". On a paired device the place says
+// The book on an unpaired device: the place, "Mail is on <receiver>" and the offers, a store indexer's only where the core
+// says that this device may, in place of every list, none of which it reads; with the receiver unlisted, "another of your devices, offline". On a paired device the place says
 // where the mail is read from, and every list is read as before, a part the receiver's absence leaves unread naming
 // EVS_HOLDER_OFFLINE.
 func TestSidecarMailPlaceBookSaysMailIsOnTheReceiver(t *testing.T) {
@@ -238,6 +263,11 @@ func TestSidecarMailPlaceBookSaysMailIsOnTheReceiver(t *testing.T) {
 	}
 	book := newTestSidecarMail(t, backend).Book()
 	state, encoded := testMailBookState(t, book)
+	if state.Place == nil || strings.Join(state.Place.Offers, ",") != sidecarMailBookOfferPair {
+		t.Fatalf("a device that may make no other one the storage offers %s", encoded)
+	}
+	backend.set(func() { backend.store = true })
+	state, encoded = testMailBookState(t, book)
 	if state.Place == nil || state.Place.Mode != SidecarMailPlaceElsewhere || state.Place.Copy != "Mail is on sam-laptop" ||
 		strings.Join(state.Place.Offers, ",") != sidecarMailBookOfferPair+","+sidecarMailBookOfferStoreIndexer ||
 		state.Place.ReceiverId == nil || state.Place.ReceiverId.id != receiverId {
@@ -306,5 +336,89 @@ func TestSidecarMailPlaceControlWireMatchesUr(t *testing.T) {
 		if !strings.Contains(string(encoded), field) {
 			t.Errorf("the core's place json %s lacks %s", encoded, field)
 		}
+	}
+}
+
+// Over ur daemon: who sends mail outside the network and what waits, read unconfirmed, and mail turned off on the
+// computer though the network has it. An older ur, which has neither read, is one that does not know: no error, and no
+// word that nothing sends.
+func TestSidecarMailWaitingOverTheDaemon(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	sendId := sidecar.NewId()
+	older := atomic.Bool{}
+	older.Store(true)
+	here := atomic.Bool{}
+	turnedOff := atomic.Bool{}
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method == sidecarControlMethodMailStatus {
+			if turnedOff.Load() {
+				return map[string]any{"enabled": false, "network_known": true, "turned_off_time_ms": 5}, nil, true
+			}
+			return map[string]any{"enabled": true, "off_here": true, "not_receiver": true, "problem": "mail is off", "receive_end_time_ms": 7}, nil, true
+		}
+		if older.Load() {
+			return nil, nil, false
+		}
+		if request.UrConfirmed {
+			return nil, &sidecar.DaemonRpcError{Code: -32602, Message: "a plain read is sent unconfirmed"}, true
+		}
+		switch request.Method {
+		case sidecarControlMethodMailOutsideSender:
+			sender := sidecar.MailOutsideSenderNone
+			if here.Load() {
+				sender = sidecar.MailOutsideSenderHere
+			}
+			return &sidecar.DaemonMailOutsideSenderReply{Sender: string(sender)}, nil, true
+		case sidecarControlMethodMailWaitingSends:
+			return &sidecar.DaemonMailWaitingSendsReply{Sends: []*sidecar.DaemonMailWaitingSend{{
+				SendId: sendId, From: "me@net.example", Recipients: []string{"a@plain.example"}, Subject: "s", CreateTimeMillis: 1234,
+			}}}, nil, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	backend, ok := remote.GetMail().backend.(*sidecarMailRemoteBackend)
+	if !ok {
+		t.Fatalf("the backend is %T", remote.GetMail().backend)
+	}
+
+	if sender, err := backend.outsideSender(t.Context()); sender != sidecar.MailOutsideSenderUnknown || err != nil {
+		t.Errorf("an older ur says %q sends: %v", sender, err)
+	}
+	if sends, err := backend.waitingSends(t.Context()); len(sends) != 0 || err != nil {
+		t.Errorf("an older ur has %d waiting: %v", len(sends), err)
+	}
+	older.Store(false)
+	if sender, err := backend.outsideSender(t.Context()); sender != sidecar.MailOutsideSenderNone || err != nil {
+		t.Errorf("ur says %q sends: %v", sender, err)
+	}
+	// ur sends here with the app closed too, so the app asks nobody to keep it open
+	here.Store(true)
+	if sender, err := backend.outsideSender(t.Context()); sender != sidecar.MailOutsideSenderComputer || err != nil {
+		t.Errorf("an ur that sends itself is %q: %v", sender, err)
+	}
+	// what an app draws: while mail is off for the whole network no device sends, whichever could
+	for _, off := range []bool{false, true} {
+		turnedOff.Store(off)
+		want := sidecarMailSenderComputer
+		if off {
+			want = sidecarMailSenderUnknown
+		}
+		if sender, err := sidecarMailSenderOf(t.Context(), remote.GetMail().backend, backend); sender != want || err != nil {
+			t.Errorf("with mail turned off %t an app says %q sends: %v", off, sender, err)
+		}
+	}
+	turnedOff.Store(false)
+	sends, err := backend.waitingSends(t.Context())
+	if err != nil || len(sends) != 1 || sends[0].SendId != sendId || sends[0].From != "me@net.example" || sends[0].Subject != "s" ||
+		len(sends[0].Recipients) != 1 || sends[0].Recipients[0] != "a@plain.example" || sends[0].CreateTime.UnixMilli() != 1234 {
+		t.Errorf("what waits is %+v: %v", sends, err)
+	}
+
+	status, err := backend.status(t.Context())
+	if err != nil || !status.Enabled || !status.OffHere || !status.NotReceiver || status.ReceiveEndTimeMillis != 7 {
+		t.Errorf("off on the computer reads %+v: %v", status, err)
 	}
 }

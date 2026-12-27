@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Checked provider-secret observation preserves legacy successful values while
 // keeping unreadable state distinct from absence and fresh-key initialization.
 package sdk

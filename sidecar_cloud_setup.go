@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The cloud setup wizard's calls for the apps (owner decision 817; §18.5's CloudSetup(), D-SDK-38, D-SDK-39;
 // DESIGN-UI.md CL1 to CL10; STORAGE-814 T73): resources in the person's own Google Cloud project or AWS account, billed
@@ -38,12 +38,14 @@
 // A refusal keeps its code: the engine's CloudError, or the daemon's refusal, whose text is the same "CLOUD_X: reason",
 // so either backend answers one text and SidecarResult.Code carries the code. No result, reply, listener call or error
 // carries the kept credential's identifiers, a sign-in's token or the VM's invite (I-7): the wizard's replies hold
-// none, and SignIn hands on only the account. Nothing here runs in the VPN extension, on js or for an MCP tool or hook
-// (the daemon refuses every cloud method outside a control session). Safe for concurrent use.
+// none, and SignIn hands on only the account. Nothing here runs in the VPN extension or for an MCP tool or hook (the
+// daemon refuses every cloud method outside a control session). ur.io's page runs the wizard on its own core, with its
+// own way to a sign-in's page (sidecar_cloud_host_page.go); no other js build has it. Safe for concurrent use.
 
 package sdk
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -234,13 +236,6 @@ func defaultSidecarCloudSetupSettings() *sidecarCloudSetupSettings {
 	}
 }
 
-// The local wizard uses the same adapters as the daemon, backed by this device's keys. Constructing them
-// lists the configured offers without a sign-in, VM operation or cloud request.
-var sidecarCloudAdapterFactories = map[string]func(local *sidecar.Sidecar, hardware sidecar.CloudSigningKeyStore) (sidecar.CloudAdapter, error){
-	sidecar.CloudGcp: (*sidecar.Sidecar).NewCloudGcpAdapterOn,
-	sidecar.CloudAws: (*sidecar.Sidecar).NewCloudAwsAdapterOn,
-}
-
 // The daemon's cloud methods, as daemon_cloud.go names them; TestCloudSetupControlWireMatchesTheDaemon holds them to
 // that source on the legs that build it. cloud.share is not called: v1 shares nothing (QD-1670).
 const (
@@ -257,6 +252,7 @@ const (
 	sidecarControlMethodCloudStop        = "cloud.stop"
 	sidecarControlMethodCloudResize      = "cloud.resize"
 	sidecarControlMethodCloudDelete      = "cloud.delete"
+	sidecarControlMethodCloudForget      = "cloud.forget"
 )
 
 // The engine's pending values while a card awaits the person's signature (CloudCreateResult.Pending).
@@ -315,6 +311,8 @@ type sidecarCloudCreate struct {
 type sidecarControlCloudStackParams struct {
 	Network string      `json:"network,omitempty"`
 	StackId *sidecar.Id `json:"stack_id,omitempty"`
+	// of cloud.stacks: only the enclaves that can no longer be finished, from the network's record, asking no cloud
+	UnfinishedOnly bool `json:"unfinished_only,omitempty"`
 }
 
 type sidecarControlCloudPlanParams struct {
@@ -338,6 +336,8 @@ type sidecarControlCloudDeleteParams struct {
 	Network     string     `json:"network,omitempty"`
 	StackId     sidecar.Id `json:"stack_id"`
 	DeleteStore bool       `json:"delete_store,omitempty"`
+	// the person says they deleted it in the cloud's own console
+	Removed bool `json:"removed,omitempty"`
 }
 
 type sidecarControlCloudSignInBeginParams struct {
@@ -351,12 +351,11 @@ type sidecarControlCloudSignInEndParams struct {
 	Answer   string     `json:"answer"`
 }
 
-// What a sign-in's page is opened on, the browser seam's Open request (sidecar_connections_acts.go's shape). The
-// engine names no redirect: the adapter's url carries its own.
-type sidecarCloudOpen struct {
-	Url         string `json:"url"`
-	RedirectUri string `json:"redirect_uri"`
-	ExpiresAtMs int64  `json:"expires_at_ms"`
+// The way to a sign-in's page and back.
+type sidecarCloudSignInHost interface {
+	// Shows the person start's page and waits for what it hands back, "" only where loopback says that the core's own
+	// loopback takes it. An error names nothing of the page's address.
+	openCloudSignIn(ctx context.Context, start *sidecar.CloudSignInStart, loopback bool) (string, error)
 }
 
 // The wrapper over args, with owner's browser seam. It runs under the Sidecar's stateLock, so it only builds.
@@ -374,26 +373,24 @@ func newSidecarCloudSetup(args *sidecarComputeArgs, owner *Sidecar) *SidecarClou
 	return setup
 }
 
-// The local core's wizard over the registered adapters and hardware. The core supplies or refuses the
-// authority for a VM invite. The app passes no network credential or invite through this interface.
-func sidecarCloudLocalWizard(local *sidecar.Sidecar, hardware sidecar.CloudSigningKeyStore) (*sidecar.CloudWizard, error) {
-	adapters := map[string]sidecar.CloudAdapter{}
-	for cloud, factory := range sidecarCloudAdapterFactories {
-		adapter, err := factory(local, hardware)
-		if err != nil {
-			return nil, err
-		}
-		adapters[cloud] = adapter
-	}
-	return local.NewCloudWizardOn(&sidecar.CloudWizardHostArgs{Adapters: adapters, Hardware: hardware})
-}
-
 // The Sidecar's context, which its Close ends; a Sidecar made with none, as a test makes one, never ends.
 func (self *SidecarCloudSetup) ctx() context.Context {
 	if self.args != nil && self.args.ctx != nil {
 		return self.args.ctx
 	}
 	return context.Background()
+}
+
+// The context of an act whose answer goes to receiver: the Sidecar's, with the screen of the view that sent it, so that
+// closing the screen ends a question the act asks there (sidecarViewOpenCtx).
+func (self *SidecarCloudSetup) actCtx(receiver any) context.Context {
+	ctx := self.ctx()
+	if sender, ok := receiver.(interface{ sentOn() context.Context }); ok {
+		if view := sender.sentOn().Value(sidecarViewOpenKey{}); view != nil {
+			return context.WithValue(ctx, sidecarViewOpenKey{}, view)
+		}
+	}
+	return ctx
 }
 
 // The local wizard, made at its first use over the key host as it stands, or the remote backend to call; one of them.
@@ -442,8 +439,12 @@ func sidecarCloudCall(ctx context.Context, remote sidecarBackend, timeout time.D
 	return channel.call(callCtx, method, params, confirmed, result)
 }
 
-// The CLOUD_ code of err: the engine's CloudError, or the daemon's refusal, whose text starts with it. "" for none.
+// The CLOUD_ code of err: the engine's CloudError, or the daemon's refusal, whose text starts with it. In ur.io's page also
+// why the person's yes is missing (sidecarCloudKeyReason). "" for none.
 func sidecarCloudCodeOf(err error) string {
+	if reason := sidecarCloudKeyReason(err); reason != "" {
+		return reason
+	}
 	if code := sidecar.CloudErrorCode(err); code != "" {
 		return code
 	}
@@ -542,7 +543,7 @@ func (self *SidecarCloudSetup) SignIn(cloud string, callback SidecarResultCallba
 			if cloud == "" {
 				return sidecarCloudResultOf("", errSidecarCloudRequest), nil
 			}
-			return sidecarCloudResultOf(self.signIn(&sidecar.CloudSignInBeginArgs{Cloud: cloud})), nil
+			return sidecarCloudResultOf(self.signIn(self.ctx(), &sidecar.CloudSignInBeginArgs{Cloud: cloud})), nil
 		})
 		if callback != nil {
 			callback.Result(result, err)
@@ -558,7 +559,7 @@ func (self *SidecarCloudSetup) SignInTo(resourceId *Id, callback SidecarResultCa
 			if err != nil {
 				return sidecarCloudResultOf("", err), nil
 			}
-			return sidecarCloudResultOf(self.signIn(&sidecar.CloudSignInBeginArgs{StackId: stackId})), nil
+			return sidecarCloudResultOf(self.signIn(self.ctx(), &sidecar.CloudSignInBeginArgs{StackId: stackId})), nil
 		})
 		if callback != nil {
 			callback.Result(result, err)
@@ -568,8 +569,8 @@ func (self *SidecarCloudSetup) SignInTo(resourceId *Id, callback SidecarResultCa
 
 // The sign-in's steps, refused before the wizard is asked anything where the app set no browser seam; the account its
 // credential names.
-func (self *SidecarCloudSetup) signIn(args *sidecar.CloudSignInBeginArgs) (string, error) {
-	start, answer, err := self.openSignIn(args, false)
+func (self *SidecarCloudSetup) signIn(ctx context.Context, args *sidecar.CloudSignInBeginArgs) (string, error) {
+	start, answer, err := self.openSignIn(ctx, args, false)
 	if err != nil {
 		return "", err
 	}
@@ -581,14 +582,15 @@ func (self *SidecarCloudSetup) signIn(args *sidecar.CloudSignInBeginArgs) (strin
 		}
 		answer = string(encoded)
 	}
+	// what the person signed in to is kept, also where the page that asked has closed since
 	return self.finishSignIn(self.ctx(), start.SignInId, answer)
 }
 
 // The open sign-in and the browser's answer. A Google picker can use the redirect the loopback already took.
-func (self *SidecarCloudSetup) openSignIn(args *sidecar.CloudSignInBeginArgs, loopback bool) (*sidecar.CloudSignInStart, string, error) {
-	var host SidecarConnectHost
+func (self *SidecarCloudSetup) openSignIn(ctx context.Context, args *sidecar.CloudSignInBeginArgs, loopback bool) (*sidecar.CloudSignInStart, string, error) {
+	var host sidecarCloudSignInHost
 	if self.owner != nil {
-		host, _, _ = self.owner.computeHosts()
+		host = self.owner.cloudSignInHost()
 	}
 	if host == nil {
 		return nil, "", errSidecarCloudNoHost
@@ -597,7 +599,6 @@ func (self *SidecarCloudSetup) openSignIn(args *sidecar.CloudSignInBeginArgs, lo
 	if err != nil {
 		return nil, "", err
 	}
-	ctx := self.ctx()
 	var start *sidecar.CloudSignInStart
 	if remote != nil {
 		start = &sidecar.CloudSignInStart{}
@@ -612,22 +613,12 @@ func (self *SidecarCloudSetup) openSignIn(args *sidecar.CloudSignInBeginArgs, lo
 		return nil, "", fmt.Errorf("%w: the wizard began no sign-in", sidecar.ErrCloud)
 	}
 	loopback = loopback || args.StackId != (sidecar.Id{}) && start.Cloud == sidecar.CloudGcp
-	answer, err := sidecarCloudOpenPage(host, start, loopback)
+	answer, err := host.openCloudSignIn(ctx, start, loopback)
+	if err != nil && remote == nil {
+		// nobody ends it any more
+		wizard.SignInLeave(start.SignInId)
+	}
 	return start, answer, err
-}
-
-// Opens only the wizard's page. A browser failure never carries the URL into a result.
-func sidecarCloudOpenPage(host SidecarConnectHost, start *sidecar.CloudSignInStart, loopback bool) (string, error) {
-	request, err := json.Marshal(&sidecarCloudOpen{Url: start.Url, ExpiresAtMs: start.ExpiresMs})
-	if err != nil {
-		return "", err
-	}
-	answer, err := host.Open(string(request))
-	if err != nil || (!loopback && answer == "") {
-		// the host's own error may name the page's url; the refusal names nothing of it
-		return "", errSidecarCloudSignInLeft
-	}
-	return answer, nil
 }
 
 // Sends only the answer to the wizard, returning the project or account alone to the app.
@@ -782,7 +773,7 @@ func (self *SidecarCloudSetup) listenForCreate(stackId sidecar.Id, planned *side
 		})
 		return
 	}
-	ctx, cancel := context.WithCancel(self.ctx())
+	ctx, cancel := context.WithCancel(self.actCtx(listener))
 	create := &sidecarCloudCreate{cancel: cancel}
 	opened := func() bool {
 		self.stateLock.Lock()
@@ -865,8 +856,8 @@ func sidecarCloudResourceOf(status *sidecar.CloudStackStatus) *SidecarCloudResou
 		Size: record.Shape, DiskByteCount: record.DataDiskGiB << 30, HoldsStore: record.Store,
 		Label: string(status.Label), Holder: status.Holder, UpdateOffered: status.Update,
 	}
-	if record.Resources != nil {
-		resource.Account = record.Resources.Account
+	if place := cmp.Or(record.Resources, record.Planned); place != nil {
+		resource.Account = place.Account
 	}
 	if record.SidecarId != nil {
 		resource.SidecarId = sidecarIdOfValue(*record.SidecarId)
@@ -943,27 +934,12 @@ func (self *SidecarCloudSetup) Resource(resourceId *Id, callback SidecarCloudRes
 func (self *SidecarCloudSetup) Status(callback SidecarCloudResourceListCallback) {
 	go func() {
 		result, err := traceWithReturnError(func() (*SidecarCloudResourceList, error) {
-			wizard, remote, err := self.backend()
-			if err != nil {
-				return nil, err
-			}
-			var statuses []*sidecar.CloudStackStatus
-			if remote != nil {
-				params := &sidecarControlCloudStackParams{Network: sidecarSupportNetwork(remote)}
-				err = remote.call(self.ctx(), sidecarControlMethodCloudStacks, params, false, &statuses)
-			} else {
-				statuses, err = wizard.Stacks(self.ctx())
-			}
+			statuses, err := self.statuses(self.ctx())
 			if err != nil {
 				return nil, err
 			}
 			list := NewSidecarCloudResourceList()
 			for _, status := range statuses {
-				if status == nil || status.StackId == (sidecar.Id{}) ||
-					(status.Record == nil && !status.Deleted && status.Code == "") ||
-					(status.Record != nil && (status.Deleted || status.StackId != status.Record.StackId)) {
-					return nil, fmt.Errorf("%w: the wizard answered an invalid stack", sidecar.ErrCloud)
-				}
 				list.Add(sidecarCloudResourceOf(status))
 			}
 			return list, nil
@@ -972,6 +948,40 @@ func (self *SidecarCloudSetup) Status(callback SidecarCloudResourceListCallback)
 			callback.Result(result, err)
 		}
 	}()
+}
+
+// Every credential's stack from either backend, refused whole where one is not of its form.
+func (self *SidecarCloudSetup) statuses(ctx context.Context) ([]*sidecar.CloudStackStatus, error) {
+	return self.statusesOf(ctx, false)
+}
+
+// Those alone that were never finished, with unfinishedOnly. That asks no cloud, so a page can each time it opens. A
+// daemon that is older answers every stack, which its own Unfinished then sorts out.
+func (self *SidecarCloudSetup) statusesOf(ctx context.Context, unfinishedOnly bool) ([]*sidecar.CloudStackStatus, error) {
+	wizard, remote, err := self.backend()
+	if err != nil {
+		return nil, err
+	}
+	var statuses []*sidecar.CloudStackStatus
+	if remote != nil {
+		params := &sidecarControlCloudStackParams{Network: sidecarSupportNetwork(remote), UnfinishedOnly: unfinishedOnly}
+		err = remote.call(ctx, sidecarControlMethodCloudStacks, params, false, &statuses)
+	} else if unfinishedOnly {
+		statuses, err = wizard.UnfinishedStacks(ctx)
+	} else {
+		statuses, err = wizard.Stacks(ctx)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, status := range statuses {
+		if status == nil || status.StackId == (sidecar.Id{}) ||
+			(status.Record == nil && !status.Deleted && status.Code == "") ||
+			(status.Record != nil && (status.Deleted || status.StackId != status.Record.StackId)) {
+			return nil, fmt.Errorf("%w: the wizard answered an invalid stack", sidecar.ErrCloud)
+		}
+	}
+	return statuses, nil
 }
 
 // Runs one of the person's acts on a stack, local or confirmed on the daemon on a session of its own, and answers its
@@ -995,7 +1005,7 @@ func (self *SidecarCloudSetup) act(resourceId *Id, check error, callback Sidecar
 				var reply json.RawMessage
 				return sidecarCloudResultOf("", sidecarCloudCall(self.ctx(), remote, self.settings.ActCallTimeout, method, params, true, &reply)), nil
 			}
-			return sidecarCloudResultOf("", local(self.ctx(), wizard, stackId)), nil
+			return sidecarCloudResultOf("", local(self.actCtx(callback), wizard, stackId)), nil
 		})
 		if callback != nil {
 			callback.Result(result, err)
@@ -1061,6 +1071,26 @@ func (self *SidecarCloudSetup) Delete(resourceId *Id, withStore bool, callback S
 		return wizard.Delete(ctx, stackId, withStore)
 	}, func(network string, stackId sidecar.Id) (string, any) {
 		return sidecarControlMethodCloudDelete, &sidecarControlCloudDeleteParams{Network: network, StackId: stackId, DeleteStore: withStore}
+	})
+}
+
+// Takes a stack off the network's record that the person deleted in the cloud's own console, where the cloud lets this
+// device in no more (CLOUD_ACCESS_REMOVED). Where it still does, this deletes as Delete does.
+func (self *SidecarCloudSetup) DeleteRemoved(resourceId *Id, withStore bool, callback SidecarResultCallback) {
+	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
+		return wizard.DeleteRemoved(ctx, stackId, withStore)
+	}, func(network string, stackId sidecar.Id) (string, any) {
+		return sidecarControlMethodCloudDelete, &sidecarControlCloudDeleteParams{Network: network, StackId: stackId, DeleteStore: withStore, Removed: true}
+	})
+}
+
+// Takes a stack off the list that only a removed device wrote down (CLOUD_UNCHECKED). It touches no cloud: a server that
+// still runs goes on costing money there. One with a record that counts is refused.
+func (self *SidecarCloudSetup) Forget(resourceId *Id, callback SidecarResultCallback) {
+	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
+		return wizard.Forget(ctx, stackId)
+	}, func(network string, stackId sidecar.Id) (string, any) {
+		return sidecarControlMethodCloudForget, &sidecarControlCloudStackParams{Network: network, StackId: &stackId}
 	})
 }
 

@@ -19,6 +19,17 @@ type testReleaseBackend struct {
 	versionHeld sidecar.HarnessHeldVersion
 }
 
+// A held file of one verified run, which a person can review.
+func testHeldVersion() sidecar.HarnessHeldVersion {
+	held := sidecar.HarnessHeldVersion{
+		HarnessHoldVersion: sidecar.HarnessHoldVersion{RepoId: sidecar.NewId(), Path: "draft.md", Version: 3},
+		PushId:             sidecar.NewId(), WriterId: sidecar.NewId(), AgentId: sidecar.NewId(), RunId: sidecar.NewId(),
+		Attributed: true, ProvenanceKnown: true, Tainted: true,
+	}
+	held.Ref = held.HarnessHoldVersion.Ref()
+	return held
+}
+
 // The synthetic device refuses any request other than a read followed
 // by a confirmed filing of this exact ref.
 func (self *testReleaseBackend) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
@@ -47,12 +58,7 @@ func (self *testReleaseBackend) call(ctx context.Context, method string, params 
 // cannot replace the one the person was reading.
 func TestSidecarEnclavesReleaseExplicitRefs(t *testing.T) {
 	_, parent := testKeeperController(t)
-	backend := &testReleaseBackend{testKeeperBackend: parent, versionHeld: sidecar.HarnessHeldVersion{
-		HarnessHoldVersion: sidecar.HarnessHoldVersion{RepoId: sidecar.NewId(), Path: "draft.md", Version: 3},
-		PushId:             sidecar.NewId(), WriterId: sidecar.NewId(), AgentId: sidecar.NewId(), RunId: sidecar.NewId(),
-		Attributed: true, ProvenanceKnown: true, Tainted: true,
-	}}
-	backend.versionHeld.Ref = backend.versionHeld.HarnessHoldVersion.Ref()
+	backend := &testReleaseBackend{testKeeperBackend: parent, versionHeld: testHeldVersion()}
 	ref := backend.versionHeld.Ref
 	good, err := json.Marshal([]string{ref})
 	if err != nil {

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // UsedBalanceByteCount is a balance's used data as every app's usage bar shows

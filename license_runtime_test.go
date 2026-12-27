@@ -39,7 +39,7 @@ func licenseRuntimeGraph(packages []licenseRuntimePackage, extension bool) (*lic
 	var sdk, yaml bool
 	for i := range packages {
 		pkg := &packages[i]
-		if !pkg.DepOnly && pkg.Name == "sdk" && slices.Contains(pkg.GoFiles, "license.go") && slices.Contains(pkg.GoFiles, "gomobile.go") {
+		if !pkg.DepOnly && pkg.Name == "sdk" && slices.Contains(pkg.GoFiles, "license.go") && slices.Contains(pkg.GoFiles, "exported_list.go") {
 			sdk = true
 		}
 		if pkg.Name == "yaml" || strings.Contains(strings.ToLower(pkg.ImportPath), "yaml") {
@@ -111,8 +111,10 @@ func licenseYamlOwner(name string, data []byte, owner string) (bool, error) {
 func licenseSidecarReaders(pkg *licenseRuntimePackage) error {
 	owners := map[string]string{
 		"harness_outcome_parse.go":    "harnessParseFile",
+		"program_eval_draft_ask.go":   "skillFrontMatter",
 		"program_import_detect.go":    "importDeclaredSkill",
 		"program_template_preview.go": "templateMergeConfig",
+		"program_template_teach.go":   "templateOwnTasks",
 	}
 	for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles) {
 		data, err := os.ReadFile(filepath.Join(pkg.Dir, name))
@@ -177,7 +179,7 @@ func TestLicenseRuntimeDoesNotImportYAML(t *testing.T) {
 // Exercise both graph directions, including a helper hiding behind an
 // otherwise legitimate native dependency and an extension-only import.
 func TestLicenseRuntimeImporterScope(t *testing.T) {
-	sdk := licenseRuntimePackage{Name: "sdk", ImportPath: "github.com/urnetwork/sdk", GoFiles: []string{"license.go", "gomobile.go"}}
+	sdk := licenseRuntimePackage{Name: "sdk", ImportPath: "github.com/urnetwork/sdk", GoFiles: []string{"license.go", "exported_list.go"}}
 	native := licenseRuntimePackage{ImportPath: sidecarImportModulePath, Imports: []string{licenseYamlPath}}
 	yaml := licenseRuntimePackage{Name: "yaml", ImportPath: licenseYamlPath}
 	valid := []licenseRuntimePackage{sdk, native, yaml}

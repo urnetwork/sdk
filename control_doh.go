@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The bootstrap DoH servers of a network space (connect
 // net_http_doh_control.go).
 //

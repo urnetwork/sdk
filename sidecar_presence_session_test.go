@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // One call a test's daemon session took: which session it was, counted from the first dialed, and the method.
@@ -118,10 +117,9 @@ func TestSidecarRemoteSigningActsHaveASessionOfTheirOwn(t *testing.T) {
 	remote, dialer := openTestPresenceRemote(t, map[string]any{
 		sidecarControlMethodStorageDesignate:      map[string]any{"storage": map[string]any{}},
 		sidecarControlMethodAdminMemberAct:        map[string]any{"entry_version": 9},
-		sidecarControlMethodAdminMemberRole:       map[string]any{"entry_version": 9},
-		sidecarControlMethodAdminMemberCosign:     map[string]any{"entry_version": 9},
 		sidecarControlMethodAdminDelegationRevoke: map[string]any{},
 		"mail.enable":                     map[string]any{"enabled_time_ms": 1},
+		sidecarControlMethodMailDisable:   map[string]any{"permission_stands": false},
 		sidecarControlMethodIdGroupCreate: map[string]any{"repo_id": deviceId},
 		sidecarControlMethodIdGroupAdd:    map[string]any{},
 		sidecarControlMethodIdGroupRemove: map[string]any{},
@@ -144,15 +142,7 @@ func TestSidecarRemoteSigningActsHaveASessionOfTheirOwn(t *testing.T) {
 			return err
 		}},
 		{sidecarControlMethodAdminMemberAct, func(ctx context.Context) error {
-			_, err := team.signMemberRevoke(ctx, memberId, false)
-			return err
-		}},
-		{sidecarControlMethodAdminMemberRole, func(ctx context.Context) error {
-			_, err := team.changeMemberRole(ctx, memberId, bridge.MemberRole_MEMBER_ROLE_ADMIN, false)
-			return err
-		}},
-		{sidecarControlMethodAdminMemberCosign, func(ctx context.Context) error {
-			_, err := team.cosignMemberProposal(ctx, "ab", "synthetic-effect")
+			_, err := team.signMemberRevoke(ctx, memberId, "", false)
 			return err
 		}},
 		{sidecarControlMethodAdminDelegationRevoke, func(ctx context.Context) error {
@@ -160,9 +150,9 @@ func TestSidecarRemoteSigningActsHaveASessionOfTheirOwn(t *testing.T) {
 			return err
 		}},
 		{"mail.enable", func(ctx context.Context) error {
-			_, err := mail.networkMail(ctx, true)
-			return err
+			return mail.enableNetworkMail(ctx, "")
 		}},
+		{sidecarControlMethodMailDisable, mail.turnOffMail},
 		{sidecarControlMethodIdGroupCreate, func(ctx context.Context) error {
 			_, err := mail.createGroup(ctx, "crew", "Crew", false)
 			return err
@@ -219,6 +209,41 @@ func TestSidecarRemotePresenceActKeepsOneSessionOfItsOwn(t *testing.T) {
 	}
 	if calls, open := dialer.take(); len(calls) != 1 || calls[0].method != begin || open != 0 {
 		t.Fatalf("a refused check left %v and %d sessions", calls, open)
+	}
+}
+
+// A change of a role and the signature on another admin's change each go as their two calls, confirmed, on one session of
+// their own, which ends with them.
+func TestSidecarRemoteRoleSignaturesHaveASessionOfTheirOwn(t *testing.T) {
+	begun := map[string]any{"act_id": newId([16]byte(sidecar.NewId()))}
+	remote, dialer := openTestPresenceRemote(t, map[string]any{
+		sidecarControlMethodTeamRolesChangeBegin: begun, sidecarControlMethodTeamRolesChangeFinish: map[string]any{"position": 9},
+		sidecarControlMethodTeamChangesSignBegin: begun, sidecarControlMethodTeamChangesSignFinish: map[string]any{"position": 9},
+	})
+	team := &sidecarTeamRemoteCore{remote: remote}
+	seen := map[int]bool{}
+	for _, act := range []struct {
+		begin  string
+		finish string
+		run    func() (*sidecarControlTeamRoleReply, error)
+	}{
+		{sidecarControlMethodTeamRolesChangeBegin, sidecarControlMethodTeamRolesChangeFinish, func() (*sidecarControlTeamRoleReply, error) {
+			return team.signRole(t.Context(), teamTestSidecarId(t, teamTestOtherMemberId), SidecarTeamRoleAdmin, "", "a plan", false)
+		}},
+		{sidecarControlMethodTeamChangesSignBegin, sidecarControlMethodTeamChangesSignFinish, func() (*sidecarControlTeamRoleReply, error) {
+			return team.signTeamChange(t.Context(), "ab", SidecarTeamChangeRoles, nil, "what it says")
+		}},
+	} {
+		if reply, err := act.run(); err != nil || reply.Position != 9 {
+			t.Errorf("%s: %+v, %v", act.finish, reply, err)
+			continue
+		}
+		calls, open := dialer.take()
+		if len(calls) != 2 || calls[0].method != act.begin || calls[1].method != act.finish || calls[0].session != calls[1].session || seen[calls[0].session] || open != 0 {
+			t.Errorf("%s went as %v with %d sessions open after it", act.finish, calls, open)
+			continue
+		}
+		seen[calls[0].session] = true
 	}
 }
 
@@ -320,19 +345,9 @@ func (self *testPresenceTeamCore) planMemberRevoke(ctx context.Context, memberId
 	return self.testTeamCore.planMemberRevoke(ctx, memberId)
 }
 
-func (self *testPresenceTeamCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, loseInboxes bool) (*sidecarTeamRevocation, error) {
+func (self *testPresenceTeamCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, planId string, loseInboxes bool) (*sidecarTeamRevocation, error) {
 	self.bounds.note(ctx, "remove")
-	return self.testTeamCore.signMemberRevoke(ctx, memberId, loseInboxes)
-}
-
-func (self *testPresenceTeamCore) changeMemberRole(ctx context.Context, memberId sidecar.Id, role bridge.MemberRole, loseInboxes bool) (*sidecarTeamRevocation, error) {
-	self.bounds.note(ctx, "role")
-	return &sidecarTeamRevocation{EntryVersion: 42}, nil
-}
-
-func (self *testPresenceTeamCore) cosignMemberProposal(ctx context.Context, proposalId string, effect string) (*sidecarTeamCosign, error) {
-	self.bounds.note(ctx, "cosign")
-	return &sidecarTeamCosign{EntryVersion: 42}, nil
+	return self.testTeamCore.signMemberRevoke(ctx, memberId, planId, loseInboxes)
 }
 
 func (self *testPresenceTeamCore) endPreApproval(ctx context.Context, delegationId []byte) (bool, error) {
@@ -354,19 +369,28 @@ func TestSidecarTeamSignaturesWaitForThePerson(t *testing.T) {
 		bounds:       &testPresenceBounds{left: map[string]time.Duration{}},
 	}
 	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
-	first, second := hex.EncodeToString(teamTestDelegationId(1)), hex.EncodeToString(teamTestDelegationId(2))
+	first := hex.EncodeToString(teamTestDelegationId(1))
 	answerOf := teamTestAnswerOf(t)
 	for name, answer := range map[string]map[string]any{
 		"remove":     answerOf(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `"}`)),
-		"role":       answerOf(team.ChangeRole(`{"member_id":"` + teamTestOtherMemberId + `","role":"admin"}`)),
-		"cosign":     answerOf(team.ApproveMemberProposal(`{"proposal_id":"` + second + `","effect":"synthetic-effect"}`)),
 		"delegation": answerOf(team.RevokeAuthKey(`{"delegation_id":"` + first + `"}`)),
 	} {
 		if answer["ok"] != true {
 			t.Errorf("%s: %v", name, answer)
 		}
 	}
-	core.bounds.check(t, settings.CallTimeout, []string{"remove", "role", "cosign", "delegation"}, []string{"plan"})
+	core.bounds.check(t, settings.CallTimeout, []string{"remove", "delegation"}, []string{"plan"})
+
+	// the People page's own two
+	roles := &testTeamRoleCore{bounds: core.bounds, reply: &sidecarControlTeamRoleReply{Position: 42}}
+	source, _ := newTestTeamRoleSource(t, roles)
+	if _, err := source.changeRole(t.Context(), testTeamRoleAsked(), "a plan", false); err != nil {
+		t.Errorf("role: %v", err)
+	}
+	if _, err := source.signChange(t.Context(), &sidecarTeamAccessProposal{id: "ab", change: SidecarTeamChangeRoles, digest: "cd"}, map[string]string{}); err != nil {
+		t.Errorf("cosign: %v", err)
+	}
+	core.bounds.check(t, settings.CallTimeout, []string{"role", "cosign"}, nil)
 }
 
 type testPresenceMail struct {
@@ -374,22 +398,19 @@ type testPresenceMail struct {
 	bounds *testPresenceBounds
 }
 
-func (self *testPresenceMail) networkMail(ctx context.Context, enable bool) (string, error) {
-	if !enable {
-		self.bounds.note(ctx, "state")
-		return "off", nil
-	}
+func (self *testPresenceMail) networkMail(ctx context.Context) (*sidecarNetworkMail, error) {
+	self.bounds.note(ctx, "state")
+	return &sidecarNetworkMail{state: SidecarNetworkMailOff}, nil
+}
+
+func (self *testPresenceMail) enableNetworkMail(ctx context.Context, over string) error {
 	self.bounds.note(ctx, "enable")
-	return "on", nil
+	return nil
 }
 
-func (self *testPresenceMail) networkMailOff(ctx context.Context) (string, error) {
-	return "off", nil
-}
-
-func (self *testPresenceMail) receiveNetworkMail(ctx context.Context) (string, error) {
+func (self *testPresenceMail) receiveMailHere(ctx context.Context) error {
 	self.bounds.note(ctx, "receive")
-	return "on", nil
+	return nil
 }
 
 func (self *testPresenceMail) createGroup(ctx context.Context, localPart string, displayName string, private bool) (sidecar.Id, error) {

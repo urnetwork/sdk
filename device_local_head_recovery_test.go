@@ -24,15 +24,25 @@ func TestDeviceLocalConsumerHeadRecoveryProfilesAndGenerationOverlap(t *testing.
 		receive := device.settings.ClientSettings.ReceiveBufferSettings
 		recovery, rx := receive.ReceiveHeadRecoveryBudget, receive.ReceiveQueueBudget
 		pack := receive.PackQueueBudget
-		_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
 		if recovery == nil || recovery != memory.headRecovery || recovery.Parent() != rx.Parent() || recovery.Parent() != memory.client ||
 			recovery == rx || recovery.TotalByteCount() != row.logicalOff || rx.TotalByteCount() != row.rxOff ||
-			memory.root.TotalByteCount() != clientShare+providerShare ||
+			memory.root.TotalByteCount() != deviceTransferRootByteCountForPlatform(device.settings, true) ||
 			recovery.UsedByteCount() != 0 || memory.root.UsedByteCount() != 0 || provider.ReceiveBufferSettings.ReceiveHeadRecoveryBudget != nil ||
 			pack == nil || pack == rx || pack == recovery || pack.Parent() != memory.client || provider.ReceiveBufferSettings.PackQueueBudget != pack {
 			t.Fatalf("%d profile did not create one empty consumer-only child under the unchanged hierarchy: recovery=%d rx=%d",
 				target, recovery.TotalByteCount(), rx.TotalByteCount())
 		}
+		// the provider bounds what it keeps of new sequences with the windows,
+		// and the headroom cap reads it in the root (chargedByteCount)
+		if receive.SuccessorBudget == nil || provider.ReceiveBufferSettings.SuccessorBudget != receive.SuccessorBudget {
+			t.Fatalf("%d profile gave the provider its own bound for kept messages", target)
+		}
+		heldByteCount := memory.root.HeldByteCount()
+		pack.Count(1024)
+		if counted := memory.root.HeldByteCount() - heldByteCount; counted != 1024 {
+			t.Fatalf("%d profile's root holds %d bytes of 1024 kept", target, counted)
+		}
+		pack.Uncount(1024)
 		cloneA := newDeviceClientSettings(&device.settings.ClientSettings, "", nil)
 		cloneB := newDeviceClientSettings(&device.settings.ClientSettings, "", nil)
 		if cloneA.ReceiveBufferSettings.ReceiveHeadRecoveryBudget != recovery || cloneB.ReceiveBufferSettings.ReceiveHeadRecoveryBudget != recovery {
@@ -81,7 +91,7 @@ func TestDeviceLocalConsumerHeadRecoverySnapshotReconcilesOwnership(t *testing.T
 	}
 	usage := device.MemoryUsed()
 	if usage.ClientReceiveHeadRecoveryUsedByteCount != 1024 || usage.ClientReceiveByteCount != 1024 ||
-		usage.TransferRootUsedByteCount != 1024 || usage.ClientTransferUsedByteCount != 1024 || usage.TotalByteCount != 1024 {
+		usage.TransferRootUsedByteCount != 1024 || usage.ClientTransferUsedByteCount != 1024 || usage.TotalByteCount != 1024+usage.poolRetainedByteCount()+usage.ExtenderDirectoryByteCount {
 		recovery.Release(1024)
 		t.Fatal("head owner is missing or counted twice in device usage")
 	}

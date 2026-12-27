@@ -298,9 +298,7 @@ func TestPendingUnreadFromTheDevicesOwnLog(t *testing.T) {
 		{errors.New("the log has not arrived"), []*Id{admissionId, requestId}, true},
 		{sidecar.ErrRecordNotReader, []*Id{admissionId}, false},
 	} {
-		log.stateLock.Lock()
-		log.unread = want.log
-		log.stateLock.Unlock()
+		log.fail(want.log)
 		pending := approvals.GetPending()
 		if pending == nil {
 			t.Fatalf("read %d answered nothing", step)
@@ -321,7 +319,7 @@ type testTimedApprovalsBackend struct {
 	began chan time.Time
 }
 
-func (self *testTimedApprovalsBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, []sidecarApprovalSource, error) {
+func (self *testTimedApprovalsBackend) pending(ctx context.Context, preview bool) (*sidecarApprovalsPending, error) {
 	self.began <- time.Now()
 	return self.testApprovalsBackend.pending(ctx, preview)
 }

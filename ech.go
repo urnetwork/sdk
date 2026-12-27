@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // ech.go — the space's encrypted client hello (ECH) state (connect

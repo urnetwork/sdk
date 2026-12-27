@@ -1,4 +1,4 @@
-//go:build js
+//go:build js && !sidecar_page
 
 // A browser runs no forwarding role (D-BRIDGE-11, device_sidecar_exit.go): the forwarding host's names on the js leg,
 // which build none, so sdk.wasm links no sidecar root (plan-SDK-small-readings #7). The channel's calls refuse.
@@ -60,16 +60,16 @@ func (self *deviceLocalForwardingHost) handOff(handOff *bridge.ForwardingHandOff
 	return errDeviceBridgeBrowser
 }
 
-func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
-	return errDeviceBridgeBrowser
-}
-
-func (self *deviceLocalForwardingHost) nameZones(networkId connect.Id, zones []string) error {
+func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error {
 	return errDeviceBridgeBrowser
 }
 
 func (self *deviceLocalForwardingHost) community(page *DeviceRemoteForwardingCommunity) (*DeviceRemoteForwardingCommunityStanding, error) {
 	return nil, errDeviceBridgeBrowser
+}
+
+func (self *deviceLocalForwardingHost) nameZones(names *DeviceRemoteForwardingNameZones) error {
+	return errDeviceBridgeBrowser
 }
 
 func (self *deviceLocalForwardingHost) status() []deviceForwardingStatus {

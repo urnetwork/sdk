@@ -2,7 +2,7 @@
 
 Research and implementation review: September 14, 2026. The source inventory is `../examples`: C, C++, C#, Go, Java, JavaScript, Kotlin, Python, Ruby, Rust, Swift, and TypeScript.
 
-The installation goal is **`pip install urnetwork-sdk`**, **`npm install @urnetwork/sdk`**, and the equivalent native package command in each language. Package creation, consumer checks, and credential-gated publishing are implemented here. New public names and distribution repositories still need their first publication; this document does not claim that a registry install of an unpublished coordinate works.
+The installation goal is **`pip install urnetwork`**, **`npm install @urnetwork/sdk`**, and the equivalent native package command in each language. Package creation, consumer checks, and credential-gated publishing are implemented here. New public names and distribution repositories still need their first publication; this document does not claim that a registry install of an unpublished coordinate works.
 
 ## Distribution map
 
@@ -16,7 +16,7 @@ These are established ecosystem installation methods, not a numerical popularity
 | Java, Kotlin JVM | `io.ur:urnetwork-sdk:<version>` through Maven or Gradle | Clone and install the checked JAR/POM in Maven Local; JitPack is a separate build service, not Maven Git resolution | `java/Makefile`; `kotlin/Makefile` delegates |
 | Java, Kotlin Android | `io.ur:urnetwork-sdk-android:<version>` through Maven or Gradle | Build the gomobile AAR from the checkout | `java/Makefile package-android` |
 | JavaScript, TypeScript | `npm install @urnetwork/sdk`; pnpm, Yarn, Bun use the same npm registry | Install the built npm tarball; this monorepo's `js/` directory is not selected by npm's `repository.directory` field | `js/Makefile` |
-| Python | `pip install urnetwork-sdk`; `uv add urnetwork-sdk`; `poetry add urnetwork-sdk` | pip VCS supports `git+https://github.com/urnetwork/sdk.git@<commit>#subdirectory=python`; source builds need the Go/C toolchain and SDK dependencies | `python/Makefile` |
+| Python | `pip install urnetwork`; `uv add urnetwork`; `poetry add urnetwork` | pip VCS supports `git+https://github.com/urnetwork/sdk.git@<commit>#subdirectory=python`; source builds need the Go/C toolchain and SDK dependencies | `python/Makefile` |
 | Ruby | `gem install urnetwork-sdk`; Bundler `gem "urnetwork-sdk"` | Bundler supports `git`, `ref` and `glob: "ruby/*.gemspec"`; prepare a native runtime for source development | `ruby/Makefile` |
 | Rust | `cargo add urnetwork-sdk`; crates.io | Cargo Git dependencies locate the named crate; a source checkout needs `make -C rust native` or an explicit existing native library | `rust/Makefile` |
 | Swift | SwiftPM/Xcode: `https://github.com/urnetwork/sdk-swift`; CocoaPods `URnetworkSdk`; Carthage binary JSON | SwiftPM uses the small Git distribution repository with a root manifest and immutable XCFramework URL | `swift/Makefile` |
@@ -91,7 +91,7 @@ The release also creates **`@urnetwork/sdk-js`** as a thin compatibility package
 
 The npm release stage always builds/checks packages. When npm publishing credentials are absent, it skips upload; the extension keeps its existing published SDK/localization dependencies, since no new registry version was created.
 
-The simple unqualified install commands target the registry's default release. This pipeline's numeric external versions are prereleases, and npm uses `nightly` by default: preview consumers use `npm install @urnetwork/sdk@nightly`, `pip install --pre urnetwork-sdk`, `dotnet add package URnetwork.SDK --prerelease`, `gem install urnetwork-sdk --pre`, or pin an exact prerelease with Cargo/Maven/SwiftPM. Publishing npm with `SDK_PACKAGE_CHANNEL=latest` makes that version the unqualified npm install. Stable native versions need an explicit release/promotion decision; do not silently turn every nightly build into a stable release.
+The simple unqualified install commands target the registry's default release. This pipeline's numeric external versions are prereleases, and npm uses `nightly` by default: preview consumers use `npm install @urnetwork/sdk@nightly`, `pip install --pre urnetwork`, `dotnet add package URnetwork.SDK --prerelease`, `gem install urnetwork-sdk --pre`, or pin an exact prerelease with Cargo/Maven/SwiftPM. Publishing npm with `SDK_PACKAGE_CHANNEL=latest` makes that version the unqualified npm install. Stable native versions need an explicit release/promotion decision; do not silently turn every nightly build into a stable release.
 
 ### Python: platform wheels
 

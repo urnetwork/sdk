@@ -125,7 +125,7 @@ func TestForwardKeyStoreConstructorCrossesTheAbi(t *testing.T) {
 	hpp := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.hpp")
 	for _, text := range []string{
 		"struct SidecarForwardKeyStore {\n\tstd::function<int64_t(std::string name)> delete_secret;\n\tstd::function<std::optional<SidecarForwardSecret>(std::string name)> get_secret;\n\tstd::function<int64_t(std::string name, std::string value_base64)> put_secret;\n};\n",
-		"inline DeviceLocal newDeviceLocalWithForwardKeyStore(const NetworkSpace& network_space, const std::string& by_jwt, const std::string& device_description, const std::string& device_spec, const std::string& app_version, const std::string& instance_id, const std::optional<DeviceLocalSettings>& settings, SidecarForwardKeyStore forward_key_store) {\n",
+		"URNETWORK_SDK_INLINE DeviceLocal newDeviceLocalWithForwardKeyStore(const NetworkSpace& network_space, const std::string& by_jwt, const std::string& device_description, const std::string& device_spec, const std::string& app_version, const std::string& instance_id, const std::optional<DeviceLocalSettings>& settings, SidecarForwardKeyStore forward_key_store) {\n",
 		// the device keeps the store's functions alive as long as it lives
 		"\tif (forward_key_store_fn) {\n\t\tr.retain(forward_key_store_fn);\n\t}\n",
 	} {

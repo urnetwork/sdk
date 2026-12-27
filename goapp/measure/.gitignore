@@ -1,0 +1,9 @@
+# written by prepare.mjs
+/assets/
+/ios/GoAppMeasure.swiftpm/App/SidecarGoAppEngines.swift
+/ios/GoAppMeasure.swiftpm/App/assets/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+.build/

@@ -52,6 +52,9 @@ type SidecarSettings struct {
 	// The process's budget for this Sidecar, §6's caps and search memory inside it (§18.4): 0 takes the host class's,
 	// and a negative value is refused.
 	MemoryBudgetByteCount int64 `json:"memory_budget_byte_count,omitempty"`
+	// The most this Sidecar keeps on disk of the text of runs, so that a thread opens without the network: the runs used
+	// longest ago go first. 0 takes the core's 512 MiB, more than that is taken as that, and a negative value is refused.
+	SessionCopyByteCount int64 `json:"session_copy_byte_count,omitempty"`
 	// §18.4's host class: ios, android or desktop. Empty is this build's platform's: ios and android on those, desktop
 	// everywhere else.
 	HostClass string `json:"host_class,omitempty"`
@@ -83,6 +86,11 @@ type SidecarResult struct {
 	// What went wrong, or, for an act that waits, what it waits for and until when, for a person. Never a token, a key or
 	// a secret (I-7).
 	Message string `json:"message,omitempty"`
+
+	// why the person's check did not pass, for the screens' controllers: a SidecarPresenceKey* value, "" for none
+	presenceId string
+	// what can't be kept, or has to be on first, beside the refusal to go on without the device of a move
+	left *sidecarStorageLeftRepos
 }
 
 // Answers once, with a result or an error (sdk/api.go's callbacks).
@@ -156,6 +164,8 @@ type SidecarEvent struct {
 	State string `json:"state,omitempty"`
 	// state: the reason of an unenrolled or revoked state.
 	Reason string `json:"reason,omitempty"`
+	// state locked: the idle time alone locked it, and the next thing the person does opens it.
+	IdleLocked bool `json:"idle_locked,omitempty"`
 	// member_added, member_removed: the group.
 	GroupId *Id `json:"group_id,omitempty"`
 	// The sidecar its kind names: a group's member, an admitted, recovered or rebinding device, key_changed's sidecar,
@@ -168,7 +178,8 @@ type SidecarEvent struct {
 	RepoId *Id `json:"repo_id,omitempty"`
 	// Index alarms, history_drop and the evs kinds.
 	RefId *Id `json:"ref_id,omitempty"`
-	// Index alarms: the path; history_drop: its first listed path; evs_conflict: the local conflict ref; evs_alarm:
+	// Index alarms: the path; history_drop: its first listed path; evs_conflict: the local conflict ref,
+	// or the file whose change wasn't saved (SidecarStorageConflictsViewController); evs_alarm:
 	// the path, where one is named. Local to this device: never log it (I-13).
 	Path string `json:"path,omitempty"`
 	// history_drop.
@@ -244,6 +255,9 @@ type SidecarErasure struct {
 	ObjectsLeft int64 `json:"objects_left,omitempty"`
 	// Their closure bytes.
 	BytesLeft int64 `json:"bytes_left,omitempty"`
+	// The last try that couldn't read a path's oldest versions, in unix milliseconds: a part is left that no erasure
+	// can name yet; 0 where the last try read all of them.
+	UnreachedMillis int64 `json:"unreached_millis,omitempty"`
 	// The last 429's retry, in unix milliseconds; 0 when none waits.
 	NextTryMillis int64 `json:"next_try_millis,omitempty"`
 	// The bound on its finish, in unix milliseconds; 0 below the limit.

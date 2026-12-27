@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Provider readiness separates a connected carrier from processed identity
 // registration. The production key manager owns retries and key generations.
 package sdk

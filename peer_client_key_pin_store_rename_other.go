@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !sidecar_page
 
 package sdk
 

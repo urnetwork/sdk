@@ -36,7 +36,6 @@ type SidecarThreadsListener interface {
 	OnChange(reviewJson string)
 }
 
-var errSidecarThreadsUnavailable = errors.New("open threads unavailable")
 var errSidecarThreadsRequest = errors.New("invalid thread request")
 
 // The per-network cancellation releases listeners before local teardown.
@@ -164,6 +163,10 @@ func (self *SidecarThreads) request(ctx context.Context, method string, p *sidec
 	case sidecar.ThreadDaemonPreview:
 		return sidecarThreadsEncode(h.PreviewThread(ctx, p.Choice))
 	case sidecar.ThreadDaemonPolicies:
+		// one that was taken back on another device ends here first
+		if err := h.SettleThreadFinishes(ctx); err != nil {
+			return "", err
+		}
 		return sidecarThreadsEncode(h.ThreadFinishPolicies())
 	case sidecar.ThreadDaemonAck:
 		return "", h.AcknowledgeThreadDigest(p.Notice)
@@ -186,7 +189,7 @@ func (self *SidecarThreads) request(ctx context.Context, method string, p *sidec
 	}
 	switch method {
 	case sidecar.ThreadDaemonApply:
-		return "", h.ApplyThread(ctx, p.Choice, p.Digest, sidecar.SidecarActConfirmed)
+		return "", h.ApplyThread(sidecar.WithPersonStart(ctx, sidecar.SidecarActionThreadsFinish), p.Choice, p.Digest, sidecar.SidecarActConfirmed)
 	case sidecar.ThreadDaemonWeekly:
 		return "", h.SetThreadWeekly(p.Weekly, sidecar.SidecarActConfirmed)
 	case sidecar.ThreadDaemonRevoke:
@@ -396,38 +399,47 @@ func (self *SidecarThreads) Folders() (string, error) {
 // empty index has two zero counts. Unavailable folders carry no counts.
 func (self *SidecarThreads) FolderCoverage() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		raw, err := self.request(self.ctx, sidecar.ThreadDaemonFolderCoverage, &sidecar.ThreadDaemonParams{}, false)
+		rows, err := self.folderCoverage(self.ctx)
 		if err != nil {
 			return "", err
 		}
-		var result struct {
-			Rows []sidecar.ThreadFolderCoverage `json:"rows"`
-		}
-		if sidecarThreadObject("{\"rows\":"+raw+"}", &result) != nil || result.Rows == nil {
-			return "", errSidecarThreadsRequest
-		}
-		seen := map[string]bool{}
-		for _, row := range result.Rows {
-			if row.Path == "" || seen[row.Path] || strings.ContainsRune(row.Path, 0) {
-				return "", errSidecarThreadsRequest
-			}
-			seen[row.Path] = true
-			switch row.State {
-			case "ready":
-				if row.Files == nil || row.Repositories == nil || *row.Files < 0 || *row.Repositories < 0 ||
-					(row.Warning != "" && row.Warning != "periodic" && row.Warning != "cache") {
-					return "", errSidecarThreadsRequest
-				}
-			case "indexing", "unavailable":
-				if row.Files != nil || row.Repositories != nil || row.Warning != "" {
-					return "", errSidecarThreadsRequest
-				}
-			default:
-				return "", errSidecarThreadsRequest
-			}
-		}
-		return sidecarThreadsEncode(result.Rows, self.ctx.Err())
+		return sidecarThreadsEncode(rows, self.ctx.Err())
 	})
+}
+
+// FolderCoverage for a caller whose read ends with ctx.
+func (self *SidecarThreads) folderCoverage(ctx context.Context) ([]sidecar.ThreadFolderCoverage, error) {
+	raw, err := self.request(ctx, sidecar.ThreadDaemonFolderCoverage, &sidecar.ThreadDaemonParams{}, false)
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		Rows []sidecar.ThreadFolderCoverage `json:"rows"`
+	}
+	if sidecarThreadObject("{\"rows\":"+raw+"}", &result) != nil || result.Rows == nil {
+		return nil, errSidecarThreadsRequest
+	}
+	seen := map[string]bool{}
+	for _, row := range result.Rows {
+		if row.Path == "" || seen[row.Path] || strings.ContainsRune(row.Path, 0) {
+			return nil, errSidecarThreadsRequest
+		}
+		seen[row.Path] = true
+		switch row.State {
+		case "ready":
+			if row.Files == nil || row.Repositories == nil || *row.Files < 0 || *row.Repositories < 0 ||
+				(row.Warning != "" && row.Warning != "periodic" && row.Warning != "cache") {
+				return nil, errSidecarThreadsRequest
+			}
+		case "indexing", "unavailable":
+			if row.Files != nil || row.Repositories != nil || row.Warning != "" {
+				return nil, errSidecarThreadsRequest
+			}
+		default:
+			return nil, errSidecarThreadsRequest
+		}
+	}
+	return result.Rows, nil
 }
 
 // Register a verified directory explicitly selected by the person.

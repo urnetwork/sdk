@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The credential rules for .auth_state (§18.7's network credential paragraph, D-SDK-11, I-6): what the file keeps,
 // and the app's sealing of it. Same-user agents read the file, so a desktop release that opts in keeps no network
 // credential there once a device client exists (NetworkSpaceValues.SessionOnlyNetworkCredential) and seals the
@@ -11,6 +13,10 @@
 // with ErrLocalStateSealerLocked or ErrLocalStateSealerFailed, a write fails before it touches the file, nothing
 // falls back to the legacy files or to the plaintext envelope, and once the store answers again the state reads as
 // it was.
+//
+// A store that works and holds no such key is another thing: the key stays on its device, so a file that a person
+// moved to a new computer, or restored there, comes without it and opens never again. It reads as nobody signed in,
+// so that they can sign in, and stays as it is until that sign-in replaces it.
 //
 // A sealed file:
 //
@@ -93,7 +99,7 @@ var (
 	ErrLocalStateSealerFailed = errors.New("the auth state's OS keystore failed")
 	// The file is sealed and this local state has no sealer to open it.
 	errLocalAuthStateSealedWithoutSealer = errors.New("the auth state is sealed and no sealer is installed")
-	// The file's key is gone from the app's keystore, so the file opens no more.
+	// The file's key is gone from the app's keystore, so the file opens no more, and its state reads as empty.
 	errLocalAuthStateSealKeyAbsent = errors.New("the auth state's sealing key is absent")
 	// The file does not open under its key: a flipped byte, a truncation, or a file from elsewhere.
 	errLocalAuthStateSealBroken = errors.New("the sealed auth state does not open")
@@ -328,12 +334,19 @@ func (self *LocalState) deleteAuthStateSealKeyLocked(keyId []byte) {
 // What .auth_state keeps of state: with the network credential kept for the session only, no by_jwt once a device
 // client exists, so the network credential lives in the Api's memory and dies with the session (§18.7); otherwise
 // all of it. A by_jwt beside no client token stays: it is the sign-in that mints the device client, or a shipped
-// Apple extension's client marker (selectStartupClientJwt).
+// Apple extension's client marker (selectStartupClientJwt). So does one a file held from an earlier run, until the
+// server said that the account has a sign-in method (endStoredNetworkCredential): a legacy guest network has none, and
+// could never sign in again. Caller holds authStateLock.
 func (self *LocalState) persistedAuthState(state persistedLocalAuthState) persistedLocalAuthState {
-	if self.authSettings.sessionOnlyNetworkCredential && state.ByClientJwt != "" {
+	if state.ByClientJwt != "" && !self.keepsNetworkCredentialBesideDeviceWithLock() {
 		state.ByJwt = ""
 	}
 	return state
+}
+
+// Whether .auth_state holds a by_jwt beside a device client's token (persistedAuthState). Caller holds authStateLock.
+func (self *LocalState) keepsNetworkCredentialBesideDeviceWithLock() bool {
+	return !self.authSettings.sessionOnlyNetworkCredential || self.signInMethodUnknown
 }
 
 // Whether this local state keeps the network credential for the session only, which an Api that adopts it renews

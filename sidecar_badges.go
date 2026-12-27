@@ -8,22 +8,26 @@
 //	                      with burner_unread_complete false where the core's scan stopped at its bound, so the count is
 //	                      of the newest mail it read; and the person's unread support replies, the count Support's Unread
 //	                      answers. A count is absent while its component is not there or the count does not read, never
-//	                      a zero in its place. bot_waiting is left out: the core keeps no count of the agents waiting on
-//	                      the person (Q-UI-12's dot) yet
+//	                      a zero in its place. Whether an agent waits on the person (Q-UI-12's dot) is no count, and
+//	                      the shell's tab says it (SidecarShellTab.NeedsYou)
 //	AddBadgesListener(l)  OnBadgesChanged(badgesJson) once for each change of Badges' answer after it is added: mail
 //	                      this device's core took in, support's conversation moving, the mail component attaching, and
 //	                      every BadgesRefreshInterval for what no hint tells, as mail marked read on another device
 //
 // The listener follows the areas' rules (sidecar_areas.go): added before the first read, on a goroutine of its own,
-// none after Close. A closed Sidecar answers no counts and calls nothing. The remote backend answers
-// ErrSidecarComputeNotBuilt and never calls its listener: ur daemon has no badges method yet. Nothing here opens a
-// surface: the counts are read from the core's support client and this SDK's attached mail component alone.
+// none after Close. A closed Sidecar answers no counts and calls nothing. Nothing here opens a surface: the counts are
+// read from the core's support client and this SDK's attached mail component alone.
+//
+// A Sidecar attached to ur daemon reads the two counts its own surfaces read there (mail.unread and support.ls). Its
+// listener reads them at each state event and every BadgesRefreshInterval, and hears its first answer too. Where the
+// daemon answers neither, the badges are unavailable, which a listener never hears, rather than counts that went.
 
 package sdk
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -65,8 +69,8 @@ func (self *Sidecar) badgesCtx() context.Context {
 	return context.Background()
 }
 
-// The counts: none once closed, the local core's on the local backend, and ErrSidecarComputeNotBuilt on the remote
-// one. A count that does not read within settings' ReadTimeout is left out.
+// The counts: none once closed, the local core's on the local backend, and the daemon's on the remote one. A count that
+// does not read within settings' ReadTimeout is left out.
 func (self *Sidecar) badges(ctx context.Context, settings *sidecarAreasSettings) (*sidecarBadgesReply, error) {
 	reply := &sidecarBadgesReply{Version: sidecarBadgesVersion}
 	local, remote, closed := self.areasBackends()
@@ -74,7 +78,7 @@ func (self *Sidecar) badges(ctx context.Context, settings *sidecarAreasSettings)
 	case closed || remote == nil && local == nil:
 		return reply, nil
 	case remote != nil:
-		return nil, ErrSidecarComputeNotBuilt
+		return sidecarBadgesOfDaemon(ctx, remote, settings)
 	}
 	if client, err := local.Support(); err == nil {
 		if unread, err := client.UnreadReplies(); err == nil {
@@ -95,6 +99,27 @@ func (self *Sidecar) badges(ctx context.Context, settings *sidecarAreasSettings)
 	return reply, nil
 }
 
+// The counts the daemon keeps, as Inbox().State and Support().Unread read them. An error where neither read.
+func sidecarBadgesOfDaemon(ctx context.Context, remote sidecarBackend, settings *sidecarAreasSettings) (*sidecarBadgesReply, error) {
+	ctx, cancel := context.WithTimeout(ctx, settings.ReadTimeout)
+	defer cancel()
+	reply := &sidecarBadgesReply{Version: sidecarBadgesVersion}
+	mailUnread, mailErr := (&sidecarMailRemoteBackend{remote: remote}).unread(ctx)
+	if mailErr == nil {
+		count, complete := int64(mailUnread.Inboxes), mailUnread.Complete
+		reply.BurnerUnread, reply.BurnerUnreadComplete = &count, &complete
+	}
+	supportUnread, supportErr := sidecarSupportUnreadOfDaemon(ctx, remote)
+	if supportErr == nil {
+		count := int64(supportUnread)
+		reply.SupportUnread = &count
+	}
+	if mailErr != nil && supportErr != nil {
+		return nil, errors.Join(mailErr, supportErr)
+	}
+	return reply, nil
+}
+
 // This SDK's attached mail component, the one GetMail wraps; nil while none is attached and once closed.
 func (self *Sidecar) attachedMail() *sidecar.MailClient {
 	self.stateLock.Lock()
@@ -106,12 +131,12 @@ func (self *Sidecar) attachedMail() *sidecar.MailClient {
 	return client
 }
 
-// Adds listener for the badges until Close on the answer (the file's comment). On a closed Sidecar or the remote
-// backend the listener is never called.
+// Adds listener for the badges until Close on the answer (the file's comment). On a closed Sidecar the listener is
+// never called.
 func (self *Sidecar) AddBadgesListener(listener SidecarBadgesListener) Sub {
 	sub, err := traceWithReturn(func() Sub {
 		local, remote, closed := self.areasBackends()
-		if listener == nil || closed || remote != nil || local == nil || self.events == nil {
+		if listener == nil || closed || remote == nil && local == nil || self.events == nil {
 			return newSub(func() {})
 		}
 		settings := defaultSidecarAreasSettings()
@@ -120,7 +145,9 @@ func (self *Sidecar) AddBadgesListener(listener SidecarBadgesListener) Sub {
 		if self.componentsNotify != nil {
 			removes = append(removes, self.componentsNotify.add(wake))
 		}
-		if client, err := local.Support(); err == nil {
+		if remote != nil {
+			removes = append(removes, self.events.addListener(&sidecarAreasStateWake{wake: wake}))
+		} else if client, err := local.Support(); err == nil {
 			removes = append(removes, client.AddListener(func(update *sidecar.SupportUpdate) { wake.offer() }))
 		}
 		read := func(ctx context.Context) string {
@@ -149,6 +176,7 @@ func (self *Sidecar) AddBadgesListener(listener SidecarBadgesListener) Sub {
 			interval: settings.BadgesRefreshInterval,
 			after:    time.After,
 			tell:     listener.OnBadgesChanged,
+			waits:    remote != nil,
 		}, removes)
 	})
 	if err != nil {

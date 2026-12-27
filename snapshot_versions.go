@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // snapshot_versions.go -- the version a value the apps keep carries (CODESTYLE,

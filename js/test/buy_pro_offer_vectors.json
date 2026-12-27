@@ -1,0 +1,2259 @@
+[
+  {
+    "name": "free: Get Pro",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "free",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {},
+    "details": {
+      "subscriptions": []
+    },
+    "want": {
+      "kind": "get_pro",
+      "label_key": "get_pro",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "the plan is not known yet: Get Pro is not hidden",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "unknown",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": null,
+    "details": null,
+    "want": {
+      "kind": "get_pro",
+      "label_key": "get_pro",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "the plan's read failed, the last balance kept: Get Pro",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "unknown",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z"
+    },
+    "details": null,
+    "want": {
+      "kind": "get_pro",
+      "label_key": "get_pro",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "free, a payment failing: Get Pro stays",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "free",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "payment_past_due": {
+        "store": "stripe"
+      }
+    },
+    "details": {
+      "subscriptions": []
+    },
+    "want": {
+      "kind": "get_pro",
+      "label_key": "get_pro",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a card year that renews: Add a year, paid with a coin alone",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": true
+    }
+  },
+  {
+    "name": "a card year that renews, and no coin on offer: nothing to sell",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "a card year that renews, an empty coin list: nothing to sell",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "a card year the user cancelled: Renew",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": true,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "crypto_term_renew",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a card year, not known whether it renews: Add a year, and the server decides",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": null,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a monthly card plan: Change to yearly",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "change_to_yearly",
+      "label_key": "buy_pro_change_to_yearly",
+      "note_key": "buy_pro_difference_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a monthly card plan needs no coin",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "change_to_yearly",
+      "label_key": "buy_pro_change_to_yearly",
+      "note_key": "buy_pro_difference_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a monthly card plan bought beside other paid time: the year starts after the month, at its full price",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "paid_ahead": true
+        }
+      ]
+    },
+    "want": {
+      "kind": "change_to_yearly",
+      "label_key": "buy_pro_change_to_yearly",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a monthly card plan the server says is not paid ahead: the difference",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "paid_ahead": false
+        }
+      ]
+    },
+    "want": {
+      "kind": "change_to_yearly",
+      "label_key": "buy_pro_change_to_yearly",
+      "note_key": "buy_pro_difference_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a monthly card plan the user cancelled: Renew",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": true,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "crypto_term_renew",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a monthly card plan the notice asks to cancel, beside a paid year: not changed to yearly",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "crypto_other_plan": {
+        "store": "stripe",
+        "trial": false,
+        "renewal_off": false,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z",
+        "manage_url": "https://ur.io/app/subscription"
+      },
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        },
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": true
+    }
+  },
+  {
+    "name": "a monthly card plan whose renewal we turned off, the details older: not changed to yearly",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "crypto_other_plan": {
+        "store": "stripe",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      },
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        },
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": true
+    }
+  },
+  {
+    "name": "a monthly card plan that goes on after a second card plan was turned off: Change to yearly",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "card_other_plan": {
+        "store": "stripe",
+        "trial": false,
+        "renewal_off": true,
+        "credit_time": "2026-12-22T15:00:00Z",
+        "end_time": "2027-01-05T10:00:00Z"
+      },
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        },
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "change_to_yearly",
+      "label_key": "buy_pro_change_to_yearly",
+      "note_key": "buy_pro_difference_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a crypto year: Renew",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "crypto_term_renew",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a crypto year beside an App Store plan that renews: Add a year",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        },
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "an App Store plan that renews: Add a year",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a Google Play monthly plan: Add a year, only its store can change it",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "google",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a Gamma plan that renews: Add a year",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "gamma",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a grant alone: Renew, and the year starts now",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "manual",
+          "plan": "supporter",
+          "cadence": "",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "crypto_term_renew",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a free trial alone: no line, the year starts now",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "trial": {
+            "end_time": "2027-06-01T00:00:00Z"
+          }
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "the paid time is over, in the grace: no line",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2026-12-20T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "crypto_term_renew",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a paid_time_end that does not parse: no line",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "soon",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "crypto_term_renew",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "nothing says when the paid time ends: no line",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "crypto_term_renew",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "the details not read yet: Add a year",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": null,
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "no balance yet: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": null,
+    "details": null,
+    "want": null
+  },
+  {
+    "name": "only an ended entry in the details: as if there were none",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2026-12-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "a payment failing: its notice has the ways to pay",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "payment_past_due": {
+        "store": "stripe"
+      },
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "App Store build, free: Get Pro",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "free",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {},
+    "details": {
+      "subscriptions": []
+    },
+    "want": {
+      "kind": "get_pro",
+      "label_key": "get_pro",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "App Store build, not known: Get Pro",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "unknown",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": null,
+    "details": null,
+    "want": {
+      "kind": "get_pro",
+      "label_key": "get_pro",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "App Store build, its yearly plan renews: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "App Store build, its yearly plan turned off: Renew, and no line",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": true,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "crypto_term_renew",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "App Store build, its monthly plan: the App Store changes it to yearly",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "change_to_yearly",
+      "label_key": "buy_pro_change_to_yearly",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "App Store build, a card plan, the server adds no overlap: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "App Store build, a card plan, the server adds the overlap: Add a year, and no line",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "App Store build, a crypto year, the server adds the overlap: Renew",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "crypto_term_renew",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "App Store build, its yearly plan renews beside a card plan, the overlap added: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        },
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "App Store build, the details not read, this store bills it: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true,
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": null,
+    "want": null
+  },
+  {
+    "name": "App Store build, the details not read, another store bills it, the overlap added: Add a year",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true,
+      "subscriptions": [
+        {
+          "store": "google",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": null,
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "App Store build, no balance: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": null,
+    "details": null,
+    "want": null
+  },
+  {
+    "name": "Google Play build, free: Get Pro",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "free",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {},
+    "details": {
+      "subscriptions": []
+    },
+    "want": {
+      "kind": "get_pro",
+      "label_key": "get_pro",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "Google Play build, not known: Get Pro",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "unknown",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": null,
+    "details": null,
+    "want": {
+      "kind": "get_pro",
+      "label_key": "get_pro",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "Google Play build, its yearly plan renews: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "google",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "Google Play build, its yearly plan turned off: Renew, and no line",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "google",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": true,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "crypto_term_renew",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "Google Play build, its monthly plan",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "google",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "change_to_yearly",
+      "label_key": "buy_pro_change_to_yearly",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "Google Play build, a card plan, the server adds no overlap: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "Google Play build, a card plan, the server adds the overlap: Add a year, and no line",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "Google Play build, a crypto year, the server adds the overlap: Renew",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "crypto_term_renew",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "Google Play build, its yearly plan renews beside a card plan, the overlap added: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        },
+        {
+          "store": "google",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "Google Play build, the details not read, this store bills it: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true,
+      "subscriptions": [
+        {
+          "store": "google",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": null,
+    "want": null
+  },
+  {
+    "name": "Google Play build, the details not read, another store bills it, the overlap added: Add a year",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": true,
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": null,
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "Google Play build, no balance: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": null,
+    "details": null,
+    "want": null
+  },
+  {
+    "name": "a card year, not known whether it renews, no coin on offer: the button stays",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "store_overlap_added": true
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": null,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": {
+      "kind": "add_year",
+      "label_key": "buy_pro_add_year",
+      "note_key": "buy_pro_new_year_note",
+      "crypto_only": false
+    }
+  },
+  {
+    "name": "an older server, a crypto year: nothing, the new year would start at once",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "an older server, a monthly card plan: nothing, it has no route for the change",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "an older server, a card year the user cancelled: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": true,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "an older server, a card year, not known whether it renews: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": null,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "App Store build, its monthly plan, an older server: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "apple",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "Google Play build, its monthly plan, an older server: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "google",
+    "crypto_pay_supported": false,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "google",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  },
+  {
+    "name": "a server that says it adds no overlap: nothing",
+    "now": "2026-12-23T00:00:00Z",
+    "shown_plan": "pro",
+    "app_store": "",
+    "crypto_pay_supported": true,
+    "balance": {
+      "paid_time_end": "2027-06-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "usdc_solana",
+          "plans": [
+            "yearly"
+          ],
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "store_overlap_added": false
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-06-01T00:00:00Z",
+          "end_time": "2027-06-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": ""
+        }
+      ]
+    },
+    "want": null
+  }
+]

@@ -220,12 +220,37 @@ func TestSealedAuthStateRoundTrip(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, ".by", localAuthStateFileName), resealed, LocalStorageFilePermissions); err != nil {
 		t.Fatal(err)
 	}
-	other := newTestSealedLocalState(t, home, newTestLocalStateSealer(), false)
-	if _, err := other.GetAuthStateSnapshot(); !errors.Is(err, errLocalAuthStateSealKeyAbsent) {
-		t.Fatalf("a record read under another store: %v", err)
+	// a store that works and has no such key, as on a new computer: nobody is signed in, and the file stays
+	otherSealer := newTestLocalStateSealer()
+	other := newTestSealedLocalState(t, home, otherSealer, false)
+	if snapshot, err := other.GetAuthStateSnapshot(); err != nil || !snapshot.GetEmpty() || other.GetByJwt() != "" || other.GetByClientJwt() != "" {
+		t.Fatalf("a record read under another store: %+v, %v", snapshot, err)
 	}
 	if !bytes.Equal(testAuthStateFile(t, home), resealed) {
 		t.Fatal("a record whose key is absent was rewritten")
+	}
+	// a locked one is no such store
+	locked := newTestLocalStateSealer()
+	locked.setLocked(true)
+	if _, err := newTestSealedLocalState(t, home, locked, false).GetAuthStateSnapshot(); !errors.Is(err, ErrLocalStateSealerLocked) {
+		t.Fatalf("a record read under a locked store: %v", err)
+	}
+	// they sign in there, which replaces the file under a key of its own
+	if err := other.SetByJwt(networkJwt); err != nil {
+		t.Fatalf("no sign-in over a file whose key is absent: %v", err)
+	}
+	if err := other.SetByClientJwt(clientJwt); err != nil {
+		t.Fatal(err)
+	}
+	moved := testAuthStateFile(t, home)
+	if !isSealedLocalAuthState(moved) || bytes.Equal(moved[:localAuthStateSealHeaderLength-localAuthStateSealNonceLength], resealed[:localAuthStateSealHeaderLength-localAuthStateSealNonceLength]) {
+		t.Fatal("the new sign-in kept the key that is gone")
+	}
+	if again := newTestSealedLocalState(t, home, otherSealer, false); again.GetByJwt() != networkJwt || again.GetByClientJwt() != clientJwt {
+		t.Fatal("the new sign-in did not come back")
+	}
+	if err := os.WriteFile(filepath.Join(home, ".by", localAuthStateFileName), resealed, LocalStorageFilePermissions); err != nil {
+		t.Fatal(err)
 	}
 
 	// a sign-out removes the file, then its key

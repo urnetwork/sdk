@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // App diagnostic lines in the sdk's own glog files, which are the logs a user
 // uploads with feedback.
 package sdk

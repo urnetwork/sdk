@@ -125,9 +125,10 @@ func TestWindowIdentityStoreRestoresOnlyFirstDestinationGeneration(t *testing.T)
 	}
 }
 
-// A replacement load can still be waiting when the device joins. The
-// previous snapshot must be gone by then and a new owner's write must stand.
-func TestDeviceLocalJoinFinishesWindowIdentityClear(t *testing.T) {
+// A replacement load can still be waiting when the device joins. The previous
+// snapshot stays, as for any window closed before it loaded, and a new owner's
+// write must stand.
+func TestDeviceLocalJoinLeavesWindowIdentitiesToTheNextOwner(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	fixture.startLocal(t)
 	device := fixture.localDevice
@@ -145,8 +146,8 @@ func TestDeviceLocalJoinFinishesWindowIdentityClear(t *testing.T) {
 	if err := device.CloseAndWait(join); err != nil {
 		t.Fatal(err)
 	}
-	if identities := store.LoadWindowClientIdentities(); len(identities) != 0 {
-		t.Error("device joined with its previous destination snapshot still present")
+	if identities := store.LoadWindowClientIdentities(); len(identities) != 1 {
+		t.Error("device join cleared a snapshot that no window replaced")
 	}
 	next := testWindowIdentity(t)
 	store.StoreWindowClientIdentities([]*connect.WindowClientIdentity{next})
@@ -170,6 +171,37 @@ func TestWindowIdentityStoreDelayedLoadKeepsLiveSnapshot(t *testing.T) {
 	}
 	if identities := scoped.LoadWindowClientIdentities(); len(identities) != 1 || identities[0].ClientId != live.ClientId {
 		t.Fatal("a delayed load cleared its own live snapshot")
+	}
+}
+
+// A window closed before it loaded leaves the saved snapshot alone; one that
+// loads clears it for its own identities.
+func TestWindowIdentityStoreClosedWindowClearsNothing(t *testing.T) {
+	store, _, _ := newTestIdentityStore(t)
+	identity := testWindowIdentity(t)
+	generations := newWindowIdentityStoreGenerations()
+	generations.Next(store.ForSpecsFingerprint("prior-destination"))
+	saved := store.ForSpecsFingerprint("same-destination")
+	saved.StoreWindowClientIdentities([]*connect.WindowClientIdentity{identity})
+	next, ok := generations.Next(store.ForSpecsFingerprint("same-destination")).(connect.MultiClientIdentityStoreContext)
+	if !ok {
+		t.Fatal("the store's load takes no context")
+	}
+
+	closedCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if identities := next.LoadWindowClientIdentitiesContext(closedCtx); len(identities) != 0 {
+		t.Fatalf("a closed window loaded %v", identities)
+	}
+	if identities := saved.LoadWindowClientIdentities(); len(identities) != 1 || identities[0].ClientId != identity.ClientId {
+		t.Fatalf("a closed window left %v saved, want the one identity", identities)
+	}
+
+	if identities := next.LoadWindowClientIdentitiesContext(t.Context()); len(identities) != 0 {
+		t.Fatalf("a later destination loaded %v", identities)
+	}
+	if identities := saved.LoadWindowClientIdentities(); len(identities) != 0 {
+		t.Fatalf("a later destination left %v saved", identities)
 	}
 }
 

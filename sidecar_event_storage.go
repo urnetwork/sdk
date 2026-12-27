@@ -35,6 +35,8 @@ type SidecarStorageStatus struct {
 	CacheByteCount     int64  `json:"cache_byte_count,omitempty"`
 	CacheCapByteCount  int64  `json:"cache_cap_byte_count,omitempty"`
 	QueuedCount        int32  `json:"queued_count,omitempty"`
+	// why the queued changes wait, a SidecarStorageWaits* value
+	QueueWaitsId string `json:"queue_waits_id,omitempty"`
 	// Changes made for a store that left this device, which the storage it uses now does not hold: they stay on the
 	// device, and ExportLeft writes them out.
 	LeftCount int32 `json:"left_count,omitempty"`
@@ -60,6 +62,8 @@ type SidecarStorageStatus struct {
 	// a store another device holds.
 	NotOpen         string `json:"not_open,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
+	// this device's store came back from an export and is still locked, so no network is started in it
+	HolderRestored bool `json:"holder_restored,omitempty"`
 	// The holder neither answered nor failed a dial since this device started: nobody knows yet whether it is offline.
 	HolderUnasked      bool   `json:"holder_unasked,omitempty"`
 	MigrationPending   bool   `json:"migration_pending,omitempty"`
@@ -68,6 +72,24 @@ type SidecarStorageStatus struct {
 	Migration          string `json:"migration,omitempty"`
 	PairedCount        int32  `json:"paired_count,omitempty"`
 	PairingPending     bool   `json:"pairing_pending,omitempty"`
+	// this device changes over to the network's store, and its reads and saves fail with "try again" (SidecarStorageMoving)
+	Switching bool `json:"switching,omitempty"`
+	// it waits for the store's device, which isn't there
+	SwitchingWaits bool `json:"switching_waits,omitempty"`
+	// it waits for its last writes to be answered
+	FinishingWrites bool `json:"finishing_writes,omitempty"`
+	// what is stored with our servers, and what the plan includes of it without credit, 0 for not known
+	HostedByteCount   int64 `json:"hosted_byte_count,omitempty"`
+	IncludedByteCount int64 `json:"included_byte_count,omitempty"`
+	// the plan includes storage with our servers, and the network's is still on its own devices
+	CanMoveToHosted bool `json:"can_move_to_hosted,omitempty"`
+	// counts on with each change of a move to our servers that no other field shows
+	MoveVersion int64 `json:"move_version,omitempty"`
+	// why this device goes on with a storage of its own beside its network's, a SidecarStorageApart* value, "" where it
+	// doesn't
+	Apart string `json:"apart,omitempty"`
+	// the changes made here while the storage's device was away that it didn't take (SidecarStorageConflict)
+	ConflictCount int64 `json:"conflict_count,omitempty"`
 	// The store an export brought back beside the one in use: "unfinished", a restore that stopped, which the same Import
 	// goes on with; "words", waiting for the 12 words; "window", the words given and the 72 hours running; "" for none.
 	Restored string `json:"restored,omitempty"`
@@ -102,6 +124,8 @@ type sidecarControlEventStorage struct {
 	CacheBytes      int64  `json:"cache_bytes,omitempty"`
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
+	QueueWaits      string `json:"queue_waits,omitempty"`
+	Conflicts       int    `json:"conflicts,omitempty"`
 	Left            int    `json:"left,omitempty"`
 	Refused         int    `json:"refused,omitempty"`
 	RefusedRepo     string `json:"refused_repo,omitempty"`
@@ -114,12 +138,21 @@ type sidecarControlEventStorage struct {
 	ImportUnkept    int    `json:"import_unkept,omitempty"`
 	NotOpen         string `json:"not_open,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
+	HolderRestored  bool   `json:"holder_restored,omitempty"`
 	HolderUnasked   bool   `json:"holder_unasked,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
 	Migrations      int    `json:"migrations,omitempty"`
 	Migration       string `json:"migration,omitempty"`
 	Paired          int    `json:"paired,omitempty"`
 	PairingPending  bool   `json:"pairing_pending,omitempty"`
+	Switching       bool   `json:"switching,omitempty"`
+	SwitchingWaits  bool   `json:"switching_waits,omitempty"`
+	FinishingWrites bool   `json:"finishing_writes,omitempty"`
+	HostedBytes     int64  `json:"hosted_bytes,omitempty"`
+	IncludedBytes   int64  `json:"included_bytes,omitempty"`
+	CanMoveToHosted bool   `json:"can_move_to_hosted,omitempty"`
+	MoveVersion     int64  `json:"move_version,omitempty"`
+	Apart           string `json:"apart,omitempty"`
 	Restored        string `json:"restored,omitempty"`
 	RestoredMs      int64  `json:"restored_export_ms,omitempty"`
 }
@@ -153,6 +186,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CacheByteCount:     self.CacheBytes,
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
+		QueueWaitsId:       self.QueueWaits,
 		LeftCount:          int32(min(max(self.Left, 0), math.MaxInt32)),
 		RefusedCount:       int32(min(max(self.Refused, 0), math.MaxInt32)),
 		RefusedRepo:        self.RefusedRepo,
@@ -165,6 +199,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		ImportUnkeptCount:  int32(min(max(self.ImportUnkept, 0), math.MaxInt32)),
 		NotOpen:            self.NotOpen,
 		HolderReachable:    self.HolderReachable,
+		HolderRestored:     self.HolderRestored,
 		HolderUnasked:      self.HolderUnasked,
 		MigrationPending:   self.MigrationBytes > 0,
 		MigrationByteCount: self.MigrationBytes,
@@ -172,6 +207,15 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		Migration:          self.Migration,
 		PairedCount:        int32(min(max(self.Paired, 0), math.MaxInt32)),
 		PairingPending:     self.PairingPending,
+		Switching:          self.Switching,
+		SwitchingWaits:     self.SwitchingWaits,
+		FinishingWrites:    self.FinishingWrites,
+		HostedByteCount:    self.HostedBytes,
+		IncludedByteCount:  self.IncludedBytes,
+		CanMoveToHosted:    self.CanMoveToHosted,
+		MoveVersion:        self.MoveVersion,
+		Apart:              self.Apart,
+		ConflictCount:      int64(self.Conflicts),
 
 		Restored: self.Restored, RestoredExportMillis: self.RestoredMs,
 	}

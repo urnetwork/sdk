@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // A current VPN can only restrict the enrolled app's direct Harness
 // dial. This private read-only RPC takes no packet, command, address,
 // delegation or key and never opens a connection (QD-2103).

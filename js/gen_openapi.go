@@ -1,15 +1,20 @@
 //go:build ignore
 
 /**
- * Generate the TypeScript API client from the OpenAPI spec of record.
+ * Generate the TypeScript API client from the OpenAPI specs of record.
  *
  *   go run gen_openapi.go            # regenerate src/generated/openapi.ts + client.ts
  *   go run gen_openapi.go -check     # exit 1 when the committed output is stale
- *   go run gen_openapi.go -spec PATH # read another copy of the spec
+ *   go run gen_openapi.go -spec PATH -sidecar-spec PATH # read other copies
  *
- * The spec of record is connect/api/bringyour.yml, read relative to the sdk
- * repo in the monoroot (../../connect/api/bringyour.yml from sdk/js). The
- * output is committed so npm consumers build without connect.
+ * The specs of record are connect/api/bringyour.yml and, for Sidecar's routes,
+ * sidecar/api/sidecar.yml. The sdk generates from its pinned copies of them,
+ * connect-spec-pin/bringyour.yml and sidecar.yml (from sdk/js), byte for byte
+ * the repositories' own at the commits in connect-spec-pin/pin.txt, never from
+ * a checkout: a merge there alone changes neither the output nor -check's
+ * verdict. go run ./tools/connectspecpin (from the sdk repo) moves the pin
+ * (AUTHZ-CLIENT.md, "The connect spec pin"). The output is committed so npm
+ * consumers build without either. An empty -sidecar-spec reads one spec alone.
  *
  * The client is the public api, as ur.io publishes the spec
  * (mmm ur.io/react/scripts/publishable-spec.mjs): an operation marked
@@ -21,13 +26,20 @@
  * another component that is published. A non-boolean `x-internal` is
  * refused, so a marker the generator cannot read never publishes a route.
  *
+ * Of sidecar.yml the client takes only the operations marked
+ * `x-js-client: true`: the others are called by a sidecar with its own
+ * credentials, some at hosts of their own. They join bringyour.yml's
+ * operations at the end, in document order, and with them the components they
+ * reach. A path in both specs, a component that is not the same in both, and a
+ * default security that differs are refused.
+ *
  * A parameter marked `x-request-option: true` is a per-call header, not an
  * input of the operation (the idempotency key): the method does not take it
  * positionally, so an operation that adds one keeps its signature, and its
  * doc comment says to send it in `options.headers`. The marker is a YAML
  * boolean on an optional header; anything else is refused.
  *
- * The output is a pure function of the spec bytes: document order is kept
+ * The output is a pure function of the specs' bytes: document order is kept
  * (yaml.Node, never a Go map), nothing depends on time or the environment.
  */
 
@@ -48,13 +60,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const defaultSpecPath = "../../connect/api/bringyour.yml"
+const defaultSpecPath = "connect-spec-pin/bringyour.yml"
+const defaultSidecarSpecPath = "connect-spec-pin/sidecar.yml"
 
 const typesOutPath = "src/generated/openapi.ts"
 const clientOutPath = "src/generated/client.ts"
 
 func main() {
 	specPath := flag.String("spec", defaultSpecPath, "path to the OpenAPI spec (bringyour.yml)")
+	sidecarSpecPath := flag.String("sidecar-spec", defaultSidecarSpecPath, "path to Sidecar's OpenAPI spec (sidecar.yml), or empty for none")
 	check := flag.Bool("check", false, "compare against the committed output instead of writing it")
 	flag.Parse()
 
@@ -62,12 +76,23 @@ func main() {
 	if err != nil {
 		abs, _ := filepath.Abs(*specPath)
 		fail("cannot read the OpenAPI spec at %s (%s): %v\n"+
-			"  the spec of record lives in the connect repo (connect/api/bringyour.yml);\n"+
-			"  check out connect beside sdk in the monoroot, or pass -spec PATH / OPENAPI_SPEC=PATH",
+			"  the sdk's pinned copy of connect/api/bringyour.yml is connect-spec-pin/bringyour.yml;\n"+
+			"  run from sdk/js, or pass -spec PATH / OPENAPI_SPEC=PATH",
 			*specPath, abs, err)
 	}
 
-	g, err := newGenerator(specBytes)
+	var sidecarSpecBytes []byte
+	if *sidecarSpecPath != "" {
+		sidecarSpecBytes, err = os.ReadFile(*sidecarSpecPath)
+		if err != nil {
+			fail("cannot read Sidecar's OpenAPI spec at %s: %v\n"+
+				"  the sdk's pinned copy of sidecar/api/sidecar.yml is connect-spec-pin/sidecar.yml;\n"+
+				"  run from sdk/js, or pass -sidecar-spec PATH / OPENAPI_SIDECAR_SPEC=PATH",
+				*sidecarSpecPath, err)
+		}
+	}
+
+	g, err := newGenerator(specBytes, sidecarSpecBytes)
 	if err != nil {
 		fail("%v", err)
 	}
@@ -96,8 +121,8 @@ func main() {
 			fail("generated OpenAPI client is stale: %s\n  regenerate with `make generate_openapi` (go run gen_openapi.go) and commit the result",
 				strings.Join(stale, ", "))
 		}
-		fmt.Printf("OpenAPI client is up to date with %s (%d operations; %d x-internal operations left out)\n",
-			*specPath, g.operationCount, g.internalCount)
+		fmt.Printf("OpenAPI client is up to date with %s (%d operations; %d x-internal operations%s left out)\n",
+			specNames(*specPath, *sidecarSpecPath), g.operationCount, g.internalCount, g.sidecarNote())
 		return
 	}
 
@@ -109,8 +134,26 @@ func main() {
 			fail("%v", err)
 		}
 	}
-	fmt.Printf("Generated the OpenAPI client from %s (%d operations, %d schemas; left out %d x-internal operations and %d schemas nothing published reaches)\n",
-		*specPath, g.operationCount, g.schemaCount, g.internalCount, len(g.droppedSchemas))
+	fmt.Printf("Generated the OpenAPI client from %s (%d operations, %d schemas; left out %d x-internal operations%s and %d schemas nothing published reaches)\n",
+		specNames(*specPath, *sidecarSpecPath), g.operationCount, g.schemaCount, g.internalCount, g.sidecarNote(), len(g.droppedSchemas))
+}
+
+// The sidecar's own operations left out, or "" where there are none.
+func (g *generator) sidecarNote() string {
+	if g.sidecarCount == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" and %d of a sidecar's own", g.sidecarCount)
+}
+
+func specNames(paths ...string) string {
+	names := []string{}
+	for _, path := range paths {
+		if path != "" {
+			names = append(names, path)
+		}
+	}
+	return strings.Join(names, " and ")
 }
 
 func fail(format string, args ...any) {
@@ -272,15 +315,19 @@ type generator struct {
 	// ones a $ref in the output may name
 	schemaNames    map[string]bool
 	droppedSchemas []string
-	// the operation nodes marked x-internal, on themselves or their path item
-	internalOps    map[*yaml.Node]bool
-	internalCount  int
+	// the operation nodes left out: marked x-internal, on themselves or their
+	// path item, or a sidecar's own (sidecarOps)
+	internalOps   map[*yaml.Node]bool
+	internalCount int
+	// the operations of sidecar.yml a sidecar calls and the client does not
+	sidecarOps     map[*yaml.Node]bool
+	sidecarCount   int
 	schemaCount    int
 	operationCount int
 	globalSecurity *yaml.Node
 }
 
-func newGenerator(specBytes []byte) (*generator, error) {
+func parseSpec(specBytes []byte) (*yaml.Node, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(specBytes, &doc); err != nil {
 		return nil, fmt.Errorf("the OpenAPI spec is not valid yaml: %w", err)
@@ -292,14 +339,109 @@ func newGenerator(specBytes []byte) (*generator, error) {
 	if v := str(get(root, "openapi")); !strings.HasPrefix(v, "3.") {
 		return nil, fmt.Errorf("unsupported OpenAPI version %q (want 3.x)", v)
 	}
-	sum := sha256.Sum256(specBytes)
+	return root, nil
+}
+
+// The same yaml content, whatever its position, style or comments.
+func nodesEqual(a *yaml.Node, b *yaml.Node) bool {
+	a, b = deref(a), deref(b)
+	if a == nil || b == nil {
+		return a == b
+	}
+	if a.Kind != b.Kind || a.ShortTag() != b.ShortTag() || a.Value != b.Value || len(a.Content) != len(b.Content) {
+		return false
+	}
+	for i := range a.Content {
+		if !nodesEqual(a.Content[i], b.Content[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// Joins the paths and components of Sidecar's spec to the end of g's root's, and records the operations the client
+// does not carry: every one without `x-js-client: true`.
+func (g *generator) joinSidecar(sidecar *yaml.Node) error {
+	if !nodesEqual(get(sidecar, "security"), get(g.root, "security")) {
+		return fmt.Errorf("the two specs' default security differs")
+	}
+	paths := get(g.root, "paths")
+	if paths == nil || paths.Kind != yaml.MappingNode {
+		return fmt.Errorf("the OpenAPI spec has no paths")
+	}
+	marked := 0
+	for _, pathPair := range pairs(get(sidecar, "paths")) {
+		if get(paths, pathPair.key) != nil {
+			return fmt.Errorf("%s is in both specs", pathPair.key)
+		}
+		for _, m := range httpMethods {
+			opNode := get(pathPair.value, m)
+			if opNode == nil {
+				continue
+			}
+			inClient, err := booleanMarker(opNode, "x-js-client")
+			if err != nil {
+				return fmt.Errorf("%s %s: %w", strings.ToUpper(m), pathPair.key, err)
+			}
+			if inClient {
+				marked += 1
+				if get(pathPair.value, "servers") != nil {
+					return fmt.Errorf("%s is x-js-client at a server of its own, and the client has one server", pathPair.key)
+				}
+			} else {
+				g.sidecarOps[opNode] = true
+			}
+		}
+		paths.Content = append(paths.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: pathPair.key}, pathPair.value)
+	}
+	if marked == 0 {
+		return fmt.Errorf("Sidecar's spec marks no operation x-js-client")
+	}
+	components := get(g.root, "components")
+	for _, section := range pairs(get(sidecar, "components")) {
+		into := get(components, section.key)
+		if into == nil {
+			into = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			components.Content = append(components.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: section.key}, into)
+		}
+		for _, component := range pairs(section.value) {
+			if other := get(into, component.key); other != nil {
+				if !nodesEqual(other, component.value) {
+					return fmt.Errorf("components/%s/%s differs between the two specs", section.key, component.key)
+				}
+				continue
+			}
+			into.Content = append(into.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: component.key}, component.value)
+		}
+	}
+	return nil
+}
+
+// sidecarSpecBytes is nil where there is one spec.
+func newGenerator(specBytes []byte, sidecarSpecBytes []byte) (*generator, error) {
+	root, err := parseSpec(specBytes)
+	if err != nil {
+		return nil, err
+	}
+	// of both specs, the hash of their bytes one after the other
+	sum := sha256.Sum256(append(append([]byte{}, specBytes...), sidecarSpecBytes...))
 	g := &generator{
 		root:           root,
 		specSha:        hex.EncodeToString(sum[:]),
 		specVersion:    str(get(get(root, "info"), "version")),
 		schemaNames:    map[string]bool{},
 		internalOps:    map[*yaml.Node]bool{},
+		sidecarOps:     map[*yaml.Node]bool{},
 		globalSecurity: get(root, "security"),
+	}
+	if sidecarSpecBytes != nil {
+		sidecar, err := parseSpec(sidecarSpecBytes)
+		if err != nil {
+			return nil, fmt.Errorf("Sidecar's spec: %w", err)
+		}
+		if err := g.joinSidecar(sidecar); err != nil {
+			return nil, err
+		}
 	}
 	for _, p := range pairs(get(get(root, "components"), "schemas")) {
 		if !identRe.MatchString(p.key) {
@@ -347,7 +489,8 @@ func booleanMarker(n *yaml.Node, key string) (bool, error) {
 }
 
 // markInternal records every operation marked x-internal, on itself or on its
-// path item, after checking each marker is readable.
+// path item, after checking each marker is readable, and every operation of
+// sidecar.yml that is not the client's.
 func (g *generator) markInternal() error {
 	for _, pathPair := range pairs(get(g.root, "paths")) {
 		pathInternal, err := internalMarker(pathPair.value)
@@ -366,6 +509,9 @@ func (g *generator) markInternal() error {
 			if pathInternal || opInternal {
 				g.internalOps[opNode] = true
 				g.internalCount += 1
+			} else if g.sidecarOps[opNode] {
+				g.internalOps[opNode] = true
+				g.sidecarCount += 1
 			}
 		}
 	}
@@ -473,9 +619,9 @@ func (g *generator) publishedComponents() map[string]bool {
 }
 
 func (g *generator) header(sb *strings.Builder) {
-	sb.WriteString("// Auto-generated from the URnetwork OpenAPI spec (connect/api/bringyour.yml)\n")
+	sb.WriteString("// Auto-generated from the URnetwork OpenAPI specs (connect/api/bringyour.yml, sidecar/api/sidecar.yml)\n")
 	sb.WriteString("// DO NOT EDIT - Generated by: go run gen_openapi.go (make generate_openapi)\n")
-	sb.WriteString("// The public api: x-internal operations, and the schemas only they reach, are left out\n")
+	sb.WriteString("// The public api: x-internal operations, those only a sidecar calls, and the schemas only they reach, are left out\n")
 	sb.WriteString(fmt.Sprintf("// spec version: %s\n", g.specVersion))
 	sb.WriteString(fmt.Sprintf("// spec sha256: %s\n", g.specSha))
 	sb.WriteString("\n")
@@ -1314,7 +1460,7 @@ func (g *generator) generate() ([]byte, []byte, error) {
 	client.WriteString("/** Create a client for the URnetwork api (see URNetworkApiClientConfig). */\n")
 	client.WriteString("export function createURNetworkApiClient(\n  config?: URNetworkApiClientConfig,\n): URNetworkApiClient {\n")
 	client.WriteString("  return new URNetworkApiClient(config);\n}\n\n")
-	client.WriteString(fmt.Sprintf("/** The spec the client was generated from. */\nexport const OPENAPI_SPEC_VERSION = %s;\n", jsonString(g.specVersion)))
+	client.WriteString(fmt.Sprintf("/** The specs the client was generated from: the version of the first, and the sha256 of both, one after the other. */\nexport const OPENAPI_SPEC_VERSION = %s;\n", jsonString(g.specVersion)))
 	client.WriteString(fmt.Sprintf("export const OPENAPI_SPEC_SHA256 = %s;\n", jsonString(g.specSha)))
 
 	return []byte(types.String()), []byte(client.String()), nil

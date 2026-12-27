@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Checked current-location observation for native startup decisions. The
 // compatibility getter keeps its cache/fallback behavior; this path observes
 // one live RPC generation and never writes cached or pending preferences.

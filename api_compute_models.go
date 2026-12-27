@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The mirror of api's model routes (DESIGN-COMPUTE §14.3, §6.5, CO-49; DESIGN CONVENTIONS §8): a local model file's

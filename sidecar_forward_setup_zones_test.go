@@ -13,13 +13,13 @@ import (
 
 // A VPN component whose network's zones move as a hand-off reaches it.
 type testingMovingNameZonesDevice struct {
-	*testingNameZonesDevice
+	*testingZonesDevice
 	moved func()
 }
 
 func (self *testingMovingNameZonesDevice) forwardingHandOff(handOff *bridge.ForwardingHandOff) error {
 	self.moved()
-	return self.testingNameZonesDevice.forwardingHandOff(handOff)
+	return self.testingZonesDevice.forwardingHandOff(handOff)
 }
 
 // A label that landed after the core made the hand-off and before the component held it follows at the setup's own end:
@@ -29,8 +29,8 @@ func TestNameZonesThatMoveDuringTheSetupFollowIt(t *testing.T) {
 	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupNoneLive, nameZones: []string{labelZone}}
 	channel := &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}}
 	device := &testingMovingNameZonesDevice{
-		testingNameZonesDevice: &testingNameZonesDevice{testingForwardingChannel: channel, zones: make(chan []string, 8)},
-		moved:                  func() { core.setNameZones(labelZone, aliasZone) },
+		testingZonesDevice: &testingZonesDevice{testingForwardingChannel: channel, zones: make(chan []string, 8)},
+		moved:              func() { core.setNameZones(labelZone, aliasZone) },
 	}
 	local := testingSetupSidecar(t, core, channel)
 	forwarding := local.forwardingState()

@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -67,6 +68,9 @@ type sidecarLocalOptions struct {
 	searchNow func() time.Time
 	// When a reopen has found the previous owner and is about to wait, if set.
 	stateDirWaiting func()
+	// The storage engines the core holds its island with. Nil: the build's, which only an app's with a core of its own links
+	// (sidecar_storage_engines.go), so a test on another system names them here.
+	storageEngines func(settings *sidecar.SidecarStorageSettings) sidecar.SidecarStorageEngines
 }
 
 // The factory of name: a test's in place of the registry's.
@@ -96,10 +100,19 @@ type Sidecar struct {
 	cancel         context.CancelFunc
 	settings       *SidecarSettings
 	presenceSigner SidecarPresenceSigner
-	events         *sidecarEventDispatch
+	// see SidecarAppHost.SetGoAppsHidden
+	goAppsHidden atomic.Bool
+	// the app's, which says who is signed in; nil on the remote backend
+	networkSpace *NetworkSpace
+	// A remote Sidecar's sign-in, whose networkSpace is nil (signedInMember).
+	memberOf func() sidecar.Id
+	events   *sidecarEventDispatch
 	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
 	// backend, whose components never change
 	componentsNotify *sidecarComponentsNotify
+	// An app's host: calls each for every storage that other people left on this device, and says whether one more couldn't
+	// be read (SidecarAppHost.LeftStorage). Set before anything else has this Sidecar; nil without such a host.
+	leftByOthers func(ctx context.Context, each func(byteCount int64, lastUsedAtMillis int64)) (partial bool, err error)
 	// the local backend's host, whose token source EnrollWithDevice fills; nil on the remote one
 	host *sdkSidecarHost
 	// §18.4's host class
@@ -123,8 +136,13 @@ type Sidecar struct {
 	foreground         bool
 	foregroundHarness  *SidecarHarness
 
+	// held while the bot's harness opens, before every other lock
+	openHarnessLock sync.Mutex
+
 	stateLock sync.Mutex
-	local     *sidecar.Sidecar
+	// the harness the bot opened last (NewHarness), on either backend, nil before one
+	openedHarness *SidecarHarness
+	local         *sidecar.Sidecar
 	// the local backend's instance, closed once the core's run loop has ended
 	instance *sidecar.SidecarInstance
 	// the remote backend (sidecar_backend.go, sidecar_remote.go); nil on the local one
@@ -149,6 +167,8 @@ type Sidecar struct {
 	// the wrappers' tunables
 	evsSettings     *sidecarEvsSettings
 	socketsSettings *sidecarSocketsSettings
+	// the local backend's file links, served from when its sockets stand (sidecar_file_links.go); nil before
+	fileShares *sidecar.SidecarFileShares
 	// the wrappers, made at their first Get
 	evs     *SidecarEvs
 	sockets *SidecarSockets
@@ -157,6 +177,8 @@ type Sidecar struct {
 	directory         *SidecarDirectory
 	directorySettings *sidecarDirectorySettings
 	directoryBackend  sidecarDirectoryBackend
+	// the app reported a connection that doesn't cost by the byte (setMetered), for a directory made after it
+	linkUnmetered bool
 	// the bounds SignEdgeLogin holds its arguments to (sidecar_edge_login.go), nil for the defaults
 	edgeLoginSettings *sidecarEdgeLoginSettings
 	// the mail wrapper (sidecar_mail.go), made at the first GetMail; its tunables, nil for the defaults; and a test's
@@ -164,13 +186,20 @@ type Sidecar struct {
 	mail         *SidecarMail
 	mailSettings *sidecarMailSettings
 	mailBackend  sidecarMailBackend
+	// what the mail screens share (sidecar_mail_desk.go), and where it is read, made with the first of them
+	mailDesk       *sidecarMailDesk
+	mailDeskSource *sidecarMailOwnerSource
 	// forwarding's setup for the app's VPN component (sidecar_forward_setup.go), made at the first use
 	forwarding *sidecarForwarding
+	// what each member changed in the Team's access policy and has not saved (sidecar_team_rules_draft.go)
+	teamRulesDrafts sidecarTeamRulesDrafts
 	// the approvals and device revocation wrapper (sidecar_approvals.go), made at the first GetApprovals; its
 	// tunables, nil for the defaults; and a test's backend in place of this Sidecar's own, nil otherwise
 	approvals         *SidecarApprovals
 	approvalsSettings *sidecarApprovalsSettings
 	approvalsBackend  sidecarApprovalsBackend
+	// nil for a Sidecar that no constructor made
+	deviceNames *sidecarDeviceNameStore
 	// the search wrapper (sidecar_search.go), made at the first GetSearch; its tunables, nil for the defaults; a test's
 	// backend in place of this Sidecar's own, nil otherwise; and the host's search state (sidecar_search_host.go), which
 	// SetForeground and RunBackgroundSync report to, nil on the remote backend
@@ -192,6 +221,9 @@ type Sidecar struct {
 	autoApprovals *SidecarAutoApprovals
 	redactions    *SidecarRedactions
 
+	// the tunings this app runs itself (sidecar_tuning_here.go), made with the first page that shows them
+	tunings *sidecarTuningHere
+
 	// The remote harness controller, made at the first RemoteHarnesses call.
 	remoteHarnesses    *SidecarRemoteHarnesses
 	harnessPreferences *SidecarHarnessPreferences
@@ -210,6 +242,8 @@ type Sidecar struct {
 	connectedApps *SidecarConnectedApps
 	// the storage view controller (sidecar_storage.go), made at the first Storage and closed with the Sidecar
 	storage *SidecarStorage
+	// SetStorageFolders', nil for a host whose folders are paths
+	storageFolders SidecarStorageFolders
 	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
 	// Sidecar
 	tlsSignIn *SidecarTlsSignIn
@@ -220,6 +254,8 @@ type Sidecar struct {
 	connectHost          SidecarConnectHost
 	localInferenceHost   SidecarLocalInferenceHost
 	safetyClassifierHost SidecarSafetyClassifierHost
+	// what opens a sign-in's page in a desktop app (sidecar_page_opener.go); nil until set
+	pageOpener SidecarPageOpener
 }
 
 // A Sidecar on the local backend: the instance under settings' StateDir, the app's keyStore wrapping U, networkSpace's
@@ -273,14 +309,14 @@ func newSidecarLocal(
 	if err := applySidecarServiceUrls(networkSpace, coreSettings); err != nil {
 		return nil, err
 	}
+	// a phone sends its member's mail to addresses outside URnetwork itself, while the app is open
+	coreSettings.Connect.SmtpProver = newSidecarSmtpProver(hostClass)
 	// the core dials as the app's own api calls and device do (network_space_strategy.go)
 	var spaceStrategySettings *connect.ClientStrategySettings
 	if networkSpace.clientStrategy != nil && networkSpace.clientStrategySettings != nil {
 		spaceStrategySettings = networkSpace.derivedClientStrategySettings()
 		coreSettings.Connect.ClientStrategySettings = spaceStrategySettings
 	}
-	// on Community this app's device holds its own island, served by these while the app is open (D-REPO-10)
-	coreSettings.Connect.StorageEngines = newSidecarStorageEngines(coreSettings.Storage.MemoryByteCount)
 	// the app's launches, once the signed policy pins a Cathedral room; no_enclave_provider until then (DESIGN-COMPUTE
 	// §11.7's "The device's source")
 	coreSettings.Enclave.Client.Provision = sidecar.EnclaveBrokerProvision
@@ -291,6 +327,7 @@ func newSidecarLocal(
 	if options.adjustCoreSettings != nil {
 		options.adjustCoreSettings(coreSettings)
 	}
+	applySidecarStorageEngines(coreSettings, options.storageEngines)
 
 	closeDone := make(chan struct{})
 	var stateDirOwner *sidecarStateDirOwner
@@ -351,6 +388,10 @@ func newSidecarLocal(
 		cancel()
 		return nil, err
 	}
+	if signer, ok := presenceSigner.(sidecarBoundSigner); ok {
+		signer.bind(cancelCtx, local)
+	}
+	installSidecarMacFolders(local, hostClass)
 	searchHost.setCore(local)
 	searchHost.appBackground = hostClass.foregroundOnly && settings.InitiallyPaused
 	if hostClass.foregroundOnly {
@@ -370,8 +411,9 @@ func newSidecarLocal(
 		socketsSettings = defaultSidecarSocketsSettings()
 	}
 	self := &Sidecar{
-		ctx:                cancelCtx,
+		ctx:                sidecarViewUseContext(cancelCtx, local),
 		cancel:             cancel,
+		networkSpace:       networkSpace,
 		settings:           settings,
 		presenceSigner:     presenceSigner,
 		events:             newSidecarEventDispatch(cancelCtx, eventSettings),
@@ -394,6 +436,8 @@ func newSidecarLocal(
 	if api := networkSpace.GetApi(); api != nil {
 		self.timeZone = api.GetMailLocaleTimeZone
 	}
+	self.deviceNames = newSidecarDeviceNameStore(self)
+	self.ctx = withSidecarStorageFailure(self.ctx, local, self.deviceNames.nameOf)
 	stateDirOwner = nil // Close now owns release, including after a failed component startup.
 	ready := false
 	defer func() {
@@ -402,6 +446,8 @@ func newSidecarLocal(
 		}
 	}()
 	self.removeEventCallback = local.AddEventCallback(self.events.offerCore)
+	self.serveTunings(local)
+	followSidecarFetchLanguage(cancelCtx, networkSpace, local)
 	if err := installSidecarModelExits(cancelCtx, local); err != nil {
 		return nil, fmt.Errorf("the model exit dialer: %w", err)
 	}
@@ -411,8 +457,9 @@ func newSidecarLocal(
 	if _, err := local.AddComponent(local.NewDnsComponent()); err != nil {
 		return nil, fmt.Errorf("the dns component: %w", err)
 	}
-	// the network's label read from api at each client generation, as ur daemon reads each network's: an app that has
-	// fetched no zone still knows the zones its private names answer under (§12.9)
+	// the network's label read from api at each client generation, as ur daemon and ur.io's page read it: an app that has
+	// fetched no zone still knows the zones its private names answer under (§12.9), and its label, which a program's link
+	// and a mail address need
 	if _, err := local.AddComponent(local.NewNetworkLabelRefreshComponent(nil)); err != nil {
 		return nil, fmt.Errorf("the network's label: %w", err)
 	}
@@ -464,6 +511,7 @@ func (self *Sidecar) followApprovalNotices(local *sidecar.Sidecar) {
 // when it is set: at a restart the keychain's opening, by the Unlock above or the app's own, gives the core its
 // identity with no EnrollWithDevice to build them, and a component that needs the identity, tls among them, waits for
 // it (TLS-M8-01). A first enrollment builds them in EnrollWithDevice as well; whichever comes second finds none left.
+// What the device's closed store refused is built once it opens (addDeferredComponentsAtStore).
 func (self *Sidecar) addDeferredComponentsOnceIdentified(local *sidecar.Sidecar, built func()) {
 	didBuild := func() bool {
 		defer self.localWork.Done()
@@ -478,9 +526,11 @@ func (self *Sidecar) addDeferredComponentsOnceIdentified(local *sidecar.Sidecar,
 	}
 }
 
-// Builds the components whose store was not open when they were first built, at each event until the Sidecar ends: on
-// Community the core opens this device's island a moment after it adopts the identity, at an enrollment and at each
-// start, and a component built in between has no store to reach.
+// Builds the components whose store was not open when they were first built, and the member replica, at each event until
+// the Sidecar ends: on Community the core opens this device's island a moment after it adopts the identity, at an
+// enrollment and at each start, and a component built in between has no store to reach. A restore from an export that was
+// cut keeps the store closed, over a restart too, until the person goes on with it or gives it up, and what comes then
+// reads the network's log through the replica.
 func (self *Sidecar) addDeferredComponentsAtStore(local *sidecar.Sidecar) {
 	defer self.localWork.Done()
 	opened := make(chan struct{}, 1)
@@ -535,9 +585,14 @@ func (self *Sidecar) addComponent(local *sidecar.Sidecar, name string) error {
 		connect.HandleError(component.Close)
 		return err
 	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.components[name] = component
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.components[name] = component
+	}()
+	if name == SidecarComponentSockets {
+		self.serveFileLinks(local)
+	}
 	return nil
 }
 
@@ -554,6 +609,10 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	replica, err := local.OpenMemberReplica(self.ctx)
 	if err == nil {
 		replica.SetPresenceCheck(sidecarPresenceCheckOf(self.presenceSigner))
+		hostSidecarMacSchedules(local, self.hostClass)
+		if self.settings.Components.Contains(SidecarComponentTls) {
+			serveSidecarShares(self.ctx, local, self.hostClass)
+		}
 	}
 	atStore := errors.Is(err, sidecar.ErrStorageStoreUnreachable)
 	names := func() []string {
@@ -608,6 +667,7 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 		InitiallyPaused:            settings.InitiallyPaused,
 		Components:                 NewStringList(),
 		MemoryBudgetByteCount:      settings.MemoryBudgetByteCount,
+		SessionCopyByteCount:       settings.SessionCopyByteCount,
 		HostClass:                  settings.HostClass,
 		DaemonSocketDir:            settings.DaemonSocketDir,
 	}
@@ -637,6 +697,9 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 	if settings.MemoryBudgetByteCount < 0 {
 		return nil, errors.New("a sidecar's memory budget must not be negative")
 	}
+	if settings.SessionCopyByteCount < 0 {
+		return nil, errors.New("a sidecar's limit for the text of runs must not be negative")
+	}
 	if settings.Components != nil {
 		for _, name := range settings.Components.getAll() {
 			if !slices.Contains(sidecarComponentNames, name) {
@@ -658,6 +721,14 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 func (self *Sidecar) backends() (*sidecar.Sidecar, sidecarBackend) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	return self.local, self.remote
+}
+
+// The backends of a Sidecar that is open, none of one that closed. Called with stateLock held.
+func (self *Sidecar) openBackendsWithLock() (*sidecar.Sidecar, sidecarBackend) {
+	if self.closed {
+		return nil, nil
+	}
 	return self.local, self.remote
 }
 
@@ -719,6 +790,8 @@ func (self *Sidecar) Close() {
 		var storage *SidecarStorage
 		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
+		var tunings *sidecarTuningHere
+		var fileShares *sidecar.SidecarFileShares
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -737,6 +810,8 @@ func (self *Sidecar) Close() {
 			storage = self.storage
 			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
+			tunings = self.tunings
+			fileShares = self.fileShares
 			return false
 		}()
 		if alreadyClosed {
@@ -801,9 +876,17 @@ func (self *Sidecar) Close() {
 			close(self.closeDone)
 			return
 		}
+		// no file link is served after it, and each stands for the next run
+		if fileShares != nil {
+			fileShares.Close()
+		}
+		// a tuning stops before what it runs on, so it says that the app ended it
+		tunings.cancel()
 		local.Close()
 		go func() {
 			defer self.finishClose()
+			// what a tuning paid for is written down while the core still can
+			tunings.close()
 			// the instance outlives the run loop, which seals its last writes through it
 			local.CloseAndWait(context.Background())
 			self.cancel()
@@ -840,10 +923,6 @@ func (self *Sidecar) Core() *sidecar.Sidecar {
 	return local
 }
 
-// What a compute call answers where its area has not filled its sdk file yet (§15.3; CSURF-M11-01): never a nil, an
-// empty success or a default in its place. Each area's task fills its file, and its calls stop answering this.
-var ErrSidecarComputeNotBuilt = errors.New("not built in this sdk yet")
-
 // What a compute wrapper's constructor and an area's sdk function are given: the Sidecar's ctx, which ends at its
 // Close, and its backends, the core on the local backend or the daemon on the remote one, whose methods are each
 // area's (sidecarBackend.call). Read before stateLock is taken, since a wrapper's constructor runs under it and must
@@ -853,6 +932,8 @@ type sidecarComputeArgs struct {
 	ctx     context.Context
 	local   *sidecar.Sidecar
 	remote  sidecarBackend
+	// The app's presence key for an act this device signs, nil for none.
+	presence sidecar.SidecarPresenceCheck
 	// The most recent app-wide report, when a new local Harness joins after that report.
 	foreground *bool
 	// The local app's events context retires Work before core teardown.
@@ -870,8 +951,8 @@ type sidecarComputeArgs struct {
 // This Sidecar's args, read under stateLock.
 func (self *Sidecar) computeArgs() *sidecarComputeArgs {
 	local, remote := self.backends()
-	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog, timeZone: self.timeZone,
-		team: self.Team, enclaveKeys: self.enclaveKeys}
+	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog,
+		presence: sidecarPresenceCheckOf(self.presenceSigner), timeZone: self.timeZone, team: self.Team, enclaveKeys: self.enclaveKeys}
 }
 
 // What a compute wrapper implements, in its area's file, to end what it holds at the Sidecar's Close.
@@ -906,18 +987,6 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	return wrappers
 }
 
-// The wrapper in slot, made by newWrapper at the first call, under stateLock, and the same one at every call after,
-// the Sidecar open or closed: a compute accessor never answers nil. newWrapper runs under stateLock, so it only builds.
-func sidecarComputeWrapperOf[T any](self *Sidecar, slot **T, newWrapper func(args *sidecarComputeArgs) *T) *T {
-	args := self.computeArgs()
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	if *slot == nil {
-		*slot = newWrapper(args)
-	}
-	return *slot
-}
-
 // A Harness on this Sidecar (§15.3, §7): its settings as JSON, the agents it launches and the events it emits
 // (sidecar_harness.go).
 func (self *Sidecar) NewHarness(settingsJson string) (*SidecarHarness, error) {
@@ -941,8 +1010,31 @@ func (self *Sidecar) NewHarness(settingsJson string) (*SidecarHarness, error) {
 		if err == nil && args.local != nil {
 			self.foregroundHarness = harness
 		}
+		if err == nil {
+			self.stateLock.Lock()
+			self.openedHarness = harness
+			self.stateLock.Unlock()
+		}
 		return harness, err
 	})
+}
+
+// The bot's harness, opened where none is: two windows that open at once share one.
+func (self *Sidecar) openBotHarness(settingsJson string) (*SidecarHarness, error) {
+	self.openHarnessLock.Lock()
+	defer self.openHarnessLock.Unlock()
+	if harness := self.botHarness(); harness != nil {
+		return harness, nil
+	}
+	return self.NewHarness(settingsJson)
+}
+
+// The harness the bot opened on this Sidecar, nil before it has: the views of its runs share it, since a second one
+// would take its place as the app's.
+func (self *Sidecar) botHarness() *SidecarHarness {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.openedHarness
 }
 
 // The member's remote harnesses (§7.10 and §15.3, sidecar_remote_harnesses.go).
