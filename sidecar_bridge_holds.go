@@ -161,6 +161,9 @@ type SidecarBridgeEnclave struct {
 	DeleteLosesWork bool `json:"delete_loses_work"`
 	// why the stop or the deletion failed: a SidecarComputeError* value, "" for none
 	ErrorId string `json:"error_id"`
+	// Whether its agents may use the person's own provider keys, null for a person who has
+	// none and for an enclave that has no such switch
+	ProviderKeys *SidecarBridgeProviderKeys `json:"provider_keys"`
 }
 
 // Why an enclave stopped (SidecarBridgeEnclave.StopCause). Keep these untyped so

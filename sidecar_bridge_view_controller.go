@@ -545,6 +545,8 @@ type sidecarBridgeState struct {
 	makesEnclaves bool
 	making        sidecarBridgeMake
 	end           sidecarBridgeEnd
+	// the switches for provider keys, by the enclave's id. Never changed in place
+	keys map[string]sidecarBridgeKeys
 }
 
 // What the two lists read their pages from, which is set on the view's goroutine
@@ -728,6 +730,7 @@ type SidecarBridgeViewController struct {
 	makeSends sidecarViewSends
 	takeBacks sidecarViewSends
 	ends      sidecarViewSends
+	keysPart  sidecarBridgeKeysPart
 }
 
 // The endpoints of the network of the person signed in to api. Close it with the
@@ -914,6 +917,7 @@ func (self *SidecarBridgeViewController) join(base *sidecarBridgeAnswer) {
 		}
 	})
 	self.planRule(false)
+	self.followKeys()
 	if last != answer {
 		self.devices.open()
 		if self.current().endpointsOpen {
@@ -1209,6 +1213,7 @@ func (self *SidecarBridgeViewController) show(scope sidecarBridgeScope) {
 		}
 	})
 	self.endpoints.openNewest()
+	self.followKeys()
 }
 
 // Shows a device's endpoints, by the key of its row or its sidecar id. Nothing for a
@@ -1253,6 +1258,7 @@ func (self *SidecarBridgeViewController) CloseEndpoints() {
 	self.do(func() {
 		self.endpoints.asks.drop()
 		self.change((*sidecarBridgeState).closeEndpoints)
+		self.followKeys()
 	})
 }
 
