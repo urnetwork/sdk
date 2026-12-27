@@ -59,6 +59,11 @@ type testComputePlansSource struct {
 	paygoDelay   time.Duration
 	paygoChanges []string
 
+	// a change of the plan from its next renewal (sidecar_compute_change_test.go): what
+	// comes of one that arrived, nil for made, and each that was made
+	changeErr error
+	changes   []string
+
 	// this device holds no sign-in of the account's own
 	noAccountSignIn bool
 
