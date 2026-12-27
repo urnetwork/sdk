@@ -78,7 +78,8 @@ const (
 	SidecarThreadLineFailed = "failed"
 	// the call is made again: attempt First of Second
 	SidecarThreadLineRetrying = "retrying"
-	// an agent it started, or that ended: Text is its name
+	// an agent it started, or that ended: Text is its name. Detail is the name of
+	// the device or the cloud computer that a started one runs on, "" for this one
 	SidecarThreadLineSpawned = "spawned"
 	SidecarThreadLineExited  = "exited"
 	// the plan's limit was reached: Text is the plan, First when it ends in
