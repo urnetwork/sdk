@@ -91,6 +91,8 @@ type SidecarPrivacyStoreToolList struct {
 // one who may erase it.
 type SidecarPrivacyTeamFlag struct {
 	EntryId string
+	// the log it is in, for SidecarRecordEraseViewController's OpenTeamEntry with EntryId
+	LogId string
 	// the entry's fields that hold it, as the record names them
 	Fields *StringList
 	// this person is an Owner or Admin, who may erase it. Else one of them can
@@ -275,7 +277,7 @@ func (self *SidecarPrivacySnapshot) addTeamFlags(flags []*sidecar.RedactionTeamF
 		if flag == nil {
 			continue
 		}
-		row := &SidecarPrivacyTeamFlag{EntryId: flag.EntryId.String(), Fields: NewStringList(), CanErase: flag.Erases}
+		row := &SidecarPrivacyTeamFlag{EntryId: flag.EntryId.String(), LogId: flag.LogId.String(), Fields: NewStringList(), CanErase: flag.Erases}
 		row.Fields.addAll(flag.Fields...)
 		if flag.Erases {
 			row.EraseCommand = "ur record erase --log=" + flag.LogId.String() + " --entry=" + row.EntryId

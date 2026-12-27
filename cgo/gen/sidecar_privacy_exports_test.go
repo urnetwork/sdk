@@ -7,10 +7,10 @@ import "testing"
 // the checked-in C ABI for all private actions.
 func TestSidecarRedactionsBindings(t *testing.T) {
 	g := testingPreferenceGenerator(t)
-	for _, name := range []string{"Sidecar", "SidecarRedactions", "SidecarPrivacyViewController"} {
+	for _, name := range []string{"Sidecar", "SidecarRedactions", "SidecarPrivacyViewController", "SidecarRecordEraseViewController"} {
 		g.emitType(testingPreferenceType(t, g, name))
 	}
-	for _, method := range []string{"Redactions", "OpenPrivacyViewController"} {
+	for _, method := range []string{"Redactions", "OpenPrivacyViewController", "OpenRecordEraseViewController"} {
 		if testingPreferenceExport(t, g, "Sidecar", method).sig.result.kind != kindHandle {
 			t.Errorf("%s returned data in place of a handle", method)
 		}
@@ -29,6 +29,14 @@ func TestSidecarRedactionsBindings(t *testing.T) {
 		"SidecarPrivacyViewController.AddListener", "SidecarPrivacyViewController.GetSnapshot", "SidecarPrivacyViewController.Refresh",
 		"SidecarPrivacyViewController.Decide", "SidecarPrivacyViewController.Erase", "SidecarPrivacyViewController.Preview",
 		"SidecarPrivacyViewController.ConfirmPreview",
+		"Sidecar.OpenRecordEraseViewController",
+		"SidecarRecordEraseViewController.Start", "SidecarRecordEraseViewController.Stop", "SidecarRecordEraseViewController.Close",
+		"SidecarRecordEraseViewController.AddListener", "SidecarRecordEraseViewController.GetSnapshot", "SidecarRecordEraseViewController.Refresh",
+		"SidecarRecordEraseViewController.SetQuery", "SidecarRecordEraseViewController.SearchAgain", "SidecarRecordEraseViewController.Choose",
+		"SidecarRecordEraseViewController.OpenSession", "SidecarRecordEraseViewController.OpenMessage", "SidecarRecordEraseViewController.OpenTeamEntry",
+		"SidecarRecordEraseViewController.ChooseScope", "SidecarRecordEraseViewController.SetHelpers", "SidecarRecordEraseViewController.TakeSession",
+		"SidecarRecordEraseViewController.TakeTeam", "SidecarRecordEraseViewController.Erase", "SidecarRecordEraseViewController.Retry",
+		"SidecarRecordEraseViewController.Back",
 	} {
 		if _, ok := exported[name]; !ok {
 			t.Errorf("%s absent from generated bindings", name)

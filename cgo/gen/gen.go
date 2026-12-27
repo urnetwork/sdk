@@ -254,6 +254,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarMemoryViewController":     true,
 	"SidecarSshSession":               true,
 	"SidecarSupport":                  true,
+	// Erasing a session, a message or an entry from the record.
+	"SidecarRecordEraseViewController": true,
 	// Account's list
 	"SidecarAccountRowsViewController": true,
 	// A run's text, whose snapshot crosses as json from the version the app holds.

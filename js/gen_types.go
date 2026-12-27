@@ -365,6 +365,11 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarTextEdit{},
 		sdk.SidecarMemorySnapshot{},
 		sdk.SidecarMemoryRow{},
+		// erasing from the record
+		sdk.SidecarRecordEraseSnapshot{},
+		sdk.SidecarRecordEraseRow{},
+		sdk.SidecarRecordErasePlan{},
+		sdk.SidecarRecordEraseLine{},
 		// the Bot's programs: their list and pages, plans, schedules, templates, skills and reviews
 		sdk.SidecarDelivery{},
 		sdk.SidecarDeliveriesSnapshot{},
