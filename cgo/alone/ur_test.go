@@ -318,6 +318,8 @@ type siteSignIn struct {
 	Network struct {
 		ByJwt string `json:"by_jwt"`
 	} `json:"network"`
+	VerificationRequired any `json:"verification_required"`
+	Error                any `json:"error"`
 }
 
 // The person signs in on our site with their address and password.
@@ -326,7 +328,7 @@ func (self *App) siteSignIn() (credential string) {
 	signedIn := siteSignIn{}
 	self.site("/auth/login-with-password", "", map[string]any{"user_auth": self.Address, "password": self.password, "verify_otp_numeric": true}, &signedIn)
 	if signedIn.Network.ByJwt == "" {
-		self.t.Fatal("the password signs nobody in")
+		self.t.Fatalf("the password signs nobody in: error %v, verification %v", signedIn.Error, signedIn.VerificationRequired)
 	}
 	return signedIn.Network.ByJwt
 }
