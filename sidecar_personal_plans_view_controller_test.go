@@ -4,15 +4,14 @@ package sdk
 
 // The page of the person's plans over a source that is not real: no test
 // reaches a company. Ported from Android's PlansScreenModelTest,
-// PlansPresentationTest, PersonalPlanJsonTest, PhonePlansControllerTest and
-// GoogleMachineFlowTest, which this replaces.
+// PlansPresentationTest, PersonalPlanJsonTest and PhonePlansControllerTest,
+// which this replaces.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -26,11 +25,7 @@ import (
 )
 
 const (
-	testPlanLaptop      = "00000000-0000-4000-8000-000000000001"
-	testPlanEnclave     = "00000000-0000-4000-8000-000000000002"
-	testPlanIncarnation = "00000000-0000-4000-8000-000000000003"
-	testPlanAddress     = "https://accounts.google.com/test?state=first"
-	testPlanGrokNotice  = "xAI's page says another name."
+	testPlanGrokNotice = "xAI decides."
 	// 2026-12-16T12:00:00Z
 	testPlanMillis = int64(1_797_422_400_000)
 )
@@ -39,25 +34,20 @@ type testPersonalPlansSource struct {
 	stateLock sync.Mutex
 	left      bool
 	delay     time.Duration
-	// what was asked for, in order, "plans" and "machines" left out
+	// what was asked for, in order, "plans" left out
 	acts   []string
 	counts map[string]int
 
-	logins   []sidecarPersonalPlan
-	google   sidecarPersonalPlan
-	offers   []*sidecarPlanOffer
-	computer []sidecarPlanMachine
+	logins []sidecarPersonalPlan
 
-	readErr     error
-	machinesErr error
-	actErr      error
+	readErr error
+	actErr  error
 	// runs with the lock held, as an act is made
 	acted func(act string)
 	// the pages of a sign-in, in order
 	pages []*sidecarPersonalPlanPage
 	// a sign-in waits for this, nil for none
 	company chan struct{}
-	address string
 
 	changed func()
 }
@@ -75,15 +65,6 @@ func newTestPersonalPlansSource() *testPersonalPlansSource {
 		logins: []sidecarPersonalPlan{
 			{plan: SidecarPersonalPlanChatGpt, state: SidecarPersonalPlanNotConnected, disclosure: testPlanTerms("chatgpt", 1)},
 			{plan: SidecarPersonalPlanGrok, state: SidecarPersonalPlanNotConnected, disclosure: testPlanTerms("grok", 1), notice: testPlanGrokNotice},
-		},
-		google:  sidecarPersonalPlan{plan: SidecarPersonalPlanGoogle, state: SidecarPersonalPlanNotConnected, disclosure: testPlanTerms("google", 1)},
-		address: testPlanAddress,
-		computer: []sidecarPlanMachine{
-			{machineId: testPlanLaptop, name: "Desk", state: SidecarPlanMachineSignedOut, version: "1.5.4", sandbox: true},
-			{
-				machineId: testPlanEnclave, name: "Desk", enclave: true, incarnation: testPlanIncarnation, state: SidecarPlanMachineRestarted,
-				version: "1.5.4",
-			},
 		},
 	}
 }
@@ -161,49 +142,22 @@ func (self *testPersonalPlansSource) plans(ctx context.Context) (*sidecarPersona
 	if self.readErr != nil {
 		return nil, self.readErr
 	}
-	plans := &sidecarPersonalPlans{offers: slices.Clone(self.offers)}
+	plans := &sidecarPersonalPlans{}
 	for _, login := range self.logins {
 		next := login
 		plans.logins = append(plans.logins, &next)
 	}
-	google := self.google
-	plans.google = &google
 	return plans, nil
 }
 
-func (self *testPersonalPlansSource) machines(ctx context.Context) ([]*sidecarPlanMachine, error) {
-	if err := self.reading(ctx, "machines"); err != nil {
-		return nil, err
-	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	if self.machinesErr != nil {
-		return nil, self.machinesErr
-	}
-	machines := []*sidecarPlanMachine{}
-	for _, machine := range self.computer {
-		next := machine
-		machines = append(machines, &next)
-	}
-	return machines, nil
-}
-
 func (self *testPersonalPlansSource) acknowledge(ctx context.Context, disclosure *sidecarPlanDisclosure) error {
-	err := self.act(ctx, fmt.Sprintf("ack %s %d", disclosure.id, disclosure.version))
-	self.update(func() {
-		if err == nil && disclosure.id == "plan:google" {
-			accepted := *self.google.disclosure
-			accepted.accepted = accepted.version == disclosure.version
-			self.google.disclosure = &accepted
-		}
-	})
-	return err
+	return self.act(ctx, fmt.Sprintf("ack %s %d", disclosure.id, disclosure.version))
 }
 
-func (self *testPersonalPlansSource) signIn(ctx context.Context, plan string, replace bool, show func(ctx context.Context, page *sidecarPersonalPlanPage) (agreed bool, err error)) error {
+func (self *testPersonalPlansSource) signIn(ctx context.Context, plan string, another bool, show func(ctx context.Context, page *sidecarPersonalPlanPage) (agreed bool, err error)) error {
 	name := "connect " + plan
-	if replace {
-		name = "replace " + plan
+	if another {
+		name = "connect another " + plan
 	}
 	if err := self.act(ctx, name); err != nil {
 		return err
@@ -235,22 +189,16 @@ func (self *testPersonalPlansSource) setLimitWait(ctx context.Context, plan stri
 	return self.act(ctx, fmt.Sprintf("wait %s %t", plan, wait))
 }
 
-func (self *testPersonalPlansSource) setAllowed(ctx context.Context, plan string, harness string, allowed bool) error {
-	return self.act(ctx, fmt.Sprintf("allow %s %s %t", plan, harness, allowed))
+func (self *testPersonalPlansSource) setBackground(ctx context.Context, plan string, on bool) error {
+	return self.act(ctx, fmt.Sprintf("background %s %t", plan, on))
 }
 
-func (self *testPersonalPlansSource) machineAct(ctx context.Context, act string, machineId string, code string) (string, error) {
-	if code != "" {
-		return "", self.act(ctx, act+" "+machineId+" with a code")
-	}
-	if err := self.act(ctx, act+" "+machineId); err != nil {
-		return "", err
-	}
-	switch act {
-	case SidecarPlanMachineSignIn, SidecarPlanMachineSetup:
-		return self.address, nil
-	}
-	return "", nil
+func (self *testPersonalPlansSource) tryAgain(ctx context.Context, plan string) error {
+	return self.act(ctx, "try again "+plan)
+}
+
+func (self *testPersonalPlansSource) setAllowed(ctx context.Context, plan string, harness string, allowed bool) error {
+	return self.act(ctx, fmt.Sprintf("allow %s %s %t", plan, harness, allowed))
 }
 
 func (self *testPersonalPlansSource) listen(changed func()) Sub {
@@ -322,46 +270,58 @@ func TestSidecarPersonalPlansOfferWhatFitsEachState(t *testing.T) {
 		for _, row := range vc.GetSnapshot().Plans.getAll() {
 			names = append(names, row.Key+" "+row.Name+" "+row.Company)
 		}
-		connect.AssertEqual(t, names, []string{"chatgpt ChatGPT OpenAI", "grok Grok xAI", "google Google AI Google"})
+		connect.AssertEqual(t, names, []string{"chatgpt ChatGPT OpenAI", "grok Grok xAI"})
 		connect.AssertEqual(t, vc.GetSnapshot().Read.State, SidecarReadContent)
-		connect.AssertEqual(t, source.counted("machines"), 0)
 
 		for _, test := range []struct {
 			state   string
 			account string
-			// connect, replace, disconnect
+			known   string
+			// connect, sign in again, another, disconnect, background
 			can []bool
+			// at once, with no step
+			tryAgain bool
 		}{
-			{state: SidecarPersonalPlanNotConnected, can: []bool{true, false, false}},
-			{state: SidecarPersonalPlanActive, account: "@person", can: []bool{false, true, true}},
-			{state: SidecarPersonalPlanLimited, account: "@person", can: []bool{false, true, true}},
-			{state: SidecarPersonalPlanRejected, account: "@person", can: []bool{false, true, true}},
-			{state: SidecarPersonalPlanWaiting, account: "@person", can: []bool{true, false, false}},
+			{state: SidecarPersonalPlanNotConnected, can: []bool{true, false, false, false, false}},
+			{state: SidecarPersonalPlanNotConnected, known: "@person", can: []bool{true, false, true, false, false}},
+			{state: SidecarPersonalPlanActive, account: "@person", can: []bool{false, false, true, true, true}},
+			// a plan at its end is no reason to go on with another account
+			{state: SidecarPersonalPlanLimited, account: "@person", can: []bool{false, false, false, true, true}, tryAgain: true},
+			{state: SidecarPersonalPlanRejected, account: "@person", can: []bool{false, true, true, true, true}},
+			{state: SidecarPersonalPlanNotEligible, account: "@person", can: []bool{false, false, true, true, true}, tryAgain: true},
+			{state: SidecarPersonalPlanRefused, account: "@person", can: []bool{false, false, true, true, true}, tryAgain: true},
 			// no sign-in starts to a plan that is off. A login kept here may still
 			// be ended
-			{state: SidecarPersonalPlanOff, can: []bool{false, false, false}},
-			{state: SidecarPersonalPlanOff, account: "@person", can: []bool{false, false, true}},
+			{state: SidecarPersonalPlanOff, can: []bool{false, false, false, false, false}},
+			{state: SidecarPersonalPlanOff, account: "@person", can: []bool{false, false, false, true, false}},
 		} {
-			source.connect(SidecarPersonalPlanGrok, test.state, test.account)
+			source.setLogin(SidecarPersonalPlanGrok, func(login *sidecarPersonalPlan) {
+				login.state, login.account, login.knownAccount = test.state, test.account, test.known
+			})
 			row := testPlanRow(t, vc, SidecarPersonalPlanGrok)
-			connect.AssertEqual(t, []bool{row.CanConnect, row.CanReplace, row.CanDisconnect}, test.can)
+			connect.AssertEqual(t, []bool{row.CanConnect, row.CanSignInAgain, row.CanUseAnother, row.CanDisconnect, row.CanSetBackground}, test.can)
+			connect.AssertEqual(t, []any{row.CanTryAgain, row.KnownAccount, row.CanSetLimitWait}, []any{test.tryAgain, test.known, test.can[4]})
 			// an act that is not offered does nothing
-			for i, ask := range []func(plan string){vc.Connect, vc.Replace, vc.Disconnect} {
+			for i, ask := range []func(plan string){vc.Connect, vc.Connect, vc.ConnectAnother, vc.Disconnect, func(plan string) { vc.SetBackground(plan, true) }} {
 				ask(SidecarPersonalPlanGrok)
 				sidecarViewSettle()
-				connect.AssertEqual(t, vc.GetSnapshot().Step != nil, test.can[i])
+				connect.AssertEqual(t, vc.GetSnapshot().Step != nil, test.can[i] || i < 2 && (test.can[0] || test.can[1]))
 				vc.Cancel()
 				sidecarViewSettle()
 			}
+			connect.AssertEqual(t, len(source.taken()), 0)
+			vc.TryAgain(SidecarPersonalPlanGrok)
+			sidecarViewSettle()
+			connect.AssertEqual(t, len(source.taken()) == 1, test.tryAgain)
+			source.update(func() { source.acts = nil })
 		}
-		connect.AssertEqual(t, len(source.taken()), 0)
 
 		// where the company's page can't come back to, a login can still be ended
 		source.setLogin(SidecarPersonalPlanChatGpt, func(login *sidecarPersonalPlan) {
 			login.state, login.account, login.connectError = SidecarPersonalPlanActive, "Personal", SidecarPersonalPlanErrorNoReturn
 		})
 		row := testPlanRow(t, vc, SidecarPersonalPlanChatGpt)
-		connect.AssertEqual(t, []any{row.CanReplace, row.CanDisconnect, row.ConnectError}, []any{false, true, SidecarPersonalPlanErrorNoReturn})
+		connect.AssertEqual(t, []any{row.CanUseAnother, row.CanDisconnect, row.ConnectError}, []any{false, true, SidecarPersonalPlanErrorNoReturn})
 	})
 }
 
@@ -369,14 +329,14 @@ func TestSidecarPersonalPlansShowWhichAppsMayUseOne(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestPersonalPlansSource()
 		vc, _ := openTestPersonalPlans(ownerCtx, t, source)
-		apps := func(here bool, other bool) []*sidecarPlanAllowed {
+		apps := func(codex bool, claude bool) []*sidecarPlanAllowed {
 			return []*sidecarPlanAllowed{
-				{here: true, harness: "codex", name: "Codex", allowed: here, warning: "Codex will use your plan."},
-				{deviceId: testPlanLaptop, deviceName: "laptop", harness: "claude", name: "Claude Code", allowed: other},
+				{harness: "codex", name: "Codex", allowed: codex, warning: "Codex will use your plan."},
+				{harness: "claude", name: "Claude Code", allowed: claude, warning: "Claude Code will use your plan."},
 			}
 		}
 		for _, state := range []string{
-			SidecarPersonalPlanNotConnected, SidecarPersonalPlanRejected, SidecarPersonalPlanOff, SidecarPersonalPlanWaiting,
+			SidecarPersonalPlanNotConnected, SidecarPersonalPlanRejected, SidecarPersonalPlanOff, SidecarPersonalPlanNotEligible, SidecarPersonalPlanRefused,
 			SidecarPersonalPlanActive, SidecarPersonalPlanLimited,
 		} {
 			source.setLogin(SidecarPersonalPlanGrok, func(login *sidecarPersonalPlan) {
@@ -389,10 +349,10 @@ func TestSidecarPersonalPlansShowWhichAppsMayUseOne(t *testing.T) {
 		// off at first: no warning until one is on
 		source.setLogin(SidecarPersonalPlanGrok, func(login *sidecarPersonalPlan) { login.allowed = apps(false, false) })
 		row := testPlanRow(t, vc, SidecarPersonalPlanGrok)
-		connect.AssertEqual(t, []any{row.AppsWarn, row.Apps.Get(0).Here, row.Apps.Get(1).DeviceName}, []any{false, true, "laptop"})
+		connect.AssertEqual(t, []any{row.AppsWarn, row.Apps.Get(0).Key, row.Apps.Get(1).Name}, []any{false, "codex", "Claude Code"})
 
-		// on only past its warning, and only the switch of this computer
-		vc.SetAllowed(SidecarPersonalPlanGrok, "claude", true)
+		// on only past its warning, and only an app there is a switch for
+		vc.SetAllowed(SidecarPersonalPlanGrok, "another", true)
 		sidecarViewSettle()
 		connect.AssertEqual(t, testPlanStepKind(vc), "")
 		vc.SetAllowed(SidecarPersonalPlanGrok, "codex", true)
@@ -418,6 +378,42 @@ func TestSidecarPersonalPlansShowWhichAppsMayUseOne(t *testing.T) {
 	})
 }
 
+// Runs that nobody started use a plan only once the person answered a question
+// about it. Taking that back asks nothing.
+func TestSidecarPersonalPlansAskBeforeBackgroundUse(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestPersonalPlansSource()
+		vc, _ := openTestPersonalPlans(ownerCtx, t, source)
+		source.connect(SidecarPersonalPlanChatGpt, SidecarPersonalPlanActive, "Person")
+		connect.AssertEqual(t, testPlanRow(t, vc, SidecarPersonalPlanChatGpt).Background, false)
+		vc.SetBackground(SidecarPersonalPlanChatGpt, false)
+		vc.SetBackground(SidecarPersonalPlanChatGpt, true)
+		sidecarViewSettle()
+		step := vc.GetSnapshot().Step
+		connect.AssertEqual(t, []any{step.Kind, step.Act, step.PlanName, step.Company}, []any{SidecarPersonalPlanStepConfirm, SidecarPersonalPlanBackground, "ChatGPT", "OpenAI"})
+		vc.Cancel()
+		sidecarViewSettle()
+		connect.AssertEqual(t, len(source.taken()), 0)
+
+		// asked about one account, the answer counts for no other
+		vc.SetBackground(SidecarPersonalPlanChatGpt, true)
+		sidecarViewSettle()
+		source.update(func() { source.logins[0].account = "Other" })
+		testPlanContinue(t, vc, SidecarPersonalPlanStepConfirm)
+		connect.AssertEqual(t, []any{len(source.taken()), vc.GetSnapshot().ErrorId}, []any{0, SidecarPersonalPlanErrorChanged})
+
+		vc.SetBackground(SidecarPersonalPlanChatGpt, true)
+		sidecarViewSettle()
+		testPlanContinue(t, vc, SidecarPersonalPlanStepConfirm)
+		connect.AssertEqual(t, source.taken(), []string{"background chatgpt true"})
+		source.setLogin(SidecarPersonalPlanChatGpt, func(login *sidecarPersonalPlan) { login.background = true })
+		vc.SetBackground(SidecarPersonalPlanChatGpt, false)
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.taken()[1:], []string{"background chatgpt false"})
+		connect.AssertEqual(t, testPlanStepKind(vc), "")
+	})
+}
+
 func TestSidecarPersonalPlansShowNoticeAndTermsBeforeASignIn(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestPersonalPlansSource()
@@ -435,6 +431,7 @@ func TestSidecarPersonalPlansShowNoticeAndTermsBeforeASignIn(t *testing.T) {
 		connect.AssertEqual(t, len(source.taken()), 0)
 		testPlanContinue(t, vc, SidecarPersonalPlanStepDisclosure)
 		connect.AssertEqual(t, source.taken(), []string{"ack plan:grok 1", "connect grok"})
+		testPlanContinue(t, vc, SidecarPersonalPlanStepConnected)
 		connect.AssertEqual(t, testPlanStepKind(vc), "")
 
 		// ChatGPT has no notice
@@ -442,6 +439,7 @@ func TestSidecarPersonalPlansShowNoticeAndTermsBeforeASignIn(t *testing.T) {
 		sidecarViewSettle()
 		testPlanContinue(t, vc, SidecarPersonalPlanStepDisclosure)
 		connect.AssertEqual(t, source.taken()[2:], []string{"ack plan:chatgpt 1", "connect chatgpt"})
+		testPlanContinue(t, vc, SidecarPersonalPlanStepConnected)
 
 		// left on the way, nothing goes
 		vc.Connect(SidecarPersonalPlanGrok)
@@ -479,6 +477,7 @@ func TestSidecarPersonalPlansShowChangedTermsAgain(t *testing.T) {
 		connect.AssertEqual(t, len(source.taken()), 0)
 		testPlanContinue(t, vc, SidecarPersonalPlanStepDisclosure)
 		connect.AssertEqual(t, source.taken(), []string{"ack plan:grok 2", "connect grok"})
+		testPlanContinue(t, vc, SidecarPersonalPlanStepConnected)
 
 		// a change that comes as the person's word is kept starts no sign-in
 		source.update(func() {
@@ -531,15 +530,15 @@ func TestSidecarPersonalPlansNeverActOnAnotherLogin(t *testing.T) {
 		testPlanContinue(t, vc, SidecarPersonalPlanStepConfirm)
 		connect.AssertEqual(t, source.taken(), []string{"disconnect chatgpt"})
 
-		// a Replace asks, then goes through the sign-in's steps
-		vc.Replace(SidecarPersonalPlanChatGpt)
+		// another account goes through the sign-in's steps
+		vc.ConnectAnother(SidecarPersonalPlanChatGpt)
 		sidecarViewSettle()
-		testPlanContinue(t, vc, SidecarPersonalPlanStepConfirm)
 		testPlanContinue(t, vc, SidecarPersonalPlanStepDisclosure)
-		connect.AssertEqual(t, source.taken()[1:], []string{"ack plan:chatgpt 1", "replace chatgpt"})
+		connect.AssertEqual(t, source.taken()[1:], []string{"ack plan:chatgpt 1", "connect another chatgpt"})
+		testPlanContinue(t, vc, SidecarPersonalPlanStepConnected)
 
 		// a plan that can't be read any more closes the question about it
-		vc.Replace(SidecarPersonalPlanChatGpt)
+		vc.Disconnect(SidecarPersonalPlanChatGpt)
 		sidecarViewSettle()
 		source.update(func() { source.left = true })
 		connect.AssertEqual(t, []any{vc.GetSnapshot().Read.State, testPlanStepKind(vc)}, []any{SidecarReadNotAllowed, ""})
@@ -574,7 +573,8 @@ func TestSidecarPersonalPlansSignInShowsItsPages(t *testing.T) {
 		source.update(func() { source.logins[1].state, source.logins[1].account = SidecarPersonalPlanActive, "@person" })
 		source.company <- struct{}{}
 		sidecarViewSettle()
-		connect.AssertEqual(t, []any{testPlanStepKind(vc), testPlanRow(t, vc, SidecarPersonalPlanGrok).Account}, []any{"", "@person"})
+		connect.AssertEqual(t, []any{testPlanStepKind(vc), testPlanRow(t, vc, SidecarPersonalPlanGrok).Account}, []any{SidecarPersonalPlanStepConnected, "@person"})
+		testPlanContinue(t, vc, SidecarPersonalPlanStepConnected)
 
 		// a page that the app opens
 		opened := make(chan struct{})
@@ -591,6 +591,7 @@ func TestSidecarPersonalPlansSignInShowsItsPages(t *testing.T) {
 		connect.AssertEqual(t, testPlanStepKind(vc), SidecarPersonalPlanStepBrowser)
 		opened <- struct{}{}
 		sidecarViewSettle()
+		testPlanContinue(t, vc, SidecarPersonalPlanStepConnected)
 		connect.AssertEqual(t, []any{testPlanStepKind(vc), vc.GetSnapshot().ErrorId}, []any{"", ""})
 
 		// one that a desktop's own browser opens: again while it waits, and never after
@@ -613,7 +614,8 @@ func TestSidecarPersonalPlansSignInShowsItsPages(t *testing.T) {
 		sidecarViewSettle()
 		vc.OpenPageAgain()
 		sidecarViewSettle()
-		connect.AssertEqual(t, []any{testPlanStepKind(vc), vc.GetSnapshot().ErrorId, openedCount}, []any{"", "", 2})
+		connect.AssertEqual(t, []any{testPlanStepKind(vc), vc.GetSnapshot().ErrorId, openedCount}, []any{SidecarPersonalPlanStepConnected, "", 2})
+		testPlanContinue(t, vc, SidecarPersonalPlanStepConnected)
 		source.company = nil
 		source.pages = []*sidecarPersonalPlanPage{{open: func(ctx context.Context) error {
 			<-ctx.Done()
@@ -630,6 +632,7 @@ func TestSidecarPersonalPlansSignInShowsItsPages(t *testing.T) {
 		step = vc.GetSnapshot().Step
 		connect.AssertEqual(t, []any{step.Kind, step.Account, step.NewAccount}, []any{SidecarPersonalPlanStepAccount, "Former", "Current"})
 		testPlanContinue(t, vc, SidecarPersonalPlanStepAccount)
+		testPlanContinue(t, vc, SidecarPersonalPlanStepConnected)
 		connect.AssertEqual(t, []any{testPlanStepKind(vc), vc.GetSnapshot().ErrorId}, []any{"", ""})
 
 		// not agreed to: the sign-in ends
@@ -639,13 +642,13 @@ func TestSidecarPersonalPlansSignInShowsItsPages(t *testing.T) {
 		connect.AssertEqual(t, testPlanStepKind(vc), "")
 
 		// a refusal says which
-		source.actErr = &sidecarPersonalPlanError{id: SidecarPersonalPlanErrorNotReleased}
+		source.actErr = &sidecarPersonalPlanError{id: SidecarPersonalPlanErrorCompanyRefused}
 		vc.Connect(SidecarPersonalPlanChatGpt)
 		sidecarViewSettle()
 		testPlanContinue(t, vc, SidecarPersonalPlanStepDisclosure)
 		snapshot := vc.GetSnapshot()
 		connect.AssertEqual(t, []any{snapshot.ErrorAct, snapshot.ErrorPlan, snapshot.ErrorId},
-			[]any{SidecarPersonalPlanConnect, SidecarPersonalPlanChatGpt, SidecarPersonalPlanErrorNotReleased})
+			[]any{SidecarPersonalPlanConnect, SidecarPersonalPlanChatGpt, SidecarPersonalPlanErrorCompanyRefused})
 
 		// nothing that the app holds names a login's secret
 		last, _ := app.lastSnapshot()
@@ -702,7 +705,7 @@ func TestSidecarPersonalPlansReadFailuresAndBursts(t *testing.T) {
 		vc.Refresh()
 		sidecarViewSettle()
 		snapshot := vc.GetSnapshot()
-		connect.AssertEqual(t, []any{snapshot.Read.State, snapshot.Read.Stale, snapshot.Plans.Len()}, []any{SidecarReadContent, SidecarStaleOffline, 3})
+		connect.AssertEqual(t, []any{snapshot.Read.State, snapshot.Read.Stale, snapshot.Plans.Len()}, []any{SidecarReadContent, SidecarStaleOffline, 2})
 
 		// a device that is no person's sees none of it
 		source.update(func() { source.readErr = &sidecarReadError{state: SidecarReadNotAllowed} })
@@ -713,246 +716,16 @@ func TestSidecarPersonalPlansReadFailuresAndBursts(t *testing.T) {
 	})
 }
 
-func testOpenMachines(t *testing.T, vc *SidecarPersonalPlansViewController) {
-	t.Helper()
-	vc.Connect(SidecarPersonalPlanGoogle)
-	sidecarViewSettle()
-	if testPlanStepKind(vc) == SidecarPersonalPlanStepDisclosure {
-		testPlanContinue(t, vc, SidecarPersonalPlanStepDisclosure)
-	}
-}
-
-func TestSidecarPersonalPlansMachinesWaitForTheirTerms(t *testing.T) {
-	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source := newTestPersonalPlansSource()
-		vc, _ := openTestPersonalPlans(ownerCtx, t, source)
-		vc.Connect(SidecarPersonalPlanGoogle)
-		sidecarViewSettle()
-		snapshot := vc.GetSnapshot()
-		connect.AssertEqual(t, []any{snapshot.MachinesOpen, snapshot.Machines.Len(), snapshot.Step.Kind}, []any{true, 0, SidecarPersonalPlanStepDisclosure})
-		vc.AskMachine(testPlanLaptop, SidecarPlanMachineSignIn)
-		sidecarViewSettle()
-		connect.AssertEqual(t, len(source.taken()), 0)
-		// leaving the terms leaves the page
-		vc.Cancel()
-		sidecarViewSettle()
-		connect.AssertEqual(t, []any{vc.GetSnapshot().MachinesOpen, testPlanStepKind(vc)}, []any{false, ""})
-
-		testOpenMachines(t, vc)
-		connect.AssertEqual(t, source.taken(), []string{"ack plan:google 1"})
-		snapshot = vc.GetSnapshot()
-		connect.AssertEqual(t, []any{snapshot.MachineCount, snapshot.MoreMachines, snapshot.Step == nil}, []any{2, false, true})
-		// the one that a restart signed out stands before one that never was
-		connect.AssertEqual(t, []string{snapshot.Machines.Get(0).State, snapshot.Machines.Get(1).State}, []string{SidecarPlanMachineRestarted, SidecarPlanMachineSignedOut})
-
-		// not part of this version yet: no terms to agree to for nothing
-		vc.CloseMachines()
-		source.update(func() {
-			source.google.disclosure = testPlanTerms("google", 2)
-			source.machinesErr = &sidecarReadError{state: SidecarReadUnavailable}
-		})
-		source.changed()
-		sidecarViewSettle()
-		vc.Connect(SidecarPersonalPlanGoogle)
-		sidecarViewSettle()
-		snapshot = vc.GetSnapshot()
-		connect.AssertEqual(t, []any{snapshot.MachinesOpen, snapshot.MachinesRead.State, snapshot.Step == nil}, []any{true, SidecarReadUnavailable, true})
-	})
-}
-
-func TestSidecarPersonalPlansMachineSignIn(t *testing.T) {
-	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source := newTestPersonalPlansSource()
-		vc, _ := openTestPersonalPlans(ownerCtx, t, source)
-		testOpenMachines(t, vc)
-		vc.AskMachine(testPlanLaptop, SidecarPlanMachineSignIn)
-		sidecarViewSettle()
-		step := vc.GetSnapshot().Step
-		connect.AssertEqual(t, []any{step.Kind, step.Address, step.MachineName}, []any{SidecarPersonalPlanStepRelay, testPlanAddress, "Desk"})
-		connect.AssertEqual(t, source.taken()[1:], []string{"sign_in " + testPlanLaptop})
-		// while the person is at Google's page
-		vc.Stop()
-		sidecarViewSettle()
-		vc.Start()
-		sidecarViewSettle()
-		connect.AssertEqual(t, testPlanStepKind(vc), SidecarPersonalPlanStepRelay)
-
-		for _, code := range []string{"", "  ", "two words", "a\rb", "a\nb", "a\tb", strings.Repeat("x", 1025), "\U0001f642"} {
-			vc.SendCode(code)
-			sidecarViewSettle()
-			connect.AssertEqual(t, []any{testPlanStepKind(vc), vc.GetSnapshot().ErrorId}, []any{SidecarPersonalPlanStepRelay, SidecarPersonalPlanErrorCode})
-		}
-		connect.AssertEqual(t, len(source.taken()), 2)
-		// one code goes once
-		vc.SendCode(" " + strings.Repeat("x", 1024) + "\n")
-		vc.SendCode("again")
-		sidecarViewSettle()
-		connect.AssertEqual(t, source.taken()[2:], []string{"sign_in " + testPlanLaptop + " with a code"})
-		connect.AssertEqual(t, testPlanStepKind(vc), "")
-
-		// an enclave that started again is another one: its page is gone
-		vc.AskMachine(testPlanEnclave, SidecarPlanMachineSignIn)
-		sidecarViewSettle()
-		connect.AssertEqual(t, testPlanStepKind(vc), SidecarPersonalPlanStepRelay)
-		source.update(func() { source.computer[1].incarnation = testPlanLaptop })
-		vc.SendCode("single")
-		sidecarViewSettle()
-		connect.AssertEqual(t, len(source.taken()), 4)
-		connect.AssertEqual(t, vc.GetSnapshot().ErrorId, SidecarPersonalPlanErrorChanged)
-		vc.AskMachine(testPlanEnclave, SidecarPlanMachineSignIn)
-		sidecarViewSettle()
-		source.update(func() { source.computer[1].incarnation = testPlanIncarnation })
-		source.changed()
-		sidecarViewSettle()
-		connect.AssertEqual(t, []any{testPlanStepKind(vc), vc.GetSnapshot().ErrorId}, []any{"", SidecarPersonalPlanErrorChanged})
-
-		// signed in on another device: there is nothing left to send
-		vc.AskMachine(testPlanLaptop, SidecarPlanMachineSignIn)
-		sidecarViewSettle()
-		source.update(func() { source.computer[0].state, source.computer[0].account = SidecarPlanMachineSignedIn, "A" })
-		source.changed()
-		sidecarViewSettle()
-		connect.AssertEqual(t, []any{testPlanStepKind(vc), vc.GetSnapshot().ErrorId}, []any{"", ""})
-	})
-}
-
-func TestSidecarPersonalPlansMachineActs(t *testing.T) {
-	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source := newTestPersonalPlansSource()
-		vc, _ := openTestPersonalPlans(ownerCtx, t, source)
-		testOpenMachines(t, vc)
-		row := func(machineId string) *SidecarPlanMachineRow {
-			for _, row := range vc.GetSnapshot().Machines.getAll() {
-				if row.Key == machineId {
-					return row
-				}
-			}
-			t.Fatal("no row")
-			return nil
-		}
-		for _, test := range []struct {
-			state    string
-			canSetUp bool
-			// sign in, set up, disconnect, the sandbox
-			can []bool
-		}{
-			{state: SidecarPlanMachineNotFound, can: []bool{false, false, false, false}},
-			{state: SidecarPlanMachineNotFound, canSetUp: true, can: []bool{false, true, false, false}},
-			{state: SidecarPlanMachineTooOld, canSetUp: true, can: []bool{false, true, false, false}},
-			{state: SidecarPlanMachineSignedOut, can: []bool{true, false, false, false}},
-			{state: SidecarPlanMachineRestarted, can: []bool{true, false, false, false}},
-			{state: SidecarPlanMachineSignedIn, can: []bool{false, false, true, true}},
-			{state: SidecarPlanMachineStopped, can: []bool{false, false, false, false}},
-			{state: SidecarPlanMachineUnavailable, can: []bool{false, false, false, false}},
-		} {
-			source.update(func() { source.computer[1].state, source.computer[1].canSetUp = test.state, test.canSetUp })
-			source.changed()
-			sidecarViewSettle()
-			shown := row(testPlanEnclave)
-			connect.AssertEqual(t, []bool{shown.CanSignIn, shown.CanSetUp, shown.CanDisconnect, shown.CanSetSandbox}, test.can)
-		}
-		connect.AssertEqual(t, len(source.taken()), 1)
-
-		// set up asks first, and its sign-in follows
-		source.update(func() { source.computer[1].state, source.computer[1].canSetUp = SidecarPlanMachineNotFound, true })
-		source.changed()
-		sidecarViewSettle()
-		source.update(func() {
-			source.acted = func(act string) {
-				source.computer[1].state, source.computer[1].canSetUp = SidecarPlanMachineSignedOut, false
-			}
-		})
-		vc.AskMachine(testPlanEnclave, SidecarPlanMachineSetup)
-		sidecarViewSettle()
-		testPlanContinue(t, vc, SidecarPersonalPlanStepConfirm)
-		connect.AssertEqual(t, source.taken()[1:], []string{"set_up " + testPlanEnclave})
-		connect.AssertEqual(t, testPlanStepKind(vc), SidecarPersonalPlanStepRelay)
-		vc.Cancel()
-		source.update(func() { source.acted = nil })
-
-		source.update(func() { source.computer[0].state, source.computer[0].account = SidecarPlanMachineSignedIn, "A" })
-		source.changed()
-		vc.AskMachine(testPlanLaptop, SidecarPlanMachineSandboxOn)
-		sidecarViewSettle()
-		connect.AssertEqual(t, testPlanStepKind(vc), "")
-		vc.AskMachine(testPlanLaptop, SidecarPlanMachineSandboxOff)
-		sidecarViewSettle()
-		testPlanContinue(t, vc, SidecarPersonalPlanStepConfirm)
-		vc.AskMachine(testPlanLaptop, SidecarPlanMachineDisconnect)
-		sidecarViewSettle()
-		// it moved before the person answered, unseen
-		source.update(func() { source.computer[0].account = "B" })
-		testPlanContinue(t, vc, SidecarPersonalPlanStepConfirm)
-		connect.AssertEqual(t, source.taken()[2:], []string{"sandbox_off " + testPlanLaptop})
-		connect.AssertEqual(t, vc.GetSnapshot().ErrorId, SidecarPersonalPlanErrorChanged)
-		vc.AskMachine(testPlanLaptop, SidecarPlanMachineDisconnect)
-		sidecarViewSettle()
-		testPlanContinue(t, vc, SidecarPersonalPlanStepConfirm)
-		connect.AssertEqual(t, source.taken()[3:], []string{"disconnect_machine " + testPlanLaptop})
-	})
-}
-
-func TestSidecarPersonalPlansJoinOffersByMachine(t *testing.T) {
-	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source := newTestPersonalPlansSource()
-		accepted := testPlanTerms("google", 1)
-		accepted.accepted = true
-		source.google.disclosure, source.google.state = accepted, SidecarPersonalPlanActive
-		source.computer[0].state, source.computer[0].account = SidecarPlanMachineSignedIn, "A"
-		source.offers = []*sidecarPlanOffer{{
-			machineId: testPlanLaptop, machineName: "Desk", version: "1.5.4", account: "A", plan: "Ultra", models: []string{"Alpha"}, sandbox: true,
-			credits: true, updatedMillis: testPlanMillis, limits: []sidecarPlanLimit{{group: "flash", window: "day", leftBasisPoints: 2500, resetMillis: testPlanMillis}},
-		}}
-		vc, _ := openTestPersonalPlans(ownerCtx, t, source)
-		shown := testPlanRow(t, vc, SidecarPersonalPlanGoogle)
-		connect.AssertEqual(t, []any{shown.Machines.Len(), shown.Machines.Get(0).Plan, shown.CanDisconnect}, []any{1, "Ultra", false})
-		testOpenMachines(t, vc)
-		connect.AssertEqual(t, len(source.taken()), 0)
-		rows := vc.GetSnapshot().Machines.getAll()
-		connect.AssertEqual(t, []any{rows[0].Key, rows[0].Plan, rows[0].Models.getAll(), rows[0].Limits.Get(0).LeftBasisPoints, rows[0].Credits},
-			[]any{testPlanLaptop, "Ultra", []string{"Alpha"}, int64(2500), true})
-		// the other has the same name, and nothing of it
-		connect.AssertEqual(t, []any{rows[1].Models.Len(), rows[1].UpdatedMillis}, []any{0, int64(0)})
-		// another login is there now
-		source.update(func() { source.computer[0].account = "B" })
-		source.changed()
-		sidecarViewSettle()
-		connect.AssertEqual(t, vc.GetSnapshot().Machines.Get(0).Models.Len(), 0)
-	})
-}
-
-func TestSidecarPersonalPlansManyMachines(t *testing.T) {
-	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source := newTestPersonalPlansSource()
-		source.google.disclosure.accepted = true
-		source.computer = nil
-		for i := range 1000 {
-			source.computer = append(source.computer, sidecarPlanMachine{machineId: fmt.Sprintf("machine-%04d", i), name: fmt.Sprintf("Box %d", i), state: SidecarPlanMachineSignedOut})
-		}
-		vc, _ := openTestPersonalPlans(ownerCtx, t, source)
-		testOpenMachines(t, vc)
-		snapshot := vc.GetSnapshot()
-		connect.AssertEqual(t, []any{snapshot.Machines.Len(), snapshot.MachineCount, snapshot.MoreMachines}, []any{100, 1000, true})
-		vc.LoadMoreMachines()
-		sidecarViewSettle()
-		connect.AssertEqual(t, vc.GetSnapshot().Machines.Len(), 200)
-		reads := source.counted("machines")
-		vc.SetMachineQuery("BOX 77")
-		sidecarViewSettle()
-		snapshot = vc.GetSnapshot()
-		// each word is found anywhere: 77, 177 to 977 and 770 to 779
-		connect.AssertEqual(t, []any{snapshot.MachineCount, snapshot.MoreMachines}, []any{19, false})
-		connect.AssertEqual(t, source.counted("machines"), reads)
-	})
-}
-
 const testPlansTerms = `{"policy_version":4,"locale":"en","disclosures":[
 	{"id":"plan:chatgpt","version":1,"locale":"en","summary":"Plan one","exposed":["All turns"]},
 	{"id":"plan:grok","version":3,"revision":1,"locale":"en","summary":"Plan two","private":["Login"],"acknowledged":3}
 ]}`
 
-const testPlansLogin = `{"id":"chatgpt","account":"Personal","state":"limited","reports":[{"device_id":"` + testPlanLaptop + `","harnesses":["claude"]}],
-	"limit":{"plan":"chatgpt","reset_at_ms":12345}}`
+const (
+	testPlansLogin = `{"id":"chatgpt","account":"Personal","state":"limited","exit":"device","harnesses":["claude"],"wait_at_limit":true,"background":true,
+	"usage_url":"https://company.example/usage","limit":{"plan":"chatgpt","reset_at_ms":12345,"retry_at_ms":12345}}`
+	testPlansNone = `{"id":"grok","account":"","known_account":"@person","state":"none","exit":"device","harnesses":[]}`
+)
 
 func testPersonalPlansOf(views string, terms string, notice string) (*sidecarPersonalPlans, error) {
 	list, disclosures := []*sidecar.PlanView{}, &sidecar.ComputeDisclosureList{}
@@ -963,33 +736,47 @@ func testPersonalPlansOf(views string, terms string, notice string) (*sidecarPer
 }
 
 func TestSidecarPersonalPlansOfTheCoresAnswer(t *testing.T) {
-	plans, err := testPersonalPlansOf("["+testPlansLogin+"]", testPlansTerms, "Notice")
+	plans, err := testPersonalPlansOf("["+testPlansLogin+","+testPlansNone+"]", testPlansTerms, "Notice")
 	connect.AssertEqual(t, err, nil)
 	login, grok := plans.logins[0], plans.logins[1]
-	connect.AssertEqual(t, []any{login.state, login.resetMillis, login.account}, []any{SidecarPersonalPlanLimited, int64(12345), "Personal"})
-	connect.AssertEqual(t, len(login.allowed), 2)
-	connect.AssertEqual(t, []sidecarPlanAllowed{*login.allowed[0], *login.allowed[1]}, []sidecarPlanAllowed{
-		{deviceId: testPlanLaptop, harness: "codex", name: "Codex"},
-		{deviceId: testPlanLaptop, harness: "claude", name: "Claude Code", allowed: true},
-	})
-	connect.AssertEqual(t, []any{grok.state, grok.notice, grok.disclosure.accepted, grok.disclosure.revision}, []any{SidecarPersonalPlanNotConnected, "Notice", true, int64(1)})
-	// the policy says nothing of Google: no sign-in to it starts
-	connect.AssertEqual(t, []any{plans.google.state, plans.google.connectError, plans.google.takes(SidecarPersonalPlanConnect)},
-		[]any{SidecarPersonalPlanOff, SidecarPersonalPlanErrorOff, false})
+	connect.AssertEqual(t, []any{login.state, login.resetMillis, login.retryMillis, login.account, login.waitAtLimit, login.background, login.usageUrl},
+		[]any{SidecarPersonalPlanLimited, int64(12345), int64(12345), "Personal", true, true, "https://company.example/usage"})
+	connect.AssertEqual(t, []any{grok.state, grok.knownAccount, grok.notice, grok.disclosure.accepted, grok.disclosure.revision},
+		[]any{SidecarPersonalPlanNotConnected, "@person", "Notice", true, int64(1)})
 
-	waiting := strings.Replace(testPlansLogin, `{"id"`, `{"waiting":"Waiting for another of your devices","id"`, 1)
-	plans, err = testPersonalPlansOf("["+waiting+"]", testPlansTerms, "Notice")
+	// a company that gives no reset time: only when Sidecar asks again is known
+	plans, err = testPersonalPlansOf("["+strings.Replace(testPlansLogin, `"reset_at_ms":12345`, `"reset_at_ms":0`, 1)+"]", testPlansTerms, "Notice")
 	connect.AssertEqual(t, err, nil)
-	connect.AssertEqual(t, []any{plans.logins[0].state, plans.logins[0].takes(SidecarPersonalPlanConnect), plans.logins[0].takes(SidecarPersonalPlanDisconnect)},
-		[]any{SidecarPersonalPlanWaiting, true, false})
+	connect.AssertEqual(t, []any{len(plans.logins), plans.logins[0].resetMillis, plans.logins[0].retryMillis}, []any{1, int64(0), int64(12345)})
+
+	// a plan that the signed list doesn't offer isn't on the page
+	plans, err = testPersonalPlansOf("[]", testPlansTerms, "Notice")
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, len(plans.logins), 0)
+
+	// each reason for a login that is off is another state, and one with no terms can only be ended
+	for _, test := range []struct{ words, state string }{
+		{words: `"state":"off","reason":"not_allowed"`, state: SidecarPersonalPlanNotEligible},
+		{words: `"state":"off","reason":"client_refused"`, state: SidecarPersonalPlanRefused},
+		{words: `"state":"off"`, state: SidecarPersonalPlanOff},
+		{words: `"state":"rejected"`, state: SidecarPersonalPlanRejected},
+		{words: `"state":"active"`, state: SidecarPersonalPlanActive},
+	} {
+		plans, err := testPersonalPlansOf(`[{"id":"chatgpt","account":"Personal",`+test.words+`}]`, testPlansTerms, "Notice")
+		connect.AssertEqual(t, err, nil)
+		connect.AssertEqual(t, plans.logins[0].state, test.state)
+	}
+	plans, err = testPersonalPlansOf("["+testPlansLogin+","+testPlansNone+"]", `{"policy_version":4}`, "Notice")
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, []any{len(plans.logins), plans.logins[0].connectError, plans.logins[0].takes(SidecarPersonalPlanConnect), plans.logins[0].takes(SidecarPersonalPlanDisconnect)},
+		[]any{1, SidecarPersonalPlanErrorOff, false, true})
 
 	for _, test := range []struct {
 		old string
 		new string
 	}{
-		{old: "limited", new: "unknown"}, {old: "12345", new: "-1"}, {old: `"plan":"chatgpt"`, new: `"plan":"grok"`}, {old: `"claude"`, new: `"unknown"`},
-		{old: testPlanLaptop, new: "00000000-0000-0000-0000-000000000000"}, {old: `"id":"chatgpt"`, new: `"id":"another"`},
-		{old: `"limited"`, new: `"active"`},
+		{old: "limited", new: "unknown"}, {old: `"reset_at_ms":12345`, new: `"reset_at_ms":-1`}, {old: `"retry_at_ms":12345`, new: `"retry_at_ms":0`},
+		{old: `"plan":"chatgpt"`, new: `"plan":"grok"`}, {old: `"id":"chatgpt"`, new: `"id":"google"`}, {old: `"limited"`, new: `"active"`},
 	} {
 		if _, err := testPersonalPlansOf("["+strings.Replace(testPlansLogin, test.old, test.new, 1)+"]", testPlansTerms, "Notice"); err == nil {
 			t.Errorf("%s was taken for %s", test.new, test.old)
@@ -997,6 +784,7 @@ func TestSidecarPersonalPlansOfTheCoresAnswer(t *testing.T) {
 	}
 	for _, words := range [][]string{
 		{"[" + testPlansLogin + "," + testPlansLogin + "]", testPlansTerms, "Notice"},
+		{"[null]", testPlansTerms, "Notice"},
 		{"[]", testPlansTerms, ""},
 		{"[]", strings.Replace(testPlansTerms, `"plan:grok"`, `"plan:chatgpt"`, 1), "Notice"},
 		{"[]", strings.Replace(testPlansTerms, `"Plan two"`, `""`, 1), "Notice"},
@@ -1007,60 +795,11 @@ func TestSidecarPersonalPlansOfTheCoresAnswer(t *testing.T) {
 	}
 }
 
-const testPlansOffer = `{"id":"google","state":"active","managed":{"session":"plan:google","harness":"agy","kind":"managed",
-	"machine_id":"` + testPlanLaptop + `","host":"Desk","version":"1.5.4","updated_at_ms":1797465600000,"account":"A","plan":"Ultra",
-	"credits":true,"sandbox_enabled":true,"models":[{"id":"alpha","name":"Alpha"}],
-	"limits":[{"group":"flash","window":"day","left":0.25,"resets":"2026-12-18T07:00:00Z"}]}}`
-
-func TestSidecarPersonalPlansOffers(t *testing.T) {
-	plans, err := testPersonalPlansOf("["+testPlansOffer+"]", testPlansTerms, "Notice")
-	connect.AssertEqual(t, err, nil)
-	offer := plans.offers[0]
-	connect.AssertEqual(t, []any{offer.machineId, offer.account, offer.plan, offer.models, offer.credits, offer.limits[0].leftBasisPoints},
-		[]any{testPlanLaptop, "A", "Ultra", []string{"Alpha"}, true, int64(2500)})
-	connect.AssertEqual(t, plans.google.state, SidecarPersonalPlanActive)
-	// one that is not whole says nothing, and hides no other plan
-	for _, test := range [][]string{{`"managed"`, `"changed"`}, {"0.25", "1.25"}, {`"active"`, `"off"`}, {`"Alpha"`, `""`}, {`"account":"A"`, `"account":""`}} {
-		plans, err := testPersonalPlansOf("["+strings.Replace(testPlansOffer, test[0], test[1], 1)+"]", testPlansTerms, "Notice")
-		connect.AssertEqual(t, err, nil)
-		connect.AssertEqual(t, []any{len(plans.offers), len(plans.logins)}, []any{0, 2})
-	}
-	machine := &sidecarPlanMachine{machineId: testPlanLaptop, name: "Desk", state: SidecarPlanMachineSignedIn, version: "1.5.4", account: "A", sandbox: true}
-	connect.AssertEqual(t, offer.of(machine), true)
-	for _, change := range []func(machine *sidecarPlanMachine){
-		func(machine *sidecarPlanMachine) { machine.machineId = testPlanEnclave },
-		func(machine *sidecarPlanMachine) { machine.version = "1.9.0" },
-		func(machine *sidecarPlanMachine) { machine.account = "B" },
-		func(machine *sidecarPlanMachine) { machine.sandbox = false },
-		func(machine *sidecarPlanMachine) { machine.plan = "Pro" },
-		func(machine *sidecarPlanMachine) { machine.incarnation, machine.enclave = testPlanIncarnation, true },
-		func(machine *sidecarPlanMachine) { machine.state = SidecarPlanMachineSignedOut },
-	} {
-		other := *machine
-		change(&other)
-		connect.AssertEqual(t, offer.of(&other), false)
-	}
-	for _, test := range []struct {
-		left        float64
-		basisPoints int64
-	}{{left: 0, basisPoints: 0}, {left: 1, basisPoints: 10000}, {left: 0.57, basisPoints: 5700}, {left: 0.29, basisPoints: 2900}, {left: 0.99999, basisPoints: 9999}, {left: 0.00005, basisPoints: 0}} {
-		connect.AssertEqual(t, sidecarPlanLeftOf(test.left), test.basisPoints)
-	}
-	connect.AssertEqual(t, sidecarPlanOfferOf(&sidecar.PlanView{State: sidecar.ConnectionStateActive, Managed: &sidecar.GooglePlanOffer{
-		Session: "plan:google", Harness: "agy", Kind: "managed", MachineId: sidecar.NewId(), Account: "A", UpdatedAtMs: 1,
-		Limits: []sidecar.GooglePlanLimit{{Group: "flash", Window: "day", Left: math.NaN()}},
-	}}) == nil, true)
-}
-
 // Every error of the core is told by an id that the apps have words for, and
 // one that a daemon tells by its words is the same one.
 func TestSidecarPersonalPlansErrors(t *testing.T) {
 	for _, err := range sidecarPlanControlErrors {
 		var planError *sidecarPersonalPlanError
-		if errors.Is(err, sidecar.ErrGooglePlanGateway) {
-			// no act of this page makes it
-			continue
-		}
 		if !errors.As(sidecarPersonalPlanActError(err), &planError) || planError.id == "" {
 			t.Errorf("%v has no id", err)
 		}
