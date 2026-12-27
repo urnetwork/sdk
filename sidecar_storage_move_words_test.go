@@ -84,6 +84,20 @@ func TestStorageMoveWordsBeforeTheYes(t *testing.T) {
 			connect.AssertEqual(t, c.buttons, buttons)
 		})
 	}
+	for _, c := range []struct {
+		want string
+		move *SidecarStorageMove
+	}{
+		{"caution storage_home_offer_admin", &SidecarStorageMove{StepId: SidecarStorageMoveStepOffer, DirectionId: SidecarStorageMoveDirectionHome,
+			To: &SidecarStorageMovePlace{ThisDevice: true, JoinsAdmins: true}, CanStart: true}},
+		{"caution storage_device_offer_admin", &SidecarStorageMove{StepId: SidecarStorageMoveStepOffer, DirectionId: SidecarStorageMoveDirectionDevice,
+			To: &SidecarStorageMovePlace{Key: "a", Name: "Desk", JoinsAdmins: true}, CanStart: true}},
+		{"caution storage_home_offer_admin", &SidecarStorageMove{StepId: SidecarStorageMoveStepReview, JoinsAdmins: true, CanStart: true}},
+	} {
+		if lines, _ := testMoveWords(c.move); !slices.Contains(lines, c.want) {
+			t.Errorf("a move that makes a device an admin for good doesn't say so before the yes: %v, not %s", lines, c.want)
+		}
+	}
 	names := NewStringList()
 	names.Add("photos")
 	up := &SidecarStorageMove{StepId: SidecarStorageMoveStepOffer, DirectionId: SidecarStorageMoveDirectionUp, WholeArrivalNames: names, CanStart: true}

@@ -211,6 +211,8 @@ type SidecarStorageMovePlace struct {
 	Phone      bool `json:"phone"`
 	Browser    bool `json:"browser"`
 	Enclave    bool `json:"enclave"`
+	// the move makes it an admin of what only the person's other devices administer, for good: a line says so
+	JoinsAdmins bool `json:"joins_admins"`
 	// why it can't be chosen now, a SidecarStorageMoveBlocked* value, "" for it can
 	BlockedId string `json:"blocked_id"`
 	// when our servers last heard from it, 0 for not known and for this device
@@ -306,6 +308,8 @@ type SidecarStorageMove struct {
 	// the destination's room, -1 when not known, and whether it is too little
 	RoomByteCount int64 `json:"room_byte_count"`
 	NoRoom        bool  `json:"no_room"`
+	// the start makes the device that moves an admin of repos that only the person's other devices administer, for good
+	JoinsAdmins bool `json:"joins_admins"`
 	// how long the rest should take, 0 when not known
 	RemainingMillis int64 `json:"remaining_millis"`
 
@@ -853,6 +857,7 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 			Text:         sidecarShownText(repo.Message),
 			place:        i,
 		}
+		move.JoinsAdmins = move.JoinsAdmins || repo.JoinsAdmins
 		clash := repoClashes[row.Key]
 		row.StateId = sidecarMoveRepoStateOf(repo, clash)
 		if clash != nil {

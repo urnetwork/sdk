@@ -58,7 +58,7 @@ func (self *sidecarStorageMoveRunner) lookForHome(ctx context.Context, direction
 	for _, place := range look.Places {
 		row := &sidecarMigrationPlace{
 			ClientId: sidecarIdOfValue(place.ClientId), Name: place.Name, This: place.This, Phone: place.Phone,
-			Browser: place.Browser, Enclave: place.Enclave, Blocked: place.Blocked,
+			Browser: place.Browser, Enclave: place.Enclave, JoinsAdmins: place.JoinsAdmins, Blocked: place.Blocked,
 		}
 		if !place.HeardAt.IsZero() {
 			row.HeardAtMs = place.HeardAt.UnixMilli()
