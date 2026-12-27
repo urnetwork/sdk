@@ -495,6 +495,8 @@ type sidecarTeamDomain struct {
 	// A verified domain's one-time _acme-challenge CNAME target and the DKIM CNAMEs it owes, from GET /network/dns.
 	AcmeChallengeTarget string                 `json:"acme_challenge_target,omitempty"`
 	DkimCnames          []sidecarTeamDkimCname `json:"dkim_cnames,omitempty"`
+	// The zone that takes the place of those CNAMEs, nil where the network's name servers don't answer it. Never changed.
+	MailZone *sidecarTeamDnsMailZone `json:"mail_zone,omitempty"`
 }
 
 // A part of the state that could not be read, and why.
@@ -1473,6 +1475,7 @@ func sidecarTeamDomainsOf(verified []sidecarTeamCustomDomain, session map[string
 		domain.Verified = true
 		domain.AcmeChallengeTarget = custom.AcmeChallengeTarget
 		domain.DkimCnames = slices.Clone(custom.DkimCnames)
+		domain.MailZone = custom.MailZone
 	}
 	domains := make([]*sidecarTeamDomain, 0, len(byName))
 	for _, domain := range byName {

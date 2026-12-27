@@ -304,7 +304,13 @@ func sidecarTeamDomainFactsOf(state *sidecarTeamState, zoneRead bool) sidecarTea
 			})
 		}
 		for _, cname := range domain.DkimCnames {
-			fact.records = append(fact.records, SidecarTeamDomainRecord{UseId: SidecarTeamRecordMailSigning, Type: "CNAME", Name: cname.Name, Value: cname.Target})
+			fact.mailNames = append(fact.mailNames, SidecarTeamDomainRecord{UseId: SidecarTeamRecordMailSigning, Type: "CNAME", Name: cname.Name, Value: cname.Target})
+		}
+		if zone := domain.MailZone; zone != nil {
+			fact.mailZoneSet = zone.Set
+			for _, nameServer := range zone.NameServers {
+				fact.mailZone = append(fact.mailZone, SidecarTeamDomainRecord{UseId: SidecarTeamRecordMailZone, Type: "NS", Name: zone.Name, Value: nameServer})
+			}
 		}
 		facts.domains = append(facts.domains, fact)
 	}

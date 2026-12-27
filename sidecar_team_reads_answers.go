@@ -168,7 +168,7 @@ func (self *teamReadDomains) project(state *sidecarTeamState) bool {
 			if domain == nil {
 				byName[dns.Domain] = dns
 			} else if domain.Verified {
-				domain.AcmeChallengeTarget, domain.DkimCnames = dns.AcmeChallengeTarget, dns.DkimCnames
+				domain.AcmeChallengeTarget, domain.DkimCnames, domain.MailZone = dns.AcmeChallengeTarget, dns.DkimCnames, dns.MailZone
 			}
 		}
 	}
