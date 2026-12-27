@@ -59,8 +59,6 @@ const (
 const (
 	// COSE's ES256, the one kind of key that the vault makes
 	sidecarWindowsPasskeyEs256 = -7
-	// ur.io's approval keys
-	sidecarWindowsPasskeyApprovalRpId = "ur.io"
 	// what a request may name of each, as the vault's own bounds (MailPasskeySettings)
 	sidecarWindowsPasskeyMaxCredentialCount = 1024
 	sidecarWindowsPasskeyMaxAlgorithmCount  = 256
@@ -122,7 +120,7 @@ func (self *SidecarWindowsPasskeyRequest) SetWithoutPerson() {
 
 // "" for a request that can be asked, else what becomes of it.
 func (self *SidecarWindowsPasskeyRequest) outcome() string {
-	if self == nil || self.noPresence || self.rpId == sidecarWindowsPasskeyApprovalRpId || strings.HasSuffix(self.rpId, "."+sidecarWindowsPasskeyApprovalRpId) {
+	if self == nil || self.noPresence || sidecar.MailPasskeyApproves(self.rpId) {
 		return SidecarWindowsPasskeyUnsupported
 	}
 	if len(self.clientDataHash) != 32 || sidecarWindowsPasskeyMaxCredentialCount < len(self.credentialIds) || sidecarWindowsPasskeyMaxAlgorithmCount < len(self.algorithms) {
@@ -481,7 +479,7 @@ func (self *SidecarWindowsPasskeys) Changes(held *SidecarWindowsPasskeyCredentia
 // nil for a login that has no passkey for Windows' list. Windows takes none without a
 // user, whose name is then the site's.
 func sidecarWindowsPasskeyCredentialOf(entry *SidecarVaultEntry) *SidecarWindowsPasskeyCredential {
-	if !sidecarWindowsPasskeyLive(entry) || !entry.HasPasskey || entry.PasskeyRpId == "" || entry.PasskeyRpId == sidecarWindowsPasskeyApprovalRpId {
+	if !sidecarWindowsPasskeyLive(entry) || !entry.HasPasskey || entry.PasskeyRpId == "" || sidecar.MailPasskeyApproves(entry.PasskeyRpId) {
 		return nil
 	}
 	credentialId, idErr := sidecarMailPasskeyBytesOf(entry.PasskeyCredentialId)
