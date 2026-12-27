@@ -392,11 +392,14 @@ type sidecarTeamIdp struct {
 	Providers   *[]*sidecarTeamProvider `json:"providers,omitempty"`
 	More        bool                    `json:"more,omitempty"`
 	// for how many days a sign-in through an IdP gives access, 0 from a server that doesn't say
-	AccessDays int64  `json:"access_days,omitempty"`
-	IdpId      *Id    `json:"idp_id"`
-	Issuer     string `json:"issuer"`
-	ClientId   string `json:"client_id"`
-	ClientAuth string `json:"client_auth"`
+	AccessDays int64 `json:"access_days,omitempty"`
+	// the public halves of the keys the Team signs in to its IdP with, and where the IdP reads them
+	Keys       []*sidecarTeamIdpKey `json:"keys,omitempty"`
+	KeyUrl     string               `json:"key_url,omitempty"`
+	IdpId      *Id                  `json:"idp_id"`
+	Issuer     string               `json:"issuer"`
+	ClientId   string               `json:"client_id"`
+	ClientAuth string               `json:"client_auth"`
 }
 
 // One of the team's IdPs, its public fields alone.

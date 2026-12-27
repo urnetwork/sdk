@@ -113,6 +113,8 @@ type teamReadSettings struct {
 		Providers   []*sidecarTeamProvider `json:"providers"`
 		More        bool                   `json:"more"`
 		AccessDays  int64                  `json:"access_days"`
+		Keys        []*sidecarTeamIdpKey   `json:"keys"`
+		KeyUrl      string                 `json:"key_url"`
 	} `json:"idp"`
 	LateMembers []*struct {
 		MemberId       *Id       `json:"member_id"`
@@ -200,6 +202,9 @@ func (self *teamReadSettings) project(state *sidecarTeamState) bool {
 		if idp.IdpId == nil || state.Idp != nil && state.Idp.IdpId != nil && state.Idp.IdpId.Cmp(provider.IdpId) == 0 {
 			idp.IdpId, idp.Issuer, idp.ClientId, idp.ClientAuth = provider.IdpId, provider.Issuer, provider.ClientId, provider.ClientAuth
 		}
+	}
+	if !idp.readKeys(source.Keys, source.KeyUrl) {
+		return false
 	}
 	lateMembers := []*sidecarTeamLateMember{}
 	for _, late := range self.LateMembers {

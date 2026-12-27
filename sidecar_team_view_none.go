@@ -266,6 +266,14 @@ func (self *sidecarTeamNoSource) readmit(ctx context.Context, memberIds []string
 	return 0, errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) makeKey(ctx context.Context, next bool) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) useKey(ctx context.Context, keyId string) error {
+	return errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) newSyncToken(ctx context.Context) (*sidecarTeamSecret, string, error) {
 	return nil, "", errSidecarTeamNotBuilt()
 }

@@ -78,6 +78,14 @@ func (self *testTeamSignInSource) readmit(ctx context.Context, memberIds []strin
 	return len(memberIds), self.changed("readmit " + strings.Join(memberIds, " "))
 }
 
+func (self *testTeamSignInSource) makeKey(ctx context.Context, next bool) error {
+	return self.changed("make key, next " + strconv.FormatBool(next))
+}
+
+func (self *testTeamSignInSource) useKey(ctx context.Context, keyId string) error {
+	return self.changed("use key " + keyId)
+}
+
 func (self *testTeamSignInSource) turnSyncOff(ctx context.Context) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
