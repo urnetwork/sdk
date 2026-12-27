@@ -31,29 +31,46 @@ func (self *testingOptimizeStatusListener) until(t *testing.T, state string) Opt
 	}
 }
 
-// The status crosses the device rpc whole, to the remote's listener. The
-// listener counts as somebody there on the device's side.
-func TestDeviceRemoteOptimizeStatus(t *testing.T) {
+// A device with a listener on its remote, where Optimize says what the test
+// publishes and nothing else. Its goroutine never runs: it would tell the
+// device's own status right after the test's, and of two reports in a row the
+// rpc may send the later one alone. A hosted device starts it with the first
+// listener, any other as it is made.
+func testingOptimizeStatusRemote(t *testing.T) (*deviceOptimize, *testingOptimizeStatusListener) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	networkSpace, _, err := testing_newNetworkSpace(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener := &testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 64)}
-	deviceLocal, deviceRemote := testExtenderStatusSyncedDeviceLocalRemoteWithSettings(t, networkSpace, nil, func(deviceRemote *DeviceRemote) {
-		sub := deviceRemote.AddOptimizeStatusChangeListener(listener)
-		t.Cleanup(sub.Close)
+	deviceLocal, deviceRemote := testExtenderStatusSyncedDeviceLocalRemoteWithSettings(t, networkSpace, func(settings *DeviceLocalSettings) {
+		settings.HostedIncompatible = true
 	})
-	deviceRemote.Sync()
-	if !deviceRemote.waitForSync(15 * time.Second) {
-		t.Fatal("the remote did not sync")
-	}
 	optimize := deviceLocal.optimize.need()
+	ran := func() bool {
+		optimize.runLock.Lock()
+		defer optimize.runLock.Unlock()
+		ran := optimize.running
+		optimize.running = true
+		return ran
+	}()
+	if ran {
+		t.Fatal("the goroutine runs already")
+	}
+	listener := &testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 1024)}
+	sub := deviceRemote.AddOptimizeStatusChangeListener(listener)
+	t.Cleanup(sub.Close)
 	if len(optimize.listeners.Get()) != 1 {
 		t.Fatal("the remote's listener did not reach the device")
 	}
+	return optimize, listener
+}
 
+// The status crosses the device rpc whole, to the remote's listener. The
+// listener counts as somebody there on the device's side.
+func TestDeviceRemoteOptimizeStatus(t *testing.T) {
+	optimize, listener := testingOptimizeStatusRemote(t)
 	want := OptimizeStatus{
 		Supported: true, State: OptimizeStateDone, Automatic: true, Progress: 0.25,
 		Result: OptimizeResultRemoved, RemovedCount: 3, TestRunId: 5,
@@ -61,6 +78,33 @@ func TestDeviceRemoteOptimizeStatus(t *testing.T) {
 	optimize.publish(want)
 	if heard := listener.until(t, OptimizeStateDone); heard != want {
 		t.Fatalf("heard %+v", heard)
+	}
+}
+
+// Of many statuses in a row the remote's listener may hear some alone, but
+// never an older one after a newer, and always the last.
+func TestDeviceRemoteOptimizeStatusEndsWithTheLast(t *testing.T) {
+	optimize, listener := testingOptimizeStatusRemote(t)
+	const count = 200
+	for i := range count {
+		optimize.publish(OptimizeStatus{Supported: true, State: OptimizeStateRunning, Progress: float64(i) / count})
+	}
+	optimize.publish(OptimizeStatus{Supported: true, State: OptimizeStateDone, Result: OptimizeResultNone})
+
+	progress := 0.0
+	for {
+		select {
+		case status := <-listener.statuses:
+			switch {
+			case status.State == OptimizeStateDone:
+				return
+			case status.Progress < progress:
+				t.Fatalf("heard %v after %v", status.Progress, progress)
+			}
+			progress = status.Progress
+		case <-time.After(15 * time.Second):
+			t.Fatalf("the last status never came, only up to %v", progress)
+		}
 	}
 }
 
@@ -100,6 +144,7 @@ func TestDeviceRemoteOptimizeWithAnOlderProcess(t *testing.T) {
 	process := &testingOptimizeDeviceProcess{status: OptimizeStatus{Supported: true, State: OptimizeStateReady, CanTap: true}}
 	testExtenderProvideDeviceProcess(t, deviceRemote, process)
 	deviceRemote.Optimize()
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	if process.tapCount.Load() != 1 {
 		t.Fatalf("%d taps arrived", process.tapCount.Load())
 	}
@@ -109,6 +154,7 @@ func TestDeviceRemoteOptimizeWithAnOlderProcess(t *testing.T) {
 
 	testExtenderProvideDeviceProcess(t, deviceRemote, &testingNoOptimizeDeviceProcess{})
 	deviceRemote.Optimize()
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	if status := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetOptimizeStatus); status.Supported || status.State != OptimizeStateHidden {
 		t.Fatalf("with an older process %+v", status)
 	}

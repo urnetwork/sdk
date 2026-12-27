@@ -122,6 +122,7 @@ func TestExitFromConnectSaturatesProviderSecurityPolicyGeneration(t *testing.T) 
 func TestExitFromConnectCarriesEveryExitInfoField(t *testing.T) {
 	leftOutFieldReasons := map[string]string{
 		"IpFamily": "the sdk shows the address family per provider (grid points, connected-provider rows, window status counts; connect IPV6.md D1), not per exit",
+		"Retiring": "the exit's WarningCause says it, and Optimize, which reads the field, runs where the exits are (device_local_optimize.go)",
 	}
 
 	zeroExit := exitFromConnect(&connect.ExitInfo{})
