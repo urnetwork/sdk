@@ -16,8 +16,20 @@ import (
 	"testing"
 )
 
+// The page of the Team's plan, once it says what the plan costs, or why it isn't sold here now.
+func (self *App) openTeamOffer() (page *View, offer Snapshot) {
+	self.t.Helper()
+	page = self.Open("SidecarTeamPlan")
+	if self.sellsInStore() {
+		self.answerStore(page)
+	}
+	return page, page.Await("the plan's price and button", func(page Snapshot) bool {
+		return page.Text("read.state") == "content" && (page.Text("button.state") == "ready" || page.Text("button.reason") != "")
+	})
+}
+
 // The person makes their network a Team on the app's own page and pays on the page that it opens. The network is new: one whose
-// devices hold its storage moves that first.
+// devices hold its storage moves that first, as the page has them do.
 func (self *App) BuyTeam() {
 	self.t.Helper()
 	if self.ur != nil {
@@ -36,14 +48,22 @@ func (self *App) BuyTeam() {
 		}
 		return
 	}
-	page := self.Open("SidecarTeamPlan")
-	defer page.Close()
-	if self.sellsInStore() {
-		self.answerStore(page)
+	standing := Snapshot(nil)
+	if self.Name != "windows" && self.Name != "linux" {
+		// the app takes the device into the network by itself, and from then on its storage counts as the device's. A desktop's
+		// person adds the computer themselves, after they have paid
+		standing = self.awaitStanding("to be set up, or to offer it", func(standing Snapshot) bool { return isOnline(standing) || isSetUpDue(standing) })
 	}
-	offer := page.Await("the plan's price and button", func(page Snapshot) bool {
-		return page.Text("read.state") == "content" && (page.Text("button.state") == "ready" || page.Text("button.reason") != "")
-	})
+	page, offer := self.openTeamOffer()
+	defer func() { page.Close() }()
+	if offer.Text("button.reason") == "own_storage" {
+		page.Close()
+		if !isOnline(standing) {
+			self.setUpWithoutCode()
+		}
+		self.MoveStorage()
+		page, offer = self.openTeamOffer()
+	}
 	if offer.Text("button.act") != "buy_plan" || offer.Text("button.state") != "ready" {
 		self.t.Fatalf("%s sells no Team: %s", self.Name, offer)
 	}

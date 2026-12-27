@@ -31,6 +31,7 @@ func TestJourneyCountsTheSessionsOfAHarness(t *testing.T) {
 		computer.AwaitOnline()
 
 		leads := computer.NewBot(privateModel)
+		computer.registerHarnessKey()
 		helper, _ := leads.LaunchHelper()
 		alone := computer.NewBot(privateModel)
 		alone.Script(turn{After: "say", Text: "It stays dry."})

@@ -103,7 +103,11 @@ func (self *urApp) quit(t *testing.T) {
 	select {
 	case <-self.ended:
 	case <-time.After(30 * time.Second):
-		t.Fatal("ur's daemon has not ended")
+		// Go's runtime writes what each goroutine waits for, and ends the program
+		self.daemon.Process.Signal(syscall.SIGQUIT)
+		defer time.AfterFunc(10*time.Second, func() { self.daemon.Process.Kill() }).Stop()
+		<-self.ended
+		t.Fatalf("ur's daemon has not ended; what still closes:\n%s", stillCloses(filepath.Join(self.directory, "app.log")))
 	}
 }
 
@@ -197,7 +201,13 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 				from, answers = shown.Len(), answers[1:]
 				continue
 			}
+			// a question that wasn't asked is passed over once the next one stands there
 			at := bytes.Index(shown.Bytes()[from:], []byte(answers[0].prompt))
+			for i := 1; at < 0 && i < len(answers) && answers[i-1].optional && answers[i].does == nil; i++ {
+				if at = bytes.Index(shown.Bytes()[from:], []byte(answers[i].prompt)); 0 <= at {
+					answers = answers[i:]
+				}
+			}
 			if at < 0 {
 				break
 			}
@@ -223,8 +233,8 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 		}
 	}
 	err = command.Wait()
-	if err == nil && len(answers) != 0 && !answers[0].optional {
-		err = fmt.Errorf("it never asked %q", answers[0].prompt)
+	if i := slices.IndexFunc(answers, func(answer typed) bool { return !answer.optional }); err == nil && 0 <= i {
+		err = fmt.Errorf("it never asked %q", answers[i].prompt)
 	}
 	text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
 	self.shown, self.last = self.shown+text, strings.Join(args, " ")+": "+text
@@ -354,6 +364,16 @@ func (self *App) personSigningIn() []typed {
 	return []typed{{prompt: "\nSign in: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}}
 }
 
+// The person's answers to a command that sells: a network that keeps its files itself asks first who buys, unless the page is open
+// already.
+func (self *App) urSells(answers ...typed) []typed {
+	signingIn := self.personSigningIn()
+	for i := range signingIn {
+		signingIn[i].optional = true
+	}
+	return append(signingIn, answers...)
+}
+
 // ur connects to network, one of the person's, with a key that it made for itself.
 func (self *App) connectUr(network string) {
 	self.t.Helper()
@@ -394,10 +414,28 @@ func (self *App) UrAsPerson(more []typed, args ...string) (shown string) {
 	return shown
 }
 
-// Waits for what one command shows, for which the person signs in each time. The server takes a few sign-ins a minute.
-func (self *App) awaitUrAsPerson(what string, is func(shown string) bool, args ...string) {
+// What the network spent, by one command: a network that keeps its files itself has the person allow each read on our site, and
+// for any other the server knows the device.
+func (self *App) urTryReadingSpend(args ...string) (shown string, err error) {
 	self.t.Helper()
-	for end := time.Now().Add(waitTimeout); !is(self.UrAsPerson(nil, args...)); time.Sleep(20 * time.Second) {
+	allowing := self.signingIn(args[0])
+	allowing.optional = true
+	return self.ur.enter(self.t.Context(), []typed{allowing}, append(args, "--device")...)
+}
+
+func (self *App) urReadsSpend(args ...string) string {
+	self.t.Helper()
+	shown, err := self.urTryReadingSpend(args...)
+	if err != nil {
+		self.t.Fatalf("ur %s: %v: %s", strings.Join(args, " "), err, shown)
+	}
+	return shown
+}
+
+// Waits for what urReadsSpend shows. The server takes a few sign-ins a minute.
+func (self *App) awaitUrSpend(what string, is func(shown string) bool, args ...string) {
+	self.t.Helper()
+	for end := time.Now().Add(waitTimeout); !is(self.urReadsSpend(args...)); time.Sleep(20 * time.Second) {
 		if !time.Now().Before(end) {
 			self.t.Fatalf("ur waited for %s", what)
 		}

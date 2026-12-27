@@ -96,14 +96,21 @@ func TestJourneyTunesAModel(t *testing.T) {
 }
 
 func journeyTuneWithUr(t *testing.T, app *App) {
-	if shown := app.Ur("tune", "models"); !strings.Contains(shown, privateModel) {
+	// a line of the list begins with the name that the other commands take
+	shown, model := app.Ur("tune", "models"), ""
+	for _, line := range strings.Split(shown, "\n") {
+		if name, _, _ := strings.Cut(line, "  "); strings.Contains(name, privateModel) {
+			model = name
+		}
+	}
+	if model == "" || strings.Contains(shown, model+"  can't be tuned") {
 		t.Fatalf("ur can't tune the model: %s", shown)
 	}
-	app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "tune", privateModel)
+	app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "tune", model)
 	if shown := app.Ur("tune", "status"); !strings.Contains(shown, "No tunings on this computer.") {
 		t.Fatalf("ur started a tuning on a no: %s", shown)
 	}
-	app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "tune", privateModel)
+	app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "tune", model)
 	id := ""
 	await := func(what string, is func(shown string) bool) {
 		t.Helper()

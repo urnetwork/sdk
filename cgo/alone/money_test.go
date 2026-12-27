@@ -605,14 +605,9 @@ func (self *App) urBuys(plan string, credits int) (page string) {
 	self.t.Helper()
 	shown := ""
 	if plan == "" {
-		// a network that keeps its files itself asks who buys, unless the page is open already
-		signingIn := self.personSigningIn()
-		for i := range signingIn {
-			signingIn[i].optional = true
-		}
-		shown = self.UrAnswering(signingIn, "compute", "buy", fmt.Sprint(credits))
+		shown = self.UrAnswering(self.urSells(), "compute", "buy", fmt.Sprint(credits))
 	} else {
-		shown = self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "compute", "plan", plan)
+		shown = self.UrAnswering(self.urSells(urYes), "compute", "plan", plan)
 	}
 	if page = checkoutPattern.FindString(shown); page == "" {
 		self.t.Fatalf("ur opens nothing to pay: %s", shown)

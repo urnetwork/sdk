@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -443,6 +444,38 @@ func logEnd(path string) string {
 	return string(text[max(0, len(text)-16<<10):])
 }
 
+// What waits in a close, of the stacks at the end of a program's log: each with its own functions, the innermost first.
+func stillCloses(path string) string {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return err.Error()
+	}
+	shown, seen := []string{}, map[string]bool{}
+	for _, stack := range strings.Split(string(text), "\n\n") {
+		lines := strings.Split(stack[max(0, strings.Index(stack, "goroutine ")):], "\n")
+		if !strings.HasPrefix(lines[0], "goroutine ") || !closing.MatchString(stack) {
+			continue
+		}
+		calls := []string{}
+		for i := 1; i+1 < len(lines); i++ {
+			if name, _, ok := strings.Cut(strings.TrimPrefix(lines[i], "created by "), "github.com/urnetwork/"); ok && name == "" {
+				at := strings.Fields(lines[i+1])
+				if len(at) != 0 {
+					calls = append(calls, "  "+lines[i][:min(len(lines[i]), 120)]+" "+filepath.Base(at[0]))
+				}
+			}
+		}
+		if waits := strings.Join(calls, "\n"); waits != "" && !seen[waits] {
+			seen[waits] = true
+			shown = append(shown, lines[0]+"\n"+waits)
+		}
+	}
+	all := strings.Join(shown, "\n")
+	return all[:min(len(all), 24<<10)]
+}
+
+var closing = regexp.MustCompile(`urnetwork/\S*\.\(?\*?\S*(?i:close|stop|retire|join|await|wait)\w*\(`)
+
 // The person quits the app and starts it again.
 func (self *App) Restart() {
 	self.t.Helper()
@@ -456,7 +489,10 @@ func (self *App) Quit() {
 		self.ur.quit(self.t)
 		return
 	}
-	self.must(&request{Op: "quit"})
+	self.requireOwnProcess()
+	if _, err := self.process().send(&request{Op: "quit"}); err != nil {
+		self.t.Fatalf("%s: quit: %v; what still closes:\n%s", self.Name, err, stillCloses(self.logPath()))
+	}
 	<-self.running.ended
 	if self.running.err != nil {
 		self.t.Fatalf("%s quit with %v", self.Name, self.running.err)
@@ -477,8 +513,14 @@ func (self *App) Crash() {
 // A new account, made in the app: the form, the mailed code, and the person is signed in and has Burner and Bot.
 func (self *App) SignUp() {
 	self.t.Helper()
-	self.signUpAt("signup.example")
+	self.signUpAt(mailDomain())
 	self.AwaitShell(true)
+}
+
+// Where a person has their mail. The server sends the addresses of one domain 60 codes in an hour (model/auth_code_domain_limit.go),
+// and more people than that sign up in one world.
+func mailDomain() string {
+	return "signup-" + strings.ToLower(rand.Text()[:8]) + ".example"
 }
 
 // The same with an address of domain's.

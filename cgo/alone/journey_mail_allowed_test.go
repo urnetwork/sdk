@@ -38,7 +38,7 @@ func TestJourneyAllowsAMailServerThatCantBeChecked(t *testing.T) {
 		app.AllowReceiving()
 		// a server that proves itself needs none of this
 		app.SendApproved(&draft{from: address, to: "bookings@" + shopDomain, subject: "A table", text: "For two at eight, please."}, false)
-		app.world.awaitArrival(t, address, "For two at eight, please.")
+		app.AwaitArrival(address, "For two at eight, please.")
 
 		offer := &draft{from: address, to: "sam@" + uncheckedDomain, subject: "The old files", text: "The files of 2019 are ready for you."}
 		app.SendUnchecked(offer)
@@ -52,7 +52,7 @@ func TestJourneyAllowsAMailServerThatCantBeChecked(t *testing.T) {
 		app.AwaitOnline()
 		app.requireAllowed(uncheckedDomain)
 		app.SendToAllowed(offer)
-		if arrival := app.world.awaitArrival(t, address, offer.text); arrival.Subject != offer.subject || !slices.Equal(arrival.To, []string{offer.to}) {
+		if arrival := app.AwaitArrival(address, offer.text); arrival.Subject != offer.subject || !slices.Equal(arrival.To, []string{offer.to}) {
 			t.Fatalf("the old company gets %q for %q", arrival.Subject, arrival.To)
 		}
 

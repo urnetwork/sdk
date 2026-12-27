@@ -47,7 +47,8 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 				// each app's words for the reasons: a plan is "Not available yet", and "Credit isn't on sale right now"
 				// (android and ur.io planWords, apple ComputePlanWords.swift, windows and linux PlanWords.cpp)
 				reason := shown.Text("button.reason")
-				closed := wanted == "" && (reason == "sales_closed" || reason == "no_credits") || (wanted != "" || app.sellsInStore()) && reason == "plans_closed"
+				// with no credit to sell, as in a store, the press on it leads to the plans
+				closed := wanted == "" && (reason == "sales_closed" || reason == "no_credits") || (wanted != "" || shown.Text("sheet") == "tiers") && reason == "plans_closed"
 				if shown.Bool("sales_open") || shown.Text("button.state") != "off" || !closed {
 					t.Errorf("%s shows %q while nothing is sold: %s", app.Name, wanted, shown)
 				}
@@ -66,7 +67,7 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 		const notYet = "Not available yet"
 		app.StartCredit()
 		if app.ur != nil {
-			app.awaitUr("that credit is on sale", func() bool { return strings.Contains(app.Ur("compute", "status"), "open to this person") })
+			app.awaitUr("that credit is on sale", func() bool { return strings.Contains(app.Ur("compute", "status"), "ur compute buy <usd>") })
 			if shown := app.Ur("compute", "plan"); !strings.Contains(shown, notYet) {
 				t.Errorf("ur doesn't say that no plan is sold yet: %s", shown)
 			}
@@ -78,9 +79,11 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 		defer sheet.Close()
 		// a store sells plans alone (TestJourneyBuysCredits)
 		if !app.sellsInStore() {
-			sheet.Choose("", 10)
-			sheet.AwaitRefreshed("credit to buy", func(page Snapshot) bool {
-				return page.Text("button.act") == "buy_credits" && page.Text("button.state") == "ready"
+			// "Add credit" led to the plans while there was none: the person presses it again
+			app.Until("offering credit", func() bool {
+				sheet.page.Act("Refresh")
+				shown := sheet.Choose("", 10)
+				return shown.Text("sheet") == "credits" && shown.Text("button.act") == "buy_credits" && shown.Text("button.state") == "ready"
 			})
 		}
 		if shown := sheet.Choose("mini", 0); shown.Text("button.state") != "off" || shown.Text("button.reason") != "plans_closed" {
@@ -115,7 +118,7 @@ func TestJourneyBuysAComputePlan(t *testing.T) {
 			app.PayPage(page, false)
 			app.awaitUrPlan("mini")
 			bar.requireStays(5 * usd)
-			if again, err := app.ur.enter(t.Context(), []typed{{prompt: "[y/N] ", answer: "y"}}, "compute", "plan", "mini"); err == nil || checkoutPattern.MatchString(again) {
+			if again, err := app.ur.enter(t.Context(), app.urSells(urYes), "compute", "plan", "mini"); err == nil || checkoutPattern.MatchString(again) {
 				t.Errorf("ur sells the plan that the network has: %s", again)
 			}
 			app.requireCharged(1, 1499)
@@ -246,7 +249,7 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 		case app.ur != nil:
 			app.BuyCompute("", 10)
 			bar.requireStays(10 * usd)
-			lot := lotPattern.FindStringSubmatch(app.UrAsPerson(nil, "compute", "statement", "--month="+time.Now().UTC().Format("2006-01")))
+			lot := lotPattern.FindStringSubmatch(app.urReadsSpend("compute", "statement", "--month="+time.Now().UTC().Format("2006-01")))
 			if lot == nil {
 				t.Fatal("ur names no credits to give back")
 			}
@@ -255,10 +258,10 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 			}
 			app.requireCharged(1, 1000)
 			// a yes, and the person's own sign-in: the server gives nothing back to a computer that a key added
-			refund := append([]typed{urYes}, app.personSigningIn()...)
-			app.UrAnswering(refund, "compute", "refund", lot[1])
+			refund := []typed{urYes, app.signingIn("compute")}
+			app.UrAnswering(refund, "compute", "refund", lot[1], "--device")
 			bar.Await("the balance without the money that came back", func(now Snapshot) bool { return now.Number("available_nano_usd") == 0 })
-			if shown, err := app.ur.enter(t.Context(), refund, "compute", "refund", lot[1]); err == nil {
+			if shown, err := app.ur.enter(t.Context(), refund, "compute", "refund", lot[1], "--device"); err == nil {
 				t.Errorf("ur gives the same money back twice: %s", shown)
 			}
 			if taken := app.Charged(); taken.Count != 1 || taken.Refunded != 1000 {

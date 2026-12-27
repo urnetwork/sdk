@@ -28,6 +28,7 @@ func TestJourneySeesAnAgentOnAnotherComputer(t *testing.T) {
 		computer.AwaitOnline()
 
 		bot := computer.NewBot(privateModel)
+		computer.registerHarnessKey()
 		bot.Script(turn{After: "say", Text: "The tests pass.", Hold: true})
 		bot.Say("Run the tests.")
 		app.awaitAgentThere(computer, bot.name, "working")
@@ -36,6 +37,14 @@ func TestJourneySeesAnAgentOnAnotherComputer(t *testing.T) {
 		bot.AwaitIdle()
 		app.awaitAgentThere(computer, bot.name, "idle")
 	})
+}
+
+// At the computer, its person has the key of its harness stand in the network. The person's other devices list it from then on.
+func (self *App) registerHarnessKey() {
+	self.t.Helper()
+	unlocking := self.unlocking(true)
+	unlocking.optional = true
+	self.UrAnswering([]typed{urYes, unlocking}, "harness", "register-key")
 }
 
 // Harnesses: the agent name on computer, once it is as status says.

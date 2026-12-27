@@ -130,9 +130,23 @@ func (self *World) arrivals(t *testing.T, from string) []*arrival {
 	return askWorld[[]*arrival](t, self, "/mail/arrived", url.Values{"from": {from}})
 }
 
-func (self *World) awaitArrival(t *testing.T, from string, text string) *arrival {
+// The message of the person's that has text, once the shop has it. An address's first mail waits for its key to stand in DNS, and
+// a phone's keys have locked themselves by then: the person looks into the app now and then, and so it goes out.
+func (self *App) AwaitArrival(from string, text string) *arrival {
+	self.t.Helper()
+	looked := time.Now()
+	return self.world.awaitArrival(self.t, from, text, func() {
+		if self.ur == nil && time.Minute < time.Since(looked) {
+			self.Open("Approvals").Close()
+			looked = time.Now()
+		}
+	})
+}
+
+func (self *World) awaitArrival(t *testing.T, from string, text string, meanwhile func()) *arrival {
 	t.Helper()
 	for end := time.Now().Add(mailTimeout); ; time.Sleep(time.Second) {
+		meanwhile()
 		arrivals := self.arrivals(t, from)
 		for _, each := range arrivals {
 			if strings.Contains(each.Message, text) {

@@ -33,11 +33,11 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 		bot.AwaitIdle()
 		if app.ur != nil {
 			// the server shows them to the person, not to a computer that a key added
-			app.awaitUrAsPerson("the talk among the charges", func(shown string) bool { return strings.Contains(shown, "chutes") }, "compute", "charges")
+			app.awaitUrSpend("the talk among the charges", func(shown string) bool { return strings.Contains(shown, "chutes") }, "compute", "charges")
 			bar.requireWhole(bar.Await("the charge in the balance", func(now Snapshot) bool { return 0 < now.Number("used_nano_usd") }), 5*usd)
 			return
 		}
-		page := app.Open("Compute")
+		page := app.OpenSpend()
 		defer page.Close()
 		list := page.Await("the credits and the charge", func(shown Snapshot) bool {
 			if len(shown.List("credit_rows")) == 1 && len(shown.List("charge_rows")) != 0 {
@@ -52,6 +52,15 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 		}
 		bar.requireWhole(bar.Await("the charge in the bar", func(now Snapshot) bool { return 0 < now.Number("used_nano_usd") }), 5*usd)
 	})
+}
+
+// Bot's Compute, scrolled down to its end: the page reads the charges and the credits once they are on the screen.
+func (self *App) OpenSpend() *View {
+	self.t.Helper()
+	page := self.Open("Compute")
+	page.Act("SetActivityShown", true)
+	page.Act("SetCreditsShown", true)
+	return page
 }
 
 // A new account sees its balance once its device is set up, while the app runs.

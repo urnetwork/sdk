@@ -41,7 +41,7 @@ func journeyMailWithTheInternet(t *testing.T, plan Plan) {
 		// the person's no, and then their yes, in both ways to send
 		app.SendRefused(&draft{answers: id, text: "We come at nine."}, false)
 		app.SendApproved(&draft{answers: id, text: "See you at eight."}, false)
-		answer := app.world.awaitArrival(t, address, "See you at eight.")
+		answer := app.AwaitArrival(address, "See you at eight.")
 		if answer.Subject != "Re: "+booking.Subject || len(answer.To) != 1 || answer.To[0] != "bookings@"+shopDomain {
 			t.Fatalf("the shop gets %q for %q", answer.Subject, answer.To)
 		}
@@ -53,7 +53,7 @@ func journeyMailWithTheInternet(t *testing.T, plan Plan) {
 		refused.text = "The old list is in the file."
 		app.SendRefused(&refused, true)
 		app.SendApproved(&list, true)
-		app.world.awaitArrival(t, address, list.text)
+		app.AwaitArrival(address, list.text)
 
 		for _, arrival := range app.world.arrivals(t, address) {
 			if strings.Contains(arrival.Message, "We come at nine.") || strings.Contains(arrival.Message, refused.text) {

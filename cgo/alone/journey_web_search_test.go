@@ -94,7 +94,7 @@ func (self *App) searchCharges(is func(charges []string) bool) {
 		charges = append(charges, fmt.Sprintf("%s %v %v", strings.ToLower(company), count, nanoUsd))
 	}
 	if self.ur != nil {
-		self.awaitUrAsPerson("the charges for the searches as they were", func(shown string) bool {
+		self.awaitUrSpend("the charges for the searches as they were", func(shown string) bool {
 			charges = []string{}
 			view := Snapshot{}
 			// behind the sign-in, on the same screen
@@ -111,7 +111,7 @@ func (self *App) searchCharges(is func(charges []string) bool) {
 		}, "compute", "charges", "--json")
 		return
 	}
-	page := self.Open("Compute")
+	page := self.OpenSpend()
 	defer page.Close()
 	page.Await("the charges for the searches", func(shown Snapshot) bool {
 		charges = []string{}

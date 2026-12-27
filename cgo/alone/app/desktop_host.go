@@ -93,10 +93,10 @@ func closeDesktop(host *sdk.SidecarDesktopHost) error {
 	select {
 	case <-closed:
 	case <-time.After(30 * time.Second):
-		return errors.New("the app's host has not closed")
+		return notEnded("the app's host has not closed")
 	}
 	if !sdk.CloseSidecarInApp(sdk.SidecarInAppCloseMillis) {
-		return errors.New("the app's daemon has not ended")
+		return notEnded("the app's daemon has not ended")
 	}
 	return nil
 }

@@ -74,7 +74,7 @@ func (self *App) acknowledge(id string) {
 	page.openDisclosure(id)
 	detail := page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
 	page.Act("Acknowledge", int64(detail.Number("detail.version")))
-	page.Await("the person's yes", func(page Snapshot) bool { return 0 < page.Number("detail.acknowledged_at_millis") })
+	page.Await("the person's yes", func(page Snapshot) bool { return page.Text("detail.standing_id") == "acknowledged" })
 }
 
 // Approvals: Automatic approvals. A new person is asked every time: the setting stands at automatic, which counts only once they
@@ -226,7 +226,7 @@ func (self *App) hasAcknowledged(id string) bool {
 	defer page.Close()
 	page.openDisclosure(id)
 	detail := page.Await(id, func(page Snapshot) bool { return page.Text("detail.key") != "" })
-	return 0 < detail.Number("detail.acknowledged_at_millis")
+	return detail.Text("detail.standing_id") == "acknowledged"
 }
 
 // Models: where models may run (T49, T62). The person has them stay in Europe, looks at the choice once more, and only Save keeps it.
@@ -534,7 +534,7 @@ func TestJourneyOpensEveryAccountRow(t *testing.T) {
 			}
 			// this network keeps its own storage, so the server shows its money to the person who signs in for it
 			for _, command := range [][]string{{"compute", "spend"}, {"compute", "charges"}, {"compute", "statement", "--month=" + time.Now().UTC().Format("2006-01")}} {
-				if shown, err := app.UrTryAsPerson(nil, command...); err != nil {
+				if shown, err := app.urTryReadingSpend(command...); err != nil {
 					t.Errorf("ur doesn't open ur %s: %v: %s", strings.Join(command, " "), err, shown)
 				}
 			}
@@ -578,7 +578,7 @@ func (self *App) openRows(rows []string, pages map[string]string) {
 				self.openToRead(name).Close()
 				continue
 			}
-			page := self.Open("Compute")
+			page := self.OpenSpend()
 			page.Await(name, func(page Snapshot) bool {
 				return slices.Contains([]string{"content", "empty"}, page.Text("spend_read.state")) && slices.Contains([]string{"content", "empty"}, page.Text("credit_read.state"))
 			})

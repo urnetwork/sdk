@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime/pprof"
 	"strings"
 	"time"
 
@@ -607,8 +608,14 @@ func (self *hostSidecar) close() error {
 	case <-closed:
 		return nil
 	case <-time.After(30 * time.Second):
-		return errors.New("the app's Sidecar has not closed")
+		return notEnded("the app's Sidecar has not closed")
 	}
+}
+
+// Something of the app goes on after its close. What each goroutine waits for goes to the app's log.
+func notEnded(what string) error {
+	pprof.Lookup("goroutine").WriteTo(os.Stderr, 2)
+	return errors.New(what)
 }
 
 func (self *app) standing() any {
