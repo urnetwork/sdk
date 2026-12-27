@@ -6936,6 +6936,8 @@ func (self *DeviceLocal) applyDestination(
 				self.settings.MemoryTargetByteCount,
 				self.settings.LowMemoryProfile,
 			)
+			// the uploads fit what the packet gate lets out (mobile_packet_pressure.go)
+			settings.EgressMaxOutstandingByteCount = self.mobilePacketPressure.maxByteCount()
 			// a developer-menu fraction outlives the window it was set on
 			// (SetLimitedWindowSizeFraction stores it here)
 			if self.limitedWindowSizeFraction != nil {
