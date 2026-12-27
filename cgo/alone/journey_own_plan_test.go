@@ -95,20 +95,16 @@ func TestJourneyKeepsAPlanOnItsDevice(t *testing.T) {
 		app.AwaitOnline()
 		app.requirePlan(true)
 
-		second := app.Second()
-		if second.Name == "browser" {
-			second.requirePlanElsewhere()
-		} else {
-			second.requireNoPlan()
-			second.ConnectPlan(true)
-			second.requirePlan(false)
-		}
+		second := app.Beside(app.colleague())
+		second.SignIn(app)
+		second.SetUp()
+		second.requireNoPlan()
+		second.ConnectPlan(true)
+		second.requirePlan(false)
 		app.SetPlanInBackground(false)
 		app.requirePlan(false)
 		app.DisconnectPlan(true)
 		app.requireNoPlan()
-		if second.Name != "browser" {
-			second.requirePlan(false)
-		}
+		second.requirePlan(false)
 	})
 }
