@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -122,9 +123,9 @@ func TestSidecarBridgeInternetTellsWhatHolds(t *testing.T) {
 		}
 		// an answer that is the same is no other version, so a tap on it counts
 		reads := source.internetReadCount()
-		time.Sleep(defaultSidecarBridgeSettings().InternetRestInterval + time.Second)
-		sidecarViewSettle()
-		if source.internetReadCount() != reads+1 || view.GetSnapshot().Enclave.Version != shown.Version {
+		time.Sleep(10 * defaultSidecarBridgeSettings().InternetRestInterval)
+		synctest.Wait()
+		if asked := source.internetReadCount() - reads; asked < 9 || 11 < asked || view.GetSnapshot().Enclave.Version != shown.Version {
 			t.Fatalf("asked %d times, version %d after %d", source.internetReadCount()-reads, view.GetSnapshot().Enclave.Version, shown.Version)
 		}
 		source.hold("", func(holds *testBridgeHolds) {
