@@ -811,8 +811,10 @@ func TestSidecarTlsSignInOffEndsTheChargesAtApi(t *testing.T) {
 		t.Errorf("recorded ended %v", ended)
 	}
 
-	// a sign-in of another network ends nothing
+	// a sign-in of another network ends nothing. The Sidecar's state event tells the controller of the change, since the
+	// read that the last write asked for may have run before it
 	network.move("00000000-0000-0000-0000-00000000b002")
+	signIn.refreshScope(false)
 	testAwaitTlsSignIn(t, listener.states, func(state *sidecarTlsSignInState) bool { return len(state.Endpoints) == 1 })
 	text, err = signIn.SetSignIn(published.Name, sidecar.TlsPublishAudienceMembers, sidecar.TlsPublishVisitorPaysOff)
 	testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeChargesPending)
