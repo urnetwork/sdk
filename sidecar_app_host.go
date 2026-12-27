@@ -27,9 +27,9 @@
 //	          set up. A paused Sidecar runs the first and the last under a grant of its own; a search, which may take
 //	          minutes, has a small Sidecar without the listeners.
 //	sending   the proof of a mail outside the network is made on this phone (owner decision 1214), and a send that is cut
-//	          starts over the next time. An app that leaves the front while SendingMail stands asks its OS for time, gives
-//	          it with SetWindow(SidecarAppWindowSend) and lets go of it once SendingMail is false. Only the app's own
-//	          Sidecar runs under it, and none opens for it.
+//	          starts over the next time. LeaveForeground tells an app that leaves the front meanwhile to ask its OS for
+//	          time, which it gives with SetWindow(SidecarAppWindowSend) and lets go of once SendingMail is false. Only the
+//	          app's own Sidecar runs under it, and none opens for it (sidecar_app_host_front.go).
 //
 // It isn't a view controller: it has no screen, and it lives as long as the process does.
 
@@ -1196,6 +1196,7 @@ func (self *SidecarAppHost) update(change func()) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	change()
+	self.endSendWindowWithLock()
 	self.endWakesWithLock()
 	self.reconcileWithLock()
 	if self.followWakeAsksWithLock() {

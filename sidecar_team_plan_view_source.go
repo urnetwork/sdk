@@ -303,6 +303,7 @@ func (self *sidecarTeamBillingAnswer) billing() *sidecarTeamBilling {
 
 // See sidecarTeamPlanSource.
 func (self *sidecarTeamPlanApiSource) billing(ctx context.Context) (*sidecarTeamBilling, error) {
+	networkId := self.networkId()
 	body, err := self.api.teamBilling(ctx)
 	if err != nil {
 		return nil, sidecarTeamJoinError(err, SidecarTeamErrorFailed)
@@ -310,6 +311,7 @@ func (self *sidecarTeamPlanApiSource) billing(ctx context.Context) (*sidecarTeam
 	answer := &sidecarTeamBillingAnswer{}
 	if json.Unmarshal(body, answer) == nil {
 		if billing := answer.billing(); billing != nil {
+			self.api.teamPlanRead(networkId, billing.on())
 			return billing, nil
 		}
 	}

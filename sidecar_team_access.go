@@ -415,6 +415,8 @@ type sidecarTeamAccessProposal struct {
 	noDevice bool
 	// an Owner has to sign before this device
 	ownerFirst bool
+	// the members it gives more, by the core: their address has to be confirmed
+	gaining []string
 	// names at its signature what this says it does, "" from an older daemon
 	digest string
 	// of a role that follows a group, or none any more

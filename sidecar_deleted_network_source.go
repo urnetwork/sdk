@@ -112,20 +112,24 @@ func readSidecarUnsavedSessions(ctx context.Context, core *sidecar.Sidecar, remo
 	case core != nil:
 		return sidecarCoreUnsavedSessions(ctx, core)
 	case remote != nil:
-		var unsaved struct {
-			SessionCount  int  `json:"session_count"`
-			UnreadCount   int  `json:"unread_count"`
-			ChangeCount   int  `json:"change_count"`
-			ChangesUnread bool `json:"changes_unread"`
-		}
-		if err := remote.call(ctx, sidecarControlMethodNetworkUnsaved, &sidecarDeletedNetworkParams{Network: networkId}, false, &unsaved); err != nil {
-			return nil, err
-		}
-		return &sidecarUnsavedSessions{
-			sessionCount: unsaved.SessionCount, unreadCount: unsaved.UnreadCount, changeCount: unsaved.ChangeCount, changesUnread: unsaved.ChangesUnread,
-		}, nil
+		return readSidecarDaemonUnsaved(ctx, remote.call, networkId)
 	}
 	return nil, errSidecarNoSidecar
+}
+
+func readSidecarDaemonUnsaved(ctx context.Context, call sidecarEraseCall, networkId string) (*sidecarUnsavedSessions, error) {
+	var unsaved struct {
+		SessionCount  int  `json:"session_count"`
+		UnreadCount   int  `json:"unread_count"`
+		ChangeCount   int  `json:"change_count"`
+		ChangesUnread bool `json:"changes_unread"`
+	}
+	if err := call(ctx, sidecarControlMethodNetworkUnsaved, &sidecarDeletedNetworkParams{Network: networkId}, false, &unsaved); err != nil {
+		return nil, err
+	}
+	return &sidecarUnsavedSessions{
+		sessionCount: unsaved.SessionCount, unreadCount: unsaved.UnreadCount, changeCount: unsaved.ChangeCount, changesUnread: unsaved.ChangesUnread,
+	}, nil
 }
 
 // See sidecarDeletedNetworkSource. A daemon that left something finishes at its own next start, before any network opens,

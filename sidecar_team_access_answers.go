@@ -443,10 +443,13 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			ownRoleId: sidecarTeamAccessIdOf(proposal.RoleId), rightsBefore: proposal.RightsBefore, rightsAfter: proposal.RightsAfter,
 			rightsMoved: sidecarTeamRightsMovedOf(proposal.People), follows: proposal.Follows, followGroup: sidecar.DirectoryGroupShown(proposal.FollowGroup),
 		}
+		for i := range proposal.Gaining {
+			made.gaining = append(made.gaining, sidecarTeamAccessIdOf(&proposal.Gaining[i]))
+		}
 		if enclave := proposal.Enclave; enclave != nil {
 			made.enclaveEndsMillis, made.enclaveKeySha256 = enclave.NotAfterMs, enclave.IdentityKeySha256
-		} else if made.change == SidecarTeamChangeEnclaveAdmit {
-			// one of which nothing is known is signed by nobody
+		}
+		if !made.saysWhom() {
 			made.shown = false
 		}
 		for _, signer := range proposal.Signers {
@@ -538,4 +541,17 @@ func sidecarTeamRolesOnError(err error) error {
 		return &sidecarTeamError{code: SidecarTeamErrorRole}
 	}
 	return sidecarTeamRulesError(err)
+}
+
+// Whether everything that its signature stands for can be said of the change. A recovery
+// code without its owner, and a cloud computer without its owner, its end or its key, are
+// signed by nobody.
+func (self *sidecarTeamAccessProposal) saysWhom() bool {
+	switch self.change {
+	case SidecarTeamChangeRecoveryCode:
+		return self.memberId != ""
+	case SidecarTeamChangeEnclaveAdmit:
+		return self.memberId != "" && self.enclaveEndsMillis != 0 && self.enclaveKeySha256 != ""
+	}
+	return true
 }

@@ -125,17 +125,25 @@ type sidecarDeletionPerson struct {
 	clientId sidecar.Id
 	// a member's sign-in to the team that was deleted
 	team bool
-	// their sign-in, which only ur daemon gets. A secret: it goes into no log, error or file
+	// their sign-in, which only ur daemon gets, "" where the app was started anew since. A secret: it goes into no log,
+	// error or file
 	byJwt string
 }
 
 func sidecarDeletionPersonOf(api *Api, networkId string) sidecarDeletionPerson {
+	if api == nil {
+		return sidecarDeletionPerson{}
+	}
+	return sidecarDeletionPersonIn(api.GetByJwt(), networkId)
+}
+
+// The person of the sign-in byJwt.
+func sidecarDeletionPersonIn(byJwt string, networkId string) sidecarDeletionPerson {
 	person := sidecarDeletionPerson{}
 	deletedNetworkId, err := sidecar.ParseId(networkId)
-	if api == nil || err != nil {
+	if err != nil {
 		return person
 	}
-	byJwt := api.GetByJwt()
 	claims, ok := unverifiedCredentialClaims(byJwt)
 	if !ok {
 		return person
@@ -199,18 +207,11 @@ func eraseSidecarCoreNetwork(ctx context.Context, core *sidecar.Sidecar, person 
 
 func eraseSidecarDaemonNetwork(ctx context.Context, call sidecarEraseCall, person sidecarDeletionPerson) error {
 	networkId := person.networkId.String()
-	status := &sidecarControlStatus{}
-	if err := call(ctx, sidecarControlMethodStatus, nil, false, status); err != nil {
+	enrollment, err := person.enrollment(ctx, call)
+	if err != nil {
 		return err
 	}
-	for _, network := range status.Networks {
-		if network.NetworkId == nil || network.NetworkId.String() != networkId {
-			continue
-		}
-		enrollment := &sidecar.SidecarEnrollment{}
-		if err := call(ctx, sidecarControlMethodEnrollment, &sidecarControlNetworkParams{Network: networkId}, false, enrollment); err != nil {
-			return err
-		}
+	if enrollment != nil {
 		if !person.owns(enrollment) {
 			return errSidecarErasesOther
 		}
@@ -223,10 +224,30 @@ func eraseSidecarDaemonNetwork(ctx context.Context, call sidecarEraseCall, perso
 	return person.callErase(ctx, call, sidecarControlMethodNetworkEraseUnenrolled, &sidecarEraseUnenrolledParams{DeletedNetworkId: networkId, ByJwt: person.byJwt})
 }
 
+// The sidecar that ur daemon has in the person's network, whoever's it is, nil for none.
+func (self *sidecarDeletionPerson) enrollment(ctx context.Context, call sidecarEraseCall) (*sidecar.SidecarEnrollment, error) {
+	networkId := self.networkId.String()
+	status := &sidecarControlStatus{}
+	if err := call(ctx, sidecarControlMethodStatus, nil, false, status); err != nil {
+		return nil, err
+	}
+	for _, network := range status.Networks {
+		if network.NetworkId == nil || network.NetworkId.String() != networkId {
+			continue
+		}
+		enrollment := &sidecar.SidecarEnrollment{}
+		if err := call(ctx, sidecarControlMethodEnrollment, &sidecarControlNetworkParams{Network: networkId}, false, enrollment); err != nil {
+			return nil, err
+		}
+		return enrollment, nil
+	}
+	return nil, nil
+}
+
 // The confirmed call with the person's sign-in in params, which no refusal repeats.
 func (self *sidecarDeletionPerson) callErase(ctx context.Context, call sidecarEraseCall, method string, params any) error {
 	err := call(ctx, method, params, true, nil)
-	if err != nil && strings.Contains(err.Error(), self.byJwt) {
+	if err != nil && self.byJwt != "" && strings.Contains(err.Error(), self.byJwt) {
 		return errSidecarEraseRefused
 	}
 	return err

@@ -146,7 +146,8 @@ func TestSidecarLostKeysOffersStartingNewWhereSomebodyCanLetItIn(t *testing.T) {
 				view.StartNew()
 				view.SetOffline(false)
 				snapshot := view.shown()
-				if snapshot.AdmitterId != test.admitterId || snapshot.CanStartNew != test.canStartNew || snapshot.CodeWaitSeconds != test.waitSeconds || source.started != 0 {
+				if snapshot.AdmitterId != test.admitterId || snapshot.CanStartNew != test.canStartNew || snapshot.CodeWaitSeconds != test.waitSeconds || source.started != 0 ||
+					snapshot.OffersStartNew != (test.admitterId != SidecarLostKeysAdmitterNobody) {
 					t.Fatalf("shows %s", sidecarTestJson(t, snapshot))
 				}
 				view.Close()
