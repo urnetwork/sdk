@@ -470,6 +470,7 @@ func (self *SidecarTakeoutViewController) GetSnapshot() *SidecarTakeoutSnapshot 
 	state, version, _ := self.since(0)
 	snapshot := &SidecarTakeoutSnapshot{
 		Version: version, Read: state.read.snapshot(), StateId: state.stateId(), Parts: NewSidecarTakeoutPartList(), Left: NewSidecarTakeoutLeftList(),
+		Missing:   NewSidecarTakeoutMissingList(),
 		CanLogins: state.canLogins(), Logins: state.logins, Place: state.place, PlaceName: sidecarShownName(state.placeName), ReadingPlace: state.readingPlace,
 		FreeByteCount: -1, HasRoom: true, PartByteCount: state.host.partByteCount, AsksDeviceUnlock: state.host.appUnlocks && !state.cannotUnlock,
 		CanBegin: state.canBegin(), CanGoOn: state.canGoOn(), CanCancel: state.canCancel(), ActId: state.actId, ErrorId: state.errorId,
@@ -490,6 +491,12 @@ func (self *SidecarTakeoutViewController) GetSnapshot() *SidecarTakeoutSnapshot 
 	return snapshot
 }
 
+func (self *SidecarTakeoutSnapshot) miss(missing *sidecar.TakeoutMissing) {
+	self.Missing.Add(&SidecarTakeoutMissing{
+		PartId: string(missing.PartKind), Name: sidecarShownName(missing.Name), Count: missing.Count, ByteCount: missing.ByteCount,
+	})
+}
+
 // Adds what the standing says.
 func (self *sidecarTakeoutState) show(snapshot *SidecarTakeoutSnapshot) {
 	standing, hasLogins := self.standing, self.hasLogins()
@@ -501,7 +508,7 @@ func (self *sidecarTakeoutState) show(snapshot *SidecarTakeoutSnapshot) {
 		if part.Count == 0 && part.ByteCount == 0 || part.Kind == sidecar.TakeoutPartLogins && !hasLogins {
 			continue
 		}
-		snapshot.Parts.Add(&SidecarTakeoutPart{PartId: string(part.Kind), Count: part.Count, ByteCount: part.ByteCount, About: part.About, Done: part.Done})
+		snapshot.Parts.Add(&SidecarTakeoutPart{PartId: string(part.Kind), Count: part.Count, ByteCount: part.ByteCount, About: part.About, Done: part.Done, Unread: part.Unread})
 		snapshot.ByteCount += part.ByteCount
 		snapshot.About = snapshot.About || part.About
 	}
@@ -509,6 +516,15 @@ func (self *sidecarTakeoutState) show(snapshot *SidecarTakeoutSnapshot) {
 		if left.Kind != sidecar.TakeoutLeftLogins || !hasLogins {
 			snapshot.Left.Add(&SidecarTakeoutLeft{LeftId: string(left.Kind), Count: left.Count})
 		}
+	}
+	if standing.Finished == nil {
+		for _, missing := range standing.Missing {
+			// they are counted for a copy without them too
+			if missing.PartKind != sidecar.TakeoutPartLogins || hasLogins {
+				snapshot.miss(missing)
+			}
+		}
+		snapshot.MissingCount = int64(snapshot.Missing.Len())
 	}
 	if copy := standing.Copy; copy != nil {
 		snapshot.RunningPartId, snapshot.DoneByteCount, snapshot.TotalByteCount = string(copy.PartKind), copy.DoneByteCount, copy.TotalByteCount
@@ -529,6 +545,10 @@ func (self *sidecarTakeoutState) show(snapshot *SidecarTakeoutSnapshot) {
 			PlaceName: sidecarShownName(finished.PlaceName), Folder: finished.Path, ByteCount: finished.ByteCount, FileCount: finished.FileCount,
 			UnreadCount: finished.UnreadCount, AtMillis: finished.EndedMillis,
 		}
+		for _, missing := range finished.Missing {
+			snapshot.miss(missing)
+		}
+		snapshot.MissingCount = max(finished.MissingCount, int64(len(finished.Missing)))
 	}
 	if snapshot.ErrorId == SidecarTakeoutErrorNone && slices.Contains([]string{SidecarTakeoutStateIdle, SidecarTakeoutStateStopped}, snapshot.StateId) {
 		snapshot.ErrorId = sidecarTakeoutErrorOfProblem(standing.Problem)
