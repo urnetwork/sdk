@@ -23,9 +23,9 @@ import (
 // purpose with the measurement in the commit.
 var iosExtensionInitByteBudgets = map[string]int64{
 	// 20,280 to 20,296 bytes; 413,760 before
-	"github.com/urnetwork/sdk": 21 * 1024,
+	"github.com/urnetwork/sdk/v2026": 21 * 1024,
 	// 31,528 to 32,032 bytes; 155,520 before
-	"github.com/urnetwork/connect": 33 * 1024,
+	"github.com/urnetwork/connect/v2026": 33 * 1024,
 }
 
 // The budget of all the urnetwork packages' inits together, the two above
