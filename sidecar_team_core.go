@@ -279,8 +279,9 @@ type sidecarControlMemberRemovalsOwed struct {
 // admin.auth_keys.names' reply, as DaemonAuthKeyNamesReply names it.
 type sidecarControlAuthKeyNamesReply struct {
 	Names []*struct {
-		AuthKeyId *Id    `json:"auth_key_id"`
-		Name      string `json:"name"`
+		AuthKeyId    *Id    `json:"auth_key_id"`
+		Name         string `json:"name"`
+		DelegationId string `json:"delegation_id"`
 	} `json:"names"`
 }
 
@@ -288,6 +289,8 @@ type sidecarControlAuthKeyNamesReply struct {
 type sidecarControlAuthKeyNameParams struct {
 	AuthKeyId *Id    `json:"auth_key_id"`
 	Name      string `json:"name,omitempty"`
+	// a pre-approved key's Delegation, in hex
+	DelegationId string `json:"delegation_id,omitempty"`
 	// followedNetwork's
 	Network string `json:"network,omitempty"`
 }
@@ -348,8 +351,12 @@ type sidecarControlMemberRevokePlanReply struct {
 }
 
 // See sidecarTeamCore: the names of the head this device last verified.
-func (self *sidecarTeamLocalCore) authKeyNames(ctx context.Context) map[sidecar.Id]string {
-	names, _ := self.local.AuthKeyNames()
+func (self *sidecarTeamLocalCore) authKeyNames(ctx context.Context) map[sidecar.Id]sidecarTeamKeyNamed {
+	named, _ := self.local.AuthKeysNamed()
+	names := map[sidecar.Id]sidecarTeamKeyNamed{}
+	for authKeyId, key := range named {
+		names[authKeyId] = sidecarTeamKeyNamed{name: key.Name, delegationId: key.DelegationId}
+	}
 	return names
 }
 
@@ -359,12 +366,12 @@ func (self *sidecarTeamLocalCore) authKeyNameRefusal(ctx context.Context) error 
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamLocalCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
-	return self.local.SetAuthKeyName(ctx, authKeyId, name, sidecar.SidecarActConfirmed)
+func (self *sidecarTeamLocalCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, delegationId []byte, name string) error {
+	return self.local.SetPreApprovedAuthKeyName(ctx, authKeyId, delegationId, name, sidecar.SidecarActConfirmed)
 }
 
 // See sidecarTeamCore: at the newest state this device verified.
-func (self *sidecarTeamLocalCore) preApprovalRefusal(tagIds []sidecar.Id) error {
+func (self *sidecarTeamLocalCore) preApprovalRefusal(ctx context.Context, tagIds []sidecar.Id) error {
 	return self.local.PreApprovalRefusal(tagIds)
 }
 
@@ -383,7 +390,7 @@ func (self *sidecarTeamLocalCore) preApproveAuthKey(ctx context.Context, args *s
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamLocalCore) preApprovals() []*sidecar.DelegationState {
+func (self *sidecarTeamLocalCore) preApprovals(ctx context.Context) []*sidecar.DelegationState {
 	states, err := self.local.DelegationStates()
 	if err != nil {
 		return nil
@@ -595,7 +602,7 @@ func sidecarTeamRemoteMemberErr(err error) error {
 }
 
 // See sidecarTeamCore: the names of the head the daemon's device last verified.
-func (self *sidecarTeamRemoteCore) authKeyNames(ctx context.Context) map[sidecar.Id]string {
+func (self *sidecarTeamRemoteCore) authKeyNames(ctx context.Context) map[sidecar.Id]sidecarTeamKeyNamed {
 	names, _ := self.readAuthKeyNames(ctx)
 	return names
 }
@@ -607,7 +614,7 @@ func (self *sidecarTeamRemoteCore) authKeyNameRefusal(ctx context.Context) error
 }
 
 // The daemon's list of the names: errSidecarTeamAuthKeyNames from one that has none.
-func (self *sidecarTeamRemoteCore) readAuthKeyNames(ctx context.Context) (map[sidecar.Id]string, error) {
+func (self *sidecarTeamRemoteCore) readAuthKeyNames(ctx context.Context) (map[sidecar.Id]sidecarTeamKeyNamed, error) {
 	reply := &sidecarControlAuthKeyNamesReply{}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminAuthKeyNames, self.networkParams(), false, reply); err != nil {
 		var refusal *sidecarControlError
@@ -616,34 +623,20 @@ func (self *sidecarTeamRemoteCore) readAuthKeyNames(ctx context.Context) (map[si
 		}
 		return nil, err
 	}
-	names := map[sidecar.Id]string{}
+	names := map[sidecar.Id]sidecarTeamKeyNamed{}
 	for _, named := range reply.Names {
 		if named != nil && named.AuthKeyId != nil {
-			names[sidecar.Id(named.AuthKeyId.id)] = named.Name
+			delegationId, _ := hex.DecodeString(named.DelegationId)
+			names[sidecar.Id(named.AuthKeyId.id)] = sidecarTeamKeyNamed{name: named.Name, delegationId: delegationId}
 		}
 	}
 	return names, nil
 }
 
 // See sidecarTeamCore: the Confirm method, sent confirmed, the person having confirmed it in the app's UI.
-func (self *sidecarTeamRemoteCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
-	params := &sidecarControlAuthKeyNameParams{AuthKeyId: newId([16]byte(authKeyId)), Name: name, Network: self.followedNetwork()}
+func (self *sidecarTeamRemoteCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, delegationId []byte, name string) error {
+	params := &sidecarControlAuthKeyNameParams{AuthKeyId: newId([16]byte(authKeyId)), Name: name, DelegationId: hex.EncodeToString(delegationId), Network: self.followedNetwork()}
 	return sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodAdminAuthKeyName, params, nil)
-}
-
-// See sidecarTeamCore.
-func (self *sidecarTeamRemoteCore) preApprovalRefusal(tagIds []sidecar.Id) error {
-	return errSidecarTeamPreApproval
-}
-
-// See sidecarTeamCore.
-func (self *sidecarTeamRemoteCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, []byte, error) {
-	return "", nil, errSidecarTeamPreApproval
-}
-
-// See sidecarTeamCore: ur daemon answers no verified config here.
-func (self *sidecarTeamRemoteCore) preApprovals() []*sidecar.DelegationState {
-	return nil
 }
 
 // See sidecarTeamCore: the Confirm method of ur admin delegations revoke, sent confirmed, as signMemberRevoke's is.

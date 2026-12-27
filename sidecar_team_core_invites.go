@@ -169,6 +169,7 @@ type sidecarControlMembersJoinStateReply struct {
 	LetIn        bool   `json:"let_in"`
 	Waits        bool   `json:"waits"`
 	SafetyNumber string `json:"safety_number,omitempty"`
+	KeyRefused   bool   `json:"key_refused,omitempty"`
 }
 
 // The pairing's network, as a members method's network argument.
@@ -233,7 +234,7 @@ func (self *sidecarTeamRemoteCore) joinState(ctx context.Context) (*sidecar.Side
 	if err := self.callMembers(ctx, sidecarControlMethodMembersJoinState, &sidecarControlMembersParams{Network: self.network()}, false, reply); err != nil {
 		return nil, err
 	}
-	return &sidecar.SidecarJoinState{LetIn: reply.LetIn, Waits: reply.Waits, SafetyNumber: reply.SafetyNumber}, nil
+	return &sidecar.SidecarJoinState{LetIn: reply.LetIn, Waits: reply.Waits, SafetyNumber: reply.SafetyNumber, KeyRefused: reply.KeyRefused}, nil
 }
 
 // devices.refuse's params, and its reply: no Refusal is a device that was refused.

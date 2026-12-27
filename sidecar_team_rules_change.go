@@ -31,6 +31,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -128,6 +129,9 @@ const (
 	SidecarTeamRulesWarnEveryone = "everyone"
 	// people may ask, and Parts, who would approve, are nobody
 	SidecarTeamRulesWarnApprover = "nobody_approves"
+	// Subjects get a role that follows a group at the sign-in provider, which Parts names:
+	// whoever of them has left the group loses the role again within minutes
+	SidecarTeamRulesWarnFollows = "follows_group"
 )
 
 // Why a change can't be saved here (SidecarTeamRulesChange.ErrorId), beside
@@ -582,27 +586,33 @@ func (self *sidecarTeamAccessBook) leftOut(record sidecarTeamLeftOut) *SidecarTe
 // What the change does to addresses, nil for nothing. An own role is named as the
 // change has it, else as the policy in force does.
 func (self *sidecarTeamRulesChangeState) drawAddresses(book *sidecarTeamAccessBook) *SidecarTeamAddressMoves {
-	addresses := self.plan.addresses
-	if addresses == nil {
-		return nil
-	}
 	names := map[string]string{}
-	for _, role := range book.sidecarTeamAccess.ownRoles {
-		names[role.id] = role.name
-	}
 	for _, edit := range self.edits {
 		if edit.own != nil && edit.own.name != "" {
 			names[edit.own.id] = edit.own.name
 		}
 	}
+	return book.addressMoves(self.plan.addresses, names)
+}
+
+// changed has the names that a change gives own roles, by their ids.
+func (self *sidecarTeamAccessBook) addressMoves(addresses *sidecarTeamAddressMoves, changed map[string]string) *SidecarTeamAddressMoves {
+	if addresses == nil {
+		return nil
+	}
+	names := map[string]string{}
+	for _, role := range self.sidecarTeamAccess.ownRoles {
+		names[role.id] = role.name
+	}
+	maps.Copy(names, changed)
 	shown := &SidecarTeamAddressMoves{
 		StateId: addresses.stateId, MoreUpdates: addresses.moreUpdates || sidecarTeamRulesSubjectCount < len(addresses.updateIds),
 		Moves: &SidecarTeamAddressMoveList{}, MoveCount: int64(addresses.moveCount),
 	}
-	shown.Updates, _ = book.subjects(nil, addresses.updateIds)
+	shown.Updates, _ = self.subjects(nil, addresses.updateIds)
 	for _, move := range addresses.moves {
 		shown.Moves.Add(&SidecarTeamAddressMove{
-			Device: book.subject("", move.deviceId), Address: move.address, RoleId: move.builtIn, Role: sidecarViewLine(names[move.roleId]),
+			Device: self.subject("", move.deviceId), Address: move.address, RoleId: move.builtIn, Role: sidecarViewLine(names[move.roleId]),
 			Range: move.addressRange, Waits: move.waits,
 		})
 	}
