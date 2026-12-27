@@ -220,6 +220,61 @@ func TestSidecarApprovalsSourceShowsWhatADeviceSays(t *testing.T) {
 	connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeDone)
 }
 
+// Approving an invited person's first device lets the person in too: by the invite this device keeps, and never by what the
+// request says. All of that is part of what is approved.
+func TestSidecarApprovalsSourceSaysWhomAnAdmissionLetsIn(t *testing.T) {
+	item := testApprovalRequest("")
+	item.Kind = SidecarApprovalKindAdmission
+	item.SafetyNumber = strings.Repeat("0123456789", 6)
+	item.source = sidecarApprovalSourceAuthority
+	// what the request says of whose device it is makes nobody an invited person
+	item.ClaimedMemberEmail = "priya@team-test.example"
+	source, backend := testApprovalsCoreSource(t, item)
+	read := func() *sidecarApprovalCard {
+		t.Helper()
+		cards, err := source.pending(context.Background())
+		if err != nil || len(cards) != 1 {
+			t.Fatalf("read %v, %v", cards, err)
+		}
+		return cards[0]
+	}
+	if detail := read().detail; detail.Invited || detail.InvitedEmail != "" || detail.GivesRoleId != "" || detail.InTeam {
+		t.Fatalf("a claimed address is shown as an invited one: %+v", detail)
+	}
+
+	with := func(email string, role string, stands bool) *SidecarApprovalItem {
+		invited := *item
+		invited.Invite = &SidecarApprovalInvite{Email: email, Role: SidecarTeamRoleAdmin, AdmitRole: role, MemberStands: stands}
+		return &invited
+	}
+	invited := with("priya\u202e@team-test.example", SidecarTeamRoleMember, false)
+	backend.set(invited)
+	shown := read()
+	if detail := shown.detail; !detail.Invited || detail.InvitedEmail != "priya@team-test.example" || detail.GivesRoleId != SidecarTeamRoleMember || detail.InTeam {
+		t.Fatalf("the invited person: %+v", detail)
+	}
+
+	// another person, another role, or one who is in the Team by now: nothing of what was shown is approved
+	for _, changed := range []*SidecarApprovalItem{
+		item, with("other@team-test.example", SidecarTeamRoleMember, false), with("priya@team-test.example", SidecarTeamRoleItAdmin, false),
+		with("priya\u202e@team-test.example", SidecarTeamRoleMember, true),
+	} {
+		backend.set(changed)
+		answer, err := source.decide(context.Background(), shown, SidecarDecisionApprove, nil)
+		connect.AssertEqual(t, err, nil)
+		connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeChanged)
+		connect.AssertEqual(t, len(backend.decided), 0)
+		state := &sidecarApprovalsViewState{}
+		state.show(shown)
+		state.setCards(map[string]*sidecarApprovalCard{shown.row.Key: read()})
+		connect.AssertEqual(t, state.closedId, SidecarApprovalsClosedChanged)
+	}
+	backend.set(invited)
+	answer, err := source.decide(context.Background(), shown, SidecarDecisionApprove, nil)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeDone)
+}
+
 func TestSidecarApprovalsSourceSelectsEvents(t *testing.T) {
 	item := testApprovalRequest("")
 	item.Action = "calendar_write"

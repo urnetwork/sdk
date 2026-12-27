@@ -111,10 +111,12 @@ func (self *sidecarApprovalsPageSource) pending(ctx context.Context) ([]*sidecar
 		card.row = card.detail.row()
 		cards = append(cards, card)
 	}
-	claims := core.AdmissionClaims(ctx, items)
+	claims, signsOut := core.AdmissionClaims(ctx, items), core.AdmissionSignsOut(ctx, items)
 	for _, item := range items {
 		if item != nil {
-			add(sidecarPendingPageAuthorityCard(item, names, claims[item.ApprovalId]))
+			card := sidecarPendingPageAuthorityCard(item, names, claims[item.ApprovalId])
+			card.detail.addSignsOut(signsOut[item.ApprovalId], names)
+			add(card)
 		}
 	}
 	for _, request := range requests {
@@ -166,6 +168,9 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 	if invite := item.Invite; invite != nil && detail.ClaimedMemberEmail == "" {
 		// the person this browser invited, by its own record: the device proved that it has their invite
 		detail.ClaimedMemberEmail = invite.Email
+	}
+	if invite := item.Invite; invite != nil {
+		detail.setInvited(invite.Email, sidecarMailRoleWord(invite.AdmitRole), invite.MemberStands)
 	}
 	detail.AtMillis = item.RaisedAt.UnixMilli()
 	detail.SafetyNumber = sidecarSafetyNumberLines(item.SafetyNumber)

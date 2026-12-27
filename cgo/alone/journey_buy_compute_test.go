@@ -239,7 +239,7 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 		case "ur":
 			app.BuyCompute("", 10)
 			bar.requireStays(10 * usd)
-			lot := lotPattern.FindStringSubmatch(app.Ur("compute", "statement", "--month="+time.Now().UTC().Format("2006-01")))
+			lot := lotPattern.FindStringSubmatch(app.UrAsPerson(nil, "compute", "statement", "--month="+time.Now().UTC().Format("2006-01")))
 			if lot == nil {
 				t.Fatal("ur names no credits to give back")
 			}
@@ -247,9 +247,11 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 				t.Errorf("ur gives money back that its person wants to keep: %s", shown)
 			}
 			app.requireCharged(1, 1000)
-			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "compute", "refund", lot[1])
+			// a yes, and the person's own sign-in: the server gives nothing back to a computer that a key added
+			refund := append([]typed{urYes}, app.personSigningIn()...)
+			app.UrAnswering(refund, "compute", "refund", lot[1])
 			bar.Await("the balance without the money that came back", func(now Snapshot) bool { return now.Number("available_nano_usd") == 0 })
-			if shown, err := app.ur.enter(t.Context(), []typed{{prompt: "[y/N] ", answer: "y", optional: true}}, "compute", "refund", lot[1]); err == nil {
+			if shown, err := app.ur.enter(t.Context(), refund, "compute", "refund", lot[1]); err == nil {
 				t.Errorf("ur gives the same money back twice: %s", shown)
 			}
 			if taken := app.Charged(); taken.Count != 1 || taken.Refunded != 1000 {

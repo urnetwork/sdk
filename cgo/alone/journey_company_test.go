@@ -25,7 +25,7 @@ func TestJourneySignsInThroughTheCompany(t *testing.T) {
 		owner.StartCompany(domain)
 
 		app.signUpAt(domain)
-		app.GetIn()
+		app.AwaitShell(true)
 		name, _, _ := strings.Cut(app.Address, "@")
 		app.world.hire(t, name, app.Address)
 		// ur has no sign-in yet: it comes with a network
@@ -182,7 +182,7 @@ func TestJourneyLetsSomebodyBackIn(t *testing.T) {
 		of := app.StartCompany(domain)
 		member := app.Beside(app.colleague())
 		member.signUpAt(domain)
-		member.GetIn()
+		member.AwaitShell(true)
 		member.Join(app.Invite(member.Address, "member"), app)
 		app.LetIn(member, member.AwaitWaiting())
 		member.AwaitOnline()

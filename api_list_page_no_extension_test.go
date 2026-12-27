@@ -160,51 +160,49 @@ func TestAccountPointsViewControllerSaysThePointsAreTooLong(t *testing.T) {
 	connect.AssertEqual(t, snapshot.Net, AccountPointsSumsOf(list).Net+NanoPointsToPoints(server.points[len(server.points)-1].PointValue))
 }
 
-// Devices past the walk's byte cap: the manage devices list says the list is
-// too long, and lists none.
-func TestManageDevicesSaysTheDevicesAreTooLong(t *testing.T) {
-	server := &testingListPageServer{devices: testingListPageDevices(2*networkClientsPageLimit + 50)}
-	api := newTestingManageDevicesApi(t, testingManageDevicesNetworkJwt)
+// The devices page and the network menu read a page of a list that is past the
+// walk's byte cap, whatever the network's size: neither is refused.
+func TestDevicesPageAndMenuHaveNoByteCap(t *testing.T) {
+	devices := testingListPageDevices(2*networkClientsPageLimit + 50)
+	this := devices[len(devices)-1].ClientId
+	server := &testingManageDevicesServer{devices: devices}
+	for i, device := range devices {
+		device.AuthTime = NewTimeUnixMilli(int64(1_000_000 - i))
+		if device.Connections == nil {
+			device.Connections = NewNetworkClientConnectionList()
+		}
+	}
+	api := newTestingNetworkMenuApi(t, this, testingNetworkMenuNetworkJwt)
 	server.install(t, api)
-	// less than the first page
 	api.listPageSettings.RetainedByteMaxCount = 1
-	this := server.devices[len(server.devices)-1].ClientId
-	device := &testingManageDevicesDevice{api: api, clientId: this, retries: make(chan struct{}, 8)}
-	vc := newManageDevicesViewControllerWithDevice(t.Context(), device, defaultManageDevicesSettings())
+	vc := newManageDevicesViewControllerWithDevice(
+		t.Context(),
+		&testingManageDevicesDevice{api: api, clientId: this, retries: make(chan struct{}, 8)},
+		defaultManageDevicesSettings(),
+	)
 	defer vc.Close()
 	listener := newTestingManageDevicesListener()
 	defer vc.AddManageDevicesListener(listener).Close()
-
 	vc.Start()
-	snapshot := listener.until(t, "the load never failed", func(s *ManageDevicesSnapshot) bool { return !s.Loading && s.ErrorId != "" })
-	connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorListTooLong)
-	connect.AssertEqual(t, snapshot.Loaded, false)
-	connect.AssertEqual(t, snapshot.Devices.Len(), 0)
-	paths, _ := server.requests()
-	connect.AssertEqual(t, paths, []string{"/network/clients"})
-}
+	snapshot := listener.until(t, "the list never loaded", func(s *ManageDevicesSnapshot) bool { return !s.Loading })
+	connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorNone)
+	connect.AssertEqual(t, *snapshot.Devices.Get(0).ClientId, *this)
+	connect.AssertEqual(t, snapshot.TotalCount, len(devices))
 
-// Devices past the walk's byte cap: the network menu says the list is too
-// long, and shows no device.
-func TestNetworkMenuSaysTheDevicesAreTooLong(t *testing.T) {
-	devices := testingListPageDevices(2*networkClientsPageLimit + 50)
-	server := &testingListPageServer{devices: devices}
-	this := devices[len(devices)-1].ClientId
-	api := newTestingNetworkMenuApi(t, this, testingNetworkMenuNetworkJwt)
-	server.install(t, api)
-	// less than the first page
-	api.listPageSettings.RetainedByteMaxCount = 1
 	menu := newTestingNetworkMenu(t, api, nil)
-
 	menu.vc.MenuOpened()
 	menu.read(t)
-	snapshot := menu.vc.GetSnapshot()
-	connect.AssertEqual(t, snapshot.ErrorId, NetworkMenuErrorListTooLong)
-	connect.AssertEqual(t, snapshot.Loaded, false)
-	connect.AssertEqual(t, snapshot.ThisDevice == nil, true)
-	connect.AssertEqual(t, snapshot.Peers.Len(), 0)
-	paths, _ := server.requests()
-	connect.AssertEqual(t, paths, []string{"/network/clients"})
+	menuSnapshot := menu.vc.GetSnapshot()
+	connect.AssertEqual(t, menuSnapshot.ErrorId, NetworkMenuErrorNone)
+	connect.AssertEqual(t, *menuSnapshot.ThisDevice.ClientId, *this)
+	connect.AssertEqual(t, menuSnapshot.Peers.Len()+menuSnapshot.PeerOverflowCount, len(devices)-1)
+	online := 0
+	for _, device := range devices[:len(devices)-1] {
+		if 0 < device.Connections.Len() {
+			online += 1
+		}
+	}
+	connect.AssertEqual(t, menuSnapshot.OnlinePeerCount, online)
 }
 
 // testingListPagePoints (api_list_page_test.go) names the events of its points

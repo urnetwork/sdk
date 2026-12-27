@@ -554,7 +554,7 @@ func (self *sidecarMailCoreBackend) sendResult(ctx context.Context, sendId sidec
 // app, so no run and no agent (§16.6's spend step 1).
 func sidecarMailSendArgsOf(draft *SidecarDraft) *sidecar.MailSendArgs {
 	args := &sidecar.MailSendArgs{
-		From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject, DraftId: draft.filesId(), Files: draft.files,
+		From: draft.From, Category: draft.category, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject, DraftId: draft.filesId(), Files: draft.files,
 	}
 	if draft.To != nil {
 		args.To = draft.To.getAll()
@@ -584,6 +584,7 @@ const (
 type sidecarControlMailDraftParams struct {
 	Network      string   `json:"network,omitempty"`
 	From         string   `json:"from"`
+	Category     bool     `json:"category,omitempty"`
 	To           []string `json:"to,omitempty"`
 	Cc           []string `json:"cc,omitempty"`
 	Bcc          []string `json:"bcc,omitempty"`
@@ -599,7 +600,7 @@ type sidecarControlMailDraftParams struct {
 
 // The params of draft on network.
 func sidecarControlMailDraftOf(network string, draft *SidecarDraft) *sidecarControlMailDraftParams {
-	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject}
+	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Category: draft.category, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject}
 	if draftId := draft.filesId(); 0 < len(draft.files) {
 		params.DraftId, params.Files = &draftId, draft.files
 	}

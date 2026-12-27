@@ -60,7 +60,8 @@ const (
 	SidecarModelSearchEngineTeamOff = "team_off"
 	// it isn't offered at this time
 	SidecarModelSearchEngineNotOffered = "not_offered"
-	// its privacy tier is off, by the person or the team, so no search goes to it
+	// its privacy tier, the row's TierId, is off, by the person or the team, so no
+	// search goes to it: models_search_engine_tier_off with that tier's name
 	SidecarModelSearchEngineTierOff = "tier_off"
 )
 
@@ -413,12 +414,18 @@ func (self *sidecarModelSettingsState) searchEngines(rules *sidecar.InferModelsS
 	rows := []*SidecarModelSearchEngineRow{{Id: SidecarModelSearchEngineAuto}}
 	for _, engine := range engines {
 		row := &SidecarModelSearchEngineRow{Id: engine, Name: sidecarShownText(sidecarModelProviderName(engine)), UsdPerSearch: prices[engine], TierId: tierIds[engine]}
-		switch _, offered := prices[engine]; {
+		_, offered := prices[engine]
+		tier, off := rules.SearchEnginesOff[engine]
+		if off {
+			// the tier whose switch it is, also where no price was read
+			row.TierId = sidecarModelTierIdOf(tier)
+		}
+		switch {
 		case rules.NetworkSearchEngines != nil && !slices.Contains(rules.NetworkSearchEngines, engine):
 			row.StateId = SidecarModelSearchEngineTeamOff
 		case self.catalog != nil && !offered:
 			row.StateId = SidecarModelSearchEngineNotOffered
-		case slices.Contains(rules.SearchEnginesOff, engine):
+		case off:
 			row.StateId = SidecarModelSearchEngineTierOff
 		}
 		rows = append(rows, row)

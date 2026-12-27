@@ -157,7 +157,8 @@ func (self *computerSession) Close() {
 func (self *App) openComputerToTheInternet(name string) {
 	self.t.Helper()
 	if self.ur == nil {
-		self.t.Errorf("%s has no way to let a cloud computer reach the internet by itself, or to end that: sdk SidecarEnclaves has no call for it (sidecar_enclaves.go), and no page does. Only ur has (ur enclave egress)", self.Name)
+		// the sdk has the call for each app but ur.io's page (sidecar_enclaves_egress.go, EgressPlan and Egress)
+		self.t.Errorf("no screen of %s's lets a cloud computer reach the internet by itself, or ends that: only the words of its request are there. ur has it (ur enclave egress)", self.Name)
 		return
 	}
 	for _, decision := range []string{no, yes} {

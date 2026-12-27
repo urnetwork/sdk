@@ -43,9 +43,10 @@ const (
 	SidecarMailComposeStateGone = "gone"
 	// the person has no address to write from
 	SidecarMailComposeStateNoAddress = "no_address"
-	// an answer would go out from a category's address, which cannot send yet: from
-	// any other address it would tell the sender who the person is
-	SidecarMailComposeStateFromCategory = "from_category"
+	// an answer goes out from the category it came to, which the person paused, or
+	// deleted for good (SidecarMailReplyCategoryPaused, SidecarMailReplyCategoryEnded)
+	SidecarMailComposeStateCategoryPaused = "category_paused"
+	SidecarMailComposeStateCategoryEnded  = "category_ended"
 )
 
 // What sending the message would meet at a domain (SidecarMailSendLine.Kind).
@@ -225,7 +226,11 @@ type SidecarMailComposeSnapshot struct {
 	// "" while none is chosen
 	From string `json:"from"`
 	// the addresses it can go out from
-	Froms   *StringList                `json:"froms"`
+	Froms *StringList `json:"froms"`
+	// An answer to a category's mail: it goes out from that category's address, the
+	// only one of Froms, and its reader learns no other of the person's
+	FromCategory bool `json:"from_category"`
+
 	To      *SidecarMailRecipientField `json:"to"`
 	Cc      *SidecarMailRecipientField `json:"cc"`
 	Bcc     *SidecarMailRecipientField `json:"bcc"`
@@ -278,10 +283,9 @@ type SidecarMailComposeSnapshot struct {
 	CanSend    bool `json:"can_send"`
 	CanEdit    bool `json:"can_edit"`
 	CanDiscard bool `json:"can_discard"`
-	// the files of the message sent on do not go along
-	LeavesFiles bool `json:"leaves_files"`
-	// The files that go along, those still being copied (AttachFile), and those that
-	// are missing since the message was closed meanwhile: none of these two go. One
+	// The files that go along, those of a message sent on among them, those still
+	// being copied (AttachFile), and those that are missing since the message was
+	// closed meanwhile or the file could not be copied: none of these two go. One
 	// message takes FileMaxCount files of FilesMaxByteCount together, which the
 	// screen says before one is chosen
 	Files             *SidecarMailAttachedFileList `json:"files"`
@@ -290,10 +294,8 @@ type SidecarMailComposeSnapshot struct {
 	FilesMaxByteCount int64                        `json:"files_max_byte_count"`
 	// a file can be attached now
 	CanAttach bool `json:"can_attach"`
-	// Only the device that has the mail sends files, and it is another: Receiver,
-	// "" where its name is not known
-	FilesOnReceiver bool   `json:"files_on_receiver"`
-	Receiver        string `json:"receiver"`
+	// files of the message sent on are Missing, and can be copied again: CopyFilesAgain
+	CanCopyFilesAgain bool `json:"can_copy_files_again"`
 	// a SidecarMailAttach* value for the last file that was not attached, and its
 	// name; "" for none
 	AttachErrorId   string `json:"attach_error_id"`
@@ -438,8 +440,7 @@ type SidecarMailComposeViewController struct {
 	form        *sidecarMailForm
 	forwardFrom string
 	// the message it answers or sends on, "" for none
-	about       string
-	leavesFiles bool
+	about string
 	// it is written from one whose answer was lost
 	again     bool
 	textFull  bool
@@ -462,6 +463,8 @@ type SidecarMailComposeViewController struct {
 	attachCount     atomic.Int64
 	attachErrorId   string
 	attachErrorName string
+	// CopyFilesAgain reads the message
+	copyingAgain bool
 
 	checkAsks sidecarViewAsks
 	// what the last answer was for, and what it was
@@ -808,7 +811,7 @@ func (self *SidecarMailComposeViewController) writeAgain(form *sidecarMailForm, 
 	self.target = &sidecarMailComposeTarget{}
 	self.key = newSidecarMailSendKey()
 	self.send = nil
-	self.kind, self.about, self.leavesFiles = sent.kind, sent.about, sent.leavesFiles
+	self.kind, self.about = sent.kind, sent.about
 	self.again = maybeSent
 	self.textFull = false
 	self.attachErrorId, self.attachErrorName = "", ""
@@ -866,6 +869,8 @@ func (self *SidecarMailComposeViewController) stop() {
 	case self.form == nil || self.discarded || self.submitted:
 	case self.written():
 		self.outbox.save(self.kept())
+	case 0 < len(self.form.files) && self.ctx.Err() == nil:
+		// a message sent on, with nothing but its own files: the screen may come back
 	case self.send == nil || self.send.stage == SidecarMailOutboxDraft:
 		// the person emptied it, perhaps after it was kept once
 		self.outbox.discard(self.key)
@@ -902,7 +907,7 @@ func (self *SidecarMailComposeViewController) dropAttaching() {
 // Whether there is anything of the person's to keep: words, files, or one that is
 // still being copied.
 func (self *SidecarMailComposeViewController) written() bool {
-	return self.form.writtenSince(self.begin) || 0 < len(self.attaching)
+	return self.form.writtenSince(self.begin) || slices.ContainsFunc(self.attaching, func(attaching *sidecarMailAttaching) bool { return !attaching.ofMessage })
 }
 
 // The message as the Outbox is to hold it. A file that is still being copied is
@@ -912,7 +917,7 @@ func (self *SidecarMailComposeViewController) kept() *sidecarMailSend {
 	for _, attaching := range self.attaching {
 		form.missing = append(slices.Clip(form.missing), attaching.name)
 	}
-	return &sidecarMailSend{key: self.key, kind: self.kind, form: form, about: self.about, leavesFiles: self.leavesFiles, maybeSent: self.again, again: self.again}
+	return &sidecarMailSend{key: self.key, kind: self.kind, form: form, about: self.about, maybeSent: self.again, again: self.again}
 }
 
 func (self *SidecarMailComposeViewController) followDesk() {
@@ -947,7 +952,7 @@ func (self *SidecarMailComposeViewController) readMessage(asked bool) {
 	}
 	self.messageRead.begin(asked)
 	sidecarViewAsk(self.sidecarView, &self.messageAsks, func(ctx context.Context) (*answered, error) {
-		message, err := self.source.readMessage(ctx, target.messageId)
+		message, err := self.readWhole(ctx, target.messageId, target.kind == SidecarMailComposeForward)
 		if err != nil || message == nil || target.link == 0 {
 			return &answered{message: message}, err
 		}
@@ -982,9 +987,13 @@ func (self *SidecarMailComposeViewController) readLink(ctx context.Context, targ
 	return sent.link(target.link).MailTo, nil
 }
 
-// An answer to this message cannot be written.
-func (self *SidecarMailComposeViewController) fromCategory() bool {
-	return self.kind == SidecarMailComposeReply && self.message != nil && self.message.mail.category() != ""
+// Why an answer to this message cannot be written, a SidecarMailReplyCategory* value,
+// "" where it can.
+func (self *SidecarMailComposeViewController) categoryBlocked() string {
+	if self.kind != SidecarMailComposeReply || self.message == nil {
+		return ""
+	}
+	return self.desk.current().book.categoryReplyBlocked(self.message.mail.category())
 }
 
 // Fills the form in, once, when what it needs is there.
@@ -1012,28 +1021,30 @@ func (self *SidecarMailComposeViewController) startForm() {
 			self.linkMessage = nil
 		}
 	case SidecarMailComposeReply, SidecarMailComposeForward:
-		if self.message == nil || self.quoteLine == "" || self.fromCategory() {
+		if self.message == nil || self.quoteLine == "" || self.categoryBlocked() != "" {
 			return
 		}
 		if self.kind == SidecarMailComposeReply {
 			self.form = limits.replyForm(self.message, self.quoteLine)
 		} else {
 			self.form = limits.forwardForm(self.message, self.quoteLine)
-			self.leavesFiles = 0 < len(self.message.files)
 			if self.message.mail.category() == "" {
 				// never a category's address, which is no address to write from
 				self.forwardFrom = self.message.mail.address
 			}
 		}
 		// its text goes on in the form alone
+		sentOn := self.message
 		self.message = nil
+		if self.kind == SidecarMailComposeForward {
+			defer self.takeFiles(sentOn, nil)
+		}
 	default:
 		if self.send == nil {
 			return
 		}
 		self.kind = self.send.kind
 		self.form = self.send.form
-		self.leavesFiles = self.send.leavesFiles
 		self.about = self.send.about
 	}
 	self.startNumber += 1
@@ -1048,7 +1059,20 @@ func (self *SidecarMailComposeViewController) startForm() {
 
 // Fills in the address to write from, where none is chosen.
 func (self *SidecarMailComposeViewController) fillFrom() {
-	if self.form == nil || self.form.from != "" || self.locked() {
+	if self.form == nil || self.locked() {
+		return
+	}
+	if self.form.category {
+		// a category that got another address since goes on writing from that one
+		if from := self.desk.current().book.categoryAddressNow(self.form.from); from != self.form.from {
+			next := *self.form
+			next.from = from
+			self.form = &next
+			self.askCheck(0)
+		}
+		return
+	}
+	if self.form.from != "" {
 		return
 	}
 	asked := self.forwardFrom
@@ -1063,8 +1087,12 @@ func (self *SidecarMailComposeViewController) fillFrom() {
 	}
 }
 
-// The addresses it can go out from. An answer's own stands with the person's.
+// The addresses it can go out from. An answer's own stands with the person's, and a
+// category's stands alone.
 func (self *SidecarMailComposeViewController) froms() []string {
+	if self.form != nil && self.form.category {
+		return []string{self.form.from}
+	}
 	froms := self.desk.current().book.froms()
 	if self.form != nil && self.form.from != "" && !slices.Contains(froms, self.form.from) {
 		froms = slices.Insert(froms, 0, self.form.from)
@@ -1279,8 +1307,8 @@ func (self *SidecarMailComposeViewController) shown() *SidecarMailComposeSnapsho
 		self.showForm(snapshot, desk)
 	case self.target.kind == "", self.messageRead.answered && self.message == nil:
 		snapshot.State = SidecarMailComposeStateGone
-	case self.fromCategory():
-		snapshot.State = SidecarMailComposeStateFromCategory
+	case self.categoryBlocked() != "":
+		snapshot.State = self.categoryBlocked()
 	case self.message != nil && self.target.link == 0:
 		sender := sidecarDeskSenderOf(self.message.mail.from)
 		snapshot.Quote = &SidecarMailQuote{
@@ -1325,7 +1353,7 @@ func (self *SidecarMailComposeViewController) showForm(snapshot *SidecarMailComp
 	snapshot.TooMany = limits.RecipientMaxCount < len(recipients)
 	snapshot.RecipientMaxCount = limits.RecipientMaxCount
 	snapshot.TextFull = self.textFull
-	snapshot.LeavesFiles = self.leavesFiles
+	snapshot.FromCategory = form.category
 	self.showFiles(snapshot)
 	snapshot.Kept = self.outbox.current().keeps && (self.send == nil || !self.send.unkept)
 	snapshot.FromLink = self.target.link != 0

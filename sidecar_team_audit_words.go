@@ -57,6 +57,10 @@ const (
 	// a group of the directory, which can give a role
 	SidecarTeamAuditGroupChanged = "group_changed"
 	SidecarTeamAuditRolesChanged = "roles_changed"
+	// whether a role follows a group at the sign-in provider, and somebody who left the
+	// group and lost its role
+	SidecarTeamAuditRoleFollow = "role_follow"
+	SidecarTeamAuditRoleLeave  = "role_leave"
 	// a signed removal of a person or a device
 	SidecarTeamAuditRemovalSigned     = "removal_signed"
 	SidecarTeamAuditPersonAccessEnded = "person_access_ended"
@@ -80,6 +84,9 @@ const (
 	SidecarTeamAuditProviderAdded         = "provider_added"
 	SidecarTeamAuditProviderSecretChanged = "provider_secret_changed"
 	SidecarTeamAuditProviderRemoved       = "provider_removed"
+	// the key the Team signs in to its provider with: made, and switched to
+	SidecarTeamAuditProviderKeyMade = "provider_key_made"
+	SidecarTeamAuditProviderKeyUsed = "provider_key_used"
 	// only the provider's sign-in is taken, and other ways are taken again
 	SidecarTeamAuditSignInRequired    = "sign_in_required"
 	SidecarTeamAuditSignInNotRequired = "sign_in_not_required"
@@ -188,6 +195,8 @@ var sidecarTeamAuditWords = map[string]string{
 	"config.sidecar_revoke":     SidecarTeamAuditDeviceAccessEnded,
 	"config.admin_set":          SidecarTeamAuditRolesChanged,
 	"config.role_rights":        SidecarTeamAuditRolesChanged,
+	"config.role_follow":        SidecarTeamAuditRoleFollow,
+	"config.role_leave":         SidecarTeamAuditRoleLeave,
 	"config.sponsor_set":        SidecarTeamAuditDeviceOwnerChanged,
 	"config.delegation":         SidecarTeamAuditPreapprovalAdded,
 	"config.authority_proposal": SidecarTeamAuditChangeProposed,
@@ -204,6 +213,8 @@ var sidecarTeamAuditWords = map[string]string{
 	"idp.add":              SidecarTeamAuditProviderAdded,
 	"idp.secret":           SidecarTeamAuditProviderSecretChanged,
 	"idp.remove":           SidecarTeamAuditProviderRemoved,
+	"idp.key_make":         SidecarTeamAuditProviderKeyMade,
+	"idp.key_use":          SidecarTeamAuditProviderKeyUsed,
 	"sso_required.on":      SidecarTeamAuditSignInRequired,
 	"sso_required.off":     SidecarTeamAuditSignInNotRequired,
 	"idp.repair_sign_in":   SidecarTeamAuditSignInRepaired,

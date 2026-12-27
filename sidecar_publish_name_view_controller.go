@@ -40,7 +40,28 @@ const (
 	// approved, and its certificate is on the way
 	SidecarPublishNameStateOpening = "opening"
 	SidecarPublishNameStateOpen    = "open"
+	// it was open before ur or the app started again on the computer, nobody can reach
+	// it now, and it opens by itself: SidecarPublishedName.WaitsId says what it waits for
+	SidecarPublishNameStateWaiting = "waiting"
 	SidecarPublishNameStateEnded   = "ended"
+)
+
+// What a waiting name waits for (SidecarPublishedName.WaitsId).
+const (
+	// the computer to reach the network
+	SidecarPublishNameWaitsNetwork = "network"
+	// a program on the port
+	SidecarPublishNameWaitsPortClosed = "port_closed"
+	// the approved program: another one is on the port, or one that the computer can't
+	// tell from it
+	SidecarPublishNameWaitsChanged = "changed"
+	// the plan, or with SidecarPublishedName.Limit a limit of it
+	SidecarPublishNameWaitsPlan  = "plan"
+	SidecarPublishNameWaitsRules = "rules"
+	// the name: another device has it
+	SidecarPublishNameWaitsTaken = "taken"
+	// it couldn't be opened, and the computer tries again
+	SidecarPublishNameWaitsFailed = "failed"
 )
 
 // Why a name ended, or was never opened (SidecarPublishedName.EndedId).
@@ -175,8 +196,12 @@ const (
 )
 
 var (
-	sidecarPublishNameStates = []string{SidecarPublishNameStateAsking, SidecarPublishNameStateOpening, SidecarPublishNameStateOpen, SidecarPublishNameStateEnded}
-	sidecarPublishNameEnds   = []string{
+	sidecarPublishNameStates = []string{SidecarPublishNameStateAsking, SidecarPublishNameStateOpening, SidecarPublishNameStateOpen, SidecarPublishNameStateWaiting, SidecarPublishNameStateEnded}
+	sidecarPublishNameWaits  = []string{
+		SidecarPublishNameWaitsNetwork, SidecarPublishNameWaitsPortClosed, SidecarPublishNameWaitsChanged, SidecarPublishNameWaitsPlan,
+		SidecarPublishNameWaitsRules, SidecarPublishNameWaitsTaken, SidecarPublishNameWaitsFailed,
+	}
+	sidecarPublishNameEnds = []string{
 		SidecarPublishNameEndedRestarted, SidecarPublishNameEndedTime, SidecarPublishNameEndedStopped, SidecarPublishNameEndedRefused,
 		SidecarPublishNameEndedUnanswered, SidecarPublishNameEndedChanged, SidecarPublishNameEndedPortClosed, SidecarPublishNameEndedRules,
 		SidecarPublishNameEndedTaken, SidecarPublishNameEndedCertificate, SidecarPublishNameEndedLimit, SidecarPublishNameEndedFailed,
@@ -250,7 +275,10 @@ type SidecarPublishedName struct {
 	// a SidecarPublishNameState* and, for an ended one, a SidecarPublishNameEnded* value
 	StateId string `json:"state_id"`
 	EndedId string `json:"ended_id"`
-	// with SidecarPublishNameEndedLimit: which limit, and what helps
+	// for a waiting one a SidecarPublishNameWaits* value
+	WaitsId string `json:"waits_id"`
+	// with SidecarPublishNameEndedLimit, and with SidecarPublishNameWaitsPlan where it
+	// is a limit, else nil: which limit, and what helps
 	Limit *SidecarLimitText `json:"limit"`
 	// the request to review under Pending approvals, "" for none
 	ApprovalId string `json:"approval_id"`
@@ -577,7 +605,8 @@ func (self *sidecarPublishNameState) name(key string) *sidecar.TlsName {
 // Whether a name is on its way to another state.
 func (self *sidecarPublishNameState) moves() bool {
 	return slices.ContainsFunc(self.names, func(name *sidecar.TlsName) bool {
-		return name.State != SidecarPublishNameStateOpen && name.State != SidecarPublishNameStateEnded
+		// what waits may do so for days
+		return name.State != SidecarPublishNameStateOpen && name.State != SidecarPublishNameStateWaiting && name.State != SidecarPublishNameStateEnded
 	})
 }
 
@@ -624,6 +653,14 @@ func (self *sidecarPublishNameState) nameOf(name *sidecar.TlsName) *SidecarPubli
 		}
 		shown.Url = sidecarPublishNameUrl(name.Host, address)
 		shown.UrlSecret = shown.Url != "" && name.Audience == SidecarBridgeAudienceLink
+	case SidecarPublishNameStateWaiting:
+		shown.WaitsId = name.Waits
+		if !slices.Contains(sidecarPublishNameWaits, shown.WaitsId) {
+			shown.WaitsId = SidecarPublishNameWaitsFailed
+		}
+		if shown.WaitsId == SidecarPublishNameWaitsPlan && name.Limit != nil {
+			shown.Limit = sidecarLimitTextOf(name.Limit, time.Now())
+		}
 	case SidecarPublishNameStateEnded:
 		shown.EndedId = name.Ended
 		if !slices.Contains(sidecarPublishNameEnds, shown.EndedId) {

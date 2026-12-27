@@ -24,9 +24,16 @@ type sidecarTeamDns struct {
 }
 
 type sidecarTeamCustomDomain struct {
-	Domain              string                 `json:"domain"`
-	AcmeChallengeTarget string                 `json:"acme_challenge_target"`
-	DkimCnames          []sidecarTeamDkimCname `json:"dkim_cnames,omitempty"`
+	Domain              string                  `json:"domain"`
+	AcmeChallengeTarget string                  `json:"acme_challenge_target"`
+	DkimCnames          []sidecarTeamDkimCname  `json:"dkim_cnames,omitempty"`
+	MailZone            *sidecarTeamDnsMailZone `json:"mail_zone,omitempty"`
+}
+
+type sidecarTeamDnsMailZone struct {
+	Name        string   `json:"name"`
+	NameServers []string `json:"name_servers"`
+	Set         bool     `json:"set,omitempty"`
 }
 
 type sidecarTeamDkimCname struct {

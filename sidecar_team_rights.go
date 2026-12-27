@@ -62,6 +62,8 @@ const (
 	sidecarTeamActManageKeys
 	// a key with the tags the person owns
 	sidecarTeamActTagKeys
+	// what the Team calls a key, which its encrypted settings keep
+	sidecarTeamActNameKeys
 	sidecarTeamActReadSettings
 	// letting in again whom a removed provider left outside, which the server does
 	sidecarTeamActReadmit
@@ -87,7 +89,7 @@ func sidecarTeamRoleHas(role string, act sidecarTeamAct) bool {
 	case sidecarTeamActOwnKeys:
 		return sidecarTeamRoleKnown(role)
 	case sidecarTeamActReadPeople, sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActManageKeys,
-		sidecarTeamActReadSettings, sidecarTeamActReadmit:
+		sidecarTeamActNameKeys, sidecarTeamActReadSettings, sidecarTeamActReadmit:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin
 	case sidecarTeamActTagKeys, sidecarTeamActEditRules:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin || role == SidecarTeamRoleNetworkAdmin
@@ -109,7 +111,7 @@ func sidecarTeamRoleHas(role string, act sidecarTeamAct) bool {
 func sidecarTeamActNeedsDevice(act sidecarTeamAct) bool {
 	switch act {
 	case sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActApproveDevices, sidecarTeamActReadRules, sidecarTeamActEditRules,
-		sidecarTeamActTagKeys, sidecarTeamActReadDecided:
+		sidecarTeamActTagKeys, sidecarTeamActNameKeys, sidecarTeamActReadDecided:
 		return true
 	}
 	return false

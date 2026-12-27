@@ -100,9 +100,7 @@ func (self *App) RemoveOwnKey(name string) {
 		if shown := self.Ur("provider-key", "ls"); strings.Contains(shown, slug) {
 			self.t.Fatalf("ur lists a key that was removed: %s", shown)
 		}
-		if shown := self.Ur("models", "--all"); strings.Contains(shown, ownKeyModel) {
-			self.t.Fatalf("ur offers the model of a key that was removed: %s", shown)
-		}
+		self.requireModelGone(ownKeyModel)
 		return
 	}
 	page := self.Open("ProviderKeys")
@@ -114,14 +112,7 @@ func (self *App) RemoveOwnKey(name string) {
 	})
 	page.Act("Proceed", now.Text("step.revision"))
 	page.Await("a list without the key", func(page Snapshot) bool { return page.at("step") == nil && page.Row("keys", "key", slug) == nil })
-	picker := self.Open("ModelPicker", "choice", "", "", "", "")
-	defer picker.Close()
-	picker.Act("SetShowAll", true)
-	picker.Await("a list without the key's model", func(page Snapshot) bool {
-		return len(page.List("rows")) != 0 && !slices.ContainsFunc(page.List("rows"), func(row Snapshot) bool {
-			return row.Bool("can_pick") && (row.Text("name") == ownKeyModel || slices.Contains(row.Texts("full_names"), ownKeyModel))
-		})
-	})
+	self.requireModelGone(ownKeyModel)
 }
 
 // T60, DESIGN-THIRD-PASS 56.6. The network has no compute balance here, so nothing but the key could have paid.
