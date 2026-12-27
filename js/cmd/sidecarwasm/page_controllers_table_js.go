@@ -221,6 +221,8 @@ func (self pageControllerListener) TuningViewChanged() { self() }
 
 func (self pageControllerListener) UnsavedWorkChanged() { self() }
 
+func (self pageControllerListener) UnsentChangesChanged() { self() }
+
 func (self pageControllerListener) UpdateChanged() { self() }
 
 func (self pageControllerListener) WaitingChanged() { self() }
@@ -232,6 +234,7 @@ var pageControllerTable = []pageControllerOpener{
 		params: pageControllerParams{{"name", pageControllerArgText}},
 		actions: pageControllerActions{
 			{"closeThread", nil},
+			{"end", nil},
 			{"openThread", pageControllerParams{{"key", pageControllerArgText}}},
 			{"retry", nil},
 		},
@@ -251,6 +254,8 @@ var pageControllerTable = []pageControllerOpener{
 					switch action {
 					case "closeThread":
 						controller.CloseThread()
+					case "end":
+						controller.End()
 					case "openThread":
 						controller.OpenThread(args.text("key"))
 					case "retry":
@@ -1059,6 +1064,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"closeNewInbox", nil},
 			{"createAddress", nil},
 			{"createInbox", nil},
+			{"dismissIndexerNotice", pageControllerParams{{"key", pageControllerArgText}}},
 			{"editName", pageControllerParams{{"text", pageControllerArgText}}},
 			{"editNewInbox", pageControllerParams{{"text", pageControllerArgText}}},
 			{"loadMoreBurned", nil},
@@ -1101,6 +1107,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CreateAddress()
 					case "createInbox":
 						controller.CreateInbox()
+					case "dismissIndexerNotice":
+						controller.DismissIndexerNotice(args.text("key"))
 					case "editName":
 						controller.EditName(args.text("text"))
 					case "editNewInbox":
@@ -1831,6 +1839,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"removeKey", pageControllerParams{{"key", pageControllerArgText}}},
 			{"removeRepository", pageControllerParams{{"name", pageControllerArgText}}},
 			{"setPerson", pageControllerParams{{"name", pageControllerArgText}, {"email", pageControllerArgText}, {"makes_address", pageControllerArgBool}}},
+			{"setRepositoryCloudComputers", pageControllerParams{{"name", pageControllerArgText}, {"allowed", pageControllerArgBool}}},
 			{"setRepositoryKey", pageControllerParams{{"name", pageControllerArgText}, {"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -1872,6 +1881,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.RemoveRepository(args.text("name"))
 					case "setPerson":
 						controller.SetPerson(args.text("name"), args.text("email"), args.bool("makes_address"))
+					case "setRepositoryCloudComputers":
+						controller.SetRepositoryCloudComputers(args.text("name"), args.bool("allowed"))
 					case "setRepositoryKey":
 						controller.SetRepositoryKey(args.text("name"), args.text("key"))
 					}
@@ -1888,6 +1899,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"bringKey", pageControllerParams{{"replaces_key", pageControllerArgText}, {"name", pageControllerArgText}, {"private_key", pageControllerArgBytes}, {"passphrase", pageControllerArgBytes}}},
 			{"canConfirm", nil},
 			{"makeKey", pageControllerParams{{"replaces_key", pageControllerArgText}, {"name", pageControllerArgText}}},
+			{"setRepositoryCloudComputers", pageControllerParams{{"name", pageControllerArgText}, {"allowed", pageControllerArgBool}}},
 		},
 		frameOnly: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -1913,6 +1925,8 @@ var pageControllerTable = []pageControllerOpener{
 						return controller.CanConfirm(), nil
 					case "makeKey":
 						controller.MakeKey(args.text("replaces_key"), args.text("name"))
+					case "setRepositoryCloudComputers":
+						controller.SetRepositoryCloudComputers(args.text("name"), args.bool("allowed"))
 					}
 					return nil, nil
 				},
@@ -7366,6 +7380,55 @@ var pageControllerTable = []pageControllerOpener{
 					switch action {
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "unsentChanges",
+		params: nil,
+		actions: pageControllerActions{
+			{"closePreview", nil},
+			{"dismissAnswer", nil},
+			{"loadMore", nil},
+			{"preview", pageControllerParams{{"key", pageControllerArgText}, {"side_id", pageControllerArgText}}},
+			{"refresh", nil},
+			{"saveFile", pageControllerParams{{"key", pageControllerArgText}, {"side_id", pageControllerArgText}}},
+			{"take", pageControllerParams{{"key", pageControllerArgText}, {"shown", pageControllerArgText}, {"take_id", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenUnsentChangesViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closePreview":
+						controller.ClosePreview()
+					case "dismissAnswer":
+						controller.DismissAnswer()
+					case "loadMore":
+						controller.LoadMore()
+					case "preview":
+						controller.Preview(args.text("key"), args.text("side_id"))
+					case "refresh":
+						controller.Refresh()
+					case "saveFile":
+						controller.SaveFile(args.text("key"), args.text("side_id"))
+					case "take":
+						controller.Take(args.text("key"), args.text("shown"), args.text("take_id"))
 					}
 					return nil, nil
 				},

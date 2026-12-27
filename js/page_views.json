@@ -142,7 +142,7 @@
   },
   "git": {
     "unversioned": [
-      "cancelAsk", "dismissNotice", "refresh", "setPerson", "addHost", "confirmHost", "addRepository", "chooseKey", "setRepositoryKey", "removeKey", "removeHost", "removeRepository"
+      "cancelAsk", "dismissNotice", "refresh", "setPerson", "addHost", "confirmHost", "addRepository", "chooseKey", "setRepositoryKey", "setRepositoryCloudComputers", "removeKey", "removeHost", "removeRepository"
     ],
     "left_out": {
       "allowOwnConnection": "a browser has no connection of its own, and the controller asks for none there",

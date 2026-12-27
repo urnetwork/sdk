@@ -10,6 +10,9 @@
       "closeThread": {
         "params": []
       },
+      "end": {
+        "params": []
+      },
       "openThread": {
         "params": [
           {
@@ -47,6 +50,7 @@
       "facts.run_id",
       "facts.parent_name",
       "facts.retired",
+      "facts.stopped",
       "facts.trusted",
       "facts.started_at_millis",
       "facts.updated_at_millis",
@@ -77,6 +81,8 @@
       "children.run_id",
       "children.active",
       "children.retired",
+      "children.stopped",
+      "children.can_end",
       "children.trusted",
       "children.updated_at_millis",
       "child_count",
@@ -98,6 +104,11 @@
       "runs.open",
       "run_count",
       "can_message",
+      "can_end",
+      "ending",
+      "end_outcome",
+      "end_stopped_count",
+      "end_retired",
       "open_thread_key",
       "thread_read",
       "thread_read.state",
@@ -987,6 +998,8 @@
       "agents.run_id",
       "agents.active",
       "agents.retired",
+      "agents.stopped",
+      "agents.can_end",
       "agents.trusted",
       "agents.updated_at_millis",
       "active_count",
@@ -1099,6 +1112,8 @@
       "mentions.run_id",
       "mentions.active",
       "mentions.retired",
+      "mentions.stopped",
+      "mentions.can_end",
       "mentions.trusted",
       "mentions.updated_at_millis",
       "mention_count",
@@ -2792,6 +2807,14 @@
       "createInbox": {
         "params": []
       },
+      "dismissIndexerNotice": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "editName": {
         "params": [
           {
@@ -2895,6 +2918,21 @@
       "receiver.can_store_indexer",
       "indexer",
       "indexer_ask",
+      "indexer_notice",
+      "indexer_notice.key",
+      "indexer_notice.enclave_id",
+      "indexer_notice.provider",
+      "indexer_notice.provider_name",
+      "indexer_notice.readers",
+      "indexer_notice.set_up_by_me",
+      "indexer_notice.set_up_by",
+      "indexer_notice.set_up_by_device",
+      "indexer_notice.set_up_at_millis",
+      "indexer_notice.receives_from_millis",
+      "indexer_notice.receiving",
+      "indexer_notice.restarted",
+      "indexer_notice.started_by_device",
+      "indexer_notice.answered_at_millis",
       "turned_off",
       "starts_at_millis",
       "storage_full",
@@ -4341,6 +4379,7 @@
       "launch.role",
       "launch.state",
       "launch.error_id",
+      "launch.device_limit",
       "launch.name",
       "launch.shape",
       "launch.restart_id",
@@ -4368,6 +4407,7 @@
       "launch.terms.reserve",
       "launch.terms.reserve_nano_usd",
       "launch.terms.restart",
+      "launch.terms.mail_readers",
       "launch.terms.tier_id",
       "launch.needs_tiers",
       "enclaves",
@@ -4828,6 +4868,18 @@
           }
         ]
       },
+      "setRepositoryCloudComputers": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "allowed",
+            "kind": "bool"
+          }
+        ]
+      },
       "setRepositoryKey": {
         "params": [
           {
@@ -4893,6 +4945,7 @@
       "repositories.key_key",
       "repositories.key_name",
       "repositories.allowed_at_millis",
+      "repositories.cloud_computers",
       "repositories.blocked_id",
       "unread_count",
       "act_id",
@@ -4966,6 +5019,18 @@
             "kind": "text"
           }
         ]
+      },
+      "setRepositoryCloudComputers": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "allowed",
+            "kind": "bool"
+          }
+        ]
       }
     },
     "frame_only": true,
@@ -5021,6 +5086,7 @@
       "repositories.key_key",
       "repositories.key_name",
       "repositories.allowed_at_millis",
+      "repositories.cloud_computers",
       "repositories.blocked_id",
       "unread_count",
       "act_id",
@@ -8782,6 +8848,23 @@
       "machines.task.state",
       "machines.task.approval_id",
       "machines.task.error_id",
+      "notice",
+      "notice.key",
+      "notice.enclave_id",
+      "notice.provider",
+      "notice.provider_name",
+      "notice.readers",
+      "notice.set_up_by_me",
+      "notice.set_up_by",
+      "notice.set_up_by_device",
+      "notice.set_up_at_millis",
+      "notice.receives_from_millis",
+      "notice.receiving",
+      "notice.restarted",
+      "notice.started_by_device",
+      "notice.answered_at_millis",
+      "saved_mail",
+      "can_share_mail",
       "can_change",
       "mailbox_task",
       "mailbox_task.state",
@@ -9041,7 +9124,29 @@
       "trash.since_millis",
       "trash.unerased_count",
       "trash.elsewhere",
-      "trash.device_name"
+      "trash.device_name",
+      "waiting",
+      "waiting.key",
+      "waiting.version",
+      "waiting.sender_name",
+      "waiting.sender_address",
+      "waiting.sender_initial",
+      "waiting.sender_color",
+      "waiting.subject",
+      "waiting.snippet",
+      "waiting.time_millis",
+      "waiting.unread",
+      "waiting.flagged",
+      "waiting.attachment_count",
+      "waiting.inbox_name",
+      "waiting.label",
+      "waiting.code",
+      "waiting.code_text",
+      "waiting.spam_reason",
+      "waiting.spam_percent",
+      "waiting.can_not_spam",
+      "waiting.unsubscribed_rule_id",
+      "waiting_more"
     ]
   },
   "mailMessage": {
@@ -18034,6 +18139,7 @@
       "has_words",
       "code_only",
       "replaces",
+      "code_made_ms",
       "can_create_code",
       "own_store",
       "starter_name",
@@ -19377,6 +19483,10 @@
       "approvals.agent_id",
       "approvals.agent_name",
       "approvals.run_id",
+      "approvals.for_agent_id",
+      "approvals.for_agent_name",
+      "approvals.period_id",
+      "approvals.egress_mode_id",
       "approvals.tainted",
       "approvals.approved_on_device_id",
       "approvals.approved_on_device_name",
@@ -19413,6 +19523,10 @@
       "ended.approval.agent_id",
       "ended.approval.agent_name",
       "ended.approval.run_id",
+      "ended.approval.for_agent_id",
+      "ended.approval.for_agent_name",
+      "ended.approval.period_id",
+      "ended.approval.egress_mode_id",
       "ended.approval.tainted",
       "ended.approval.approved_on_device_id",
       "ended.approval.approved_on_device_name",
@@ -19449,6 +19563,10 @@
       "selected.agent_id",
       "selected.agent_name",
       "selected.run_id",
+      "selected.for_agent_id",
+      "selected.for_agent_name",
+      "selected.period_id",
+      "selected.egress_mode_id",
       "selected.tainted",
       "selected.approved_on_device_id",
       "selected.approved_on_device_name",
@@ -19483,6 +19601,10 @@
       "review.approval.agent_id",
       "review.approval.agent_name",
       "review.approval.run_id",
+      "review.approval.for_agent_id",
+      "review.approval.for_agent_name",
+      "review.approval.period_id",
+      "review.approval.egress_mode_id",
       "review.approval.tainted",
       "review.approval.approved_on_device_id",
       "review.approval.approved_on_device_name",
@@ -19516,6 +19638,10 @@
       "notice.approval.agent_id",
       "notice.approval.agent_name",
       "notice.approval.run_id",
+      "notice.approval.for_agent_id",
+      "notice.approval.for_agent_name",
+      "notice.approval.period_id",
+      "notice.approval.egress_mode_id",
       "notice.approval.tainted",
       "notice.approval.approved_on_device_id",
       "notice.approval.approved_on_device_name",
@@ -19615,6 +19741,7 @@
       "sync.state_id",
       "sync.holder_name",
       "sync.queued_count",
+      "unsent_count",
       "moving",
       "moving.state_id",
       "moving.holder_name",
@@ -25117,6 +25244,141 @@
       "sessions.commit_count",
       "sessions.unread",
       "running"
+    ]
+  },
+  "unsentChanges": {
+    "params": [],
+    "actions": {
+      "closePreview": {
+        "params": []
+      },
+      "dismissAnswer": {
+        "params": []
+      },
+      "loadMore": {
+        "params": []
+      },
+      "preview": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "side_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "saveFile": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "side_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "take": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "shown",
+            "kind": "text"
+          },
+          {
+            "name": "take_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.file_name",
+      "rows.folder_name",
+      "rows.repository_name",
+      "rows.repository_id",
+      "rows.reason_id",
+      "rows.code",
+      "rows.mine",
+      "rows.mine.device_name",
+      "rows.mine.agent_name",
+      "rows.mine.for_agent",
+      "rows.mine.time_millis",
+      "rows.mine.byte_count",
+      "rows.mine.removed",
+      "rows.mine.can_preview",
+      "rows.theirs",
+      "rows.theirs.device_name",
+      "rows.theirs.agent_name",
+      "rows.theirs.for_agent",
+      "rows.theirs.time_millis",
+      "rows.theirs.byte_count",
+      "rows.theirs.removed",
+      "rows.theirs.can_preview",
+      "rows.theirs_missing_id",
+      "rows.choices",
+      "rows.choices.take_id",
+      "rows.choices.name_id",
+      "rows.choices.ask_id",
+      "rows.choices.loses",
+      "rows.shown",
+      "rows.can_save",
+      "rows.task",
+      "rows.task.act_id",
+      "rows.task.state",
+      "rows.task.error_id",
+      "rows.task.files",
+      "preview",
+      "preview.key",
+      "preview.side_id",
+      "preview.state",
+      "preview.text",
+      "preview.error_id",
+      "answer",
+      "answer.name_id",
+      "answer.file_name",
+      "answer.copy_name",
+      "answer.waits",
+      "saved_file",
+      "saved_file.key",
+      "saved_file.side_id",
+      "saved_file.name",
+      "saved_file.path",
+      "saved_file.error_id"
     ]
   },
   "update": {
