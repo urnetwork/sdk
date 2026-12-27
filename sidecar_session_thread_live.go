@@ -1011,7 +1011,7 @@ func (self *sidecarThreadLive) toolWithLock(event *sidecarThreadEvent) {
 		if 0 < len(event.Result) && sidecarThreadDecode(event.Result, &result) {
 			text := sidecarThreadTextOf(result.Content)
 			sidecarThreadSetOutput(row, row.Tool, text)
-			sidecarThreadSetDetails(row.Tool, result.Details)
+			sidecarThreadSetDetails(row.Tool, self.runId, result.Details)
 			self.mails.setMail(row, event.ToolName, event.CommandTool, result.Details)
 		}
 		self.calls[callId].applyTo(row, row.Tool)
