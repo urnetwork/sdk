@@ -26,7 +26,9 @@
 //	RespondUi(id, json)       a select's, confirm's or input's answer, {value, confirmed, cancelled}; a disclosure only
 //	                          declined, never acknowledged (§2.8): its acknowledgment is AckDisclosure's, the person's
 //	                          own act after the app showed its whole text; remote: harness.respond_ui
-//	Compact(id, instructions) the context compacted now, while the agent is idle (T11)
+//	Compact(id, instructions) the context compacted now, while the agent is idle (T11), answering once its summary is in
+//	                          place, however long the model works; compaction_start, compaction_end and Agents' run
+//	                          activity show it meanwhile, Abort stops it, and a second Compact joins it
 //	SetForeground(on)         the app's lifecycle: agents answer only in the foreground, pause at an item boundary
 //	                          when the app leaves, and take up from where they left when it comes back (§6.5, §20.7)
 //
@@ -553,7 +555,9 @@ func (self *SidecarHarness) Agents() (string, error) {
 	})
 }
 
-// Compacts agentId's context now, with instructions for its summary, while it is idle (DESIGN-UI.md's T11; §7.4).
+// Compacts agentId's context now, with instructions for its summary, while it is idle (DESIGN-UI.md's T11; §7.4). It
+// answers once the summary is in place, for as long as its model works: Abort stops it, and the app going away does not.
+// Remote, the call has a session of its own, so Abort and the other calls go on meanwhile.
 func (self *SidecarHarness) Compact(agentId string, instructions string) error {
 	return traceWithError(func() error {
 		if self.managedId(agentId) {
@@ -561,7 +565,7 @@ func (self *SidecarHarness) Compact(agentId string, instructions string) error {
 		}
 		if self.harness == nil {
 			params := &sidecarControlHarnessCompactParams{Network: self.network(), Agent: agentId, Instructions: instructions}
-			return self.remote().call(self.ctx(), sidecarControlMethodHarnessCompact, params, true, &json.RawMessage{})
+			return sidecarCallApart(self.ctx(), self.remote(), sidecarControlMethodHarnessCompact, params, true, &json.RawMessage{})
 		}
 		agent, err := self.agent(agentId)
 		if err != nil {
