@@ -135,6 +135,11 @@ type AccountDeletionSnapshot struct {
 	// sheet says so under its question, before the delete button, with that an
 	// exported copy can't be opened afterwards, and nothing for ""
 	Storage string `json:"storage"`
+	// the sign-in is a Team's, or isn't known to be the person's own: the
+	// deletion takes another network than the one that this app shows, and a
+	// takeout made here has nothing of it. The sheet then sends the person to
+	// their personal network, and offers no takeout
+	OtherNetwork bool `json:"other_network"`
 	// the Teams that still need the person's signature, once Checking is false:
 	// the sheet names each before the delete button, with what to do first.
 	// Never nil
@@ -281,6 +286,7 @@ func (self *AccountDeletionViewController) AddAccountDeletionListener(listener A
 // The current readout. Never nil.
 func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapshot {
 	current := self.Current()
+	_, own := self.personalTarget()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	subscriptions := NewAccountDeletionSubscriptionList()
@@ -302,6 +308,7 @@ func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapsho
 		ShowWarning:   0 < subscriptions.Len(),
 		Subscriptions: subscriptions,
 		Storage:       storage.id,
+		OtherNetwork:  !own,
 		Teams:         teams.list(),
 		TeamsUnread:   !checking && !teams.known,
 	}
