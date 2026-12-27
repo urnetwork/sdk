@@ -251,7 +251,8 @@ func (self *bot) ReadRepository(repoId string, path string) (text string, versio
 	self.app.t.Helper()
 	text = self.Hears([]call{{Name: "evs_read", Arguments: map[string]any{"repo": repoId, "path": path}}})
 	read := Snapshot{}
-	if json.Unmarshal([]byte(text), &read) == nil {
+	// the harness' own line of numbers may stand under the answer
+	if json.NewDecoder(strings.NewReader(text)).Decode(&read) == nil {
 		version = int(read.Number("data.version"))
 	}
 	return text, version

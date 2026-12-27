@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -33,6 +34,7 @@ func (self *App) openOn(on string, name string, args ...any) *View {
 	if err := json.Unmarshal(self.must(&request{Op: "open", On: on, Name: name, Args: args}), &view.id); err != nil {
 		self.t.Fatal(err)
 	}
+	self.views = append(self.views, view)
 	return view
 }
 
@@ -60,6 +62,7 @@ func (self *View) Await(what string, is func(page Snapshot) bool) Snapshot {
 func (self *View) Close() {
 	self.app.t.Helper()
 	self.app.must(&request{Op: "close", View: self.id})
+	self.app.views = slices.DeleteFunc(self.app.views, func(open *View) bool { return open == self })
 }
 
 func (self *App) await(what string, read *request, is func(snapshot Snapshot) bool) Snapshot {
