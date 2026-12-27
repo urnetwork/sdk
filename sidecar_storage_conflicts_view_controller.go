@@ -522,6 +522,7 @@ func (self *sidecarStorageConflictFound) row(acts sidecarStorageConflictActs) *S
 	if folder := path.Dir(self.path); self.path != "" && folder != "." {
 		row.FolderPath = folder
 	}
+	row.Choices = self.choices()
 	if row.ErrorId == sidecarStorageConflictSettled {
 		row.ErrorId = SidecarStorageConflictErrorNone
 	}

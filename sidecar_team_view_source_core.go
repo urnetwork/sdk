@@ -121,6 +121,10 @@ func (self *sidecarTeamCoreSource) admissions(ctx context.Context) ([]sidecarTea
 func (self *sidecarTeamCoreSource) admissionsOf(pending *SidecarApprovalList) []sidecarTeamAdmission {
 	state := self.team.viewStateOf(self.api)
 	networkCredential := self.api.networkCredential()
+	if networkCredential == "" {
+		// a computer keeps the account's sign-in for the session alone, and this device's own token names the same person
+		networkCredential = self.api.GetByJwt()
+	}
 	// in a network of the person's own their user_id is their member_id
 	memberId, signedIn := sidecar.SidecarTokenMemberId(networkCredential)
 	personal := sidecarTeamCredentialOf(networkCredential).memberId == nil

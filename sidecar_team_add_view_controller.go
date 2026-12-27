@@ -156,6 +156,8 @@ type SidecarTeamAddForm struct {
 	Roles         *StringList `json:"roles"`
 	ExpireDays    int64       `json:"expire_days"`
 	MaxExpireDays int64       `json:"max_expire_days"`
+	// the days to choose from, fewest first, ExpireDays among them
+	ExpireDaysChoices *Int64List `json:"expire_days_choices"`
 	// the Team has no free seat: the invitation can be made, and the person joins
 	// once there is one
 	SeatsFull bool `json:"seats_full"`
@@ -165,7 +167,9 @@ type SidecarTeamAddForm struct {
 	MaxUses       int64  `json:"max_uses"`
 	UsesErrorId   string `json:"uses_error_id"`
 	ExpireSeconds int64  `json:"expire_seconds"`
-	Ephemeral     bool   `json:"ephemeral"`
+	// how long it can admit, shortest first, ExpireSeconds among them
+	ExpireSecondsChoices *Int64List `json:"expire_seconds_choices"`
+	Ephemeral            bool       `json:"ephemeral"`
 	// the role its devices take, nil for none: they are then the person's own. The
 	// roles to choose are the tags of the Team's access policy that the person may
 	// give a device, and KeyRoleReasonId says why there are none to choose: a
@@ -888,6 +892,7 @@ func (self *SidecarTeamAddViewController) formSnapshot(state *sidecarTeamAddStat
 		Id: form.id, WayId: asked.way, StateId: form.step,
 		Email: asked.email, RoleId: asked.role, Roles: NewStringList(), ExpireDays: asked.expireDays,
 		Uses: asked.uses, ExpireSeconds: asked.expireSeconds, Ephemeral: asked.ephemeral,
+		ExpireDaysChoices: NewInt64List(), ExpireSecondsChoices: NewInt64List(),
 		KeyRoles: &SidecarTeamAccessChoiceList{}, Scopes: NewStringList(), ChosenScopes: NewStringList(),
 	}
 	switch asked.way {
@@ -897,14 +902,14 @@ func (self *SidecarTeamAddViewController) formSnapshot(state *sidecarTeamAddStat
 		if form.emailTouched && self.settings.emailOf(asked.email) == "" {
 			snapshot.EmailErrorId = SidecarTeamFieldInvalid
 		}
-		if state.facts != nil {
-			snapshot.SeatsFull = state.facts.seatsKnown && state.facts.seatsPaid <= state.facts.seatsUsed
-		}
+		snapshot.ExpireDaysChoices.addAll(sidecarTeamInviteDayChoices(asked.expireDays, self.settings.InviteMaxDayCount)...)
+		snapshot.SeatsFull = state.facts.seatsFull()
 	case SidecarTeamWayOauthClient:
 		snapshot.Scopes.addAll(sidecarTeamScopes...)
 		snapshot.ChosenScopes.addAll(asked.scopes...)
 	default:
 		snapshot.MaxUses = self.settings.KeyMaxUses
+		snapshot.ExpireSecondsChoices.addAll(sidecarChoicesWith(asked.expireSeconds, 1*sidecarTeamDaySeconds, 30*sidecarTeamDaySeconds, 90*sidecarTeamDaySeconds)...)
 		snapshot.PreApprovedReasonId = SidecarViewNotBuilt
 		if sidecarTeamWayTakesRole(asked.way) {
 			state.addKeyRoles(snapshot, asked.keyRole)

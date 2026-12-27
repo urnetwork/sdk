@@ -89,7 +89,9 @@ const (
 	SidecarTeamChangeOther = "other"
 )
 
-// Why the person can't sign a waiting change (SidecarTeamAccessChange.ReasonId),
+// Why the person can't sign a waiting change (SidecarTeamAccessChange.ReasonId), beside
+// SidecarTeamErrorAddressUnconfirmed for one that gives more to somebody whose address
+// the server's list and the Team's rules don't agree on,
 // beside SidecarViewNotBuilt and SidecarViewUpdateRequired.
 const (
 	// they did, on this device
@@ -109,6 +111,9 @@ const (
 	SidecarTeamChangeOwnerFirst = "owner_first"
 	// a device's: the approvals page signs it, and shows what that needs
 	SidecarTeamChangeOnApprovals = "on_approvals"
+	// the person's signature got no answer: it may be there, and the page says so when it
+	// is opened anew
+	SidecarTeamChangeNoAnswer = "no_answer"
 )
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
@@ -177,7 +182,8 @@ type SidecarTeamAccessRoleChange struct {
 	// their devices, which tell who they are beside an address
 	Devices *SidecarTeamAccessSubjectList `json:"devices"`
 	// SidecarTeamAddressUnconfirmed where the server's list and the Team's rules don't
-	// name the same person by the address, else "". Such a change can't be signed
+	// name the same person by the address, else "". A change that gives them more can't
+	// be signed then, which its ReasonId says; one that takes a role away can
 	AddressId string `json:"address_id"`
 }
 
@@ -318,6 +324,8 @@ type sidecarTeamRulesState struct {
 	limit   int
 	rows    sidecarWindow[SidecarTeamAccessRuleRow]
 	waiting *SidecarTeamAccessChangeList
+	// the changes whose signature by the person got no answer on this page
+	unanswered []string
 
 	check      sidecarTeamAccessCheckState
 	askerQuery string
@@ -613,7 +621,9 @@ func (self *SidecarTeamRulesViewController) show(state *sidecarTeamRulesState) {
 			}
 		}
 		for _, proposal := range book.proposals {
-			state.waiting.Add(book.change(proposal, state.signsChanges()))
+			change := book.change(proposal, state.signsChanges())
+			change.ReasonId = state.notSignable(proposal)
+			state.waiting.Add(change)
 		}
 
 		if state.check.askerDevice {
@@ -649,7 +659,7 @@ func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal, s
 		Key: proposal.id, ChangeId: proposal.change, RoleId: proposal.role, Tags: sidecarTeamAccessTexts(proposal.tags), Compromised: proposal.compromised, Replaces: proposal.replaces,
 		EnclaveEndsMillis: proposal.enclaveEndsMillis, EnclaveKeySha256: proposal.enclaveKeySha256,
 		Roles: &SidecarTeamAccessRoleChangeList{}, Signers: &SidecarTeamAccessSubjectList{}, SignedCount: proposal.counted, NeededCount: proposal.needed,
-		EndsMillis: proposal.notAfterMillis, RecoveryWait: proposal.window && !overtaken, RecoveryOwner: owners && proposal.alone, ReasonId: proposal.notSignable(signs), Completes: proposal.completes && !overtaken, NeedsOwner: proposal.needsOwner,
+		EndsMillis: proposal.notAfterMillis, RecoveryWait: proposal.window && !overtaken, RecoveryOwner: owners && proposal.alone, ReasonId: self.whyNotSignable(proposal, signs), Completes: proposal.completes && !overtaken, NeedsOwner: proposal.needsOwner,
 	}
 	if change.RecoveryOwner {
 		// the code alone is enough
