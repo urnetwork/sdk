@@ -7,6 +7,7 @@ package sdk
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 
@@ -41,6 +42,7 @@ func (self *sidecarAppLocal) waiting(ctx context.Context, answer func(waiting *s
 				list = approvals.readPending()
 			}
 			waiting := sidecarAppWaitingOf(list)
+			waiting.answeredIds = self.answeredRequests(ctx)
 			waiting.mail, waiting.mailFromMillis = self.waitingMail(ctx, true)
 			if ctx.Err() != nil || list == nil && waiting.mail == nil {
 				return nil
@@ -65,6 +67,37 @@ func sidecarAppWaitingOf(list *SidecarApprovalList) *sidecarAppWaiting {
 		}
 	}
 	return waiting
+}
+
+// What this device asked its team for and was answered, the newest first; nil where there is no team's directory or it can't be
+// read now.
+func (self *sidecarAppLocal) answeredRequests(ctx context.Context) []string {
+	local, _ := self.owner.backends()
+	if local == nil {
+		return nil
+	}
+	directory := &sidecarDirectoryCoreBackend{local: local}
+	if !directory.standing() {
+		return nil
+	}
+	asked, err := directory.requests(ctx, &sidecar.DirectoryRequestFilter{
+		Mine: true, States: []sidecar.DirectoryRequestState{sidecar.DirectoryRequestApproved, sidecar.DirectoryRequestDenied},
+	})
+	if err != nil {
+		return nil
+	}
+	return sidecarAppAnsweredOf(asked)
+}
+
+func sidecarAppAnsweredOf(asked []*sidecarDirectoryAsked) []string {
+	ids := []string{}
+	// the core's are the older first
+	for _, request := range slices.Backward(asked) {
+		if len(ids) < sidecarAppWakeAnswerMax && request != nil && request.Stub != nil {
+			ids = append(ids, request.Stub.RequestId)
+		}
+	}
+	return ids
 }
 
 // The inbox's newest mail, nil where it can't be read as it is now, and since when that is all there is. With asks a receiver that this phone is paired with is
@@ -130,6 +163,16 @@ func (self sidecarAppPendingListener) ApprovalsChanged(pending *SidecarApprovalL
 	self(pending)
 }
 
+// Hears that a request of this device's own was answered.
+type sidecarAppAnswerListener func()
+
+// See SidecarEventListener.
+func (self sidecarAppAnswerListener) SidecarEventReceived(event *SidecarEvent) {
+	if event != nil && event.Kind == string(sidecar.SidecarEventAccessDecided) {
+		self()
+	}
+}
+
 type sidecarAppInboxListener func()
 
 // See SidecarMailInboxListener.
@@ -155,6 +198,7 @@ func (self *sidecarAppLocal) followWaiting(seen func(waiting *sidecarAppWaiting)
 	if mail := self.owner.GetMail(); mail != nil {
 		subs = append(subs, mail.Inbox().AddListener(sidecarAppInboxListener(read)))
 	}
+	subs = append(subs, self.owner.AddEventListener(sidecarAppAnswerListener(read)))
 	read()
 	go connect.HandleError(func() {
 		for {
@@ -162,6 +206,9 @@ func (self *sidecarAppLocal) followWaiting(seen func(waiting *sidecarAppWaiting)
 			case <-ctx.Done():
 				return
 			case <-wake:
+			}
+			if answeredIds := self.answeredRequests(ctx); answeredIds != nil && ctx.Err() == nil {
+				seen(&sidecarAppWaiting{answeredIds: answeredIds})
 			}
 			if mail, fromMillis := self.waitingMail(ctx, false); mail != nil && ctx.Err() == nil {
 				seen(&sidecarAppWaiting{mail: mail, mailFromMillis: fromMillis})
