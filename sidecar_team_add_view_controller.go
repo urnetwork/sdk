@@ -192,8 +192,8 @@ type SidecarTeamAddForm struct {
 	PreApproved         bool   `json:"pre_approved"`
 	PreApprovedReasonId string `json:"pre_approved_reason_id"`
 	MaxExpireSeconds    int64  `json:"max_expire_seconds"`
-	// what the Team calls the key, "" for none; why it can't have that name, a
-	// SidecarTeamRoleName* value; and why a name can't be given here
+	// what the Team calls the key, "" for none; why it can't have that name,
+	// SidecarTeamRoleNameTooLong or SidecarTeamRoleNameNotAllowed; and why a name can't be given here
 	KeyName         string `json:"key_name"`
 	KeyNameErrorId  string `json:"key_name_error_id"`
 	KeyNameReasonId string `json:"key_name_reason_id"`

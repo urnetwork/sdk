@@ -145,8 +145,10 @@ type SidecarTeamSignInSnapshot struct {
 
 	// why connecting and the sync's changes are not offered, "" where they are
 	ChangeReasonId string `json:"change_reason_id"`
-	// why the provider's groups are not mapped to roles
-	GroupsReasonId string `json:"groups_reason_id"`
+	// why the page of groups and roles can't be opened, "" where it can, and how many
+	// people wait there to get their role
+	GroupsReasonId     string `json:"groups_reason_id"`
+	GroupsWaitingCount int64  `json:"groups_waiting_count"`
 
 	Form   *SidecarTeamProviderForm `json:"form"`
 	Sync   *SidecarTeamSyncChange   `json:"sync"`

@@ -80,6 +80,9 @@ type SidecarTeamProviderGroup struct {
 	Role *SidecarTeamAccessChoice `json:"role"`
 	// a role follows it and the provider doesn't tell of it any more
 	Gone bool `json:"gone"`
+	// the policy names the role for it and the Owners and Admins haven't signed that it
+	// follows, so nobody loses the role by leaving. Choosing the role again signs it
+	Unsigned bool `json:"unsigned"`
 }
 
 type SidecarTeamProviderGroupList struct {
