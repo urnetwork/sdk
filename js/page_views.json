@@ -41,7 +41,9 @@
       "respondUi": "this browser's agents are told by the harness operations",
       "say": "this browser's agents are told by the harness operations",
       "steer": "this browser's agents are told by the harness operations",
-      "stopTurn": "this browser's agents are told by the harness operations"
+      "stopJob": "this browser's agents are told by the harness operations",
+      "stopTurn": "this browser's agents are told by the harness operations",
+      "takeBack": "this browser's agents are told by the harness operations"
     }
   },
   "approvals": {
@@ -176,7 +178,7 @@
     "unversioned": [
       "retry", "setAgent", "setTask", "setFallback", "setSingleAttempt", "setDraft", "send", "queue", "dismissNotice",
       "goOn", "stopTurn", "runCommand", "screenOpened", "chooseModel", "chooseLocalModel", "cancelModel", "openCompact",
-      "closeCompact", "compact", "firstPassTold"
+      "closeCompact", "compact", "firstPassTold", "stopJob", "takeBack"
     ],
     "left_out": {
       "setForeground": "the Worker holds the harness in the foreground while the page is open"
@@ -514,6 +516,7 @@
   },
   "mailList": {
     "unversioned": [
+      "answerSpamReport",
       "change",
       "dismissNotice",
       "goToNewest",
@@ -535,6 +538,7 @@
   },
   "mailMessage": {
     "unversioned": [
+      "answerSpamReport",
       "change",
       "dismissNotice",
       "loadMoreFiles",
@@ -839,6 +843,9 @@
   "mailRules": {
     "unversioned": ["cancelPreview", "clearError", "leave", "loadMore", "preview", "refresh", "turnOff"],
     "lists": {"preview.list": "preview.rows"}
+  },
+  "mailSpam": {
+    "unversioned": ["choose", "clearError", "refresh", "setProviderReports", "setReports"]
   },
   "mailIndexer": {
     "unversioned": [

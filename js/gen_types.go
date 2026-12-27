@@ -329,6 +329,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarMailRuleSender{},
 		sdk.SidecarMailRulePreview{},
 		sdk.SidecarMailRulesSnapshot{},
+		sdk.SidecarMailSpamSnapshot{},
 		sdk.SidecarMailRules{},
 		sdk.SidecarMailToolsInbox{},
 		sdk.SidecarMailCalendar{},

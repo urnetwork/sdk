@@ -55,8 +55,9 @@ type NetworkSessionInfo struct {
 	Current   bool `json:"current"`
 	// How the session began: a sign-in method (password, google, auth_code,
 	// ...) or a client's own session (api_key_client, hosted_proxy,
-	// legacy_proxy, device_adopt, legacy). The apps label the sign-in
-	// method with it.
+	// legacy_proxy, device_adopt, legacy). terminal is a sign-in that ur was
+	// given for one command and some minutes (sessions_kind_terminal). The apps
+	// label the sign-in method with it.
 	Kind string `json:"kind"`
 	// signin, code or client. Empty from a server before the field, when
 	// Kind implies it (sessionCategory).
