@@ -535,7 +535,10 @@ type sidecarFoldersBrowse struct {
 
 // The sheet in the state. Immutable.
 type sidecarFoldersSheet struct {
-	id       int64
+	id int64
+	// the position of the rules that it was opened over, so that a change of somebody else's since is told and not written
+	// over; -1 once it was told, for those that the page shows then
+	at       int64
 	isNew    bool
 	who      *SidecarFoldersWho
 	whoQuery string
@@ -560,8 +563,9 @@ type sidecarRepositoryFoldersState struct {
 	folder     *sidecarFoldersBrowse
 	sheet      *sidecarFoldersSheet
 	question   *SidecarFoldersQuestion
-	// what the question's yes does, for reset the branch's key
+	// what the question's yes does, for reset the branch's key, and the position of the rules that it was asked over
 	questionKey string
+	questionAt  int64
 	// the act that runs, "" for none, and whose rule or which branch it is about
 	runs    string
 	runsKey string
@@ -819,7 +823,7 @@ func (self *SidecarRepositoryFoldersViewController) openSheet(sheet *sidecarFold
 		return
 	}
 	self.idCount += 1
-	sheet.id = self.idCount
+	sheet.id, sheet.at = self.idCount, state.reading.at
 	self.change(func(state *sidecarRepositoryFoldersState) { state.sheet, state.notice = sheet, nil })
 	self.browseSheet(sheet.id, "")
 }
@@ -984,7 +988,10 @@ func (self *SidecarRepositoryFoldersViewController) SaveRule(sheetId int64) {
 			return
 		}
 		sheet := state.sheet
-		saving := sidecarFoldersSaving{repoId: state.key, at: state.reading.at, actId: SidecarFoldersActSave, whoKey: sheet.who.Key, folders: sheet.folders}
+		saving := sidecarFoldersSaving{repoId: state.key, at: sheet.at, actId: SidecarFoldersActSave, whoKey: sheet.who.Key, folders: sheet.folders}
+		if sheet.at < 0 {
+			saving.at = state.reading.at
+		}
 		self.change(func(state *sidecarRepositoryFoldersState) {
 			sending := *state.sheet
 			sending.sending, sending.errorId = true, ""
@@ -1001,6 +1008,9 @@ func (self *SidecarRepositoryFoldersViewController) SaveRule(sheetId int64) {
 					} else if state.sheet != nil && state.sheet.id == sheetId {
 						failed := *state.sheet
 						failed.sending, failed.errorId = false, errorId
+						if errorId == SidecarFoldersErrorMoved {
+							failed.at = -1
+						}
 						state.sheet = &failed
 					}
 				})
@@ -1059,7 +1069,7 @@ func (self *SidecarRepositoryFoldersViewController) ask(question *SidecarFolders
 	self.idCount += 1
 	question.Id = self.idCount
 	self.change(func(state *sidecarRepositoryFoldersState) {
-		state.question, state.questionKey, state.notice = question, key, nil
+		state.question, state.questionKey, state.questionAt, state.notice = question, key, state.reading.at, nil
 	})
 }
 
@@ -1078,7 +1088,7 @@ func (self *SidecarRepositoryFoldersViewController) ConfirmQuestion(questionId i
 		if question == nil || question.Id != questionId || state.runs != "" {
 			return
 		}
-		saving := sidecarFoldersSaving{repoId: state.key, at: state.reading.at, actId: question.ActId, whoKey: key}
+		saving := sidecarFoldersSaving{repoId: state.key, at: state.questionAt, actId: question.ActId, whoKey: key}
 		self.change(func(state *sidecarRepositoryFoldersState) { state.question, state.questionKey = nil, "" })
 		self.run(question.ActId, key, question.Who, func(ctx context.Context) (*SidecarFoldersNotice, error) {
 			if saving.actId == SidecarFoldersActReset {
