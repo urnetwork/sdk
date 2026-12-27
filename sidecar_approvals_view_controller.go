@@ -379,6 +379,9 @@ type SidecarApprovalsSnapshot struct {
 	// why the computer was not unlocked, for SidecarApprovalsOutcomeUnlock: a SidecarUnlock* value. One the person closed is
 	// SidecarUnlockKindQuiet (SidecarUnlockKindOf) and says nothing
 	OutcomeUnlockId string `json:"outcome_unlock_id"`
+	// what the person can do where this computer couldn't ask them, for SidecarApprovalsOutcomeUnlock: SidecarUnlockWay*
+	// values, the nearest first, each a line of its own under the outcome's. Empty where the next try can answer
+	OutcomeUnlockWays *StringList `json:"outcome_unlock_ways"`
 	// for SidecarApprovalsOutcomeLosesFiles: what ChooseAlarm takes, the alarm and its device
 	OutcomeAlarmId   string `json:"outcome_alarm_id"`
 	OutcomeDeviceKey string `json:"outcome_device_key"`
@@ -537,8 +540,10 @@ type sidecarApprovalsViewState struct {
 	outcomeReasonId   string
 	outcomePresenceId string
 	outcomeUnlockId   string
-	outcomeAlarmId    string
-	outcomeDeviceKey  string
+	// another device of the person's can answer what the last decision was about
+	outcomeOtherDevice bool
+	outcomeAlarmId     string
+	outcomeDeviceKey   string
 }
 
 // Whom approving the item lets into the Team, by the invite that this device keeps. They are part of what is decided: an
@@ -835,6 +840,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 				state.outcomeReasonId = answer.reasonId
 				state.outcomePresenceId = answer.presenceId
 				state.outcomeUnlockId = answer.unlockId
+				state.outcomeOtherDevice = 0 < len(card.answerDevices.names)
 				state.outcomeAlarmId, state.outcomeDeviceKey = answer.alarmId, answer.deviceKey
 				switch answer.outcomeId {
 				case SidecarApprovalsOutcomeDone, SidecarApprovalsOutcomeCosign, SidecarApprovalsOutcomeChanged, SidecarApprovalsOutcomeUnknown:
@@ -949,6 +955,7 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		OutcomeReasonId:    state.outcomeReasonId,
 		OutcomePresenceId:  state.outcomePresenceId,
 		OutcomeUnlockId:    state.outcomeUnlockId,
+		OutcomeUnlockWays:  SidecarUnlockWays(state.outcomeUnlockId, state.outcomeOtherDevice),
 		OutcomeAlarmId:     state.outcomeAlarmId,
 		OutcomeDeviceKey:   state.outcomeDeviceKey,
 	}
