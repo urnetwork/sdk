@@ -25,8 +25,6 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf16"
-
-	"github.com/urnetwork/sidecar"
 )
 
 // The tunables of the agents' feed.
@@ -996,12 +994,7 @@ func (self *SidecarAgentsFeedViewController) setLiveEnded(liveEnded bool) {
 // The agents that are, set in the state as it changes.
 func (self *SidecarAgentsFeedViewController) agentsCame(state *sidecarAgentsFeedState, agents *sidecarFeedAgents) bool {
 	self.held = agents
-	sessions := sidecar.HarnessSessionLeads(agents.agents, func(agent *sidecarFeedAgent) (string, string) {
-		if agent.parentName == agents.personName {
-			return agent.name, ""
-		}
-		return agent.name, agent.parentName
-	})
+	sessions := agents.sessions()
 	active := map[string]bool{}
 	empty := true
 	for i := range agents.agents {

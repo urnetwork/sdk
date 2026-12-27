@@ -15,7 +15,7 @@ import (
 // leads, whatever helpers it has.
 
 // The agents of the member on two devices: lead has a helper with a helper of its own, the orphans' leading agent is
-// gone, and subagent is a connected harness's, open here.
+// gone, and subagent is a connected harness's, open here with a helper of its own.
 func testSessionAgentEntries() []*sidecar.AgentListEntry {
 	entry := func(name string, parent string, state sidecar.AgentState) *sidecar.AgentListEntry {
 		return &sidecar.AgentListEntry{Name: name, Parent: parent, State: string(state), Started: "2026-12-01T10:00:00Z"}
@@ -32,6 +32,7 @@ func testSessionAgentEntries() []*sidecar.AgentListEntry {
 		entry("other", "", sidecar.AgentStateIdle),
 		entry("resting", "", sidecar.AgentStateOffline),
 		entry("subagent", "", sidecar.AgentStateWorking),
+		entry("subagent-helper", "subagent", sidecar.AgentStateWorking),
 	}
 }
 
@@ -69,7 +70,7 @@ func TestSidecarFeedCountsSessions(t *testing.T) {
 		}
 		screen := openTestAgentsFeed(t, ownerCtx, &testAgentsFeedSource{answer: agents.agents})
 		screen.Start()
-		if snapshot := screen.settled(); snapshot.ActiveCount != 3 || len(screen.strip.rows) != 6 {
+		if snapshot := screen.settled(); snapshot.ActiveCount != 3 || len(screen.strip.rows) != 7 {
 			t.Errorf("%d sessions and %d agents are active", snapshot.ActiveCount, len(screen.strip.rows))
 		}
 		screen.Close()
