@@ -801,6 +801,8 @@ func (self *SidecarListeners) runAppHost(ctx context.Context, local *sidecar.Sid
 	}
 	unbindHarness := bindAppHarnessRoster(ctx, local, device)
 	defer unbindHarness()
+	unbindPrivateNames := bindAppPrivateNames(ctx, local)
+	defer unbindPrivateNames()
 	component, err := local.Listeners()
 	if err != nil {
 		return
