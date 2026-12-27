@@ -639,7 +639,7 @@ var skipMethods = map[string]string{
 	"Sidecar.SetLocalInferenceHost":   "the iOS, macOS and Android apps' LiteRT-LM; desktops run ur daemon's engine process (DESIGN-COMPUTE §6.5)",
 	"Sidecar.SetSafetyClassifierHost": "the iOS, macOS and Android apps' ONNX Runtime; desktops run ur daemon's engine process (DESIGN-COMPUTE §27.5)",
 	// a phone's folders have no path: on a computer an agent has the folders of its session by theirs
-	"Sidecar.SetGivenFolderHost":             "a phone's folder picker for the agents' folders; a computer's are named by path (DESIGN-COMPUTE §16.8)",
+	"Sidecar.SetGivenFolderHost":             "a phone's folder picker for the agents' folders; a computer's are named by path (DESIGN-COMPUTE §16.3)",
 	"Sidecar.OpenGivenFoldersViewController": "a phone's Settings > Agents > Folders on this phone, see Sidecar.SetGivenFolderHost",
 	// a Go app's engine: the phones', the Macs' and ur.io's is a web engine of the app's, and a desktop's is ur's own
 	"Sidecar.SetGoAppEngineHost": "the iOS, macOS and Android apps' web engines; Windows and Linux run Go apps in the core's own engine (DESIGN-COMPUTE §58.4)",

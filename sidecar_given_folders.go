@@ -2,7 +2,7 @@
 
 package sdk
 
-// sidecar_given_folders.go -- the folders of a phone that the person gives to their agents (DESIGN-COMPUTE §16.8), as
+// sidecar_given_folders.go -- the folders of a phone that the person gives to their agents (DESIGN-COMPUTE §16.3), as
 // the app opens them for the core: an iPhone's by a security-scoped bookmark and under file coordination, an Android
 // phone's by a document tree whose right it keeps. Which folders there are, what an agent may do there and what it asks
 // the person for is the core's (harness_given_folder.go); the app opens what a bookmark names, and nothing else.

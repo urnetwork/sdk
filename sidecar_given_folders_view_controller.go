@@ -2,7 +2,7 @@
 
 package sdk
 
-// sidecar_given_folders_view_controller.go -- Settings > Agents > Folders on this phone (DESIGN-COMPUTE §16.8): the
+// sidecar_given_folders_view_controller.go -- Settings > Agents > Folders on this phone (DESIGN-COMPUTE §16.3): the
 // folders that the person gave to their agents, and whether agents may write there. The app shows its OS's folder picker
 // and passes on what was picked. A folder is given for reading; writing is a switch of its own. Files that an agent
 // replaces or deletes ask for an approval each time, whatever the switch says.
