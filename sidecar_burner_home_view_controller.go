@@ -55,6 +55,8 @@ const (
 	// the person can: an Owner or an Admin
 	SidecarBurnerAskSetUp = "set_up"
 	SidecarBurnerAskAdmin = "ask_admin"
+	// where only an Owner can (SidecarMailIndexerSnapshot.ComputerAsk)
+	SidecarBurnerAskOwner = "ask_owner"
 )
 
 // What became of a new inbox's settings (SidecarNewInbox.Settings). Keep these

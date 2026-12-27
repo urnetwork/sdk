@@ -2271,6 +2271,7 @@ export interface SidecarMailIndexerSnapshot {
   read: SidecarReadState | null;
   indexer: string;
   ask: string;
+  computer_ask: string;
   options_read: SidecarReadState | null;
   options: SidecarMailIndexerOption[] | null;
   store: SidecarMailStoreOffer | null;

@@ -8456,6 +8456,7 @@
       "read.error_device_name",
       "indexer",
       "ask",
+      "computer_ask",
       "options_read",
       "options_read.state",
       "options_read.stale",
