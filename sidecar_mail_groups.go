@@ -207,6 +207,7 @@ type sidecarControlIdNameParams struct {
 	Name        string `json:"name,omitempty"`
 	DisplayName string `json:"display_name,omitempty"`
 	Private     bool   `json:"private,omitempty"`
+	Agent       bool   `json:"agent,omitempty"`
 	MemberId    *Id    `json:"member_id,omitempty"`
 }
 

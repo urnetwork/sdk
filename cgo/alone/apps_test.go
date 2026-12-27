@@ -77,8 +77,10 @@ type App struct {
 	home string
 	// each agent that the person began, for what it still asks where a journey failed
 	bots []*bot
-	// the app's beta build (beta_test.go)
+	// the app as its store's test build (shell_test.go)
 	testing bool
+	// the person lets their network's storage stay here as they go to a Team (journey_deleted_from_team_test.go)
+	leavesStorage bool
 
 	// each page this app opened and each call made on it, for the list's check that the app's own screens do the same
 	callsLock sync.Mutex
@@ -408,17 +410,11 @@ func (self *App) Crash() {
 	self.start()
 }
 
-// A new account that is in the beta (beta_test.go), so that its person has Sidecar.
+// A new account, made in the app: the form, the mailed code, and the person is signed in and has Burner and Bot.
 func (self *App) SignUp() {
 	self.t.Helper()
-	self.SignUpOutside()
-	self.GetIn()
-}
-
-// A new account, made in the app: the form, the mailed code, and the person is signed in.
-func (self *App) SignUpOutside() {
-	self.t.Helper()
 	self.signUpAt("signup.example")
+	self.AwaitShell(true)
 }
 
 // The same with an address of domain's.

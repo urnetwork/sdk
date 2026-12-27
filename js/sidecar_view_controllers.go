@@ -71,10 +71,7 @@ func jsAccountRowsViewController(api *sdk.Api) js.Value {
 	controller := api.OpenSidecarAccountRowsViewController(sdk.SidecarAccountAppWeb)
 	vc := jsSidecarViewController(controller, func(changed func()) sdk.Sub {
 		return controller.AddListener(jsAccountRowsListener(changed))
-	}, map[string]jsSidecarAction{
-		"setPreview": func(args []js.Value) { controller.SetPreview(boolArg(args, 0)) },
-		"setBeta":    func(args []js.Value) { controller.SetBeta(boolArg(args, 0)) },
-	})
+	}, map[string]jsSidecarAction{})
 	// isCurrent(): false once another person signed in: close it and open another
 	vc.Set("isCurrent", js.FuncOf(func(this js.Value, args []js.Value) any {
 		return controller.ReadsApi(api)

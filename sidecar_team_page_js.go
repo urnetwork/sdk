@@ -374,6 +374,11 @@ func (self *sidecarTeamCoreSource) keyRoles(ctx context.Context) ([]*sidecarTeam
 	return nil, errSidecarTeamNotBuilt()
 }
 
+// See sidecarTeamAddSource: only a device of the network signs what lets others in.
+func (self *sidecarTeamCoreSource) letsInReason(ctx context.Context) string {
+	return SidecarTeamNotHere
+}
+
 // See sidecar_team_access_source.go: a key made here is for the person's own
 // devices.
 func (self *sidecarTeamCoreSource) keyTagIds(ctx context.Context, chosen *sidecarTeamKeyRole) ([]string, error) {
@@ -426,7 +431,7 @@ func (self *sidecarTeamCoreSource) admissions(ctx context.Context) ([]sidecarTea
 }
 
 // See sidecarTeamWaitingSource.
-func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error {
+func (self *sidecarTeamCoreSource) approve(ctx context.Context, admission *sidecarTeamAdmission) error {
 	return errSidecarTeamNotBuilt()
 }
 

@@ -140,7 +140,7 @@ func testShellOpens(t *testing.T, vc *SidecarShellViewController, open bool) {
 func TestSidecarShellClosedAtFirst(t *testing.T) {
 	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
 		testShellOpens(t, vc, false)
-		vc.SetBuild(true, false)
+		vc.SetBuild(true)
 		vc.Start()
 		testShellOpens(t, vc, false)
 		snapshot := vc.GetSnapshot()
@@ -263,7 +263,7 @@ func TestSidecarShellRemembersTheLastYes(t *testing.T) {
 
 	restarted(t, 1, 7, func(vc *SidecarShellViewController, source *testShellSource) {
 		connect.AssertEqual(t, vc.GetSnapshot().Open, true)
-		vc.SetBuild(false, false)
+		vc.SetBuild(false)
 		vc.Start()
 		source.answer(t, false, errTestShellRead)
 		testShellOpens(t, vc, true)
@@ -310,16 +310,6 @@ func TestSidecarShellRemembersTheLastYes(t *testing.T) {
 			testShellOpens(t, vc, false)
 		})
 	}
-	// a test channel remembers its member until the app reads that the account is none
-	restarted(t, 1, 7, func(vc *SidecarShellViewController, source *testShellSource) {
-		vc.SetBuild(false, true)
-		vc.Start()
-		source.answer(t, false, errTestShellRead)
-		testShellOpens(t, vc, true)
-		vc.SetBeta(SidecarShellBetaNone, 1)
-		testShellOpens(t, vc, false)
-		connect.AssertEqual(t, source.remembered(1), false)
-	})
 }
 
 // A link to one of the sidecar's screens waits for the answer of its sign-in, not for a yes.
@@ -365,15 +355,6 @@ func TestSidecarShellSettles(t *testing.T) {
 		vc.RefreshAvailability()
 		settles(t, vc, false)
 	})
-	// a test channel does not ask for an account that is no member
-	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
-		vc.SetBuild(false, true)
-		vc.Start()
-		settles(t, vc, false)
-		vc.SetBeta(SidecarShellBetaOffered, 1)
-		settles(t, vc, true)
-		source.quiet(t)
-	})
 }
 
 func TestSidecarShellDeveloperSwitch(t *testing.T) {
@@ -381,7 +362,7 @@ func TestSidecarShellDeveloperSwitch(t *testing.T) {
 		// a release build ignores the kept position
 		vc.SetDeveloperShell(true)
 		testShellOpens(t, vc, false)
-		vc.SetBuild(true, false)
+		vc.SetBuild(true)
 		testShellOpens(t, vc, true)
 		// the network's answer and the switch are independent
 		source.answer(t, false, nil)
@@ -396,74 +377,6 @@ func TestSidecarShellDeveloperSwitch(t *testing.T) {
 		vc.RefreshAvailability()
 		testShellOpens(t, vc, true)
 		vc.SetDeveloperShell(false)
-		testShellOpens(t, vc, false)
-	})
-}
-
-func TestSidecarShellEarlyAccess(t *testing.T) {
-	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
-		vc.SetBuild(true, true)
-		vc.SetDeveloperShell(true)
-		vc.Start()
-		vc.RefreshAvailability()
-		// the switch opens nothing in a test channel, and the availability is not asked for before an admission
-		source.quiet(t)
-		testShellOpens(t, vc, false)
-
-		signInId := vc.GetSignInId()
-		vc.SetBeta(SidecarShellBetaOffered, signInId)
-		testShellOpens(t, vc, false)
-		snapshot := vc.GetSnapshot()
-		connect.AssertEqual(t, snapshot.Titled, true)
-		connect.AssertEqual(t, snapshot.Tabs.Get(1).ScreenId, SidecarShellScreenBurnerExplainer)
-		connect.AssertEqual(t, snapshot.AccountRows.Len(), 1)
-
-		// a member still waits for the server, and Burner and Bot explain
-		vc.SetBeta(SidecarShellBetaMember, signInId)
-		testShellOpens(t, vc, false)
-		connect.AssertEqual(t, vc.GetSnapshot().Tabs.Get(1).ScreenId, SidecarShellScreenBurnerExplainer)
-		source.answer(t, true, nil)
-		testShellOpens(t, vc, true)
-
-		// each read of the admission asks the server again, and the tabs stay while that is out
-		vc.SetBeta(SidecarShellBetaMember, signInId)
-		testShellOpens(t, vc, true)
-		source.answer(t, false, nil)
-		testShellOpens(t, vc, false)
-		connect.AssertEqual(t, vc.GetSnapshot().Tabs.Get(1).ScreenId, SidecarShellScreenBurnerExplainer)
-		vc.RefreshAvailability()
-		source.answer(t, true, nil)
-		testShellOpens(t, vc, true)
-
-		// an admission read for the sign-in before opens nothing for the next
-		source.signIn(2)
-		connect.AssertEqual(t, vc.IsOpen(), false)
-		vc.SetBeta(SidecarShellBetaMember, signInId)
-		vc.RefreshAvailability()
-		source.quiet(t)
-		testShellOpens(t, vc, false)
-		vc.SetBeta(SidecarShellBetaMember, vc.GetSignInId())
-		source.answer(t, true, nil)
-		testShellOpens(t, vc, true)
-
-		// one who left, and is admitted again, is asked for again
-		vc.SetBeta(SidecarShellBetaNone, vc.GetSignInId())
-		testShellOpens(t, vc, false)
-		vc.SetBeta(SidecarShellBetaMember, vc.GetSignInId())
-		testShellOpens(t, vc, false)
-		source.answer(t, false, errors.New("no answer"))
-		testShellOpens(t, vc, false)
-		// signed out names no one
-		source.signIn(0)
-		vc.SetBeta(SidecarShellBetaMember, 0)
-		testShellOpens(t, vc, false)
-	})
-}
-
-func TestSidecarShellAnOrdinaryBuildIgnoresEarlyAccess(t *testing.T) {
-	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
-		vc.SetBeta(SidecarShellBetaMember, 1)
-		source.quiet(t)
 		testShellOpens(t, vc, false)
 	})
 }
