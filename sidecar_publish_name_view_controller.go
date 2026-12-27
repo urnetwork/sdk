@@ -93,8 +93,10 @@ const (
 	SidecarPublishNameErrorSignIn = "sign_in"
 	// the plan's DNS entries are used up
 	SidecarPublishNameErrorEntries = "entries"
-	// a network's first days, or one that is restricted: it can't have one more address
+	// a new network can't have one more address before UntilMillis
 	SidecarPublishNameErrorFirstDays = "first_days"
+	// a restricted network can't have one more address
+	SidecarPublishNameErrorRestricted = "restricted"
 	// the address leads to another name of the network already
 	SidecarPublishNameErrorMapped = "mapped"
 	// the server refused the address
@@ -104,16 +106,18 @@ const (
 // Where an own address stands (SidecarPublishedName.OwnStateId), "" for a name with
 // none, and for one that asks or has ended.
 const (
-	// the network's zone doesn't have it: AllowHost
+	// the network's zone doesn't have it, and nothing else is missing: AllowHost
 	SidecarPublishNameOwnUnallowed = "unallowed"
 	// the server checks it, which takes about ten minutes
 	SidecarPublishNameOwnChecking = "checking"
-	// the records are to be set
+	// records are to be set: with SidecarPublishNameWayAddress the CAA record first,
+	// before which the address can't be added, and with either way those that lead here
 	SidecarPublishNameOwnRecords = "records"
 	// its certificate is on the way
 	SidecarPublishNameOwnCertificate = "certificate"
 	SidecarPublishNameOwnOpen        = "open"
-	// the server took it out: AllowHost adds it again
+	// it was in the network's zone and is no more. AllowHost adds it again, with
+	// SidecarPublishNameWayAddress once the CAA record is found
 	SidecarPublishNameOwnRefused = "refused"
 )
 
@@ -125,11 +129,15 @@ const (
 	SidecarPublishNameOwnProblemAccount = "account"
 	// the first address of a domain needs a computer of an Owner or Admin
 	SidecarPublishNameOwnProblemAdmin = "admin"
+	// the domain's CAA records keep the certificate authority from it: one more record
+	// is in Records
+	SidecarPublishNameOwnProblemCaa = "caa"
 )
 
 // How an own address is led here (SidecarPublishNameForm.RecordWayId).
 const (
-	// by A and AAAA records: nobody but the domain's owner can get its certificates
+	// by A and AAAA records, with a CAA record that names the domain's own certificate
+	// account and is required: nobody else can get its certificates
 	SidecarPublishNameWayAddress = "address"
 	// by one CNAME record, which lets URnetwork get certificates for it too
 	SidecarPublishNameWayAlias = "alias"
@@ -151,8 +159,10 @@ const (
 const (
 	// leads visitors to the page: it opens at none before this one is there
 	SidecarPublishNameRecordAddress = "address"
-	// lets only the domain's owner get certificates for the address. Not needed
+	// lets only the domain's own certificate account get certificates for the address
 	SidecarPublishNameRecordCaa = "caa"
+	// the same at the domain itself, where it counts for every address under it
+	SidecarPublishNameRecordCaaDomain = "caa_domain"
 )
 
 var (
@@ -239,9 +249,11 @@ type SidecarPublishedName struct {
 	// it is being stopped or taken off the list, or its link is being made
 	Working bool `json:"working"`
 	// SidecarPublishNameErrorNotReached where that, or a new link, didn't come through,
-	// "" for none. With an own address also Role, SignIn, Entries, FirstDays, Mapped and
-	// Refused of the SidecarPublishNameError* values
+	// "" for none. With an own address also Role, SignIn, Entries, FirstDays, Restricted,
+	// Mapped and Refused of the SidecarPublishNameError* values
 	ErrorId string `json:"error_id"`
+	// with SidecarPublishNameErrorFirstDays, until when, unix milliseconds, else 0
+	UntilErrorMillis int64 `json:"until_error_millis"`
 
 	// It has an address on a domain of the network's own, which Host is. AlsoHost is
 	// the name of ours that opens it too, "" where Own is false
@@ -250,6 +262,10 @@ type SidecarPublishedName struct {
 	// a SidecarPublishNameOwn* value, and a SidecarPublishNameOwnProblem* one or ""
 	OwnStateId   string `json:"own_state_id"`
 	OwnProblemId string `json:"own_problem_id"`
+	// a SidecarPublishNameWay* value. Whoever adds an address by Alias is shown what
+	// that lets URnetwork do before they press AllowHost: they may not be the one who
+	// chose it
+	RecordWayId string `json:"record_way_id"`
 	// what to set where the domain's DNS is, never nil
 	Records *SidecarPublishNameRecordList `json:"records"`
 	// when they were last looked for, unix milliseconds, 0 for not yet
@@ -934,7 +950,8 @@ func (self *SidecarPublishNameViewController) SetDomain(domain string) {
 func (self *SidecarPublishNameViewController) SetRecordWay(recordWayId string) {
 }
 
-// Adds the own address of a name to the network's zone, where CanAllow.
+// Adds the own address of a name to the network's zone, where CanAllow. With
+// SidecarPublishNameWayAlias the press accepts what the page says above the button.
 func (self *SidecarPublishNameViewController) AllowHost(key string) {
 }
 
