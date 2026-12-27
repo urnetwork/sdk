@@ -16073,6 +16073,22 @@
       }
     ],
     "actions": {
+      "allowHost": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "checkRecords": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "closeForm": {
         "params": []
       },
@@ -16131,6 +16147,14 @@
           }
         ]
       },
+      "setDomain": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      },
       "setName": {
         "params": [
           {
@@ -16143,6 +16167,14 @@
         "params": [
           {
             "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setRecordWay": {
+        "params": [
+          {
+            "name": "record_way_id",
             "kind": "text"
           }
         ]
@@ -16198,11 +16230,31 @@
       "names.can_forget",
       "names.working",
       "names.error_id",
+      "names.own",
+      "names.also_host",
+      "names.own_state_id",
+      "names.own_problem_id",
+      "names.records",
+      "names.records.use_id",
+      "names.records.type",
+      "names.records.name",
+      "names.records.value",
+      "names.records.found",
+      "names.checked_millis",
+      "names.can_allow",
+      "names.can_check",
       "form",
       "form.port_text",
       "form.port_fixed",
       "form.port_error_id",
       "form.service",
+      "form.domains",
+      "form.domains_reason_id",
+      "form.domain",
+      "form.record_way_ids",
+      "form.record_way_id",
+      "form.also_host",
+      "form.terms_url",
       "form.name",
       "form.host",
       "form.name_error_id",

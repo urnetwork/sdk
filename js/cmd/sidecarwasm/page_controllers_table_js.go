@@ -5083,6 +5083,8 @@ var pageControllerTable = []pageControllerOpener{
 		name:   "publishName",
 		params: pageControllerParams{{"device_id", pageControllerArgText}},
 		actions: pageControllerActions{
+			{"allowHost", pageControllerParams{{"key", pageControllerArgText}}},
+			{"checkRecords", pageControllerParams{{"key", pageControllerArgText}}},
 			{"closeForm", nil},
 			{"forgetName", pageControllerParams{{"key", pageControllerArgText}}},
 			{"newLink", pageControllerParams{{"key", pageControllerArgText}}},
@@ -5091,8 +5093,10 @@ var pageControllerTable = []pageControllerOpener{
 			{"publish", pageControllerParams{{"digest", pageControllerArgText}}},
 			{"refresh", nil},
 			{"setChoice", pageControllerParams{{"audience_id", pageControllerArgText}, {"duration_millis", pageControllerArgInteger}}},
+			{"setDomain", pageControllerParams{{"domain", pageControllerArgText}}},
 			{"setName", pageControllerParams{{"text", pageControllerArgText}}},
 			{"setPort", pageControllerParams{{"text", pageControllerArgText}}},
+			{"setRecordWay", pageControllerParams{{"record_way_id", pageControllerArgText}}},
 			{"stopName", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		frame: pageControllerActions{
@@ -5112,6 +5116,10 @@ var pageControllerTable = []pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "allowHost":
+						controller.AllowHost(args.text("key"))
+					case "checkRecords":
+						controller.CheckRecords(args.text("key"))
 					case "closeForm":
 						controller.CloseForm()
 					case "forgetName":
@@ -5130,10 +5138,14 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Refresh()
 					case "setChoice":
 						controller.SetChoice(args.text("audience_id"), args.integer("duration_millis"))
+					case "setDomain":
+						controller.SetDomain(args.text("domain"))
 					case "setName":
 						controller.SetName(args.text("text"))
 					case "setPort":
 						controller.SetPort(args.text("text"))
+					case "setRecordWay":
+						controller.SetRecordWay(args.text("record_way_id"))
 					case "stopName":
 						controller.StopName(args.text("key"))
 					}
