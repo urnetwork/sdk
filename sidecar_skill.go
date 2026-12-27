@@ -230,9 +230,11 @@ type SidecarSkillValues struct {
 	Env          *SidecarSkillFactList `json:"env"`
 	Repository   string                `json:"repository"`
 	// how many of its items are on, and off
-	OnCount            int                      `json:"on_count"`
-	OffCount           int                      `json:"off_count"`
-	IdleStopMinutes    int                      `json:"idle_stop_minutes"`
+	OnCount         int `json:"on_count"`
+	OffCount        int `json:"off_count"`
+	IdleStopMinutes int `json:"idle_stop_minutes"`
+	// how long its setup may take
+	SetupMinutes       int                      `json:"setup_minutes"`
 	BudgetMonthNanoUsd int64                    `json:"budget_month_nano_usd"`
 	Licences           *SidecarSkillLicenceList `json:"licences"`
 	// it is of the signed release
@@ -307,9 +309,15 @@ func newSidecarSkillReference(object sidecarJsonObject, installed bool) (*sideca
 	licences, licencesRead := fields.wholeObjects("licences")
 	idleStop, _ := fields.count("idle_stop")
 	values.IdleStopMinutes = int(idleStop)
+	values.SetupMinutes = sidecarSkillSetupMinMinutes
+	if fields.has("setup_minutes") {
+		// values signed before there was such a limit don't say it
+		setupMinutes, _ := fields.count("setup_minutes")
+		values.SetupMinutes = int(setupMinutes)
+	}
 	values.BudgetMonthNanoUsd, _ = fields.count("budget_month")
 	if values.Name == "" || !strings.HasPrefix(values.Source, "https://") || values.Commit == "" || values.Harness == "" || values.Model == "" ||
-		values.Size == "" || values.Egress == "" || values.Repository == "" || idleStop == 0 || values.BudgetMonthNanoUsd == 0 ||
+		values.Size == "" || values.Egress == "" || values.Repository == "" || idleStop == 0 || values.SetupMinutes == 0 || values.BudgetMonthNanoUsd == 0 ||
 		!setupRead || !runtimeRead || !onRead || !offRead || !formatsRead || formats.Len() == 0 || !envRead || !licencesRead {
 		return nil, false
 	}

@@ -29,7 +29,9 @@ func (self *App) getSkill(name string, link string) {
 // T54, T55, T56, T59, kind 19: nothing of a skill runs before the person has read it whole. The no makes no computer, the yes one, and
 // their agent there knows what the skill says.
 func TestJourneyGetsASkill(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bar := app.startComputers()
 		defer bar.Close()
 
@@ -69,7 +71,9 @@ func TestJourneyGetsASkill(t *testing.T) {
 // T57, T58, kinds 19 and 22: what the author changed is shown before it is taken, the one that runs stays until then, and a removed
 // one is gone with its computer.
 func TestJourneyUpdatesAndRemovesASkill(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bar := app.startComputers()
 		defer bar.Close()
 		name := newSkillName()

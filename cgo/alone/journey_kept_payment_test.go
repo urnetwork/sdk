@@ -135,7 +135,7 @@ func TestJourneyFindsATeamsPaymentAgain(t *testing.T) {
 		if told.Text("button.act") == "buy_plan" || told.Text("purchase.money_moved") == "yes" {
 			t.Errorf("%s sells a Team beside a payment that is under way: %s", app.Name, told)
 		}
-		if app.Name != "ios" {
+		if !app.sellsInStore() {
 			page.Act("Proceed", told.Text("button.offer_id"))
 			if again := app.takeHandoff(page, "open_url"); again.Text("url") != opens.Text("url") {
 				t.Errorf("%s opens %s, and %s was open already", app.Name, again, opens)

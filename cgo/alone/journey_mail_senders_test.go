@@ -18,7 +18,7 @@ func TestJourneyGoesThroughTheSenders(t *testing.T) {
 		app.startMail()
 		address := app.MakeAddress("dana")
 		app.AllowReceiving()
-		list := func(name string) string { return app.Name + "-" + name }
+		list := func(name string) string { return app.kind + "-" + name }
 		from := func(name string, subject string) *letter {
 			return &letter{From: name, To: address, Subject: subject, Text: "Read more on our page.", List: list(name)}
 		}
@@ -114,7 +114,7 @@ func TestJourneyGoesThroughTheSenders(t *testing.T) {
 func (self *App) urGoesThroughTheSenders(names []string, from func(name string, subject string) *letter) {
 	self.t.Helper()
 	const choices, summary = "q stop: ", "Enter stops here: "
-	list := func(name string) string { return self.Name + "-" + name }
+	list := func(name string) string { return self.kind + "-" + name }
 	screen := self.Terminal("mail", "cleanup")
 	for range names {
 		card, choice := screen.AwaitText(choices), "u"

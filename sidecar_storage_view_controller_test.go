@@ -300,6 +300,20 @@ func TestSidecarStorageViewReads(t *testing.T) {
 	})
 }
 
+// A cache's cap may be left to the device's own default, which is no count below 0 of any other kind.
+func TestSidecarStorageViewSavesTheDefaultCap(t *testing.T) {
+	testStoragePageShown(t, testNetworkReading(nil), func(t *testing.T, page *testStoragePage) {
+		page.settled()
+		page.SaveCap(SidecarStoragePartCache, -2)
+		page.SaveCap(SidecarStoragePartStore, SidecarStorageCapUsual)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+		page.SaveCap(SidecarStoragePartCache, SidecarStorageCapUsual)
+		page.settled()
+		connect.AssertEqual(t, page.source.acts, []string{"cap cache -1"})
+	})
+}
+
 // Each cap is saved only where this device has that part, once.
 func TestSidecarStorageViewSavesACap(t *testing.T) {
 	testStoragePageShown(t, testIslandReading(), func(t *testing.T, page *testStoragePage) {

@@ -238,9 +238,12 @@ const sidecarPageApproveTimeout = 5 * time.Minute
 // approval that a start needs.
 func (self *Sidecar) pageEnclaves(ctx context.Context) *SidecarEnclaves {
 	args := self.computeArgs()
-	args.ctx = sidecar.WithEnclaveAsk(ctx, sidecarEnclaveAsk(self.approvePageRequest, sidecarPageApproveTimeout))
+	ask := sidecarEnclaveAsk(self.approvePageRequest, sidecarPageApproveTimeout)
+	args.ctx = sidecar.WithEnclaveAsk(ctx, ask)
 	args.presence = sidecarStandingCheckOf(ctx, self)
-	return newSidecarEnclaves(args)
+	enclaves := newSidecarEnclaves(args)
+	enclaves.askPerson = ask
+	return enclaves
 }
 
 // The core's state: locked, unenrolled, offline, online or revoked.

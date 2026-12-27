@@ -17,10 +17,15 @@ import (
 // See sidecarRunRequestsSource.
 type sidecarRunRequestsHarnessSource struct {
 	harness func() (sidecarRunHarness, error)
+	// Sidecar.answerConnectionRequest
+	answerConnection func(requestId string, answerJson string) error
 }
 
 func newSidecarRunRequestsSource(owner *Sidecar) sidecarRunRequestsSource {
-	return &sidecarRunRequestsHarnessSource{harness: func() (sidecarRunHarness, error) { return sidecarRunHarnessOf(owner) }}
+	return &sidecarRunRequestsHarnessSource{
+		harness:          func() (sidecarRunHarness, error) { return sidecarRunHarnessOf(owner) },
+		answerConnection: owner.answerConnectionRequest,
+	}
 }
 
 // See sidecarRunRequestsSource. A daemon has no list of what waits: it tells the events it still holds to one who
@@ -70,6 +75,9 @@ func (self *sidecarRunRequestsHarnessSource) watch(agentId string, watch *sideca
 
 // See sidecarRunRequestsSource.
 func (self *sidecarRunRequestsHarnessSource) answer(ctx context.Context, id string, answer *sidecarRunRequestAnswer) error {
+	if answer.declinesConnection {
+		return self.declineConnection(ctx, id)
+	}
 	harness, err := self.harness()
 	if err != nil {
 		return err
@@ -228,6 +236,7 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 		}
 	case sidecar.HarnessUiConnect:
 		asked.kind = SidecarRunRequestConnect
+		asked.connect = sidecarRunRequestServiceOf(request.Connect)
 	default:
 		return nil
 	}

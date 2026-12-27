@@ -135,6 +135,8 @@ type SidecarMigration struct {
 	// missing without it.
 	Lost        bool `json:"lost,omitempty"`
 	LostChanges bool `json:"lost_changes,omitempty"`
+	// What its removal does to its app then: a SidecarSignOutHint* value.
+	SignOutHintId string `json:"sign_out_hint_id,omitempty"`
 
 	// each device that brings a storage in, this one first where it has a part
 	devices []*sidecarMigrationDevice

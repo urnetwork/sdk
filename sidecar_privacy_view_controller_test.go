@@ -314,12 +314,14 @@ func TestSidecarPrivacyPageShape(t *testing.T) {
 	without := func(names []string, left ...string) []string {
 		return slices.DeleteFunc(names, func(name string) bool { return slices.Contains(left, name) })
 	}
-	// a run's card knows its run, the page's names are of one kind, and a browser holds no harness's own files
-	snapshot := append(without(fields(SidecarPrivacySnapshot{}), "Run", "Questions", "Stores", "StoresRemaining", "StoresIncomplete", "StoresUnsearched"), "QuestionCount")
+	// a run's card knows its run, the page's names are of one kind, a browser holds no harness's own files, and the page
+	// says how many entries of the Team's record are flagged without naming them
+	snapshot := append(without(fields(SidecarPrivacySnapshot{}), "Run", "Questions", "Stores", "StoresRemaining", "StoresIncomplete", "StoresUnsearched",
+		"StoreTools", "StoresOfferedCount", "StoresBackups", "StoresNoteId", "StoresSearchId", "TeamFlags", "TeamFlagMoreCount"), "QuestionCount")
 	slices.Sort(snapshot)
 	connect.AssertEqual(t, fields(sidecarPrivacyPageSnapshot{}), snapshot)
 	// the snapshot's version is every row's, and an app's own rule has no name to show
-	connect.AssertEqual(t, fields(sidecarPrivacyPageRow{}), without(fields(SidecarPrivacyRow{}), "Version", "KindClass"))
+	connect.AssertEqual(t, fields(sidecarPrivacyPageRow{}), without(fields(SidecarPrivacyRow{}), "Version", "KindClass", "CanSearchStores", "StoresShown"))
 	// the places of a selection are counted, and not listed
 	connect.AssertEqual(t, fields(sidecarPrivacyPagePreview{}), without(fields(SidecarPrivacyPreview{}), "Version", "Places", "Sample", "Standalone"))
 
@@ -437,6 +439,36 @@ func TestSidecarPrivacyTeamFlags(t *testing.T) {
 	}
 	if snapshot := view.GetSnapshot(); !snapshot.TeamDeliveryPending || snapshot.TeamNoticeCount != 2 || snapshot.TeamFlagCount != 4 {
 		t.Fatalf("two entries flagged and four to look at read %+v", snapshot)
+	}
+}
+
+// Each flagged entry is named with its fields. Only an Owner or Admin gets the command that erases it, the one that the
+// terminal prints.
+func TestSidecarPrivacyNamesTeamFlags(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	flags := []*sidecar.RedactionTeamFlag{
+		{LogId: sidecar.NewId(), EntryId: sidecar.NewId(), Fields: []string{"ContextBody.project", "ContextBody.title"}, Erases: true},
+		{LogId: sidecar.NewId(), EntryId: sidecar.NewId(), Fields: []string{"RunBody.name"}},
+	}
+	func() {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		daemon.replies[sidecar.RedactionsDaemonMethodList] = &sidecar.RedactionListView{TeamFlagMoreCount: 3, TeamFlags: flags}
+	}()
+	if err := view.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := view.GetSnapshot()
+	if snapshot.TeamFlags.Len() != 2 || snapshot.TeamFlagMoreCount != 3 || snapshot.TeamFlagCount != 5 {
+		t.Fatalf("the flagged entries read %+v", snapshot)
+	}
+	own, other := snapshot.TeamFlags.Get(0), snapshot.TeamFlags.Get(1)
+	if own.EntryId != flags[0].EntryId.String() || strings.Join(own.Fields.getAll(), " ") != "ContextBody.project ContextBody.title" || !own.CanErase ||
+		!strings.Contains(flags[0].Text(), own.EraseCommand) || own.EraseCommand == "" {
+		t.Fatalf("an entry to erase reads %+v", own)
+	}
+	if other.EntryId != flags[1].EntryId.String() || other.CanErase || other.EraseCommand != "" {
+		t.Fatalf("an author's entry reads %+v", other)
 	}
 }
 

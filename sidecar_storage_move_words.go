@@ -168,12 +168,33 @@ func (self *sidecarMoveWriter) ownOffer() {
 			self.line("storage_home_offer_browser", SidecarStorageLineToneCaution)
 		}
 	}
+	self.admins(!here)
 	self.line("storage_home_offer_proof", SidecarStorageLineToneNone)
 	if move.NeedsSecond {
 		self.line("storage_move_offer_second", SidecarStorageLineToneNone)
 	}
 	self.button(SidecarStorageActionStart, "storage_move_title", true, move.CanStart).AsksPresence = move.KeepOpen
 	self.button(SidecarStorageActionLeave, "not_now", false, true)
+}
+
+// That the device that takes the storage becomes an admin of what the person's other devices
+// made and stays one, said before the yes.
+func (self *sidecarMoveWriter) admins(there bool) {
+	move := self.move
+	joins := move.JoinsAdmins
+	if move.To != nil && move.StepId == SidecarStorageMoveStepOffer {
+		// the repos are as this device stands to them, and another one may take the storage
+		joins = move.To.JoinsAdmins
+	}
+	switch {
+	case !joins:
+	case !there:
+		self.line("storage_home_offer_admin", SidecarStorageLineToneCaution)
+	case move.To != nil && !move.To.ThisDevice:
+		self.device("storage_device_offer_admin", SidecarStorageLineToneCaution, move.To.Name)
+	default:
+		self.device("storage_device_offer_admin", SidecarStorageLineToneCaution, move.DoneByName)
+	}
 }
 
 // A move under way: what is done now or what it waits for, how far it is, and that nothing
@@ -463,6 +484,7 @@ func (self *sidecarMoveWriter) upOffer() {
 	} else {
 		self.line(word("storage_move_offer_files"), SidecarStorageLineToneNone)
 	}
+	self.names("storage_move_whole_arrival", move.WholeArrivalNames)
 	self.keep()
 	if !pro && 0 < move.IncludedByteCount {
 		self.line("storage_move_offer_included", SidecarStorageLineToneNone).TotalByteCount = move.IncludedByteCount
@@ -549,7 +571,14 @@ func (self *sidecarMoveWriter) now() {
 	case SidecarStorageMoveRepoMoving:
 		self.device("storage_move_now", SidecarStorageLineToneTitle, self.move.NowRepoName)
 	case SidecarStorageMoveRepoFreeing:
-		self.line("storage_move_clearing", SidecarStorageLineToneTitle)
+		switch {
+		case self.move.From == nil:
+			self.line("storage_move_clearing", SidecarStorageLineToneTitle)
+		case self.move.From.isHere():
+			self.device("storage_move_freeing_here", SidecarStorageLineToneTitle, self.move.NowRepoName)
+		default:
+			self.device("storage_move_freeing", SidecarStorageLineToneTitle, self.move.NowRepoName)
+		}
 	default:
 		self.line("storage_move_copying", SidecarStorageLineToneTitle)
 	}
@@ -575,8 +604,14 @@ func (self *sidecarMoveWriter) goOnWithout() {
 	lines := []*SidecarStorageLine{
 		{WordId: "storage_move_lost_title", ToneId: SidecarStorageLineToneTitle, Name: move.DoneByName},
 		{WordId: "storage_move_lost_body", Name: move.DoneByName, AtMillis: move.HeardAtMillis},
-		{WordId: "storage_move_lost_gone", ToneId: SidecarStorageLineToneCaution, Name: move.DoneByName},
 	}
+	switch move.SignOutHintId {
+	case SidecarSignOutHintEnds:
+		lines = append(lines, &SidecarStorageLine{WordId: "other_device_signs_out"})
+	case SidecarSignOutHintUnless:
+		lines = append(lines, &SidecarStorageLine{WordId: "other_device_signs_out_unless"})
+	}
+	lines = append(lines, &SidecarStorageLine{WordId: "storage_move_lost_gone", ToneId: SidecarStorageLineToneCaution, Name: move.DoneByName})
 	if move.LostChanges {
 		lines = append(lines, &SidecarStorageLine{WordId: "storage_move_lost_changes", AtMillis: move.HeardAtMillis})
 	}
@@ -596,6 +631,7 @@ func (self *sidecarMoveWriter) other() {
 			self.line("storage_move_no_room", SidecarStorageLineToneCaution)
 		}
 		self.names("storage_move_whole_arrival", move.WholeArrivalNames)
+		self.admins(self.there())
 		self.line("storage_move_kept_until", SidecarStorageLineToneQuiet)
 		// Places are the choice until there is one
 		self.button(SidecarStorageActionStart, "storage_move_title", true, move.CanStart && (move.To != nil || move.Places == nil || move.Places.Len() <= 1))

@@ -63,6 +63,13 @@ var pageFrameNetworkNames = map[string]string{
 	"team_restore": "a member's id, the statement for this one act, and a yes or no",
 	// Which device is ended, that the page named to the sheet itself, and the statement for that alone.
 	"team_client_remove": "a device's id, and the statement for this one act",
+	// The role's tag, the count and the days, and the server's half of an auth key: whoever shows that alone waits for a
+	// person's yes, as with every key that the page makes by its own sign-in. The seeds, by which nobody is asked, are made
+	// here, and the whole key is drawn here alone (sidecar's MakePreApprovedAuthKey). The key names the network's own log, so
+	// another network's half in its place lets nobody in anywhere.
+	"team_key": "the server's half of an auth key",
+	// Which key ends, one that nobody was given.
+	"team_key_end": "an auth key's id",
 }
 
 var errPageNetworkFramed = fmt.Errorf("%w: a sheet of the key origin's has ur.io's page send no such request", sdk.ErrSidecarPageNetworkUnsent)

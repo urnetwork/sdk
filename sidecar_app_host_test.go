@@ -375,6 +375,8 @@ func (self *testAppPlatform) place(account *sidecarAppAccount) sidecarAppPlace {
 	return self.phone.place(account)
 }
 
+func (self *testAppPlatform) teamJoins() *sidecarTeamJoins { return self.phone.teamJoins() }
+
 func (self *testAppPlatform) claim(account *sidecarAppAccount) (place sidecarAppPlace, err error) {
 	self.set(func() {
 		self.claimCount += 1

@@ -71,6 +71,17 @@ func (self *sidecarProgramArchiveCoreSource) act(ctx context.Context, token stri
 	return self.files.export(token, path)
 }
 
+// The core's word for one with a definition of its own that was imported from a file or link is another
+// (SidecarProgramRow.setSource).
+func (self *sidecarProgramArchiveCoreSource) isImport(ctx context.Context, programId string) (bool, error) {
+	encoded, err := sidecarProgramsAnswer(self.programs.showWithCtx(ctx, programId))
+	if err != nil {
+		return false, err
+	}
+	kind, _ := newSidecarJsonObject(encoded).object("program").text("kind")
+	return kind == "import", nil
+}
+
 func (self *sidecarProgramArchiveCoreSource) deviceNames(ctx context.Context) map[string]string {
 	names := map[string]string{}
 	if devices := sidecarProgramDevices(self.owner); devices != nil {

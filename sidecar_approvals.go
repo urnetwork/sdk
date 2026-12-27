@@ -1686,7 +1686,8 @@ type sidecarControlDevice struct {
 	AdmittedAtMs int64  `json:"admitted_at_ms,omitempty"`
 	LastChangeMs int64  `json:"last_change_ms,omitempty"`
 
-	KeepsFilesFromMs int64 `json:"keeps_files_from_ms,omitempty"`
+	KeepsFilesFromMs int64                `json:"keeps_files_from_ms,omitempty"`
+	LetIn            *sidecar.DeviceLetIn `json:"let_in,omitempty"`
 }
 
 // devices.list's reply.
@@ -2091,6 +2092,7 @@ func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 			LastChangeMillis: device.LastChangeMs,
 
 			KeepsFilesFromMillis: device.KeepsFilesFromMs,
+			LetIn:                sidecarDeviceLetInOf(device.LetIn),
 		})
 	}
 	return devices

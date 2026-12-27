@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 const (
@@ -667,6 +668,8 @@ func TestSkillValuesAreCheckedAsTheyAreTyped(t *testing.T) {
 			{SidecarSkillFieldModel, "", false}, {SidecarSkillFieldModel, "a b\u202e", false}, {SidecarSkillFieldModel, "test", true},
 			{SidecarSkillFieldEnv, "KEY", false}, {SidecarSkillFieldEnv, "A=1\nA=2", false}, {SidecarSkillFieldEnv, "A=1\n\nB=x=y", true},
 			{SidecarSkillFieldIdleStop, "0", false}, {SidecarSkillFieldIdleStop, "-1", false}, {SidecarSkillFieldIdleStop, "15", true},
+			{SidecarSkillFieldSetupMinutes, "0", false}, {SidecarSkillFieldSetupMinutes, "35", true},
+			{SidecarSkillFieldSetupMinutes, "19", false}, {SidecarSkillFieldSetupMinutes, "61", false}, {SidecarSkillFieldSetupMinutes, "45", true},
 			{SidecarSkillFieldBudget, "0", false}, {SidecarSkillFieldBudget, "1,5", false}, {SidecarSkillFieldBudget, "12.5", true},
 			{SidecarSkillFieldRuntimeHosts, "a.example\nb.example\n", true},
 			{SidecarSkillFieldSize, strings.Repeat("x", 5000), false}, {SidecarSkillFieldSize, "cpu-2", true},
@@ -685,7 +688,35 @@ func TestSkillValuesAreCheckedAsTheyAreTyped(t *testing.T) {
 		connect.AssertEqual(t, `["a.example","b.example"]`, string(options["runtime_hosts"]))
 		connect.AssertEqual(t, "12500000000", string(options["budget_month"]))
 		connect.AssertEqual(t, "15", string(options["idle_stop"]))
+		connect.AssertEqual(t, "45", string(options["setup_minutes"]))
 	})
+}
+
+// Values that name no minutes for the setup have the core's own.
+func TestSkillSetupMinutes(t *testing.T) {
+	connect.AssertEqual(t, sidecar.DefaultProgramImportSettings().SetupMinutes, uint32(sidecarSkillSetupMinMinutes))
+	for _, test := range []struct {
+		minutes any
+		want    int
+		read    bool
+	}{{nil, sidecarSkillSetupMinMinutes, true}, {45, 45, true}, {-1, 0, false}, {"45", 0, false}} {
+		object := testSkillReference("sample", testSkillPin)
+		if test.minutes != nil {
+			object["values"].(map[string]any)["setup_minutes"] = test.minutes
+		}
+		encoded, err := json.Marshal(object)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wire := sidecarJsonObject{}
+		if err := json.Unmarshal(encoded, &wire); err != nil {
+			t.Fatal(err)
+		}
+		reference, read := newSidecarSkillReference(wire, false)
+		if read != test.read || read && reference.values.SetupMinutes != test.want {
+			t.Errorf("%v: read %t, %+v", test.minutes, read, reference)
+		}
+	}
 }
 
 func TestSkillCopyInheritsNoNamePermissionOrRelease(t *testing.T) {

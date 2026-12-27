@@ -986,12 +986,6 @@ func (self *SidecarTeam) signClientRemoval(ctx context.Context, clientIds []*Id)
 	return self.core.signMemberAct(ctx, sidecarTeamActRemoveClients, sidecarTeamId{}, ids)
 }
 
-// Whether tag is an opaque tag id: 32 lowercase hex characters, as POST /network/auth-keys takes them.
-func sidecarTeamTagIdValid(tag string) bool {
-	decoded, err := hex.DecodeString(tag)
-	return err == nil && len(decoded) == len(sidecarTeamId{}) && tag == strings.ToLower(tag)
-}
-
 // CreateAuthKey's answer.
 type sidecarTeamAuthKeyAnswer struct {
 	sidecarTeamRefusal
@@ -1040,7 +1034,9 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 				return self.answer(answer, sidecarTeamRequestRefusal("a pre-approved key names a tag, which its devices carry"))
 			}
 			// a Delegation this device could not sign is refused before the key exists
-			if err := self.core.preApprovalRefusal(tagIds); err != nil {
+			checkCtx, checkCancel := self.callCtx()
+			defer checkCancel()
+			if err := self.core.preApprovalRefusal(checkCtx, tagIds); err != nil {
 				return self.answer(answer, self.preApprovalRefusal(err))
 			}
 		}
@@ -1083,7 +1079,8 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 			answer.AuthKey, answer.DelegationId = authKey, hex.EncodeToString(delegationId)
 		}
 		if name != "" && result.AuthKeyId != nil {
-			if err := self.nameAuthKey(result.AuthKeyId, name); err != nil {
+			delegationId, _ := hex.DecodeString(answer.DelegationId)
+			if err := self.nameAuthKey(result.AuthKeyId, delegationId, name); err != nil {
 				answer.NameUnsaved = self.boundedMessage(err.Error())
 			}
 		}
@@ -1152,10 +1149,10 @@ func (self *SidecarTeam) authKeyNameRefusal() *sidecarTeamRefusal {
 }
 
 // Files authKeyId's name in the network's encrypted config, or removes it for an empty one, in a call's own time.
-func (self *SidecarTeam) nameAuthKey(authKeyId *Id, name string) error {
+func (self *SidecarTeam) nameAuthKey(authKeyId *Id, delegationId []byte, name string) error {
 	ctx, cancel := self.callCtx()
 	defer cancel()
-	return self.core.nameAuthKey(ctx, sidecarTeamId(authKeyId.id), name)
+	return self.core.nameAuthKey(ctx, sidecarTeamId(authKeyId.id), delegationId, name)
 }
 
 // RevokeAuthKey's answer.
@@ -1226,9 +1223,10 @@ func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
 		} else {
 			answer.BundleStillAdmits = answer.Pending
 		}
-		if _, ok := self.core.authKeyNames(ctx)[sidecarTeamId(request.AuthKeyId.id)]; ok {
-			// the key is ended either way; a name left behind labels nothing, and the config's bound drops it in time
-			_ = self.nameAuthKey(request.AuthKeyId, "")
+		if named, ok := self.core.authKeyNames(ctx)[sidecarTeamId(request.AuthKeyId.id)]; ok && len(named.delegationId) == 0 {
+			// the key is ended either way; a name left behind labels nothing, and the config's bound drops it in time. The
+			// devices that a pre-approved key let in go on showing its name
+			_ = self.nameAuthKey(request.AuthKeyId, nil, "")
 		}
 		return self.answer(answer, nil)
 	})

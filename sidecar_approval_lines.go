@@ -428,6 +428,9 @@ const (
 	SidecarApprovalNoteDoesRecoverSigned   = "does_recover_signed"
 	SidecarApprovalNoteDoesRecoverSameCode = "does_recover_same_code"
 	SidecarApprovalNoteDoesRecoverFrom     = "does_recover_from"
+	// One that went ahead though it was stopped, on a device that refuses it: this device follows the network no further
+	// until the recovered one is removed.
+	SidecarApprovalNoteDoesRecoverRefused = "does_recover_refused"
 	// The program's schedule asks, whatever the act is.
 	SidecarApprovalNoteDoesScheduled = "does_scheduled"
 	// Mail: it is sent, an address is made, a list is left, and mail goes to a server that can't prove who it is.

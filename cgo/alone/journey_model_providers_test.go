@@ -7,7 +7,6 @@ package alone
 // and keeps it, all in the same app, and what the company was asked says where the calls went.
 
 import (
-	"net/url"
 	"strings"
 	"testing"
 )
@@ -18,12 +17,6 @@ const (
 	directCompanyName = "Engy"
 	directModel       = "journey-70b"
 )
-
-// The company says of the talk's next call that it wrote far more than it was asked for.
-func (self *World) overcharge(t *testing.T, talk string) {
-	t.Helper()
-	self.ask(t, "/direct/overcharge", url.Values{"talk": {talk}})
-}
 
 // The company's model, as the picker and ur know it.
 func (self *App) directModelName() string {
@@ -160,7 +153,9 @@ func (self *bot) retryRefused(page *View, key string) {
 }
 
 func TestJourneyDecidesOnAProviderThatChargedMore(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()

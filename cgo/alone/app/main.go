@@ -33,7 +33,9 @@ const configEnv = "URNETWORK_ALONE_APP"
 const callTimeout = 3 * time.Minute
 
 type Config struct {
-	App         string `json:"app"`
+	App string `json:"app"`
+	// the build of it, one of starts
+	Start       string `json:"start"`
 	Directory   string `json:"directory"`
 	HostName    string `json:"host_name"`
 	ApiUrl      string `json:"api_url"`
@@ -47,7 +49,8 @@ type Config struct {
 type Request struct {
 	Id int64  `json:"id"`
 	Op string `json:"op"`
-	// what the call is on: sidecar, book, api, app (the app host or the daemon), shell, or a view's number
+	// what the call is on: sidecar, book, api, app (a phone's host or the desktop's daemon), host (the desktop's), shell, or a
+	// view's number
 	On   string            `json:"on"`
 	View int64             `json:"view"`
 	Name string            `json:"name"`
@@ -77,13 +80,21 @@ type Ask struct {
 type app struct {
 	config *Config
 	start  *start
+	// what the start set for the whole process (process.go), before anything of the sdk opened
+	atStart *processSettings
 
 	writeLock sync.Mutex
+
+	// Windows' or Linux's (desktop_host.go), from the app's start to its end, nil on the others
+	desktop *sdk.SidecarDesktopHost
+	// one sign-in or sign-out at a time
+	signInLock sync.Mutex
+	// the last sign-out that the desktop's host asked for
+	signOutAsked int64
 
 	stateLock sync.Mutex
 	space     *sdk.NetworkSpace
 	device    sdk.Device
-	shell     *sdk.SidecarShellViewController
 	running   runningSidecar
 	// a phone's or the Mac's, from its first sign-in to the app's end
 	host *sdk.SidecarAppHost
@@ -110,9 +121,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, configEnv+":", err)
 		os.Exit(2)
 	}
-	start := starts[config.App]
+	start := starts[config.Start]
 	if start == nil {
-		fmt.Fprintln(os.Stderr, "no start for the app", config.App)
+		fmt.Fprintln(os.Stderr, "no start for the app", config.App, config.Start)
 		os.Exit(2)
 	}
 	if config.Testing {
@@ -223,6 +234,8 @@ func (self *app) do(request *Request) (any, error) {
 		}
 		answered <- request
 		return true, nil
+	case "process":
+		return self.processSettings(), nil
 	case "sign_up":
 		return self.signUp(request.Args)
 	case "verify":
@@ -344,13 +357,17 @@ func (self *app) target(request *Request) (reflect.Value, error) {
 		return reflect.Value{}, fmt.Errorf("no view %d", request.View)
 	}
 	self.stateLock.Lock()
-	space, shell, running := self.space, self.shell, self.running
+	space, running := self.space, self.running
 	self.stateLock.Unlock()
 	switch request.On {
 	case "api":
 		return reflect.ValueOf(space.GetApi()), nil
+	case "host":
+		if self.desktop != nil {
+			return reflect.ValueOf(self.desktop), nil
+		}
 	case "shell":
-		if shell != nil {
+		if shell := self.shell(); shell != nil {
 			return reflect.ValueOf(shell), nil
 		}
 	case "app":
@@ -387,7 +404,7 @@ func (self *app) openView(request *Request) (any, error) {
 		self.views[self.lastViewId] = reflect.ValueOf(menu)
 		return self.lastViewId, nil
 	}
-	places := []string{"sidecar", "app", "api"}
+	places := []string{"host", "sidecar", "app", "api"}
 	if request.On != "" {
 		places = []string{request.On}
 	}
@@ -402,7 +419,7 @@ func (self *app) openView(request *Request) (any, error) {
 		if !method.IsValid() {
 			continue
 		}
-		if self.start.documents && (request.Name == "Storage" || request.Name == "StorageRestore" || request.Name == "Takeout") {
+		if self.start.documents && (request.Name == "Storage" || request.Name == "StorageRestore" || request.Name == "StorageBringBack" || request.Name == "Takeout") {
 			// android StorageViewModel.kt, export, RestoreUi.kt and the page of a takeout
 			if owner, ok := target.Interface().(*sdk.Sidecar); ok {
 				owner.SetStorageFolders(documentFolders{})
@@ -507,7 +524,7 @@ func (self *app) invoke(method reflect.Value, args []json.RawMessage) ([]reflect
 			saved = make(fileCallback, 1)
 			in = append(in, reflect.ValueOf(saved))
 		case wants == reflect.TypeFor[sdk.SidecarTeamLeftListener](), wants == reflect.TypeFor[sdk.SidecarTeamDeletedListener]():
-			in = append(in, reflect.ValueOf(self.ended))
+			in = append(in, self.teamListener(wants))
 		case device != nil && wants.Kind() != reflect.String && reflect.TypeOf(device).AssignableTo(wants):
 			in = append(in, reflect.ValueOf(device))
 		default:

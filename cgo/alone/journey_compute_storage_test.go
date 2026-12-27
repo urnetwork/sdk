@@ -11,7 +11,9 @@ import "testing"
 // makes the storage part grow, and an hour of it leaves the balance as it was. Above it, the hour takes from the balance what
 // lies above alone, and the storage part stays full.
 func TestJourneyUsesItsPlansStorageFirst(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUpWithCode()
 		app.world.credit(t, app.NetworkId, 5*usd)

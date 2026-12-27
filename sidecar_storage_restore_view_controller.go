@@ -120,6 +120,10 @@ type SidecarStorageRestoreExport struct {
 	// newer will be gone. What was erased since then comes back."
 	TimeMillis int64                            `json:"time_millis"`
 	Devices    *SidecarStorageRestoreDeviceList `json:"devices"`
+	// a SidecarSignOutHint* value: ends where one of them is a person's own, whose app is signed out of URnetwork as it
+	// loses its access. Under Devices then: "Their apps are also signed out of URnetwork. VPN and providing stop on them
+	// until you sign in there again." (storage_restore_none_left_signs_out)
+	SignOutHintId string `json:"sign_out_hint_id"`
 	// how many members its network had. Above 1 it is not restored this way
 	MemberCount int64 `json:"member_count"`
 	HasCode     bool  `json:"has_code"`

@@ -12,7 +12,9 @@ import (
 
 // T38, T40: the question waits through a restart, no agent answers it, and Redact holds for the token wherever it comes again.
 func TestJourneyRedactsAToken(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		agent, token := app.StartBot(), newToken()
 		agent.Script(turn{After: "say", Has: "Publish it", Text: "It is published."})
 		agent.Say("Publish it with " + token)
@@ -56,7 +58,9 @@ func TestJourneyRedactsAToken(t *testing.T) {
 
 // T38, T40: a token that the person keeps isn't asked about again, and they can change their mind later.
 func TestJourneyKeepsAToken(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		agent, token := app.StartBot(), newToken()
 		agent.Script(
 			turn{After: "say", Has: "Publish it", Text: "It is published."},
@@ -89,8 +93,10 @@ func TestJourneyKeepsAToken(t *testing.T) {
 
 // T39: words that no rule knows, which the person selects in the talk. After a no they stand as before.
 func TestJourneyRedactsWords(t *testing.T) {
+	t.Parallel()
 	const words = "velvet otter lamp"
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		agent := app.StartBot()
 		agent.Script(turn{After: "say", Has: "The gate opens", Text: "I will remember."})
 		agent.Say("The gate opens to " + words)

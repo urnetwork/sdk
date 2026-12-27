@@ -30,6 +30,9 @@ const (
 // The most signs of a key's name, which the network's settings refuse past.
 const sidecarTeamKeyNameRuneCount = 64
 
+// Before the statement's id: the row of a statement that lets devices in and is no listed key's.
+const sidecarTeamOnlyAdmitsKey = "admits:"
+
 // What the log and the network's settings say of a key, beside the server's row.
 type sidecarTeamKeyLetsIn struct {
 	name string

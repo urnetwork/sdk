@@ -965,6 +965,10 @@ func (self *SidecarAgentsFeedViewController) start() {
 						if self.current().showAll {
 							self.retiredReads.ask(false)
 						}
+						if self.hasUnreadSender() {
+							// what verifies a sender may be there now
+							self.threadReads.ask(false)
+						}
 					})
 				})
 			})
@@ -1049,11 +1053,24 @@ func (self *SidecarAgentsFeedViewController) threadsCame(state *sidecarAgentsFee
 	for i := range threads {
 		held := self.thread(threads[i].id)
 		held.closed = held.closed || threads[i].closed
+		for _, id := range threads[i].refusedIds {
+			held.refuse(id)
+		}
 		for _, message := range threads[i].messages {
 			held.add(message, self.settings.MessageCount)
 		}
 	}
 	return state.itemCount == 0
+}
+
+// Whether a message shown waits for what verifies its sender.
+func (self *SidecarAgentsFeedViewController) hasUnreadSender() bool {
+	for _, thread := range self.threads {
+		if slices.ContainsFunc(thread.messages, func(message sidecarFeedMessage) bool { return message.senderUnread }) {
+			return true
+		}
+	}
+	return false
 }
 
 func (self *SidecarAgentsFeedViewController) heardMessage(message sidecarFeedMessage) {

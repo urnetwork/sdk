@@ -211,12 +211,20 @@ func TestTheRoleFitsAnIphonesExtension(t *testing.T) {
 	previousGcPercent := debug.SetGCPercent(gcPercentForPlatform("ios"))
 	defer debug.SetGCPercent(previousGcPercent)
 	for _, deviceCount := range []int{6, 100, 1_000} {
-		t.Logf("role at rest, %d devices: %d KiB", deviceCount, testingRoleAtRest(t, deviceCount)/1024)
+		rest := testingRoleAtRest(t, deviceCount)
+		t.Logf("role at rest, %d devices: %d KiB", deviceCount, rest/1024)
+		if memoryBoundIosUnledgeredByteCount < rest {
+			t.Errorf("the role holds %d bytes with %d devices", rest, deviceCount)
+		}
 	}
 	scratchTransferSetIosProcess(t)
 	for _, linkCount := range []int{1, 2, 4, 8} {
 		links := testingRoleLinkMemory(t, linkCount)
 		t.Logf("%d links, one end: at rest %d KiB, moving %d KiB, the tunnel stopped %d KiB, its pools holding %d of %d KiB",
 			linkCount, links.rest/1024, links.moving/1024, links.held/1024, links.pooled/1024, links.poolTotal/1024)
+		// what LinkMemoryMax counts on: about 1 MiB a link, with a half more for the machine this runs on
+		if most := int64(linkCount)*1536*1024 + 1024*1024; most < max(links.rest, links.moving, links.held) {
+			t.Errorf("%d links hold more than %d bytes", linkCount, most)
+		}
 	}
 }

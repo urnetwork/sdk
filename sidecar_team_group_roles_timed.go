@@ -36,8 +36,8 @@ func (self *sidecarTeamTimedActor) SignDirectoryRights(ctx context.Context, step
 	return self.DirectoryRolesActor.SignDirectoryRights(ctx, step, digest)
 }
 
-func (self *sidecarTeamTimedActor) SignDirectoryRole(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (*sidecar.DirectoryRolesStepSigned, error) {
+func (self *sidecarTeamTimedActor) SignDirectoryRole(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string, losesKeys bool) (*sidecar.DirectoryRolesStepSigned, error) {
 	ctx, cancel := context.WithTimeout(ctx, self.timeout)
 	defer cancel()
-	return self.DirectoryRolesActor.SignDirectoryRole(ctx, step, digest)
+	return self.DirectoryRolesActor.SignDirectoryRole(ctx, step, digest, losesKeys)
 }

@@ -140,6 +140,10 @@ type SidecarSupportErasure struct {
 	ErasedCount int64  `json:"erased_count"`
 	// the team's record keeps its row until an admin erases it
 	TeamKeepsRow bool `json:"team_keeps_row"`
+	// while it runs: it stopped for now, and this device goes on with it by itself
+	Waits bool `json:"waits"`
+	// entries that this device couldn't read, so that they are still in the person's vault. Said once it is done too
+	UnreadCount int64 `json:"unread_count"`
 }
 
 // The Support tab as it is now.
@@ -263,6 +267,15 @@ type sidecarSupportErasureState struct {
 	entryCount   int64
 	erasedCount  int64
 	teamKeepsRow bool
+	waits        bool
+	unreadCount  int64
+}
+
+// The switches of the agents that the person moved, nil for one that they didn't: what this device last read of that one
+// may be old, and mustn't bring back what they set on another device.
+type sidecarSupportAgentsChange struct {
+	mayWrite  *bool
+	mayAttach *bool
 }
 
 // What a source tells of, on any goroutine.
@@ -300,7 +313,8 @@ type sidecarSupportViewSource interface {
 	eraseRecord(ctx context.Context, entry string) (*sidecarSupportErasureState, error)
 	erasure(ctx context.Context, erasureId string) (*sidecarSupportErasureState, error)
 	markRead(ctx context.Context, entry string, seq int64) error
-	setAgents(ctx context.Context, mayWrite bool, mayAttach bool) error
+	// writes what change names alone
+	setAgents(ctx context.Context, change sidecarSupportAgentsChange) error
 }
 
 type sidecarSupportSelection struct {
@@ -1652,11 +1666,21 @@ func (self *SidecarSupportViewController) CloseErasure() {
 }
 
 // What the person's agents may do here: write to support, and attach the
-// support bundle.
+// support bundle. Only a switch that differs from the snapshot's Agents is written.
 func (self *SidecarSupportViewController) SetAgents(mayWrite bool, mayAttach bool) {
 	self.do(func() {
 		state := self.current()
 		if state.agentsBusy || !state.serviceKnown || !state.service.agents.Known {
+			return
+		}
+		shown, change := state.service.agents, sidecarSupportAgentsChange{}
+		if shown.MayWrite != mayWrite {
+			change.mayWrite = &mayWrite
+		}
+		if shown.MayAttach != mayAttach {
+			change.mayAttach = &mayAttach
+		}
+		if change == (sidecarSupportAgentsChange{}) {
 			return
 		}
 		self.change(func(state *sidecarSupportViewState) {
@@ -1664,7 +1688,7 @@ func (self *SidecarSupportViewController) SetAgents(mayWrite bool, mayAttach boo
 			state.setFailed(SidecarSupportActNone, "")
 		})
 		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (struct{}, error) {
-			return struct{}{}, self.source.setAgents(ctx, mayWrite, mayAttach)
+			return struct{}{}, self.source.setAgents(ctx, change)
 		}, func(_ struct{}, err error) {
 			self.change(func(state *sidecarSupportViewState) {
 				state.agentsBusy = false
@@ -1748,6 +1772,8 @@ func (self *sidecarSupportViewState) snapshot(version int64, held *sidecarWindow
 			EntryCount:   self.erasure.entryCount,
 			ErasedCount:  self.erasure.erasedCount,
 			TeamKeepsRow: self.erasure.teamKeepsRow,
+			Waits:        self.erasure.waits,
+			UnreadCount:  self.erasure.unreadCount,
 		},
 	}
 	snapshot.List = sidecarListWindowOf(&self.window, held, func(row *SidecarSupportRow) {

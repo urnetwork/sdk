@@ -75,6 +75,7 @@ func sidecarDevicesOf(memberDevices []sidecar.MemberDevice) []*SidecarDevice {
 			LastChangeMillis: sidecarMillisOf(memberDevice.LastChange),
 
 			KeepsFilesFromMillis: sidecarMillisOf(memberDevice.KeepsFilesFrom),
+			LetIn:                sidecarDeviceLetInOf(memberDevice.LetIn),
 		})
 	}
 	return devices

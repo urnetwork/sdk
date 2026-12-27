@@ -333,11 +333,11 @@ func (self *SidecarStorageViewController) GetCapEffect(byteCount int64) string {
 }
 
 // Saves the cap of this device's part, the SidecarStoragePart* it was chosen
-// for; 0 is no cap.
+// for; 0 is no cap, and SidecarStorageCapUsual a cache's usual size.
 func (self *SidecarStorageViewController) SaveCap(partId string, byteCount int64) {
 	self.do(func() {
 		part := sidecarStoragePartOf(self.current().reading.status)
-		if part == nil || part.Id != partId || byteCount < 0 || byteCount == part.CapByteCount {
+		if part == nil || part.Id != partId || !part.takesCap(byteCount) || byteCount == part.CapByteCount {
 			return
 		}
 		self.act(SidecarStorageActCap, func(ctx context.Context) (*SidecarResult, error) {
@@ -486,7 +486,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		snapshot.JoinStateId = sidecarStorageJoinStateOf(status.JoinStage, status.JoinStays)
 		snapshot.JoinHolderKindId, snapshot.JoinHolderName = status.JoinHolderKind, status.JoinHolderName
 		snapshot.CanBringBack = status.Mode != "" && !status.HolderRestored
-		snapshot.CanKeepCopies, snapshot.CopyCount = status.CopiesOffered && state.owns, status.CopyCount
+		snapshot.CanKeepCopies, snapshot.CopyCount = status.CopiesOffered && (state.owns || status.CopyStays), status.CopyCount
 		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted
 		snapshot.CanMoveToDevice = snapshot.CanChooseIndexer
 	}

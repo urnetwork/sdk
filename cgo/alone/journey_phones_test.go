@@ -130,7 +130,7 @@ func TestJourneyHearsOfWhatEndedWhileItWasClosed(t *testing.T) {
 		computer.AwaitOnline()
 		app.GiveWakeToken()
 		computer.AcceptTiers()
-		outside := app.world.addCalendar(t, "dana-"+app.Name+"-closed", "word-for-the-app")
+		outside := app.world.addCalendar(t, "dana-"+app.kind+"-closed", "word-for-the-app")
 		computer.LinkCalendar("home", outside)
 		bot := computer.NewBot(privateModel)
 		bot.Script(turn{After: "say", Has: "Read them all", Text: "I read them. ", Hold: true})
