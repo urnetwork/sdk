@@ -2237,10 +2237,34 @@
       "cancelEnclave": {
         "params": []
       },
+      "cancelEnclaveInternet": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "cancelStopEnclave": {
         "params": [
           {
             "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseEnclaveInternet": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
             "kind": "text"
           }
         ]
@@ -2260,6 +2284,14 @@
         ]
       },
       "confirmDeleteEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
+      "confirmEnclaveInternet": {
         "params": [
           {
             "name": "id",
@@ -2604,6 +2636,26 @@
       "enclave.delete_step_id",
       "enclave.delete_loses_work",
       "enclave.error_id",
+      "enclave.internet",
+      "enclave.internet.state_id",
+      "enclave.internet.mode_id",
+      "enclave.internet.mode_name",
+      "enclave.internet.chosen_id",
+      "enclave.internet.chosen_name",
+      "enclave.internet.reason_id",
+      "enclave.internet.can_change",
+      "enclave.internet.choices",
+      "enclave.internet.choices.key",
+      "enclave.internet.choices.mode_id",
+      "enclave.internet.choices.name",
+      "enclave.internet.choices.is_chosen",
+      "enclave.internet.choices.is_available",
+      "enclave.internet.choices.why_not_id",
+      "enclave.internet.step_id",
+      "enclave.internet.asked_id",
+      "enclave.internet.asked_name",
+      "enclave.internet.warning_id",
+      "enclave.internet.error_id",
       "new_enclave",
       "new_enclave.version",
       "new_enclave.one_tap",

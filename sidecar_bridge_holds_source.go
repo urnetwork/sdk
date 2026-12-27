@@ -289,6 +289,8 @@ func sidecarBridgeCardsOf(summaries []*sidecar.EnclaveSummary, stops bool) []sid
 		card.canStop = stops && card.sidecarId != "" && (stateId == SidecarBridgeEnclaveRunning || stateId == SidecarBridgeEnclaveStarting)
 		// one on its way ends there first, and the network's mail has a page of its own
 		card.canDelete = stops && !card.moves() && summary.Role == "agents"
+		// the network's mail leaves by the network's own rule
+		card.hasInternet = stops && stateId == SidecarBridgeEnclaveRunning && card.sidecarId != "" && summary.Role == "agents"
 		if stateId == SidecarBridgeEnclaveRunning && summary.Unreachable {
 			card.stateId = SidecarBridgeEnclaveUnknown
 		}

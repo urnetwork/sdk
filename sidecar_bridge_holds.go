@@ -161,6 +161,9 @@ type SidecarBridgeEnclave struct {
 	DeleteLosesWork bool `json:"delete_loses_work"`
 	// why the stop or the deletion failed: a SidecarComputeError* value, "" for none
 	ErrorId string `json:"error_id"`
+	// Its way to the internet, null while it doesn't run and for one that has none of
+	// the person's to choose
+	Internet *SidecarBridgeInternet `json:"internet"`
 }
 
 // Why an enclave stopped (SidecarBridgeEnclave.StopCause). Keep these untyped so
@@ -333,6 +336,8 @@ type sidecarBridgeCard struct {
 	privateName string
 	canStop     bool
 	canDelete   bool
+	// it runs, and its way to the internet is this person's to choose
+	hasInternet bool
 }
 
 // Whether a machine stands behind it, or may: nobody can say that one that doesn't

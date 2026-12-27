@@ -27,6 +27,9 @@ type SidecarEnclaves struct {
 	keeper          sidecarEnclavePending[sidecar.EnclaveKeeperReview]
 	egress          sidecarEnclavePending[sidecar.EnclaveEgressReview]
 	held            sidecarEnclavePending[sidecar.HarnessReleaseList]
+	// has the person answer the request of their act on the screen itself, nil where the
+	// approvals' own cards ask them
+	askPerson sidecar.EnclaveAsk
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.

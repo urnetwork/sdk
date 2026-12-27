@@ -94,7 +94,8 @@
     "unversioned": [
       "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
       "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
-      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave", "confirmDeleteEnclave", "cancelDeleteEnclave"
+      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave", "confirmDeleteEnclave", "cancelDeleteEnclave",
+      "confirmEnclaveInternet", "cancelEnclaveInternet"
     ],
     "left_out": {
       "openDisclosure": "a browser tells the network nothing of itself",

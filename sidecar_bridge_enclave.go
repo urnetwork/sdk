@@ -3,7 +3,8 @@
 package sdk
 
 // sidecar_bridge_enclave.go -- what is on the devices, New enclave, Stop and Delete,
-// as a part of the Bridge controller.
+// as a part of the Bridge controller. An enclave's internet access is
+// sidecar_bridge_internet.go's.
 //
 //   - The core decides both acts. It checks every condition as the person taps and
 //     once more after their approval, and nothing here acts on a condition of its
@@ -87,6 +88,15 @@ type sidecarBridgeHoldsSource interface {
 	// Deletes the enclave that was shown, with its machine and settings, once the
 	// person approved that as they approve any request. False where they didn't.
 	deleteEnclave(ctx context.Context, enclaveId string, incarnation int64) (bool, error)
+
+	// Asks the enclave which way to the internet it has, beside the chosen one and what
+	// else may be chosen. An enclave that doesn't answer is an answer too.
+	enclaveInternet(ctx context.Context, enclaveId string) (*sidecarBridgeInternetStatus, error)
+	// Reviews the choice key of shown, and changes nothing.
+	planEnclaveInternet(ctx context.Context, enclaveId string, shown *sidecarBridgeInternetStatus, key string) (*sidecarBridgeInternetPlan, error)
+	// Changes it as it was reviewed, once the person approved that as they approve any
+	// request. False where they didn't.
+	changeEnclaveInternet(ctx context.Context, plan *sidecarBridgeInternetPlan) (bool, error)
 }
 
 // New enclave in the state. Immutable.
@@ -134,6 +144,7 @@ func (self *SidecarBridgeViewController) startHolds() {
 	sidecarViewFollow(self.sidecarView, &self.attached.news, self.source.watchAttached, self.readAttached)
 	sidecarViewFollow(self.sidecarView, &self.goApps.news, self.source.watchGoApps, self.readGoApps)
 	self.readHolds()
+	self.startInternet()
 	if making := self.current().making; making.needsTiers {
 		self.waitTiers()
 	} else if making.enclaveId != "" && making.step == SidecarBridgeMakeWaiting {
@@ -473,10 +484,11 @@ func (self *sidecarBridgeState) openCard() *sidecarBridgeCard {
 // The version of the enclave as it is shown, with what is asked about it. A question
 // that was closed keeps its version, so that this never falls.
 func (self *sidecarBridgeState) cardVersion(card *sidecarBridgeCard) int64 {
+	version := max(card.version, self.internets[card.id].version)
 	if self.end.enclaveId == card.id {
-		return max(card.version, self.end.version)
+		version = max(version, self.end.version)
 	}
-	return card.version
+	return version
 }
 
 func (self *SidecarBridgeViewController) setEnd(end sidecarBridgeEnd) {
@@ -579,6 +591,7 @@ func (self *sidecarBridgeState) enclaveSnapshot() *SidecarBridgeEnclave {
 		StopCause: card.stopCause, TierId: card.tierId, TierOff: card.tierOff, HolderId: sidecarBridgeHolderOf(card.providerId), HourNanoUsd: card.hourNanoUsd,
 		CanStop:   card.canStop && self.end.step != SidecarBridgeStepWorking,
 		CanDelete: card.canDelete && self.end.step != SidecarBridgeStepWorking, DeleteLosesWork: card.hasMachine(),
+		Internet: self.internetSnapshot(),
 	}
 	if self.end.enclaveId == card.id {
 		enclave.ErrorId = self.end.errorId

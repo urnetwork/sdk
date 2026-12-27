@@ -338,7 +338,7 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionListen:                 "",
 	sidecar.SidecarActionForward:                "",
 	sidecar.SidecarActionExpose:                 "only a daemon runs a bridge",
-	sidecar.SidecarActionEgressChange:           "only a daemon runs a bridge",
+	sidecar.SidecarActionEgressChange:           "",
 	sidecar.SidecarActionInvite:                 "no call files it",
 	sidecar.SidecarActionShare:                  "no call files it",
 	sidecar.SidecarActionAliasCreate:            "",
@@ -353,7 +353,7 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionRestore:                "only the daemon's MCP server has the tool",
 	sidecar.SidecarActionMailTlsUnauthenticated: "",
 	sidecar.SidecarActionEnclaveCreate:          "",
-	sidecar.SidecarActionEnclaveEgressDirect:    "no host offers the choice: none implements the core's EnclaveEgressHost, a daemon's no more than an app's",
+	sidecar.SidecarActionEnclaveEgressDirect:    "",
 	sidecar.SidecarActionComputeBudgetRaise:     "",
 	sidecar.SidecarActionEnclaveDelete:          "",
 	sidecar.SidecarActionFetchUnlistedUrl:       "",
@@ -372,9 +372,11 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 
 // The page a kind is asked from, whose first read brings the kind's part of the core, before anything can be asked there.
 var testAloneFirstUse = map[sidecar.SidecarActionKind]func(phone *testAlonePhone){
-	sidecar.SidecarActionAliasCreate:   testAloneMailPage,
-	sidecar.SidecarActionAliasDelete:   testAloneMailPage,
-	sidecar.SidecarActionEnclaveDelete: testAloneCloudPage,
+	sidecar.SidecarActionAliasCreate:         testAloneMailPage,
+	sidecar.SidecarActionAliasDelete:         testAloneMailPage,
+	sidecar.SidecarActionEnclaveDelete:       testAloneCloudPage,
+	sidecar.SidecarActionEgressChange:        testAloneCloudPage,
+	sidecar.SidecarActionEnclaveEgressDirect: testAloneCloudPage,
 }
 
 func testAloneMailPage(phone *testAlonePhone) {
