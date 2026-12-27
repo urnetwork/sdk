@@ -170,13 +170,18 @@ func sidecarStorageStayedOf(stays []*sidecar.StorageStayed) *SidecarStorageStaye
 	return list
 }
 
+// A row's key: the repository and the people it was shown with, so that a yes to a row with other people finds none.
+func sidecarStorageReaderKey(reader *sidecar.StorageBroughtReader) string {
+	return reader.RepoId.String() + " " + reader.Mark
+}
+
 func sidecarStorageReadersOf(readers []*sidecar.StorageBroughtReader) *SidecarStorageReaderRowList {
 	list := NewSidecarStorageReaderRowList()
 	for _, reader := range readers {
 		if reader == nil {
 			continue
 		}
-		row := &SidecarStorageReaderRow{Key: reader.RepoId.String(), Name: sidecarShownName(reader.Name), PeopleNames: NewStringList()}
+		row := &SidecarStorageReaderRow{Key: sidecarStorageReaderKey(reader), Name: sidecarShownName(reader.Name), PeopleNames: NewStringList()}
 		for _, person := range reader.People {
 			if row.PeopleNames.Len() < sidecarStorageReaderNameCount {
 				row.PeopleNames.Add(sidecarShownName(person))

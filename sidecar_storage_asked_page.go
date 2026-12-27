@@ -33,7 +33,9 @@ type sidecarStorageAskedState[R any] struct {
 	actKey     string
 	noticeId   string
 	noticeText string
-	// what the person was shown last to compare, and which it was
+	// the row whose question is open, "" for none
+	asked string
+	// what the person was shown last to answer, and which it was
 	shown        string
 	shownVersion int64
 }
@@ -43,8 +45,8 @@ type sidecarStorageAskedPage[R any] struct {
 	source sidecarStorageAskedSource[R]
 	// how long until the next look at reading, 0 where nothing changes by itself
 	looksAfter func(reading *R) time.Duration
-	// what reading has the person compare, "" for nothing
-	shownOf func(reading *R) string
+	// what reading has the person answer, of the row asked where a question is of one, "" for nothing
+	shownOf func(reading *R, asked string) string
 	told    sidecarViewFold
 
 	// the goroutine's own
@@ -62,7 +64,7 @@ func newSidecarStorageAskedPage[R any](
 	source sidecarStorageAskedSource[R],
 	settings *sidecarViewSettings,
 	looksAfter func(reading *R) time.Duration,
-	shownOf func(reading *R) string,
+	shownOf func(reading *R, asked string) string,
 ) *sidecarStorageAskedPage[R] {
 	self := &sidecarStorageAskedPage[R]{source: source, looksAfter: looksAfter, shownOf: shownOf}
 	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarStorageAskedState[R]{}, sidecarViewHooks[sidecarStorageAskedState[R]]{
@@ -72,9 +74,9 @@ func newSidecarStorageAskedPage[R any](
 		},
 		start: self.start,
 		stop:  func() { self.asking, self.askNext = false, false },
-		// what is compared doesn't outlive the page
+		// a question doesn't outlive the page
 		forget: func(state *sidecarStorageAskedState[R]) {
-			state.shown = ""
+			state.asked, state.shown = "", ""
 			if state.read.hidden != "" {
 				state.reading = nil
 			}
@@ -120,14 +122,7 @@ func (self *sidecarStorageAskedPage[R]) take(reading *R, err error) {
 	self.change(func(state *sidecarStorageAskedState[R]) {
 		hidden = sidecarReadHeld(state, func(state *sidecarStorageAskedState[R]) *sidecarRead { return &state.read }, reading != nil, err, self.answeredAt, func() bool {
 			state.reading = reading
-			shown := ""
-			if self.shownOf != nil {
-				shown = self.shownOf(reading)
-			}
-			if shown != state.shown {
-				state.shown = shown
-				state.shownVersion += 1
-			}
+			self.show(state)
 			return false
 		})
 	})
@@ -136,6 +131,29 @@ func (self *sidecarStorageAskedPage[R]) take(reading *R, err error) {
 		return
 	}
 	self.look()
+}
+
+// The question that state's reading has now: another one than was shown has another version, and one that is over closes.
+func (self *sidecarStorageAskedPage[R]) show(state *sidecarStorageAskedState[R]) {
+	shown := ""
+	if self.shownOf != nil && state.reading != nil {
+		shown = self.shownOf(state.reading, state.asked)
+	}
+	if shown == "" {
+		state.asked = ""
+	}
+	if shown != state.shown {
+		state.shown = shown
+		state.shownVersion += 1
+	}
+}
+
+// Opens the question of the row key, or closes the one that is open with "".
+func (self *sidecarStorageAskedPage[R]) askAbout(key string) {
+	self.change(func(state *sidecarStorageAskedState[R]) {
+		state.asked = key
+		self.show(state)
+	})
 }
 
 // Has the answer asked for again after a while, where it changes without a word from the core.

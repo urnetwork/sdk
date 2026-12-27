@@ -39,8 +39,10 @@ const (
 	SidecarStorageJoinLetIn = "let_in"
 	// everything follows: a bar with DoneByteCount of TotalByteCount, or what it waits for
 	SidecarStorageJoinBringing = "bringing"
-	// "Everything is in your network's storage.", with the names that changed and what stayed
+	// "Everything is in your network's storage.", with the names that changed. Only where nothing stayed
 	SidecarStorageJoinDone = "done"
+	// "The rest is in your network's storage.": something stayed on this device, and Stays lists it
+	SidecarStorageJoinDoneSome = "done_some"
 	// "This device keeps its own storage.", with AskAgain
 	SidecarStorageJoinDeclined = "declined"
 )
@@ -108,7 +110,7 @@ type sidecarStorageJoinSource interface {
 	// the question that was answered with no is asked anew
 	askAgain(ctx context.Context) (*SidecarResult, error)
 	// who may read a repository there, or that it stays here
-	readers(ctx context.Context, repoId sidecar.Id, allow bool) (*SidecarResult, error)
+	readers(ctx context.Context, reader *sidecar.StorageBroughtReader, allow bool) (*SidecarResult, error)
 	// the person has read the end
 	seen(ctx context.Context) (*SidecarResult, error)
 }
@@ -141,7 +143,7 @@ func sidecarStorageJoinLooksAfter(reading *sidecar.StorageJoinPage) time.Duratio
 }
 
 // The storage and the number that an answer is for: another of either is another question.
-func sidecarStorageJoinShownOf(reading *sidecar.StorageJoinPage) string {
+func sidecarStorageJoinShownOf(reading *sidecar.StorageJoinPage, asked string) string {
 	switch reading.Stage {
 	case sidecar.StorageJoinPageCompare, sidecar.StorageJoinPageAsk, sidecar.StorageJoinPageLetIn:
 	default:
@@ -180,6 +182,15 @@ func (self *SidecarStorageJoinViewController) Answer(numberVersion int64, yes bo
 	})
 }
 
+// The state of a join at stage, for the page and the row of Account > Storage: done only where everything came along, which the
+// core works out once for both.
+func sidecarStorageJoinStateOf(stage string, someStays bool) string {
+	if stage == SidecarStorageJoinDone && someStays {
+		return SidecarStorageJoinDoneSome
+	}
+	return stage
+}
+
 func sidecarStorageJoinAnswers(reading *sidecar.StorageJoinPage) bool {
 	return reading.Stage == sidecar.StorageJoinPageAsk || reading.Stage == sidecar.StorageJoinPageCompare && sidecarStorageJoinNumber(reading) != ""
 }
@@ -213,19 +224,16 @@ func (self *SidecarStorageJoinViewController) LeaveOut(key string) {
 
 func (self *SidecarStorageJoinViewController) answerReaders(key string, allow bool) {
 	self.do(func() {
-		repoId, err := sidecar.ParseId(key)
-		if err != nil {
-			return
-		}
+		var shown *sidecar.StorageBroughtReader
 		self.act(SidecarStorageJoinActReaders, key, func(reading *sidecar.StorageJoinPage) bool {
 			for _, reader := range reading.Readers {
-				if reader != nil && reader.RepoId == repoId {
-					return true
+				if reader != nil && sidecarStorageReaderKey(reader) == key {
+					shown = reader
 				}
 			}
-			return false
+			return shown != nil
 		}, func(ctx context.Context) (*SidecarResult, error) {
-			return self.source.readers(ctx, repoId, allow)
+			return self.source.readers(ctx, shown, allow)
 		})
 	})
 }
@@ -259,7 +267,7 @@ func (self *SidecarStorageJoinViewController) GetSnapshotSince(version int64) *S
 	return &SidecarStorageJoinSnapshot{
 		Version:       nowVersion,
 		Read:          state.read.snapshot(),
-		StateId:       string(reading.Stage),
+		StateId:       sidecarStorageJoinStateOf(string(reading.Stage), reading.SomeStays),
 		HolderKindId:  reading.HolderKind,
 		HolderName:    sidecarShownName(reading.HolderName),
 		NumberText:    sidecarStorageJoinNumber(reading),

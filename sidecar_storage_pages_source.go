@@ -179,8 +179,10 @@ func (self *sidecarStorageJoinCoreSource) askAgain(ctx context.Context) (*Sideca
 	return sidecarStoragePageResult(self.backend.joinAct(ctx, &sidecar.StorageJoinAct{Act: sidecar.StorageJoinActAskAgain}))
 }
 
-func (self *sidecarStorageJoinCoreSource) readers(ctx context.Context, repoId sidecar.Id, allow bool) (*SidecarResult, error) {
-	return sidecarStoragePageResult(self.backend.joinAct(ctx, &sidecar.StorageJoinAct{Act: sidecar.StorageJoinActReaders, RepoId: &repoId, Allow: allow}))
+func (self *sidecarStorageJoinCoreSource) readers(ctx context.Context, reader *sidecar.StorageBroughtReader, allow bool) (*SidecarResult, error) {
+	return sidecarStoragePageResult(self.backend.joinAct(ctx, &sidecar.StorageJoinAct{
+		Act: sidecar.StorageJoinActReaders, RepoId: &reader.RepoId, Allow: allow, ReadersMark: reader.Mark,
+	}))
 }
 
 func (self *sidecarStorageJoinCoreSource) seen(ctx context.Context) (*SidecarResult, error) {
@@ -253,6 +255,8 @@ func (self *sidecarStorageCopiesCoreSource) setCopy(ctx context.Context, sidecar
 	return sidecarStoragePageResult(self.backend.copiesAct(ctx, &sidecar.StorageCopiesAct{Act: act, SidecarId: &sidecarId}))
 }
 
-func (self *sidecarStorageCopiesCoreSource) takeOver(ctx context.Context, sidecarId sidecar.Id) (*SidecarResult, error) {
-	return sidecarStoragePageResult(self.backend.copiesAct(ctx, &sidecar.StorageCopiesAct{Act: sidecar.StorageCopiesActTakeOver, SidecarId: &sidecarId}))
+func (self *sidecarStorageCopiesCoreSource) takeOver(ctx context.Context, sidecarId sidecar.Id, missingMark string) (*SidecarResult, error) {
+	return sidecarStoragePageResult(self.backend.copiesAct(ctx, &sidecar.StorageCopiesAct{
+		Act: sidecar.StorageCopiesActTakeOver, SidecarId: &sidecarId, MissingMark: missingMark,
+	}))
 }

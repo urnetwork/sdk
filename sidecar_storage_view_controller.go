@@ -92,8 +92,6 @@ type SidecarStorageSnapshot struct {
 	JoinStateId      string `json:"join_state_id"`
 	JoinHolderKindId string `json:"join_holder_kind_id"`
 	JoinHolderName   string `json:"join_holder_name"`
-	// JoinStateId is done, and something stayed on this device: "The rest is in your network's storage."
-	JoinSomeStays bool `json:"join_some_stays"`
 	// "Bring files back" opens OpenStorageBringBackViewController
 	CanBringBack bool `json:"can_bring_back"`
 	// "Full copies" opens OpenStorageCopiesViewController, with how many there are. 0: "Your files are on one device only."
@@ -476,8 +474,8 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		snapshot.PairedCount = int64(status.PairedCount)
 		snapshot.HostedByteCount, snapshot.IncludedByteCount = status.HostedByteCount, status.IncludedByteCount
 		snapshot.CanMoveToHosted = status.CanMoveToHosted
-		snapshot.JoinStateId, snapshot.JoinHolderKindId, snapshot.JoinHolderName = status.JoinStage, status.JoinHolderKind, status.JoinHolderName
-		snapshot.JoinSomeStays = status.JoinStays
+		snapshot.JoinStateId = sidecarStorageJoinStateOf(status.JoinStage, status.JoinStays)
+		snapshot.JoinHolderKindId, snapshot.JoinHolderName = status.JoinHolderKind, status.JoinHolderName
 		snapshot.CanBringBack = status.Mode != "" && !status.HolderRestored
 		snapshot.CanKeepCopies, snapshot.CopyCount = status.CopiesOffered && state.owns, status.CopyCount
 		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted
