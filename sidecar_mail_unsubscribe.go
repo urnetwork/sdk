@@ -10,6 +10,9 @@
 //	                  for 48 hours from the first attempt. A signed mailto request queues one reply.
 //	                  Pending approval carries its id. Queued means a request awaits delivery or retry.
 //	                  Sent and refused are terminal answers. No choice here blocks a sender.
+//	                  On a device whose host installed no approval gate, as in a phone's app, it is
+//	                  refused: SidecarMail.UnsubscribeOnApproval waits for the approval in its one
+//	                  call and has a gate for that call alone (sidecar_mail_completion.go; QD-2025).
 //
 // A refusal answers {"ok": false, "code", "message"}. The code belongs to this file's MAIL_UNSUBSCRIBE_
 // set or SidecarMail's. An invalid message reference answers MAIL_INVALID.
@@ -100,6 +103,22 @@ func sidecarMailUnsubscribeCodeOf(err error) string {
 	return sidecarMailCodeOf(err)
 }
 
+// UnsubscribeOnApproval's result (sidecar_mail_completion.go): the state, a pending approval's id as every mail act names
+// it, or a refusal by its code here.
+func sidecarMailUnsubscribeResultOf(result *sidecar.MailUnsubscribeResult, err error) *SidecarResult {
+	if err == nil && result == nil {
+		err = sidecar.ErrMailUnsubscribeUncertain
+	}
+	if err == nil {
+		return sidecarMailResultOf(result.State, nil)
+	}
+	answer := sidecarMailResultOf("", err)
+	if answer.Code != "" {
+		answer.Code = sidecarMailUnsubscribeCodeOf(err)
+	}
+	return answer
+}
+
 // One unsubscribe from the list that sent the message (the file's comment). Changes nothing the inbox shows, so
 // tells no listener.
 func (self *SidecarMailInbox) Unsubscribe(messageId string) (string, error) {
@@ -154,11 +173,12 @@ type sidecarControlMailUnsubscribeReply struct {
 }
 
 // See sidecarMailUnsubscribeBackend: the daemon's mail.unsubscribe, a Confirm method sent confirmed, the bound call
-// being the person's tap in the app's UI. A reply naming an approval is pending; one naming neither is none.
+// being the person's tap in the app's UI. A reply naming an approval is pending; one naming neither is none. On a session
+// of its own, as a send is, since the daemon's request may wait for a key's log.
 func (self *sidecarMailRemoteBackend) unsubscribe(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailUnsubscribeResult, error) {
 	var reply *sidecarControlMailUnsubscribeReply
 	params := &sidecarControlMailUnsubscribeParams{Network: self.network(), Id: ref.String()}
-	if err := self.remote.call(ctx, sidecarControlMethodMailUnsubscribe, params, true, &reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodMailUnsubscribe, params, true, &reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "unsubscribe through its daemon")
 	}
 	switch {

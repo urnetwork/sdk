@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/urnetwork/sidecar"
 )
 
@@ -64,6 +66,30 @@ func (self *SidecarPrograms) packCurrent(network string) bool {
 
 // Read the actual installation in the same personal scope as the act.
 func (self *SidecarPrograms) reviewedPack(name, network string) (*sidecar.ProgramImportProgress, error) {
+	item, err := self.shownPack(name, network)
+	if err != nil {
+		return nil, err
+	}
+	if !sidecarPackReady(item, name) || item.Live.RaiseOutcome != "" {
+		return nil, errSidecarProgramsRequest
+	}
+	return item, nil
+}
+
+// The page an action is on: an installation's, or that of a setup which failed, whose one action is its Retry.
+func (self *SidecarPrograms) controlledPack(request *sidecar.ProgramPackControl, network string) (*sidecar.ProgramImportProgress, error) {
+	item, err := self.shownPack(request.Input, network)
+	if err != nil {
+		return nil, err
+	}
+	if !sidecarPackReady(item, request.Input) && !(request.Action == "retry" && sidecarPackSetupFailed(item, request.Input)) || item.Live.RaiseOutcome != "" {
+		return nil, errSidecarProgramsRequest
+	}
+	return item, nil
+}
+
+// The one page of that name, an installation's or a setup's.
+func (self *SidecarPrograms) shownPack(name, network string) (*sidecar.ProgramImportProgress, error) {
 	if name == "" || !self.packCurrent(network) {
 		return nil, errSidecarProgramsRequest
 	}
@@ -73,7 +99,7 @@ func (self *SidecarPrograms) reviewedPack(name, network string) (*sidecar.Progra
 		if err != nil {
 			return nil, err
 		}
-		items, err = settings.InstalledPacks(self.ctx(), name)
+		items, err = settings.ShownPacks(self.ctx(), name)
 		if err != nil {
 			return nil, err
 		}
@@ -84,7 +110,7 @@ func (self *SidecarPrograms) reviewedPack(name, network string) (*sidecar.Progra
 			return nil, err
 		}
 	}
-	if !self.packCurrent(network) || len(items) != 1 || !sidecarPackReady(items[0], name) || items[0].Live.RaiseOutcome != "" {
+	if !self.packCurrent(network) || len(items) != 1 {
 		return nil, errSidecarProgramsRequest
 	}
 	return items[0], nil
@@ -116,6 +142,16 @@ func sidecarPackReady(item *sidecar.ProgramImportProgress, name string) bool {
 	return false
 }
 
+// A setup that failed installed nothing: it has no enclave, snapshot or month, and offers its Retry alone.
+func sidecarPackSetupFailed(item *sidecar.ProgramImportProgress, name string) bool {
+	if item == nil || item.Reference == nil || item.Live == nil {
+		return false
+	}
+	r := item.Reference
+	return item.Phase == "failed" && r.Task == "build" && r.Name == name && !r.Removed && r.Fields != nil && r.Enclave == "" && r.Snapshot == "" &&
+		item.Live.Budget == nil && !item.Live.Talk && item.MonthSpentNanoUsd == 0 && len(item.Live.Actions) == 1 && item.Live.Actions[0].Action == "retry"
+}
+
 // Choose exactly one current action. Only a reviewed increase may supply
 // a new ceiling, and the effective limit comes from the current ledger.
 func sidecarPackPermits(item *sidecar.ProgramImportProgress, r *sidecar.ProgramPackControl) bool {
@@ -139,7 +175,9 @@ func sidecarPackPermits(item *sidecar.ProgramImportProgress, r *sidecar.ProgramP
 	switch r.Action {
 	case "stop":
 		return item.Phase == "running" || item.Phase == "ready"
-	case "retry":
+	case "wake":
+		return item.Phase == "stopped"
+	case "retry", "setup":
 		return item.Phase == "failed"
 	case "pull":
 		return true
@@ -155,12 +193,7 @@ func sidecarPackReceipt(before, after *sidecar.ProgramImportProgress, r *sidecar
 	if !sidecarPackReady(after, r.Input) {
 		return false
 	}
-	a, err := json.Marshal(before.Reference)
-	if err != nil {
-		return false
-	}
-	b, err := json.Marshal(after.Reference)
-	if err != nil || !bytes.Equal(a, b) {
+	if !sidecarPackSame(before.Reference, after.Reference, r.Action == "setup" || r.Action == "retry" && before.Reference.Enclave == "") {
 		return false
 	}
 	for _, act := range after.Live.Actions {
@@ -184,13 +217,48 @@ func sidecarPackReceipt(before, after *sidecar.ProgramImportProgress, r *sidecar
 	if after.Live.RaiseOutcome != "" {
 		return false
 	}
+	if r.Action != "wake" && after.Live.StopFirst != nil {
+		return false
+	}
 	switch r.Action {
 	case "stop":
 		return (after.Phase == "stopped" || after.Phase == "stopping") && !after.Live.Talk
-	case "retry":
+	case "wake":
+		if after.Phase == "stopped" {
+			// the plan's enclaves all run: it stays stopped, and the answer names another import to stop first
+			first := after.Live.StopFirst
+			return first != nil && first.Input != "" && first.Input != r.Input && first.Review != (sidecar.ProgramSha256{}) && after.Live.Log != "" && !after.Live.Talk
+		}
+		return after.Live.StopFirst == nil && (after.Phase == "ready" || after.Phase == "waking" || after.Phase == "running")
+	case "retry", "setup":
 		return after.Phase == "ready" || after.Phase == "waking" || after.Phase == "running"
 	case "pull":
 		return true
 	}
 	return false
+}
+
+// Whether both name one import with every choice the same. Where the action set it up, it has a new enclave with a new
+// snapshot, and names the commit it was set up from.
+func sidecarPackSame(before, after *sidecar.ProgramImportReference, setUp bool) bool {
+	if setUp {
+		if after.Enclave == before.Enclave || after.Snapshot == "" {
+			return false
+		}
+		same := func(reference *sidecar.ProgramImportReference) *sidecar.ProgramImportReference {
+			fields := proto.CloneOf(reference.Fields)
+			fields.UpdateOf = ""
+			return &sidecar.ProgramImportReference{Name: reference.Name, Task: reference.Task, Fields: fields, Removed: reference.Removed}
+		}
+		if before.Enclave != "" && after.Fields.UpdateOf != before.Fields.Commit || before.Enclave == "" && after.Fields.UpdateOf != before.Fields.UpdateOf {
+			return false
+		}
+		before, after = same(before), same(after)
+	}
+	a, err := json.Marshal(before)
+	if err != nil {
+		return false
+	}
+	b, err := json.Marshal(after)
+	return err == nil && bytes.Equal(a, b)
 }

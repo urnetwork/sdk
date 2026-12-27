@@ -115,6 +115,12 @@ type SidecarMailToolsSnapshot struct {
 	CanRule      bool `json:"can_rule"`
 	RulesOnCount int  `json:"rules_on_count"`
 
+	// Forwarding is for it (sidecar_mail_forwarding_view_controller.go), as the two
+	// are, and how it stands: a SidecarMailForwarding* value, "" until it is known.
+	// Say it where it is paused: the person's mail stays here then
+	CanForward   bool   `json:"can_forward"`
+	ForwardingId string `json:"forwarding_id"`
+
 	CalendarRead *SidecarReadState        `json:"calendar_read"`
 	Calendars    *SidecarMailCalendarList `json:"calendars"`
 	// whether an agent's events are asked for or go in by themselves, one setting
@@ -138,6 +144,8 @@ type sidecarMailToolsSource interface {
 	countBlockBatch(ctx context.Context) (int, error)
 	// The rules that are on.
 	countMailRules(ctx context.Context) (int, error)
+	// How forwarding stands: a SidecarMailForwarding* value.
+	readForwardingState(ctx context.Context) (string, error)
 	// Of this member alone.
 	readCalendars(ctx context.Context, memberId string) ([]*sidecarDeskCalendar, error)
 	// Whether the calendars changed, while this device can tell.
@@ -184,6 +192,8 @@ type sidecarMailToolsState struct {
 	cleanupCount int
 	rulesRead    sidecarRead
 	rulesOnCount int
+	forwardRead  sidecarRead
+	forwardingId string
 	calendarRead sidecarRead
 	calendars    []*sidecarDeskCalendar
 	eventsModeId string
@@ -199,6 +209,7 @@ type SidecarMailToolsViewController struct {
 	// the view's goroutine's own
 	countReader    *sidecarReader[sidecarMailToolsState, int]
 	rulesReader    *sidecarReader[sidecarMailToolsState, int]
+	forwardReader  *sidecarReader[sidecarMailToolsState, string]
 	calendarReader *sidecarReader[sidecarMailToolsState, []*sidecarDeskCalendar]
 	eventsAsks     sidecarViewAsks
 	keeper         sidecarRowKeeper[SidecarMailToolsInbox]
@@ -251,6 +262,15 @@ func newSidecarMailToolsViewController(
 		set: func(state *sidecarMailToolsState, count int) bool {
 			state.rulesOnCount = count
 			return count == 0
+		},
+	}
+	self.forwardReader = &sidecarReader[sidecarMailToolsState, string]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarMailToolsState) *sidecarRead { return &state.forwardRead },
+		read:   source.readForwardingState,
+		set: func(state *sidecarMailToolsState, stateId string) bool {
+			state.forwardingId = stateId
+			return stateId == SidecarMailForwardingOff
 		},
 	}
 	self.calendarReader = &sidecarReader[sidecarMailToolsState, []*sidecarDeskCalendar]{
@@ -316,6 +336,9 @@ func (self *SidecarMailToolsViewController) Refresh() {
 		if state.canClean() && state.rulesRead.failed {
 			self.rulesReader.ask(true)
 		}
+		if state.canClean() && state.forwardRead.failed {
+			self.forwardReader.ask(true)
+		}
 		if state.inbox != nil && state.calendarRead.failed {
 			self.calendarReader.ask(true)
 		}
@@ -340,6 +363,15 @@ func (self *SidecarMailToolsViewController) CountRules() {
 	})
 }
 
+// Forwarding closed: it may stand another way.
+func (self *SidecarMailToolsViewController) ReadForwarding() {
+	self.do(func() {
+		if self.current().canClean() {
+			self.forwardReader.ask(false)
+		}
+	})
+}
+
 func (self *SidecarMailToolsViewController) start() {
 	self.keep(self.desk.follow(func() {
 		self.do(self.followDesk)
@@ -347,10 +379,15 @@ func (self *SidecarMailToolsViewController) start() {
 	self.readEventsMode()
 	counted := self.current().cleanupRead.answered
 	countedRules := self.current().rulesRead.answered
+	readForwarding := self.current().forwardRead.answered
 	self.followDesk()
 	if countedRules && self.current().canClean() {
 		// another device may have turned one on or off
 		self.rulesReader.ask(false)
+	}
+	if readForwarding && self.current().canClean() {
+		// the address may have asked to stop since
+		self.forwardReader.ask(false)
 	}
 	if counted && self.current().canClean() {
 		// senders came and went while it did not show
@@ -401,6 +438,9 @@ func (self *SidecarMailToolsViewController) readTools() {
 	}
 	if state.canClean() && !state.rulesRead.answered && !state.rulesRead.failed && !self.rulesReader.asks.asking() {
 		self.rulesReader.ask(false)
+	}
+	if state.canClean() && !state.forwardRead.answered && !state.forwardRead.failed && !self.forwardReader.asks.asking() {
+		self.forwardReader.ask(false)
 	}
 	me := state.book.me()
 	if me == nil || me.memberId == self.memberId {
@@ -529,6 +569,8 @@ func (self *SidecarMailToolsViewController) GetSnapshotSince(version int64) *Sid
 		// a daemon from before the rules has none
 		CanRule:      now.canClean() && now.rulesRead.hidden == "",
 		RulesOnCount: now.rulesOnCount,
+		CanForward:   now.canClean() && now.forwardRead.hidden == "",
+		ForwardingId: now.forwardingId,
 		CalendarRead: now.calendarRead.snapshot(),
 		Calendars:    NewSidecarMailCalendarList(),
 	}

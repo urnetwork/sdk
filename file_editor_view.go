@@ -80,6 +80,15 @@ type FileEditorCard struct {
 	ByteCount       int64  `json:"byte_count"`
 	// the drafts of the person's that wait on this device, for Choose
 	DraftIds *StringList `json:"draft_ids"`
+	// the media type of a file that is no text, whose card shows its kind and size
+	// alone; "" for text. With HandOver the editor can't take the file, and Share and
+	// Export stand on the card itself
+	Kind     string `json:"kind"`
+	HandOver bool   `json:"hand_over"`
+	// the person's own editor that has the file open, by its name, and the device it
+	// runs on; "" for none
+	OpenIn string `json:"open_in"`
+	OpenOn string `json:"open_on"`
 }
 
 type FileEditorCardList struct {
@@ -140,6 +149,8 @@ type FileEditorConflict struct {
 	// added is the other's. What could be joined is in both. Empty when they differ in
 	// what can't be seen alone
 	Changes *SidecarDiffLineList `json:"changes"`
+	// the two can be joined by hand: Resolve here is offered. Never for a file that isn't text
+	CanResolve bool `json:"can_resolve"`
 }
 
 // The file screen, without the text. Immutable.
@@ -372,6 +383,10 @@ type fileViewCard struct {
 	Why            string   `json:"why"`
 	ReadOnly       string   `json:"read_only"`
 	DraftIds       []string `json:"draft_ids"`
+	Kind           string   `json:"kind"`
+	HandOver       bool     `json:"hand_over"`
+	OpenIn         string   `json:"open_in"`
+	OpenOn         string   `json:"open_on"`
 	// the email that found it, nil for another reason
 	Mail *struct {
 		Id         string `json:"id"`
@@ -388,6 +403,7 @@ func (self *fileViewCard) shown(words string) *FileEditorCard {
 		Key: self.Path, Name: sidecarShownText(self.Name), Path: sidecarShownText(self.Path), Location: sidecarShownText(self.Location),
 		Preview: sidecarShownText(self.Preview), Why: sidecarShownText(self.Why), ReadOnly: sidecarShownText(self.ReadOnly),
 		ChangedAtMillis: 1000 * self.ChangedSeconds, ChangedNow: fileViewChangedNow(self.ChangedSeconds), ByteCount: self.Size, DraftIds: NewStringList(), WhyMarks: NewIntList(),
+		Kind: sidecarViewLine(self.Kind), HandOver: self.HandOver, OpenIn: sidecarViewLine(self.OpenIn), OpenOn: sidecarViewLine(self.OpenOn),
 	}
 	card.ChangedById, card.Writer, card.WriterDevice = fileViewChanged(self.ChangedBy, self.Writer, self.WriterDevice)
 	card.DraftIds.addAll(self.DraftIds...)

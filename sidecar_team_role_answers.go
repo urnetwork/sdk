@@ -31,6 +31,13 @@ func sidecarTeamRolePlanOf(read *sidecar.SidecarRolePlan, memberId sidecar.Id, r
 			plan.devices = append(plan.devices, sidecarTeamRoleDevice{id: sidecarTeamAccessIdOf(&device.SidecarId), name: device.Name})
 		}
 	}
+	for _, inbox := range read.Inboxes {
+		if inbox != nil {
+			plan.losses = append(plan.losses, SidecarInboxKeysLoss{
+				KindId: inbox.Inbox, RepoId: sidecarTeamAccessIdOf(&inbox.RepoId), KeysId: inbox.Keys, Holds: inbox.Holds, Notice: sidecarViewLine(inbox.Notice),
+			})
+		}
+	}
 	return plan, nil
 }
 
@@ -158,6 +165,8 @@ var sidecarTeamRoleErrors = []struct {
 	{err: sidecar.ErrSidecarRoleSuperseded, code: SidecarTeamChangeSuperseded},
 	{err: sidecar.ErrSidecarRoleThreshold, code: SidecarTeamChangeAllAdmins},
 	{err: sidecar.ErrSidecarApprovalAuthority, code: SidecarTeamErrorRole},
+	// keys would be lost that the person has not said to lose
+	{err: sidecar.ErrInboxKeysLost, code: SidecarTeamErrorInboxKeys},
 	// it does something else now, somebody did it already, or it ended
 	{err: sidecar.ErrSidecarApprovalChanged, code: SidecarTeamErrorChanged},
 	{err: sidecar.ErrSidecarRoleSame, code: SidecarTeamErrorChanged},

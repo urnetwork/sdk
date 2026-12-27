@@ -51,6 +51,17 @@ func (self *sidecarManagedHarnesses) viewOf(agentId string) (view *sidecarManage
 	return view, known || threaded
 }
 
+// The view the person's own acts on a run go through: the one that manages its agent, else the thread's that shows it.
+func (self *sidecarManagedHarnesses) managingViewOf(agentId string) (view *sidecarManagedHarness, known bool) {
+	self.lock.Lock()
+	view, known = self.agents[agentId]
+	self.lock.Unlock()
+	if view != nil && view.life.Err() == nil {
+		return view, true
+	}
+	return self.viewOf(agentId)
+}
+
 // The events of another device's agent, of the open thread that shows it, the last opened. Nil without one: a screen beside
 // the thread that shows what they say, the plan for one (HarnessLinkLog.Work), has nothing to show. A screen that goes on
 // asking for them, more often than each sidecarThreadLinkKeep, has the link kept while its thread is hidden.
@@ -161,8 +172,15 @@ func (self *sidecarHarnessCaller) tell(agentId string, mode string, text string)
 	return true, err
 }
 
+// Whether err is the word of the view, or of its daemon, that the host is dialed again and nothing was sent.
+func sidecarManagedReconnects(err error) bool {
+	var refusal *sidecarControlError
+	return errors.Is(err, sidecar.ErrHarnessRemoteReconnecting) || errors.As(err, &refusal) && refusal.Message == sidecar.ErrHarnessRemoteReconnecting.Error()
+}
+
 // Only the originating view may answer this request. A local answer
-// never follows an unavailable link or a previous response.
+// never follows a previous response. One that was not sent, since the
+// host is dialed again, leaves the request open for the next.
 func (self *sidecarHarnessCaller) respond(response *sidecar.HarnessUiResponse) (known bool, err error) {
 	view, known := func() (*sidecarManagedHarness, bool) {
 		self.views.lock.Lock()
@@ -180,6 +198,13 @@ func (self *sidecarHarnessCaller) respond(response *sidecar.HarnessUiResponse) (
 		return true, errSidecarHarnessRequest
 	}
 	_, err = self.call(view.life, view, "respond_ui", response)
+	if sidecarManagedReconnects(err) {
+		self.views.lock.Lock()
+		defer self.views.lock.Unlock()
+		if view.life.Err() == nil {
+			self.views.dialogs[response.Id] = view
+		}
+	}
 	return true, err
 }
 

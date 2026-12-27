@@ -195,6 +195,7 @@ type pageRunCard struct {
 	Stoppable    bool           `json:"stoppable"`
 	Steer        string         `json:"steer,omitempty"`
 	SwitchTo     string         `json:"switch_to,omitempty"`
+	Waits        string         `json:"waits,omitempty"`
 }
 
 // Unrelated and expired prompts are indicators only. Never forward their text.

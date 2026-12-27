@@ -186,11 +186,12 @@ func (self *Api) closeDeviceOwner(owner *deviceAuthPublicationGate) {
 	self.authMutationLock.Lock()
 	self.mutex.Lock()
 	changed := false
-	if self.deviceAuthOwner == owner || self.httpPostRawOwner == owner ||
-		self.httpGetRawOwner == owner || self.httpPostStreamRawOwner == owner {
-		self.deviceAuthGeneration += 1
-	}
 	if self.deviceAuthOwner == owner {
+		// Only an owner of the credential moves its generation. A remote whose
+		// sign-in another has replaced still holds the request bindings, which
+		// count their own installs, and an app closes it on a queue of its own:
+		// the next sign-in's device may be opening meanwhile.
+		self.deviceAuthGeneration += 1
 		changed = self.byJwt != ""
 		self.setByJwtWithLock("")
 		self.deviceAuthOwner = nil

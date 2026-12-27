@@ -6,8 +6,9 @@ package sdk
 // network (owner decisions 1177 and 1187, D-UI-142 and D-UI-151). The core's
 // sign-out removes the device from the network and deletes the network's keys here,
 // so the page first says what else goes with it: sessions whose work is saved
-// nowhere else, and the network's storage where this device holds it. That storage
-// has a question of its own, and where others use it this device stays in its network.
+// nowhere else, shared inboxes that nobody else has the keys of, and the network's
+// storage where this device holds it. That storage has a question of its own, and where
+// others use it this device stays in its network.
 //
 // Nobody is held in the app, though: where the device can't leave its network now, as
 // offline, with its keys gone or while others use its storage, SignOutAndLeave signs
@@ -88,16 +89,20 @@ type sidecarSignOutRead struct {
 	// no other device of the person could open a hosted storage afterwards, and no
 	// recovery code could
 	lastDevice bool
+	// what goes along beside the storage
+	losses *sidecarSignOutLosses
 }
 
 // The device that is to be signed out. Safe for concurrent use.
 type sidecarSignOutSource interface {
 	// whether it is in a network, or keeps what the person stored in one
 	enrolled() bool
-	// reads what a sign-out would take. An error is one of the storage: without its
-	// answer nobody signs out
+	// reads what a sign-out would take. An error is one of the storage or the losses:
+	// without their answer nobody signs out
 	read(ctx context.Context) (*sidecarSignOutRead, error)
-	signOut(ctx context.Context, deleteStorage bool, keepUnreadableStorage bool) (*SidecarResult, error)
+	// signs out where it takes along no more than shown, nil where nothing was read;
+	// SidecarSignOutChanged where it would
+	signOut(ctx context.Context, shown *sidecarSignOutLosses, deleteStorage bool, keepUnreadableStorage bool) (*SidecarResult, error)
 	// the question is answered: the app may sign the person out of itself from now on
 	answered()
 }
@@ -128,6 +133,13 @@ type SidecarSignOutSnapshot struct {
 	// signing out leaves nobody who could open the hosted storage again. The page
 	// says so and offers a recovery code first
 	LastDevice bool `json:"last_device"`
+	// the shared inboxes, the Team's record and the projects that may be lost with this
+	// device for everyone, none in most sign-outs. The page names each one before the
+	// yes, which stands for them all
+	LostInboxes *SidecarInboxKeysLossList `json:"lost_inboxes"`
+	// this device can't tell what it takes along, as before it has been online: the page
+	// says so, never that nothing is lost
+	LossesUnread bool `json:"losses_unread"`
 	// what the storage's deletion takes, for SidecarSignOutStepStorage
 	FolderCount  int   `json:"folder_count"`
 	MailboxCount int   `json:"mailbox_count"`
@@ -307,7 +319,7 @@ func (self *sidecarSignOutRead) stepId() string {
 // Whether a sign-out deletes and leaves nothing of the person's here, and they can get in
 // again. The storage of another device or of the servers isn't lost.
 func (self *sidecarSignOutRead) losesNothing() bool {
-	return self.stepId() == SidecarSignOutStepAsk && self.storage.StateId == SidecarSignOutStorageNone && !self.lastDevice &&
+	return self.stepId() == SidecarSignOutStepAsk && self.storage.StateId == SidecarSignOutStorageNone && !self.lastDevice && self.losses.none() &&
 		self.unsaved != nil && self.unsaved.sessionCount <= 0 && self.unsaved.unreadCount <= 0 &&
 		self.unsaved.changeCount <= 0 && !self.unsaved.changesUnread
 }
@@ -370,7 +382,7 @@ func (self *SidecarSignOutViewController) signOut(state *sidecarSignOutState, de
 	next.stepId = SidecarSignOutStepSigningOut
 	self.show(next)
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*SidecarResult, error) {
-		return self.source.signOut(ctx, deleteStorage, keepUnreadableStorage)
+		return self.source.signOut(ctx, state.read.losses, deleteStorage, keepUnreadableStorage)
 	}, func(result *SidecarResult, err error) {
 		if result == nil {
 			result = newSidecarSignOutResult(sidecarSignOutError(err))
@@ -378,8 +390,9 @@ func (self *SidecarSignOutViewController) signOut(state *sidecarSignOutState, de
 		switch {
 		case result.Ok, result.Code == SidecarSignOutNotEnrolled:
 			self.done()
-		case result.Code == SidecarSignOutAsksOwn, result.Code == SidecarSignOutAsksShared, result.Code == SidecarSignOutAsksUnknown:
-			// the storage isn't what the person was asked about any more, or what let this go unasked
+		case result.Code == SidecarSignOutAsksOwn, result.Code == SidecarSignOutAsksShared, result.Code == SidecarSignOutAsksUnknown,
+			result.Code == SidecarSignOutChanged:
+			// what goes isn't what the person was asked about any more, or what let this go unasked
 			self.onlyIfLost = false
 			self.read()
 		default:
@@ -391,7 +404,7 @@ func (self *SidecarSignOutViewController) signOut(state *sidecarSignOutState, de
 // GetSnapshot is what the page draws now.
 func (self *SidecarSignOutViewController) GetSnapshot() *SidecarSignOutSnapshot {
 	state, version, _ := self.since(0)
-	snapshot := &SidecarSignOutSnapshot{Version: version, StepId: state.stepId, OtherNames: NewStringList(), ErrorId: state.errorId}
+	snapshot := &SidecarSignOutSnapshot{Version: version, StepId: state.stepId, OtherNames: NewStringList(), LostInboxes: NewSidecarInboxKeysLossList(), ErrorId: state.errorId}
 	if state.quiet {
 		snapshot.StepId = SidecarSignOutStepNone
 	}
@@ -408,6 +421,10 @@ func (self *SidecarSignOutViewController) GetSnapshot() *SidecarSignOutSnapshot 
 		snapshot.Where = where
 	}
 	snapshot.LastDevice = state.read.lastDevice
+	snapshot.LossesUnread = true
+	if losses := state.read.losses; losses != nil {
+		snapshot.LostInboxes, snapshot.LossesUnread = losses.inboxes.list(), losses.review == ""
+	}
 	snapshot.FolderCount, snapshot.MailboxCount, snapshot.VaultCount = storage.FolderCount, storage.MailboxCount, storage.VaultCount
 	snapshot.ByteCount = storage.ByteCount
 	if storage.Others == nil {
@@ -435,12 +452,13 @@ func sidecarSignOutError(err error) error {
 	return err
 }
 
-// Reads the two parts of a sign-out at once: the sessions' folders can take their
-// fifteen seconds.
+// Reads the three parts of a sign-out at once: the sessions' folders can take their
+// fifteen seconds, and handing an inbox's keys on its own.
 func readSidecarSignOut(
 	ctx context.Context,
 	readUnsaved func(ctx context.Context) (*sidecarUnsavedSessions, error),
 	readStorage func(ctx context.Context) (*SidecarSignOutStorage, error),
+	readLosses func(ctx context.Context) (*sidecarSignOutLosses, error),
 ) (*sidecarSignOutRead, error) {
 	read := &sidecarSignOutRead{}
 	done := sync.WaitGroup{}
@@ -449,10 +467,17 @@ func readSidecarSignOut(
 			read.unsaved = unsaved
 		}
 	})
+	var lossesErr error
+	done.Go(func() {
+		read.losses, lossesErr = traceWithReturnError(func() (*sidecarSignOutLosses, error) { return readLosses(ctx) })
+	})
 	storage, err := traceWithReturnError(func() (*SidecarSignOutStorage, error) { return readStorage(ctx) })
 	done.Wait()
 	if err != nil {
 		return nil, err
+	}
+	if lossesErr != nil {
+		return nil, lossesErr
 	}
 	read.storage = storage
 	return read, nil

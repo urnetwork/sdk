@@ -264,7 +264,7 @@ func TestMailDraftGoesWithTheMessageItAnswers(t *testing.T) {
 // A draft crosses to the core and back whole, and through a daemon under its own words.
 func TestMailDraftCrossesWhole(t *testing.T) {
 	send := &sidecarMailSend{
-		key: newSidecarMailSendKey(), kind: SidecarMailComposeForward, about: "202612/M", leavesFiles: true, maybeSent: true, stage: SidecarMailOutboxNotSent,
+		key: newSidecarMailSendKey(), kind: SidecarMailComposeForward, about: "202612/M", maybeSent: true, stage: SidecarMailOutboxNotSent,
 		form: &sidecarMailForm{
 			from: testMailSam, to: testMailRecipients("a@x.example", "b@x.example"), cc: testMailRecipients("c@x.example", ""), bcc: testMailRecipients("d@x.example", ""),
 			subject: "s", text: "t", inReplyTo: "2@x.example", references: []string{"1@x.example"}, replySubject: "Lease",
@@ -276,7 +276,7 @@ func TestMailDraftCrossesWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	back := sidecarMailSendOf(draft)
-	if back.key != send.key || back.kind != send.kind || back.about != send.about || !back.leavesFiles || !back.maybeSent || back.stage != SidecarMailOutboxDraft ||
+	if back.key != send.key || back.kind != send.kind || back.about != send.about || !back.maybeSent || back.stage != SidecarMailOutboxDraft ||
 		!back.form.sends(send.form) || back.form.inReplyTo != "2@x.example" || back.form.replySubject != "Lease" || !slices.Equal(back.form.references, send.form.references) {
 		t.Errorf("it came back as %+v with %+v", back, back.form)
 	}

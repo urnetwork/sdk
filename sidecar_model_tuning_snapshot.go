@@ -303,6 +303,10 @@ type SidecarModelTuningSnapshot struct {
 	Send     *SidecarTuningSend `json:"send"`
 	// the act under way, a SidecarTuningAct* value or ""
 	Act string `json:"act"`
+	// the page's one act at its foot, and one that may stand before it, quieter: SidecarTuningActStop, GoOn, Use, or Begin, whose
+	// button opens the form (OpenStart). "" for none
+	FirstActId  string `json:"first_act_id"`
+	SecondActId string `json:"second_act_id"`
 	// the last act that was not done and why, until the next one begins
 	FailedAct    string `json:"failed_act"`
 	FailedReason string `json:"failed_reason"`
@@ -353,7 +357,28 @@ func (self *sidecarModelTuningState) snapshot(version int64) *SidecarModelTuning
 	if self.sendOpen != "" {
 		snapshot.Send = self.send()
 	}
+	snapshot.setActs()
 	return snapshot
+}
+
+// The acts at the page's foot.
+func (self *SidecarModelTuningSnapshot) setActs() {
+	begin := ""
+	if self.CanOpenStart {
+		begin = SidecarTuningActBegin
+	}
+	switch {
+	case self.State == SidecarTuningRunning:
+		self.FirstActId = SidecarTuningActStop
+	case self.State == SidecarTuningPaused && (self.CanGoOn || self.Act == SidecarTuningActGoOn):
+		// a person may start anew instead
+		self.SecondActId, self.FirstActId = begin, SidecarTuningActGoOn
+	case self.State == SidecarTuningBetter && !(self.InUse != nil && self.Result != nil && self.InUse.TuningId == self.Result.TuningId):
+		// what it found stands above another try
+		self.SecondActId, self.FirstActId = begin, SidecarTuningActUse
+	default:
+		self.FirstActId = begin
+	}
 }
 
 // What the page is about.

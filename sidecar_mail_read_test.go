@@ -87,6 +87,7 @@ func TestMailInboxLocalBackendAnswersTheCore(t *testing.T) {
 		"list":    func() (string, error) { return inbox.List(`{"inboxes":true}`) },
 		"archive": func() (string, error) { return inbox.List(`{"folder":"archive"}`) },
 		"read":    func() (string, error) { return inbox.Read(testMailInboxMessage(1).Id) },
+		"sends":   func() (string, error) { return inbox.Sends(`{"open":true}`) },
 		"flag": func() (string, error) {
 			return inbox.Flag(`{"ids":["` + testMailInboxMessage(1).Id + `"],"seen":true}`)
 		},
@@ -116,6 +117,83 @@ func TestMailInboxLocalBackendAnswersTheCore(t *testing.T) {
 	}
 }
 
+// The inbox's Search asks its backend what the person asked and answers each message with how it matched, a search that
+// found nothing naming no message, and a refusal its code; a daemon's app sends the same words to mail.search,
+// unconfirmed.
+func TestMailInboxSearch(t *testing.T) {
+	type found struct {
+		Ok       bool
+		Code     string
+		Complete bool
+		Kept     bool
+		Messages []struct {
+			Id    string
+			Match string
+		}
+	}
+	search := func(inbox *SidecarMailInbox, request string) *found {
+		t.Helper()
+		text, err := inbox.Search(request)
+		answer := &found{}
+		if err != nil || json.Unmarshal([]byte(text), answer) != nil {
+			t.Fatalf("the search of %s: %s, %v", request, text, err)
+		}
+		return answer
+	}
+	message := testMailInboxMessage(1)
+	page := &sidecar.MailSearchPage{Messages: []*sidecar.MailSearchMessage{{MailInboxMessage: *message, Match: sidecar.MailSearchMatchNear}}, Kept: true}
+	backend := newTestMailReadBackend()
+	backend.found = page
+	inbox := newTestSidecarMail(t, backend).Inbox()
+	answer := search(inbox, `{"text":"plnas","trash":true,"older":true,"limit":9}`)
+	if !answer.Ok || !answer.Kept || answer.Complete || len(answer.Messages) != 1 || answer.Messages[0].Id != message.Id || answer.Messages[0].Match != "near" {
+		t.Fatalf("the search answered %+v", answer)
+	}
+	if asked := *backend.searches[0]; asked != (sidecarMailSearchRequest{Text: "plnas", Trash: true, Older: true, Limit: 9}) {
+		t.Errorf("the backend was asked %+v", asked)
+	}
+	backend.found = &sidecar.MailSearchPage{Complete: true}
+	if text, err := inbox.Search(`{"text":"nothing"}`); err != nil || !strings.Contains(text, `"messages":[]`) {
+		t.Errorf("a search that found nothing: %s, %v", text, err)
+	}
+	backend.readErr = sidecar.ErrMailClientInvalid
+	if answer := search(inbox, `{"text":" "}`); answer.Ok || answer.Code != sidecarMailCodeInvalid {
+		t.Errorf("a blank search answered %+v", answer)
+	}
+	if _, err := inbox.Search(`{"words":"plans"}`); err == nil {
+		t.Error("a search naming no value it holds answered")
+	}
+
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		return page, nil, request.Method == sidecarControlMethodMailSearch
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	if answer := search(remote.GetMail().Inbox(), `{"text":"plans","limit":20}`); !answer.Ok || len(answer.Messages) != 1 || answer.Messages[0].Id != message.Id {
+		t.Fatalf("the daemon's search answered %+v", answer)
+	}
+	asked := 0
+	for _, request := range daemon.seen() {
+		if request.Method != sidecarControlMethodMailSearch {
+			continue
+		}
+		asked += 1
+		params := map[string]any{}
+		if err := json.Unmarshal(request.Params, &params); err != nil {
+			t.Fatal(err)
+		}
+		delete(params, "network")
+		if request.UrConfirmed || len(params) != 2 || params["text"] != "plans" || params["limit"] != float64(20) {
+			t.Errorf("the daemon was asked %s, confirmed %t", request.Params, request.UrConfirmed)
+		}
+	}
+	if asked != 1 {
+		t.Errorf("the daemon was asked %d times", asked)
+	}
+}
+
 // On the remote backend the reads go to the daemon's mail.list, mail.read, mail.unread and mail.status unconfirmed and
 // the flags to mail.flags confirmed, the person's act in the app's UI, the Archive folder and the archive flag among
 // them (QD-1477); the params are the daemon's, read strictly there, and the replies, the core's types, map back; a
@@ -124,6 +202,8 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	message := testMailInboxMessage(1)
+	notice := &sidecar.MailIndexerNotice{EnclaveId: sidecar.NewId(), SetUpBy: sidecar.NewId(), MailAccess: "It reads each member's new mail."}
+	app := &sidecar.MailAppConnection{Service: "imap", Address: "192.0.2.22", Problem: sidecar.MailAppProblemClassical, LastMillis: 1798104000000}
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
 		case sidecarControlMethodMailList:
@@ -147,7 +227,8 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 		case sidecarControlMethodMailFlags:
 			return &sidecar.MailInboxFlagsResult{Taught: 1}, nil, true
 		case sidecarControlMethodMailStatus:
-			return map[string]any{"enabled": true, "receiving": true, "mail_indexer": true, "mail_indexer_known": true, "network_known": true}, nil, true
+			return map[string]any{"enabled": true, "receiving": true, "mail_indexer": true, "mail_indexer_known": true, "network_known": true,
+				"indexer_notice": notice, "mail_apps": []*sidecar.MailAppConnection{app}}, nil, true
 		}
 		return nil, nil, false
 	}
@@ -194,6 +275,12 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	status := testMailInboxAnswerer(t)(inbox.Status())
 	if !status.Ok || status.Status == nil || !status.Status.Enabled || !status.Status.MailIndexer || status.Status.Prompt != "" {
 		t.Errorf("the remote status %+v", status)
+	}
+	if told := status.Status.IndexerNotice; told == nil || told.EnclaveId != notice.EnclaveId || !strings.Contains(told.Text, notice.MailAccess) {
+		t.Errorf("the remote status tells of the indexer enclave %+v", told)
+	}
+	if told := status.Status.MailApps; len(told) != 1 || told[0].Address != app.Address || told[0].Text != app.Text() {
+		t.Errorf("the remote status tells of the mail apps %+v", told)
 	}
 	marked := newTestEvsCallback[*SidecarResult]()
 	ids := NewStringList()

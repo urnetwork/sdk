@@ -15,8 +15,9 @@
 // additive and listed in its method table, so an older extension answers it unknown, which is
 // errDeviceForwardingUnreachable, the RPC staying up; DeviceRpcVersion stays 3. Nothing the call carries can widen a
 // posture: the feed takes a page only on a network api marked local_store, every entry, statement, answer and head
-// it takes is held to the anchor and verified by the Forwarder as api's, gkm's and evs's are. The component accepts
-// only the empty paired snapshot until the pairing route supplies a transferable peer proof. No key, state or delegation crosses.
+// it takes is held to the anchor and verified by the Forwarder as api's, gkm's and evs's are. A paired device's
+// reach comes signed by that device for this one, and routes nothing unless it checks under the key the log admits the
+// device by. No key, state or delegation crosses.
 //
 // Untagged, as the RPC table is: on js the call refuses (device_sidecar_forward_js.go), and the feed, which needs the
 // sidecar root, is device_sidecar_forward_community.go's. Safe for concurrent use.
@@ -46,6 +47,9 @@ var (
 // bindings, as every RPC message type is.
 type DeviceRemoteForwardingCommunity struct {
 	NetworkId connect.Id
+	// The Genesis chain of the log the page is of, by which the component refuses another store's; empty from an app
+	// before it.
+	GenesisSha256 []byte
 	// The Signed Genesis, verbatim, in the first page of a component that holds none.
 	SignedGenesis []byte
 	// The log's entries, consecutive, and each base's rows among them.
@@ -57,7 +61,7 @@ type DeviceRemoteForwardingCommunity struct {
 	Gkm [][]byte
 	// An optional serving-group index for a re-formed group's carried GenRotates.
 	GkmGroup []byte
-	// The paired snapshot. An empty frame withdraws routes. Unsigned reach answers are refused.
+	// The whole paired set, each device with the reach it signed. One empty frame says that none is paired.
 	Paired [][]byte
 }
 

@@ -77,9 +77,9 @@ func newTestPrivacyViewOf(t *testing.T, fixture *sidecar.RedactionListView, save
 	t.Helper()
 	daemon := &testPrivacyDaemon{testComputeDaemon: newTestComputeDaemon(map[string]any{
 		sidecar.RedactionsDaemonMethodList:    fixture,
-		sidecar.RedactionsDaemonMethodPreview: &sidecar.RedactionPreview{Length: len("selection-only"), PlacesCounted: true, PlaceCount: 7, FileRepositories: []string{"ur://acme/ops"}},
+		sidecar.RedactionsDaemonMethodPreview: &sidecar.RedactionPreview{Length: len("selection-only"), PlacesCounted: true, PlaceCount: 7, RunCount: 4, MemoryCount: 1, ThreadCount: 2, OtherCount: 3, FileRepositories: []string{"ur://acme/ops"}},
 		sidecar.RedactionsDaemonMethodDecide:  &sidecar.RedactionDecided{HistoryRewritePending: true},
-		sidecar.RedactionsDaemonMethodRedact:  &sidecar.RedactionDecided{HistoryRewritePending: true},
+		sidecar.RedactionsDaemonMethodRedact:  &sidecar.RedactionDecided{HistoryRewritePending: true, Unreached: sidecar.RedactionUnreached},
 		sidecarControlMethodSecretsList:       saved,
 		sidecarControlMethodSecretsRemove:     struct{}{},
 	})}
@@ -314,8 +314,8 @@ func TestSidecarPrivacyPageShape(t *testing.T) {
 	without := func(names []string, left ...string) []string {
 		return slices.DeleteFunc(names, func(name string) bool { return slices.Contains(left, name) })
 	}
-	// a run's card knows its run, and the page's names are of one kind
-	snapshot := append(without(fields(SidecarPrivacySnapshot{}), "Run", "Questions"), "QuestionCount")
+	// a run's card knows its run, the page's names are of one kind, and a browser holds no harness's own files
+	snapshot := append(without(fields(SidecarPrivacySnapshot{}), "Run", "Questions", "Stores", "StoresRemaining", "StoresIncomplete", "StoresUnsearched"), "QuestionCount")
 	slices.Sort(snapshot)
 	connect.AssertEqual(t, fields(sidecarPrivacyPageSnapshot{}), snapshot)
 	// the snapshot's version is every row's, and an app's own rule has no name to show
@@ -345,13 +345,13 @@ func TestSidecarPrivacyPageShape(t *testing.T) {
 	repositories := NewStringList()
 	repositories.Add("ur://acme/ops")
 	preview := newSidecarPrivacyPageSnapshot(&SidecarPrivacySnapshot{Version: 4, Preview: &SidecarPrivacyPreview{
-		PlaceCount: 7, RunCount: 2, ExportCount: 1, FileRepositories: repositories, Complete: true, Places: places, Caveats: caveats, NoteId: SidecarPrivacyNoteCommits,
+		PlaceCount: 7, RunCount: 2, MemoryCount: 3, ExportCount: 1, FileRepositories: repositories, Complete: true, Places: places, Caveats: caveats, NoteId: SidecarPrivacyNoteCommits,
 	}}).Preview
 	text, err := json.Marshal(preview)
 	if err != nil {
 		t.Fatal(err)
 	}
-	connect.AssertEqual(t, string(text), `{"place_count":7,"run_count":2,"export_count":1,"file_repositories":["ur://acme/ops"],"complete":true,`+
+	connect.AssertEqual(t, string(text), `{"place_count":7,"run_count":2,"memory_count":3,"thread_count":0,"other_count":0,"export_count":1,"never_left":false,"file_repositories":["ur://acme/ops"],"complete":true,`+
 		`"caveats":[{"kind":"","provider":"demo","model":"","label":"","at_ms":5,"possible":false,"rotate":true}],"note_id":"`+SidecarPrivacyNoteCommits+`"}`)
 	empty := newSidecarPrivacyPagePreview(&SidecarPrivacyPreview{})
 	connect.AssertEqual(t, empty.FileRepositories != nil && empty.Caveats != nil, true)
@@ -392,6 +392,54 @@ func TestSidecarPrivacySaysCommitsStay(t *testing.T) {
 	noteAfter("an erased secret", func(version int64) error { return view.Erase(version, 0) }, SidecarPrivacyNoteNone)
 }
 
+// A redaction's row says how far it came across the person's devices, in the words `ur redactions` prints, and history
+// stops reading as unwritten once the list says that every device rewrote it (DESIGN-COMPUTE §37.9; SCRUB-10, SCRUB-12).
+func TestSidecarPrivacyRedactionProgress(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	list := func(pending bool, progress *sidecar.RedactionProgress) *SidecarPrivacySnapshot {
+		func() {
+			daemon.stateLock.Lock()
+			defer daemon.stateLock.Unlock()
+			daemon.replies[sidecar.RedactionsDaemonMethodList] = &sidecar.RedactionListView{HistoryRewritePending: pending,
+				Entries:  []*sidecar.RedactionEntry{{Id: "first", Rule: "vendor", State: sidecar.RedactionStateRedact}},
+				Progress: map[string]*sidecar.RedactionProgress{"first": progress}}
+		}()
+		if err := view.Refresh(); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
+	}
+	waits := list(true, &sidecar.RedactionProgress{PlaceCount: 14, DeviceCount: 3, WaitingFor: []sidecar.RedactionHolder{{SidecarId: sidecar.NewId(), Name: "dana-phone"}}})
+	if row := waits.Entries.Get(0); !waits.RewritePending || row.Progress != "Redacting: waits for dana-phone" || row.Reasoning != "" {
+		t.Fatalf("a redaction that waits reads %+v", row)
+	}
+	done := list(false, &sidecar.RedactionProgress{Done: true, PlaceCount: 14, DeviceCount: 3, ReasoningCount: 2})
+	if row := done.Entries.Get(0); done.RewritePending || row.Progress != "Redacted from 14 places on 3 devices" || !strings.Contains(row.Reasoning, "dropped from 2 places") {
+		t.Fatalf("a finished redaction reads %+v", row)
+	}
+}
+
+// The flags of a Team's record: how many this person's devices tell others of, and how many others tell this person of
+// (DESIGN-COMPUTE §37.21; SCRUB-14). An app shows neither a member nor an entry's fields.
+func TestSidecarPrivacyTeamFlags(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	if snapshot := view.GetSnapshot(); snapshot.TeamDeliveryPending || snapshot.TeamNoticeCount != 0 || snapshot.TeamFlagCount != 0 {
+		t.Fatalf("a Team with nothing flagged reads %+v", snapshot)
+	}
+	func() {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		daemon.replies[sidecar.RedactionsDaemonMethodList] = &sidecar.RedactionListView{TeamDeliveryPending: true, TeamNoticeCount: 2, TeamFlagMoreCount: 3,
+			TeamFlags: []*sidecar.RedactionTeamFlag{{LogId: sidecar.NewId(), EntryId: sidecar.NewId(), Fields: []string{"ContextBody.project"}, MemberIds: []sidecar.Id{sidecar.NewId()}}}}
+	}()
+	if err := view.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot := view.GetSnapshot(); !snapshot.TeamDeliveryPending || snapshot.TeamNoticeCount != 2 || snapshot.TeamFlagCount != 4 {
+		t.Fatalf("two entries flagged and four to look at read %+v", snapshot)
+	}
+}
+
 // A selection never enters the snapshot. Canceled, stale and switched
 // sessions cannot later confirm it, and the owned bytes are cleared.
 func TestSidecarPrivacySelection(t *testing.T) {
@@ -407,6 +455,9 @@ func TestSidecarPrivacySelection(t *testing.T) {
 		if err != nil || bytes.Contains(text, []byte("selection-only")) || snapshot.Preview == nil ||
 			snapshot.Preview.FileRepositories == nil || !snapshot.Preview.FileRepositories.Contains("ur://acme/ops") || snapshot.Preview.PlaceCount != 7 || snapshot.Preview.Version != snapshot.Version || !snapshot.Preview.Complete {
 			t.Fatal("invalid or disclosing preview")
+		}
+		if counts := [4]int{snapshot.Preview.RunCount, snapshot.Preview.MemoryCount, snapshot.Preview.ThreadCount, snapshot.Preview.OtherCount}; counts != [4]int{4, 1, 2, 3} {
+			t.Fatalf("the preview counts the runs, notes, threads and other records %v", counts)
 		}
 		view.stateLock.Lock()
 		owned := view.state.selection
@@ -426,6 +477,9 @@ func TestSidecarPrivacySelection(t *testing.T) {
 				json.Unmarshal(calls[count].params, &params) != nil || string(params.Value) != "selection-only" || !view.GetSnapshot().RewritePending) {
 				t.Fatal("did not confirm exactly the displayed selection")
 			}
+			if unreached := view.GetSnapshot().Unreached; (unreached == sidecar.RedactionUnreached) != (action == "confirm") {
+				t.Fatalf("after %s the result names %q as out of reach", action, unreached)
+			}
 		case "reconnect":
 			daemon.revision.Add(1)
 			if view.GetSnapshot().Preview != nil || !errors.Is(view.ConfirmPreview(snapshot.Version, true), sidecar.ErrSidecarClosed) ||
@@ -441,6 +495,215 @@ func TestSidecarPrivacySelection(t *testing.T) {
 		if len(owned) == 0 || !bytes.Equal(owned, make([]byte, len(owned))) {
 			t.Fatal("retained selection bytes")
 		}
+	}
+}
+
+// A redaction's result names who was sent the value before, how many exports hold it, or that it never left, and the
+// next answer that redacts nothing takes it away (DESIGN-UI T39).
+func TestSidecarPrivacyRedactionResult(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	redact := func(decided *sidecar.RedactionDecided) *SidecarPrivacySnapshot {
+		t.Helper()
+		func() {
+			daemon.stateLock.Lock()
+			defer daemon.stateLock.Unlock()
+			daemon.replies[sidecar.RedactionsDaemonMethodRedact] = decided
+		}()
+		if err := view.Preview(view.GetSnapshot().Version, []byte("selection-only")); err != nil {
+			t.Fatal(err)
+		}
+		if err := view.ConfirmPreview(view.GetSnapshot().Version, true); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
+	}
+	if before := view.GetSnapshot(); before.Caveats.Len() != 0 || before.ExportCount != 0 || before.NeverLeft {
+		t.Fatalf("a result before any redaction: %+v", before)
+	}
+	sent := redact(&sidecar.RedactionDecided{HistoryRewritePending: true, Unreached: sidecar.RedactionUnreached,
+		Exports: []sidecar.RedactionExport{{DisclosureId: sidecar.NewId(), AtMs: 5}},
+		Caveats: []sidecar.RedactionCaveat{{Sent: sidecar.RedactionSentTo{Kind: sidecar.RedactionSentToModel, Provider: "Example Models", Model: "demo-large", Label: "none", AtMs: 5}, Rotate: true}}})
+	if sent.Caveats.Len() != 1 || sent.ExportCount != 1 || sent.NeverLeft || sent.Unreached == "" {
+		t.Fatalf("the result of a value that was sent: %+v", sent)
+	}
+	if caveat := sent.Caveats.Get(0); caveat.Provider != "Example Models" || caveat.Model != "demo-large" || caveat.Label != "none" || caveat.AtMs != 5 || !caveat.Rotate || caveat.Possible {
+		t.Fatalf("the result's caveat: %+v", caveat)
+	}
+	if err := view.Refresh(); err != nil || view.GetSnapshot().Caveats.Len() != 1 {
+		t.Fatalf("the result went with a refresh: %v", err)
+	}
+	if kept := redact(&sidecar.RedactionDecided{HistoryRewritePending: true, Unreached: sidecar.RedactionUnreached, NeverLeft: true}); !kept.NeverLeft || kept.Caveats.Len() != 0 || kept.ExportCount != 0 {
+		t.Fatalf("the result of a value that never left: %+v", kept)
+	}
+	func() {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		daemon.replies[sidecar.RedactionsDaemonMethodDecide] = &sidecar.RedactionDecided{}
+	}()
+	if err := view.Decide(view.GetSnapshot().Version, 0, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if after := view.GetSnapshot(); after.NeverLeft || after.Unreached != "" || after.Caveats.Len() != 0 {
+		t.Fatalf("a kept value took the last redaction's result: %+v", after)
+	}
+}
+
+// A redaction's result stands for its own value alone: a selection the person then leaves as it is, and a search for the
+// files of a value redacted earlier, show nothing of who was sent the newest one. Several values of one answer that went
+// to one place name it once.
+func TestSidecarPrivacyResultIsItsOwnValues(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	reply := func(method string, value any) {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		daemon.replies[method] = value
+	}
+	caveat := sidecar.RedactionCaveat{Sent: sidecar.RedactionSentTo{Kind: sidecar.RedactionSentToModel, Provider: "Example Models", Model: "demo-large", AtMs: 5}}
+	other := sidecar.RedactionCaveat{Sent: sidecar.RedactionSentTo{Kind: sidecar.RedactionSentToModel, Provider: "Example Models", Model: "demo-large", AtMs: 6}}
+	reply(sidecar.RedactionsDaemonMethodRedact, &sidecar.RedactionDecided{EntryIds: []string{"newest"}, HistoryRewritePending: true, Unreached: sidecar.RedactionUnreached,
+		Exports: []sidecar.RedactionExport{{DisclosureId: sidecar.NewId(), AtMs: 5}}, Caveats: []sidecar.RedactionCaveat{caveat, caveat, other}})
+	reply(sidecar.RedactionsDaemonMethodStores, &sidecar.RedactionStoresView{Stores: []*sidecar.RedactionStore{}, Checked: true})
+	reply(sidecar.RedactionsDaemonMethodList, &sidecar.RedactionListView{Entries: []*sidecar.RedactionEntry{
+		{Id: "newest", Rule: "redact", State: sidecar.RedactionStateRedact}, {Id: "earlier", Rule: "vendor", State: sidecar.RedactionStateRedact}}})
+	answer := func(confirm bool) *SidecarPrivacySnapshot {
+		t.Helper()
+		if err := view.Preview(view.GetSnapshot().Version, []byte("selection-only")); err != nil {
+			t.Fatal(err)
+		}
+		if err := view.ConfirmPreview(view.GetSnapshot().Version, confirm); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
+	}
+	search := func(index int) *SidecarPrivacySnapshot {
+		t.Helper()
+		if err := view.SearchStores(view.GetSnapshot().Version, index); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
+	}
+	if redacted := answer(true); redacted.Caveats.Len() != 2 || redacted.ExportCount != 1 {
+		t.Fatalf("one place met twice and another read as %d, with %d exports", redacted.Caveats.Len(), redacted.ExportCount)
+	}
+	if own := search(0); own.Caveats.Len() != 2 || own.ExportCount != 1 || own.Unreached == "" {
+		t.Errorf("a search for the newest value's files took its result: %+v", own)
+	}
+	if earlier := search(1); earlier.Caveats.Len() != 0 || earlier.ExportCount != 0 || earlier.Unreached == "" {
+		t.Errorf("the files of a value redacted earlier stand beside the newest one's result: %+v", earlier)
+	}
+	answer(true)
+	if left := answer(false); left.Caveats.Len() != 0 || left.ExportCount != 0 || left.Unreached != "" {
+		t.Errorf("a selection left as it is shows the result of the one before: %+v", left)
+	}
+}
+
+// "Redact there too" is offered beside each file a redaction's answer names, sends the ids of the files the person chose
+// alone, and a stale view sends nothing (DESIGN-COMPUTE §37.13; D-SCRUB-8).
+func TestSidecarPrivacyStores(t *testing.T) {
+	view, daemon := newTestPrivacyView(t)
+	store := func(id string, name string, state string) *sidecar.RedactionStore {
+		return &sidecar.RedactionStore{Id: id, Harness: strings.ToLower(name), Name: name, Kind: sidecar.RedactionStoreTranscript, Path: "/h/" + id,
+			Count: 2, State: state, EntryIds: []string{"first"}}
+	}
+	found := []*sidecar.RedactionStore{store("one", "Claude Code", sidecar.RedactionStoreOffered), store("two", "Claude Code", sidecar.RedactionStoreOffered),
+		store("three", "Codex", sidecar.RedactionStoreOffered), store("four", "Codex", sidecar.RedactionStoreRefused)}
+	reply := func(method string, value any) {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		daemon.replies[method] = value
+	}
+	reply(sidecar.RedactionsDaemonMethodDecide, &sidecar.RedactionDecided{EntryIds: []string{"first"}, Stores: &sidecar.RedactionStoresView{Stores: found[:1], Remaining: 3}})
+	reply(sidecar.RedactionsDaemonMethodStores, &sidecar.RedactionStoresView{Stores: found, Checked: true, Unsearched: []string{"Gemini CLI"}})
+	if view.GetSnapshot().Stores.Len() != 0 || view.RedactStore(view.GetSnapshot().Version, 0, false) == nil {
+		t.Fatal("a store was offered before any redaction")
+	}
+	// a refused action empties the screen, so each redaction here starts by reading it again
+	redact := func() *SidecarPrivacySnapshot {
+		if err := view.Refresh(); err != nil {
+			t.Fatal(err)
+		}
+		if err := view.Decide(view.GetSnapshot().Version, 0, false, false); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
+	}
+	search := func(version int64) *SidecarPrivacySnapshot {
+		if err := view.SearchStores(version, -1); err != nil {
+			t.Fatal(err)
+		}
+		return view.GetSnapshot()
+	}
+	decided := redact()
+	if decided.Stores.Len() != 1 || !decided.StoresRemaining || !decided.StoresIncomplete {
+		t.Fatal("the redaction's own answer named no store, or reads as whole")
+	}
+	searched := search(decided.Version)
+	if searched.Stores.Len() != 4 || searched.StoresRemaining || searched.StoresIncomplete || !searched.StoresUnsearched.Contains("Gemini CLI") ||
+		!searched.Stores.Get(0).CanRedact || searched.Stores.Get(3).CanRedact || searched.Stores.Get(0).Path != "/h/one" {
+		t.Fatal("the search is not what the screen lists")
+	}
+	count := len(daemon.taken())
+	if view.RedactStore(decided.Version, 0, false) == nil || len(daemon.taken()) != count {
+		t.Fatal("a stale view was answered for")
+	}
+	for _, index := range []int{3, 4, -1} {
+		count = len(daemon.taken())
+		if view.RedactStore(view.GetSnapshot().Version, index, false) == nil || len(daemon.taken()) != count {
+			t.Fatalf("a refused store or none, at %d, was answered for", index)
+		}
+		search(redact().Version)
+	}
+	for _, all := range []bool{false, true} {
+		version := view.GetSnapshot().Version
+		reply(sidecar.RedactionsDaemonMethodStoresRedact, &sidecar.RedactionStoresView{Stores: found})
+		count = len(daemon.taken())
+		if err := view.RedactStore(version, 0, all); err != nil {
+			t.Fatal(err)
+		}
+		calls := daemon.taken()
+		var params sidecar.RedactionsStoresRedactParams
+		want := "one"
+		if all {
+			want = "one two"
+		}
+		if !calls[count].confirmed || json.Unmarshal(calls[count].params, &params) != nil || strings.Join(params.StoreIds, " ") != want || strings.Join(params.EntryIds, " ") != "first" {
+			t.Fatalf("the answer sent %s", calls[count].params)
+		}
+	}
+	if after := view.GetSnapshot(); after.StoresIncomplete || !after.StoresUnsearched.Contains("Gemini CLI") {
+		t.Fatal("an answer forgot what the search had said")
+	}
+	// a value redacted earlier is looked for by its row, and one still asked about is not
+	reply(sidecar.RedactionsDaemonMethodList, &sidecar.RedactionListView{Entries: []*sidecar.RedactionEntry{
+		{Id: "first", Rule: "vendor", State: sidecar.RedactionStateAsked, AskId: "same"}, {Id: "earlier", Rule: "vendor", State: sidecar.RedactionStateRedact}}})
+	if err := view.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	count = len(daemon.taken())
+	if err := view.SearchStores(view.GetSnapshot().Version, 1); err != nil {
+		t.Fatal(err)
+	}
+	var searchedFor sidecar.RedactionsStoresParams
+	if calls := daemon.taken(); calls[count].confirmed || json.Unmarshal(calls[count].params, &searchedFor) != nil || strings.Join(searchedFor.EntryIds, " ") != "earlier" {
+		t.Fatalf("the row's search sent %s", calls[count].params)
+	}
+	// one accepted before reads as the list has it
+	waiting := store("one", "Claude Code", sidecar.RedactionStoreWaiting)
+	reply(sidecar.RedactionsDaemonMethodStoresRedact, &sidecar.RedactionStoresView{Stores: append([]*sidecar.RedactionStore{waiting}, found[1:]...)})
+	done := store("one", "Claude Code", sidecar.RedactionStoreRedacted)
+	reply(sidecar.RedactionsDaemonMethodList, &sidecar.RedactionListView{Stores: []*sidecar.RedactionStore{done}})
+	if err := view.RedactStore(view.GetSnapshot().Version, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if row := view.GetSnapshot().Stores.Get(0); row.State != sidecar.RedactionStoreRedacted || row.CanRedact || view.GetSnapshot().Stores.Len() != 4 {
+		t.Fatalf("a rewritten store reads %+v", row)
+	}
+	reply(sidecar.RedactionsDaemonMethodList, &sidecar.RedactionListView{Entries: []*sidecar.RedactionEntry{{Id: "first", State: sidecar.RedactionStateAsked, AskId: "same"}}})
+	if err := view.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if view.SearchStores(view.GetSnapshot().Version, 0) == nil {
+		t.Fatal("a value still asked about was looked for")
 	}
 }
 

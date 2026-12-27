@@ -97,27 +97,29 @@ func testFullSidecarEvent(kind string) *sidecar.SidecarEvent {
 		return &value
 	}
 	return &sidecar.SidecarEvent{
-		Kind:          sidecar.SidecarEventKind(kind),
-		Generation:    7,
-		State:         sidecar.SidecarStateOnline,
-		Reason:        sidecar.SidecarReasonRefused,
-		IdleLocked:    true,
-		GroupId:       id(0x10),
-		SidecarId:     id(0x20),
-		RepoId:        id(0x30),
-		RefId:         id(0x40),
-		Path:          "synthetic/path",
-		DropId:        id(0x50),
-		DropState:     sidecar.SidecarDropPending,
-		NotBefore:     at,
-		SearchAlarm:   sidecar.SidecarSearchAlarmOmission,
-		RequestId:     id(0x60),
-		Outcome:       "approved",
-		SendId:        id(0x70),
-		ApprovalId:    id(0x80),
-		HeadAlarm:     sidecar.SidecarHeadAlarmWithheld,
-		Evidence:      [2][]byte{[]byte("own pin"), []byte("peer pin")},
-		Erasure:       &sidecar.SidecarErasure{ErasureId: *id(0x90), State: "waiting", ObjectsLeft: 3, BytesLeft: 4096, Unreached: at.Add(time.Minute), NextTry: at.Add(time.Second), Finish: at.Add(time.Hour)},
+		Kind:        sidecar.SidecarEventKind(kind),
+		Generation:  7,
+		State:       sidecar.SidecarStateOnline,
+		Reason:      sidecar.SidecarReasonRefused,
+		IdleLocked:  true,
+		GroupId:     id(0x10),
+		SidecarId:   id(0x20),
+		RepoId:      id(0x30),
+		RefId:       id(0x40),
+		Path:        "synthetic/path",
+		DropId:      id(0x50),
+		DropState:   sidecar.SidecarDropPending,
+		NotBefore:   at,
+		SearchAlarm: sidecar.SidecarSearchAlarmOmission,
+		RequestId:   id(0x60),
+		Outcome:     "approved",
+		SendId:      id(0x70),
+		ApprovalId:  id(0x80),
+		HeadAlarm:   sidecar.SidecarHeadAlarmWithheld,
+		Evidence:    [2][]byte{[]byte("own pin"), []byte("peer pin")},
+		Erasure: &sidecar.SidecarErasure{ErasureId: *id(0x90), State: "waiting", ObjectsLeft: 3, BytesLeft: 4096, Unreached: at.Add(time.Minute), NextTry: at.Add(time.Second), Finish: at.Add(time.Hour),
+			Path: "notes/synthetic.md", ErasedAt: at.Add(2 * time.Second), EraserSidecarId: *id(0x91), HoldersKnown: true,
+			Holders: []*sidecar.SidecarErasureHolder{{SidecarId: *id(0x92), MemberId: id(0x93), LastSync: at.Add(3 * time.Second), Removed: true}}},
 		EvsAlarm:      sidecar.SidecarEvsAlarmTamper,
 		VerifiedSince: at.Add(time.Minute),
 		RecordAlarm:   sidecar.SidecarRecordAlarmChainGap,
@@ -158,7 +160,8 @@ func TestEveryEventKindMaps(t *testing.T) {
 	erasureType := reflect.TypeFor[sidecar.SidecarErasure]()
 	for i := 0; i < erasureType.NumField(); i += 1 {
 		switch erasureType.Field(i).Name {
-		case "ErasureId", "State", "ObjectsLeft", "BytesLeft", "Unreached", "NextTry", "Finish":
+		case "ErasureId", "State", "ObjectsLeft", "BytesLeft", "Unreached", "NextTry", "Finish", "Path", "ErasedAt", "EraserSidecarId",
+			"HoldersKnown", "Holders":
 		default:
 			t.Errorf("the core's erasure has a field %s the binding does not map", erasureType.Field(i).Name)
 		}
@@ -204,8 +207,16 @@ func TestEveryEventKindMaps(t *testing.T) {
 		erasure := bound.Erasure
 		if erasure == nil || !sameId(erasure.ErasureId, &core.Erasure.ErasureId) || erasure.State != core.Erasure.State ||
 			erasure.ObjectsLeft != core.Erasure.ObjectsLeft || erasure.BytesLeft != core.Erasure.BytesLeft ||
-			erasure.UnreachedMillis != core.Erasure.Unreached.UnixMilli() || erasure.NextTryMillis != core.Erasure.NextTry.UnixMilli() || erasure.FinishMillis != core.Erasure.Finish.UnixMilli() {
-			t.Errorf("%s: erasure %+v", kind, erasure)
+			erasure.UnreachedMillis != core.Erasure.Unreached.UnixMilli() ||
+			erasure.NextTryMillis != core.Erasure.NextTry.UnixMilli() || erasure.FinishMillis != core.Erasure.Finish.UnixMilli() ||
+			erasure.Path != core.Erasure.Path || erasure.ErasedAtMillis != core.Erasure.ErasedAt.UnixMilli() ||
+			!sameId(erasure.EraserSidecarId, &core.Erasure.EraserSidecarId) || erasure.HoldersKnown != core.Erasure.HoldersKnown {
+			t.Fatalf("%s: erasure %+v", kind, erasure)
+		}
+		if holders, held := erasure.Holders, core.Erasure.Holders[0]; holders == nil || holders.Len() != 1 ||
+			!sameId(holders.Get(0).SidecarId, &held.SidecarId) || !sameId(holders.Get(0).MemberId, held.MemberId) ||
+			holders.Get(0).LastSyncMillis != held.LastSync.UnixMilli() || holders.Get(0).Removed != held.Removed {
+			t.Errorf("%s: the erasure's holders: %+v", kind, holders)
 		}
 		// the bound event shares no bytes with the core's
 		core.Evidence[0][0] ^= 0xff
@@ -243,6 +254,8 @@ func testSetSyntheticEventField(field reflect.Value, name string) bool {
 		field.Set(reflect.ValueOf(&id))
 	case field.Type() == reflect.TypeFor[[]byte]():
 		field.SetBytes([]byte{1, 2, 3})
+	case field.Type() == reflect.TypeFor[[]*sidecar.SidecarErasureHolder]():
+		field.Set(reflect.ValueOf([]*sidecar.SidecarErasureHolder{{SidecarId: sidecar.NewId()}}))
 	default:
 		return false
 	}
@@ -277,6 +290,10 @@ func testEachCoreEventLeaf(t *testing.T, check func(leaf string, event *sidecar.
 			}
 			check(name, withZeroStruct(), &sidecar.SidecarEvent{})
 			for j := 0; j < structType.NumField(); j += 1 {
+				if !structType.Field(j).IsExported() {
+					// what the core keeps for itself there, no package can read, and so no binding
+					continue
+				}
 				event := withZeroStruct()
 				inner := reflect.ValueOf(event).Elem().Field(i).Elem().Field(j)
 				if !testSetSyntheticEventField(inner, structType.Field(j).Name) {
@@ -388,6 +405,28 @@ func TestOlderGenerationEventDropped(t *testing.T) {
 	}
 }
 
+// The local core's count starts again for the device that follows a start over: its events reach the listeners from the
+// first, and one the sdk raises itself is of the generation now.
+func TestCoreEventsFollowAGenerationCountThatStartsAgain(t *testing.T) {
+	dispatch := newSidecarEventDispatch(t.Context(), defaultSidecarEventSettings())
+	defer dispatch.close()
+	listener := newTestRecordingListener()
+	dispatch.addListener(listener)
+	for _, generation := range []int64{3, 4, 0, 1} {
+		dispatch.offerCore(sidecar.SidecarEvent{Kind: sidecar.SidecarEventState, Generation: generation})
+	}
+	dispatch.offerOwn(sidecar.SidecarEvent{Kind: "own"})
+	dispatch.offerCore(sidecar.SidecarEvent{Kind: "done", Generation: 1})
+	listener.awaitKind(t, "done")
+	generations := []int64{}
+	for _, event := range listener.recorded() {
+		generations = append(generations, event.Generation)
+	}
+	if !slices.Equal(generations, []int64{3, 4, 0, 1, 1, 1}) {
+		t.Errorf("delivered generations %v", generations)
+	}
+}
+
 // A listener that panics loses only its own call: the next listener and the next event still arrive.
 func TestListenerPanicLosesOnlyItsCall(t *testing.T) {
 	dispatch := newSidecarEventDispatch(t.Context(), defaultSidecarEventSettings())
@@ -475,6 +514,28 @@ func TestCoreEventsReachListeners(t *testing.T) {
 	sub.Close()
 	if nilSub := local.AddEventListener(nil); nilSub == nil {
 		t.Error("a nil listener's Sub is nil")
+	}
+}
+
+// The core starts its count again for the device that follows a start over: a listener that heard of a later generation
+// hears that core's events too.
+func TestACoreCountThatStartedAgainReachesListeners(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	world.keyStore.setMode(testKeyStoreLocked)
+	local := world.open(t)
+	awaitTestSidecarState(t, local, sidecar.SidecarStateLocked, "")
+	listener := newTestRecordingListener()
+	local.AddEventListener(listener)
+	local.events.offerCore(sidecar.SidecarEvent{Kind: "earlier", Generation: 7})
+	listener.awaitKind(t, "earlier")
+
+	world.keyStore.setMode(testKeyStoreWorking)
+	if err := local.Core().Unlock(nil); err != nil {
+		t.Fatal(err)
+	}
+	event := listener.awaitKind(t, string(sidecar.SidecarEventState))
+	if event.State != string(sidecar.SidecarStateUnenrolled) || event.Generation != 0 {
+		t.Errorf("the state event %+v", event)
 	}
 }
 

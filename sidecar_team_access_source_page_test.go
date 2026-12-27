@@ -36,7 +36,7 @@ func TestSidecarTeamAccessPageReadsWhatTheCoreHolds(t *testing.T) {
 			return err
 		},
 		"change a role": func() error {
-			_, err := source.changeRole(t.Context(), sidecarTeamRoleAsked{memberId: memberId, role: SidecarTeamRoleAdmin}, "")
+			_, err := source.changeRole(t.Context(), sidecarTeamRoleAsked{memberId: memberId, role: SidecarTeamRoleAdmin}, "", false)
 			return err
 		},
 		"sign a change":         func() error { _, err := source.signChange(t.Context(), proposal, nil); return err },

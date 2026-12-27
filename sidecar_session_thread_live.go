@@ -175,6 +175,8 @@ type sidecarThreadLive struct {
 
 	stateLock sync.Mutex
 	runId     string
+	// whose folder a path in an answer is in, "" for a run with no agent here
+	agentId string
 	// the entry the record is read up to, "" for one that holds nothing before the
 	// events; and the place of the last group in it
 	floorItemId string
@@ -257,6 +259,7 @@ func (self *sidecarThreadLive) begin(start *sidecarThreadStart) {
 		self.forgetWithLock()
 		self.runId = start.runId
 	}
+	self.agentId = start.agentId
 	self.isRecord, self.noRecord, self.isBroken = start.isRecord, start.noRecord, start.isBroken
 	self.floorItemId, self.floorPlace = start.leafItemId, self.place
 	self.beginItemId, self.beginPlace = start.leafItemId, self.place
@@ -369,7 +372,9 @@ func (self *sidecarThreadLive) takeWithLock() *sidecarThreadChanges {
 	}
 	for _, key := range self.changedKeys {
 		if row := self.changedRows[key]; row != nil {
-			changes.rows = append(changes.rows, row.copied())
+			row = row.copied()
+			row.nameFiles(self.agentId)
+			changes.rows = append(changes.rows, row)
 			delete(self.changedRows, key)
 		}
 	}
@@ -1530,7 +1535,8 @@ func (self *sidecarThreadLive) dropGroupsWithLock(end int) {
 // The rows of the events as they are at one moment, beside which a page reads the
 // record.
 type sidecarThreadLiveView struct {
-	runId string
+	runId   string
+	agentId string
 	// the record is read up to this entry, "" for a run that had none
 	floorItemId string
 	floorPlace  int64
@@ -1549,6 +1555,7 @@ func (self *sidecarThreadLive) view() *sidecarThreadLiveView {
 	defer self.stateLock.Unlock()
 	view := &sidecarThreadLiveView{
 		runId:       self.runId,
+		agentId:     self.agentId,
 		floorItemId: self.floorItemId,
 		floorPlace:  self.floorPlace,
 		isRecord:    self.isRecord,

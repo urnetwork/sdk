@@ -74,10 +74,6 @@ func (self sidecarCloudNoSource) resume(ctx context.Context, key string, tell fu
 	return errSidecarViewUnavailable
 }
 
-func (self sidecarCloudNoSource) remove(ctx context.Context, key string) error {
-	return errSidecarViewUnavailable
-}
-
 func (self sidecarCloudNoSource) machines(ctx context.Context) ([]*SidecarCloudMachine, error) {
 	return nil, errSidecarViewUnavailable
 }
@@ -102,12 +98,15 @@ func (self sidecarCloudNoSource) resize(ctx context.Context, key string, sizeId 
 	return errSidecarViewUnavailable
 }
 
-func (self sidecarCloudNoSource) delete(ctx context.Context, key string, withStore bool) error {
-	return errSidecarViewUnavailable
+func (self sidecarCloudNoSource) erase(ctx context.Context, key string, withStore bool, removed bool) (*sidecarCloudErased, error) {
+	return nil, errSidecarViewUnavailable
 }
 
-func (self sidecarCloudNoSource) deleteRemoved(ctx context.Context, key string, withStore bool) error {
-	return errSidecarViewUnavailable
+func (self sidecarCloudNoSource) takeConsoleLink(link string) bool {
+	return false
+}
+
+func (self sidecarCloudNoSource) openConsoleAgain() {
 }
 
 func (self sidecarCloudNoSource) forget(ctx context.Context, key string) error {

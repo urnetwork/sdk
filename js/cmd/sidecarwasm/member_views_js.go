@@ -28,6 +28,7 @@ var pageViewFields = map[string][]string{
 	// what other people left in this browser
 	"app_storage_left": nil,
 	"app_sessions":     {"query"},
+	"app_threads":      nil,
 	"app_inboxes":      nil,
 	"app_messages":     {"folder", "address", "category", "cursor"},
 	"app_search":       {"query"},
@@ -62,12 +63,36 @@ type pageViewMail interface {
 
 // Each operation borrows live state for one request.
 type pageViews struct {
-	runs     *pageAttachedRuns
-	member   func(write bool) (sidecar.Id, error)
-	storage  func() *sidecar.SidecarStorageState
-	left     func() (*pageLeftStorages, error)
-	mail     func() (pageViewMail, error)
-	sessions func(context.Context, sidecar.Id, string) (*pageSessionList, error)
+	runs    *pageAttachedRuns
+	member  func(write bool) (sidecar.Id, error)
+	storage func() *sidecar.SidecarStorageState
+	// what other people left in this browser
+	left func() (*pageLeftStorages, error)
+	// how many of the person's chats' words this browser still holds alone; nil in a test that asks nothing
+	unsent func() (int, error)
+	// how this browser joins its network's store, and whether it granted this origin's storage persistence; nil in a
+	// test that asks neither
+	joins     func() *sidecar.StorageJoinStatus
+	persisted func() bool
+	mail      func() (pageViewMail, error)
+	sessions  func(context.Context, sidecar.Id, string) (*pageSessionList, error)
+	threads   func(context.Context) (*sidecar.ThreadReview, error)
+}
+
+// The admitted member this browser is a device of, as its config says now, and with write one whose device may write.
+func (self *pageNetwork) viewMember(write bool) (sidecar.Id, error) {
+	if err := self.Ready(self.ctx); err != nil {
+		return sidecar.Id{}, err
+	}
+	replica, _, err := self.standingReplica()
+	if err != nil {
+		return sidecar.Id{}, err
+	}
+	own := self.admittedMember(replica.State())
+	if own == nil || (write && !pageActsAsMember(own)) {
+		return sidecar.Id{}, errPageView
+	}
+	return own.MemberId, nil
 }
 
 // Open only on a member device and check the admitted member again on use.
@@ -76,26 +101,22 @@ func startPageViews(network *pageNetwork) (pageComponent, error) {
 		return nil, errPageView
 	}
 	return &pageViews{
-		runs: newPageAttachedRuns(network),
-		member: func(write bool) (sidecar.Id, error) {
-			if err := network.Ready(network.ctx); err != nil {
-				return sidecar.Id{}, err
-			}
-			replica, _, err := network.standingReplica()
-			if err != nil {
-				return sidecar.Id{}, err
-			}
-			own := network.admittedMember(replica.State())
-			if own == nil || (write && !pageActsAsMember(own)) {
-				return sidecar.Id{}, errPageView
-			}
-			return own.MemberId, nil
-		},
+		runs:    newPageAttachedRuns(network),
+		member:  network.viewMember,
 		storage: network.local.StorageStatus,
 		left: func() (*pageLeftStorages, error) {
 			instance := sidecar.SidecarInstanceForMember(network.networkId, network.memberId)
 			return newOpfsFs(instance, defaultOpfsSettings()).LeftStorages()
 		},
+		unsent: func() (int, error) {
+			record, err := network.local.Record()
+			if err != nil {
+				return 0, err
+			}
+			return record.UnsentBodyCount()
+		},
+		joins:     network.local.StoreJoinStatus,
+		persisted: pageStoragePersisted,
 		mail: func() (pageViewMail, error) {
 			return network.local.StartMail()
 		},
@@ -136,6 +157,14 @@ func startPageViews(network *pageNetwork) (pageComponent, error) {
 				rows.Runs = append(rows.Runs, pageSessionRow{Run: entry.RunId, Label: entry.AgentLabel, Model: entry.Model, Last: entry.LastMillis, Open: entry.Open})
 			}
 			return rows, nil
+		},
+		// the records this device already holds: no other device and no repository is asked
+		threads: func(ctx context.Context) (*sidecar.ThreadReview, error) {
+			harness, err := network.local.Harness()
+			if err != nil {
+				return nil, err
+			}
+			return harness.ThreadReview(ctx)
 		},
 	}, nil
 }
@@ -220,6 +249,11 @@ func (self *pageViews) HandleJson(ctx context.Context, raw []byte) []byte {
 // Match the frame's exact keys again, including case. Reject duplicate
 // members, nested data and trailing objects before invoking a component.
 func parsePageView(raw []byte) (map[string]string, bool) {
+	return parsePageFields(raw, pageViewFields)
+}
+
+// parsePageView's checks over another part's operations and their fields.
+func parsePageFields(raw []byte, operations map[string][]string) (map[string]string, bool) {
 	if len(raw) > 2*1024*1024 {
 		return nil, false
 	}
@@ -254,7 +288,7 @@ func parsePageView(raw []byte) (map[string]string, bool) {
 	if _, err := decoder.Token(); err != io.EOF {
 		return nil, false
 	}
-	fields, ok := pageViewFields[args["op"]]
+	fields, ok := operations[args["op"]]
 	if !ok {
 		return args, false
 	}
@@ -285,10 +319,26 @@ func (self *pageViews) view(ctx context.Context, member sidecar.Id, args map[str
 			return nil, errPageView
 		}
 		// Account names and the holder's identity stay at the key origin.
-		return map[string]any{"mode": status.Mode, "stored": status.StoreBytes, "cached": status.CacheBytes,
+		view := map[string]any{"mode": status.Mode, "stored": status.StoreBytes, "cached": status.CacheBytes,
 			"queued": status.Queued, "reachable": status.HolderReachable, "local": status.HolderThis,
 			"full": status.Full, "clearable": status.Clearable, "backup": status.Backup, "migration": status.Migration,
-			"migrations": status.Migrations, "migration_bytes": status.MigrationBytes}, nil
+			"migrations": status.Migrations, "migration_bytes": status.MigrationBytes,
+			"cap": status.CapBytes, "cache_cap": status.CacheCapBytes, "disk": status.DiskBytes, "free": status.FreeBytes}
+		if status.Clearable && self.persisted != nil {
+			view["persisted"] = self.persisted()
+		}
+		if self.unsent != nil {
+			// words this browser alone holds wait as its queued changes do: until they are out, the storage line says so
+			unsent, err := self.unsent()
+			if err != nil {
+				return nil, errPageView
+			}
+			view["queued"] = status.Queued + unsent
+		}
+		if self.joins != nil {
+			view["join"] = pageJoinViewOf(self.joins())
+		}
+		return view, nil
 	case "app_storage_left":
 		left, err := self.left()
 		if err != nil {
@@ -305,6 +355,12 @@ func (self *pageViews) view(ctx context.Context, member sidecar.Id, args map[str
 			return nil, errPageView
 		}
 		return result, nil
+	case "app_threads":
+		review, err := self.threads(ctx)
+		if err != nil {
+			return nil, errPageView
+		}
+		return pageThreadsOf(review)
 	}
 	mail, err := self.mail()
 	if err != nil || mail == nil {

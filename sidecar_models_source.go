@@ -26,10 +26,26 @@ type sidecarModelsHost interface {
 type sidecarModelsSource struct {
 	*sidecarNetworkMember
 	host sidecarModelsHost
+	// nil for none
+	api *Api
 }
 
 func newSidecarModelsSource(owner *Sidecar, api *Api) *sidecarModelsSource {
-	return &sidecarModelsSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), host: newSidecarModelsHost(owner)}
+	return &sidecarModelsSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), host: newSidecarModelsHost(owner), api: api}
+}
+
+// See sidecarModelTaskKeeper.
+func (self *sidecarModelsSource) lastTask() string {
+	if self.api == nil {
+		return ""
+	}
+	return self.api.lastModelTask()
+}
+
+func (self *sidecarModelsSource) keepTask(task string) {
+	if self.api != nil {
+		self.api.keepModelTask(task)
+	}
 }
 
 func (self *sidecarModelsSource) models(ctx context.Context, task string) (*sidecar.InferModelsListing, error) {

@@ -1023,6 +1023,7 @@ func TestRequestRemoteDesktopOverTheAppMethods(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	authorityId, otherId, ownId, requesterId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	answeredId := sidecar.NewId()
 	appMethods := true
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
@@ -1040,6 +1041,8 @@ func TestRequestRemoteDesktopOverTheAppMethods(t *testing.T) {
 					"channel": "device", "decisions": []string{"approve", "deny"}},
 				{"approval_id": ownId, "request_sha256": testShownSha256, "entry_id": sidecar.NewId(), "sidecar_id": daemon.sidecarId, "kind": "mail_send", "text": "request: mail_send",
 					"decisions": []string{}},
+				{"approval_id": answeredId, "entry_id": sidecar.NewId(), "sidecar_id": requesterId, "kind": "dns_set", "text": "request: dns_set",
+					"decisions": []string{}, "answer_unsent": true},
 			}}, nil, true
 		case sidecarControlMethodApprovalsAppRequest:
 			if !request.UrConfirmed {
@@ -1072,6 +1075,13 @@ func TestRequestRemoteDesktopOverTheAppMethods(t *testing.T) {
 	}
 	if result := testRequestDecide(t, approvals, ownId, SidecarDecisionApprove); result.Ok || result.Code != SidecarCodeApprovalNotEligible {
 		t.Errorf("the daemon's own request: %+v", result)
+	}
+	// one answered already, whose answer the daemon keeps until it goes out
+	if answered := testApprovalItem(pending, newId([16]byte(answeredId))); answered == nil || !answered.AnswerUnsent || other.AnswerUnsent || own.AnswerUnsent {
+		t.Errorf("a request whose answer has not gone out: %+v", answered)
+	}
+	if result := testRequestDecide(t, approvals, answeredId, SidecarDecisionDeny); result.Ok || result.Code != SidecarCodeApprovalDecided {
+		t.Errorf("a second decision: %+v", result)
 	}
 	if slices.Contains(daemon.seenMethods(), sidecarControlMethodApprovalsAppRequest) {
 		t.Fatal("a decision on the daemon's own request was sent")
@@ -1144,7 +1154,7 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 	signer := newTestPresenceSigner(t)
 	countersigned := []byte("the act's countersigned bytes")
 	ids := map[string]sidecar.Id{}
-	for _, name := range []string{"signed", "refused check", "begin refused", "not unlocked", "finish refused", "no bytes", "pending", "older daemon"} {
+	for _, name := range []string{"signed", "refused check", "begin refused", "not unlocked", "finish refused", "no bytes", "pending", "others sign too", "older daemon"} {
 		ids[name] = sidecar.NewId()
 	}
 	nameOf := func(raw json.RawMessage) string {
@@ -1207,6 +1217,8 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 				return map[string]any{"refusal": map[string]any{"code": SidecarCodeRevokeRefused}}, nil, true
 			case "pending":
 				return map[string]any{"pending": true}, nil, true
+			case "others sign too":
+				return map[string]any{"proposal_ids": []string{"ab", "cd"}, "text": "2 page Workers wait."}, nil, true
 			}
 			if !signer.verifies(params.Evidence, countersigned) {
 				return map[string]any{"refusal": map[string]any{"code": SidecarCodeRevokeCancelled}}, nil, true
@@ -1254,6 +1266,9 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 	if result := decide("pending"); !result.Ok || result.Message == "" {
 		t.Errorf("a post's answer lost: %+v", result)
 	}
+	if result := decide("others sign too"); !result.Ok || result.Value != sidecarAuthorityPendingPrefix+"ab,cd" || result.Message != "2 page Workers wait." {
+		t.Errorf("a decision others must sign too: %+v", result)
+	}
 	if result := decide("older daemon"); !result.Ok {
 		t.Errorf("an older daemon: %+v", result)
 	}
@@ -1275,7 +1290,7 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"signed", "finish refused", "no bytes", "pending"} {
+	for _, name := range []string{"signed", "finish refused", "no bytes", "pending", "others sign too"} {
 		if finishes[name] != 1 {
 			t.Errorf("%s: %d second calls", name, finishes[name])
 		}
@@ -1284,5 +1299,81 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 		if finishes[name] != 0 {
 			t.Errorf("%s: %d second calls", name, finishes[name])
 		}
+	}
+}
+
+// A daemon that hosts several networks answers an approvals call that names one of them alone (the root's
+// daemon_approval_requests.go): every read of the app names the paired network's, so its page lists what waits there, a
+// cleanup's page Workers among it.
+func TestRemoteApprovalsNameThePairedNetwork(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	cleanupId, workerId, memberId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	answers := map[string]any{
+		sidecarControlMethodApprovalsList: map[string]any{"items": []map[string]any{
+			{"approval_id": cleanupId, "kind": "cleanup", "decisions": []string{"revoke", "deny"}},
+		}},
+		sidecarControlMethodApprovalsCleanupList: map[string]any{
+			"admission_count": 90, "admission_cap": 100,
+			"members": []map[string]any{{"member_id": memberId, "workers": []map[string]any{{"sidecar_id": workerId, "admitted_at": 7, "signatures": 1}}}},
+		},
+		sidecarControlMethodApprovalsAppRequests: map[string]any{"items": []map[string]any{}},
+	}
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		answer, ok := answers[request.Method]
+		if !ok {
+			return nil, nil, false
+		}
+		params := &sidecarControlNetworkParams{}
+		if len(request.Params) != 0 {
+			json.Unmarshal(request.Params, params)
+		}
+		if params.Network != daemon.networkId.String() {
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "several networks: name one of alpha, beta"}, true
+		}
+		return answer, nil, true
+	}
+	daemon.start()
+	remote, _ := openTestRemoteSidecarSigning(t, socketPath, newTestPresenceSigner(t))
+	pending := remote.GetApprovals().GetPending()
+	if pending == nil {
+		t.Fatal("the paired network's approvals did not read")
+	}
+	item := testApprovalItem(pending, newId([16]byte(cleanupId)))
+	if item == nil || item.Cleanup == nil || item.Cleanup.Workers.Len() != 1 || sidecar.Id(item.Cleanup.Workers.Get(0).SidecarId.id) != workerId {
+		t.Fatalf("the paired network's cleanup: %+v", item)
+	}
+}
+
+// A daemon from before the two calls takes one approvals.decide that names no network: where it hosts more than one, a
+// decision could land on another network's sidecar, so none is sent and the person is told to update ur.
+func TestRemoteAuthorityDecideOnAnOlderDaemonOfSeveralNetworks(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	approvalId := sidecar.NewId()
+	daemon.statusExtra = map[string]any{"networks": []map[string]any{
+		{"network_id": daemon.networkId, "sidecar_id": daemon.sidecarId, "state": "online", "generation": 1},
+		{"network_id": sidecar.NewId(), "sidecar_id": sidecar.NewId(), "state": "online", "generation": 1},
+	}}
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodApprovalsList:
+			return map[string]any{"items": []map[string]any{{"approval_id": approvalId, "kind": "admission", "decisions": []string{"approve", "deny"}}}}, nil, true
+		case sidecarControlMethodApprovalsAppRequests:
+			return map[string]any{"items": []map[string]any{}}, nil, true
+		case sidecarControlMethodApprovalsDecide:
+			return map[string]any{}, nil, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, _ := openTestRemoteSidecarSigning(t, socketPath, newTestPresenceSigner(t))
+	result := testRequestDecide(t, remote.GetApprovals(), approvalId, SidecarDecisionApprove)
+	if result.Ok || !strings.Contains(result.Message, "update ur") {
+		t.Errorf("a decision an older daemon of several networks cannot place: %+v", result)
+	}
+	methods := daemon.seenMethods()
+	if !slices.Contains(methods, sidecarControlMethodApprovalsDecideBegin) || slices.Contains(methods, sidecarControlMethodApprovalsDecide) {
+		t.Errorf("the daemon was asked %v", methods)
 	}
 }

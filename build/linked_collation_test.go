@@ -46,7 +46,7 @@ func TestLibrariesLinkNoCollation(t *testing.T) {
 	sidecarFiles := map[string][]string{
 		language:  {"fetch_get.go"},
 		cases:     {"attest_policy_production_deny.go", "evs_index_normalize.go", "git_path.go", "git_worktree.go", "harness_git_path.go", "program_import_tree.go", "program_list.go"},
-		htmlIndex: {"evs_index_extract_mail.go"},
+		htmlIndex: {"evs_index_extract_mail.go", "rg_encoding.go"},
 		charset:   {"fetch_extract.go", "fetch_extract_feed.go", "fetch_extract_html.go"},
 	}
 	checked := map[string]bool{}

@@ -32,6 +32,20 @@ func testRpcServer(t *testing.T, answer func(method string, params []json.RawMes
 	return NewClient([]string{server.URL}, 5*time.Second), &calls
 }
 
+// A redirect is an endpoint's failure, and the next endpoint is asked: its target would learn the endpoint's URL, whose
+// path may hold the provider's key, from the Referer.
+func TestCallFollowsNoRedirect(t *testing.T) {
+	answers, calls := testRpcServer(t, func(method string, params []json.RawMessage) any { return "0x1" })
+	moved := httptest.NewServer(http.RedirectHandler(answers.Urls()[0], http.StatusTemporaryRedirect))
+	defer moved.Close()
+	if _, err := NewClient([]string{moved.URL + "/v2/synthetic-key"}, 5*time.Second).Call(t.Context(), "eth_chainId"); err == nil || len(*calls) != 0 {
+		t.Fatalf("a redirected call came to %v, and its target got %d", err, len(*calls))
+	}
+	if _, err := NewClient([]string{moved.URL, answers.Urls()[0]}, 5*time.Second).Call(t.Context(), "eth_chainId"); err != nil || len(*calls) != 1 {
+		t.Fatalf("the next endpoint came to %v after %d calls", err, len(*calls))
+	}
+}
+
 // APPS-SPEC claim rule 3: the preflight is an eth_call from the sender at
 // latest, and its return data comes back.
 func TestEthCallFrom(t *testing.T) {
