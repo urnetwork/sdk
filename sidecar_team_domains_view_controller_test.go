@@ -144,13 +144,24 @@ func TestSidecarTeamDomainsOfAPersonalNetwork(t *testing.T) {
 		source := newTestTeamDomainsSource()
 		source.now.team, source.now.tier, source.now.memberId = false, "free", ""
 		source.now.standing = sidecarTeamStanding{personal: true, planRead: true, readsConfig: true}
-		// the zone's domains and those that were added now: the Team's settings are not read
-		source.now.domainFacts.whole = false
 		view := openTestTeamDomainsView(t, ownerCtx, source)
 		snapshot := view.GetSnapshot()
-		if snapshot.ChangeReasonId != "" || snapshot.Whole || snapshot.Domains.Len() != 4 || snapshot.Read.State != SidecarReadContent {
+		if snapshot.ChangeReasonId != "" || !snapshot.Whole || snapshot.Domains.Len() != 4 || snapshot.Read.State != SidecarReadContent {
 			t.Fatalf("the person sees %+v, read %+v", snapshot, snapshot.Read)
 		}
+		// a server without the list of them all: the zone's domains and those that were added now
+		source.read(func(facts *sidecarTeamFacts) { facts.domainFacts.whole = false })
+		if snapshot = view.settled(); snapshot.Whole || snapshot.Domains.Len() != 4 || snapshot.Read.State != SidecarReadContent || snapshot.Read.ErrorId != "" {
+			t.Fatalf("without the whole list the person sees %+v, read %+v", snapshot, snapshot.Read)
+		}
+		// the list fails for a moment: what is shown stays, and the page says so
+		source.read(func(facts *sidecarTeamFacts) {
+			facts.unread = map[string]*sidecarTeamError{sidecarTeamViewDomains: {code: SidecarTeamErrorUnavailable}}
+		})
+		if snapshot = view.settled(); snapshot.Domains.Len() != 4 || snapshot.Read.ErrorId != SidecarTeamErrorUnavailable {
+			t.Fatalf("after a failed read the person sees %+v, read %+v", snapshot, snapshot.Read)
+		}
+		source.read(func(facts *sidecarTeamFacts) { facts.unread = map[string]*sidecarTeamError{} })
 		view.OpenAdd()
 		form := view.settled().Form
 		if form == nil {

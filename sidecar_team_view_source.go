@@ -281,8 +281,7 @@ func sidecarTeamSignInFactsOf(state *sidecarTeamState) sidecarTeamSignInFacts {
 
 // The state's domains with the records each keeps, ownership first.
 func sidecarTeamDomainFactsOf(state *sidecarTeamState, zoneRead bool) sidecarTeamDomainFacts {
-	// the settings read, whose domains are all of them, has the seats
-	whole := state.Seats != nil
+	whole := state.DomainsWhole
 	facts := sidecarTeamDomainFacts{known: whole || zoneRead, whole: whole, more: state.MoreDomains}
 	if !facts.known {
 		return facts
