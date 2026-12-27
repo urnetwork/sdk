@@ -78,7 +78,8 @@ func TestJourneySignsPeopleInToAName(t *testing.T) {
 }
 
 // The rules of a name that is up are changed from any app (BR5). Whoever is invited no more is out, and the others still get in.
-// One path is opened to everybody by a yes of its own, a no leaves it shut, and the rest of the name asks as before.
+// One path is opened to everybody by a yes of its own, a no leaves it shut, and the rest of the name asks as before. The name
+// stays up through all of it, and with the last invitation gone nobody gets in.
 func TestJourneyChangesANamesRules(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
@@ -95,8 +96,7 @@ func TestJourneyChangesANamesRules(t *testing.T) {
 		}
 		isOpen := func(address string) bool { return stranger.visit(address, "none").Status == 200 }
 
-		port := computer.StartServer()
-		address := app.PublishPort(computer, port, "garden", "invited")
+		address := app.PublishPort(computer, computer.StartServer(), "garden", "invited")
 		app.InviteToName("garden", guest.Address, other.Address)
 		app.Until("letting both guests in", func() bool { return getsIn(guest, address) && getsIn(other, address) })
 		app.WithdrawFromName("garden", guest.Address, other.Address)
@@ -105,17 +105,23 @@ func TestJourneyChangesANamesRules(t *testing.T) {
 			t.Fatalf("%s took one invitation back, and the other guest is out too", app.Name)
 		}
 
-		app.OpenPathOfName(computer, port, address, "/open", false)
+		app.OpenPathOfName(address, "/open", false)
 		if isOpen(address + "/open") {
 			t.Fatalf("%s opened a path on a no", app.Name)
 		}
-		app.OpenPathOfName(computer, port, address, "/open", true)
+		app.OpenPathOfName(address, "/open", true)
 		app.Until("opening the path", func() bool { return isOpen(address + "/open") })
 		if isOpen(address) || isOpen(address+"/opened") || getsIn(guest, address) {
 			t.Fatalf("%s opened more of %s than its one path", app.Name, address)
 		}
+		if !getsIn(other, address) {
+			t.Fatalf("%s opened a path, and who is invited gets in to %s no more", app.Name, address)
+		}
 		app.ClosePathOfName(address, "/open")
 		app.Until("closing the path", func() bool { return !isOpen(address + "/open") })
+
+		app.WithdrawFromName("garden", other.Address)
+		app.Until("keeping everybody out once nobody is invited", func() bool { return !getsIn(other, address) })
 	})
 }
 
