@@ -105,7 +105,9 @@ func TestJourneyWithdrawsAShare(t *testing.T) {
 
 // A person on the free plan shares from storage on their own device with a Team, whose storage is with us.
 func TestJourneyGivesAShareFromHome(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		taker := app.Beside(app.colleague())
 		startAtHome(app)
 		taker.StartTeam()
@@ -115,7 +117,9 @@ func TestJourneyGivesAShareFromHome(t *testing.T) {
 
 // A Team shares with a person on the free plan, who takes it with storage on their own device.
 func TestJourneyTakesAShareAtHome(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		giver := app.Beside(app.colleague())
 		giver.StartTeam()
 		startAtHome(app)
@@ -125,7 +129,9 @@ func TestJourneyTakesAShareAtHome(t *testing.T) {
 
 // Two people on the free plan share with each other: our servers have the storage of neither.
 func TestJourneySharesFromHomeToHome(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		taker := app.Beside(app.colleague())
 		startAtHome(app)
 		startAtHome(taker)
@@ -136,7 +142,9 @@ func TestJourneySharesFromHomeToHome(t *testing.T) {
 // A share ends for both while the device that holds the giver's storage is off. The line stays until that device is back, and
 // says which one it is; an invite needs that device, and says so.
 func TestJourneyEndsAShareWithTheStorageAway(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		holder, taker := app.Beside(app.colleague()), app.Beside(app.colleague())
 		startAtHome(holder)
 		app.SignIn(holder)
