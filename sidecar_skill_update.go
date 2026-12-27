@@ -230,6 +230,7 @@ func (self *SidecarSkillUpdate) setChanges(before *SidecarSkillValues, priceBefo
 	add(SidecarSkillFieldModel, before.Model, after.Model)
 	add(SidecarSkillFieldSize, before.Size, after.Size)
 	add(SidecarSkillFieldIdleStop, strconv.Itoa(before.IdleStopMinutes), strconv.Itoa(after.IdleStopMinutes))
+	add(SidecarSkillFieldSetupMinutes, strconv.Itoa(before.SetupMinutes), strconv.Itoa(after.SetupMinutes))
 	add(SidecarSkillChangeCommit, before.Commit, after.Commit)
 }
 
