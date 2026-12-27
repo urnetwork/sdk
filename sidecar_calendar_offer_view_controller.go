@@ -61,7 +61,7 @@ type SidecarCalendarOfferEvent struct {
 	StartMillis int64 `json:"start_millis"`
 	EndMillis   int64 `json:"end_millis"`
 	// the zone that it is set in, such as "Europe/Berlin", "" for whole days
-	Zone string `json:"zone"`
+	TimeZone string `json:"zone"`
 	// whom the agent named. Neither the sheet nor the file invites them: the card says so
 	People *StringList `json:"people"`
 	// a reminder each, in minutes before the start
@@ -275,7 +275,7 @@ func (self *SidecarCalendarOfferViewController) eventOf(state *sidecarCalendarOf
 	start, end := offer.Times()
 	event := &SidecarCalendarOfferEvent{
 		Id: offer.Uid, StateId: state.stateOf(offer.Uid), Title: sidecarThreadWords(proposal.Title), Place: sidecarShownText(proposal.Location),
-		Notes: sidecarShownText(proposal.Description), AllDay: proposal.AllDay, Zone: proposal.Zone, People: NewStringList(), RemindMinutes: NewInt64List(),
+		Notes: sidecarShownText(proposal.Description), AllDay: proposal.AllDay, TimeZone: proposal.Zone, People: NewStringList(), RemindMinutes: NewInt64List(),
 		FitsSheet: true, CanAdd: state.canAdd(offer.Uid), CanDecline: state.canDecline(offer.Uid), CanUndo: state.canUndo(offer.Uid), ErrorId: state.idErrors[offer.Uid],
 	}
 	if !event.AllDay {
