@@ -11,11 +11,13 @@
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import {installFakeIndexedDb} from "./fake_indexeddb.mjs";
+import {installFakeLocks} from "./fake_locks.mjs";
 import {installFakeOpfs} from "./fake_opfs.mjs";
 
 const [wasmPath, wasmExecPath, ...args] = process.argv.slice(2);
 installFakeIndexedDb(globalThis);
 installFakeOpfs(globalThis);
+installFakeLocks(globalThis);
 // Node has a WebSocket of its own, which C4's carrier would dial: without it a test reaches no network unless it
 // installs a WebSocket itself (connect_js_test.go).
 delete globalThis.WebSocket;
