@@ -164,6 +164,9 @@ type SidecarBridgeEnclave struct {
 	// Whether its agents may use the person's own provider keys, null for a person who has
 	// none and for an enclave that has no such switch
 	ProviderKeys *SidecarBridgeProviderKeys `json:"provider_keys"`
+	// Its way to the internet, null while it doesn't run and for one that has none of
+	// the person's to choose
+	Internet *SidecarBridgeInternet `json:"internet"`
 }
 
 // Why an enclave stopped (SidecarBridgeEnclave.StopCause). Keep these untyped so
@@ -338,6 +341,8 @@ type sidecarBridgeCard struct {
 	canDelete   bool
 	// agents work on it, so its ports can get public names
 	forAgents bool
+	// it runs, and its way to the internet is this person's to choose
+	hasInternet bool
 }
 
 // Whether a machine stands behind it, or may: nobody can say that one that doesn't
