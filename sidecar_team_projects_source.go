@@ -20,7 +20,8 @@ type sidecarTeamProjectsSourceSettings struct {
 	// event tells of: each read has the device look for news of its team, too.
 	RefreshInterval time.Duration
 	ReadTimeout     time.Duration
-	// How long an act is waited for. Ending access lands in the network's log first.
+	// How long an act is waited for. The person reads what a sheet asks and confirms it within that time, for which the
+	// sheet itself gives them two minutes, and ending access lands in the network's log then.
 	ActTimeout time.Duration
 }
 
@@ -28,7 +29,7 @@ func defaultSidecarTeamProjectsSourceSettings() *sidecarTeamProjectsSourceSettin
 	return &sidecarTeamProjectsSourceSettings{
 		RefreshInterval: 30 * time.Second,
 		ReadTimeout:     30 * time.Second,
-		ActTimeout:      60 * time.Second,
+		ActTimeout:      180 * time.Second,
 	}
 }
 
