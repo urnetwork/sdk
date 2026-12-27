@@ -282,6 +282,8 @@ type pageControllers struct {
 
 	// what the page asks the network's API for with its own sign-in
 	networkAsks *pageNetworkAsks
+	// the files of a readable copy that wait for the page; nil where no network is opened, as in a test
+	takeout func() *pageTakeout
 	// ends the page's tunings with the admitted member, nil for none. They open again for the next one
 	endTunings func()
 }
@@ -315,10 +317,14 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		if remote := pageHarnessRemoteOf(network); remote != nil {
 			owner.SetHarnesses(remote)
 		}
+		if takeout := pageTakeoutOf(network); takeout != nil {
+			owner.SetPageTakeout(takeout)
+		}
 		goAppEngines.Do(func() { owner.SetGoAppEngineHost(pageGoAppEngineHost{}) })
 		return owner
 	}, postPageController)
 	controllers.endTunings = tunings.End
+	controllers.takeout = func() *pageTakeout { return pageTakeoutOf(network) }
 	watchPageWhole(network.ctx, network.local, pageWholeProgram{})
 	return controllers, nil
 }

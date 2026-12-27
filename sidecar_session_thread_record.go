@@ -303,7 +303,11 @@ func (self *sidecarThreadPageRead) textRows(node *sidecarThreadSpanNode, kind st
 		texts.WriteString(text)
 		gone = textGone
 	}
-	pieces := sidecarThreadPieces(sidecarShownText(texts.String()))
+	whole := texts.String()
+	if kind == SidecarThreadUser {
+		whole = message.writtenText(whole)
+	}
+	pieces := sidecarThreadPieces(sidecarShownText(whole))
 	if gone != "" {
 		pieces = append(pieces, "")
 	}
@@ -313,8 +317,7 @@ func (self *sidecarThreadPageRead) textRows(node *sidecarThreadSpanNode, kind st
 		row.Continues = 0 < i
 		row.TimeMillis = cmp.Or(message.Timestamp, node.timeMillis)
 		if kind == SidecarThreadUser {
-			row.Person = message.PersonMessage
-			row.Untrusted = !message.PersonMessage
+			message.setWriter(row)
 		}
 		row.text = sidecarTextOf(piece)
 		if gone != "" && i == len(pieces)-1 {

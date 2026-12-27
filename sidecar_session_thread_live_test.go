@@ -96,6 +96,33 @@ func TestSidecarThreadOneAnswerIsItsTextAndItsStatus(t *testing.T) {
 	}
 }
 
+// A teammate's text is told from the person's own by its name, without the lines that the core sets around it for the model.
+// One that says of itself to be both, or that isn't fenced, stays another person's text.
+func TestSidecarThreadATeammatesTextIsTheirs(t *testing.T) {
+	fenced, err := json.Marshal(sidecar.HarnessUntrustedText("member device d", "Fix the build\nand the docs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := foldSidecarThread(
+		fmt.Sprintf(`{"type":"message_start","message":{"role":"user","content":%s,"guestMessage":{"device":"d","name":"ana@example.com\u202e"}}}`, fenced),
+		`{"type":"message_start","message":{"role":"user","content":"bare","personMessage":true,"guestMessage":{"device":"d"}}}`,
+		fmt.Sprintf(`{"type":"message_start","message":{"role":"user","content":%s}}`, fenced),
+	)
+	rows := sidecarThreadRowsOf(live, SidecarThreadUser)
+	if len(rows) != 3 {
+		t.Fatalf("%d texts", len(rows))
+	}
+	for i, wanted := range []struct {
+		text  string
+		guest bool
+		name  string
+	}{{"Fix the build\nand the docs", true, "ana@example.com"}, {"bare", true, ""}, {sidecar.HarnessUntrustedText("member device d", "Fix the build\nand the docs"), false, ""}} {
+		if row := rows[i]; row.text.from(0) != wanted.text || row.IsGuest != wanted.guest || row.GuestName != wanted.name || row.Person || !row.Untrusted {
+			t.Errorf("text %d: %q, %+v", i, row.text.from(0), *row)
+		}
+	}
+}
+
 func TestSidecarThreadUsageAfterTheAnswerIsItsOwn(t *testing.T) {
 	live := foldSidecarThread(
 		`{"type":"message_end","message":{"role":"assistant","model":"m","content":[{"type":"text","text":"done"}]}}`,
@@ -175,6 +202,33 @@ func TestSidecarThreadSearchShowsItsResults(t *testing.T) {
 	}
 	if search.Results.Get(1).Url != "" || search.Results.Get(2).Url != "" {
 		t.Error("a link that is not https to a host can be opened")
+	}
+	// a daemon from before the engines says who answered by the disclosure alone
+	if search.EngineId != SidecarModelSearchEngineParallel || search.ProviderName != "Parallel" || search.PassedOver.Len() != 0 {
+		t.Errorf("answered by %q, %q, after %d", search.EngineId, search.ProviderName, search.PassedOver.Len())
+	}
+}
+
+// A search says which company answered and which it left first and why (decision 1498); a company or a reason of a newer
+// daemon stands as it came.
+func TestSidecarThreadSearchNamesItsEngines(t *testing.T) {
+	live := foldSidecarThread(
+		`{"type":"tool_execution_start","toolCallId":"s1","toolName":"web_search","args":{"queries":["limiter flakes"]}}`,
+		`{"type":"tool_execution_end","toolCallId":"s1","toolName":"web_search","result":{"content":[{"type":"text","text":"1 result"}],"details":{
+			"kind":"web_search","queries":["limiter flakes"],"engine":"parallel","engine_name":"Parallel",
+			"passed_over":[{"engine":"brave","reason":"payee"},{"engine":"other","reason":"later"},{"engine":"","reason":"price"}],
+			"results":[{"title":"Flaky tests","url":"https://example.com/a","site":"example.com"}],
+			"price_nano_usd":12000000}},"isError":false}`,
+	)
+	search := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool.Search
+	if search == nil || search.EngineId != SidecarModelSearchEngineParallel || search.ProviderName != "Parallel" || search.PassedOver.Len() != 2 {
+		t.Fatalf("the search is %+v", search)
+	}
+	if first := search.PassedOver.Get(0); *first != (SidecarThreadSearchPassed{EngineId: SidecarModelSearchEngineBrave, ProviderName: "Brave", ReasonId: SidecarThreadSearchPassedPayee}) {
+		t.Errorf("the first left is %+v", *first)
+	}
+	if second := search.PassedOver.Get(1); second.EngineId != "other" || second.ReasonId != "later" {
+		t.Errorf("the second left is %+v", *second)
 	}
 }
 

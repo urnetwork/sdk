@@ -27,6 +27,7 @@ type testMailIndexer struct {
 	statusErr  error
 	allowed    bool
 	own        bool
+	seller     bool
 	allowErr   error
 	store      *sidecarDeskStore
 	storeErr   error
@@ -76,7 +77,7 @@ func (self *testMailIndexer) readStatus(ctx context.Context) (*sidecarDeskStatus
 func (self *testMailIndexer) canSetUpStore(ctx context.Context) (sidecarDeskStoreSetup, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	return sidecarDeskStoreSetup{allowed: self.allowed, own: self.own}, self.allowErr
+	return sidecarDeskStoreSetup{allowed: self.allowed, own: self.own, seller: self.seller}, self.allowErr
 }
 
 func (self *testMailIndexer) readStore(ctx context.Context) (*sidecarDeskStore, error) {
@@ -249,10 +250,8 @@ func TestMailIndexerWays(t *testing.T) {
 		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 			source := newTestMailIndexer(SidecarMailIndexerNone)
 			source.allowed, source.own = test.allowed, test.own
-			if test.sellers {
-				source.settings = defaultSidecarMailIndexerSettings()
-				source.settings.SellersOffered = true
-			}
+			// a seller has a computer now
+			source.seller = test.sellers
 			source.book.people = []*sidecarDeskPerson{{memberId: "01", role: test.role, me: true}}
 			source.book.place = &sidecarDeskPlace{mode: test.mode, receiver: "sam-laptop"}
 			view := source.start(ctx)

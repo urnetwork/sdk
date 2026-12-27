@@ -68,6 +68,9 @@ func (self *sidecarApprovalsCoreSource) follow(ctx context.Context, changed func
 	if approvals := self.owner.GetApprovals(); approvals != nil {
 		context.AfterFunc(ctx, approvals.AddPendingListener(&sidecarApprovalsHears{source: self, changed: changed}).Close)
 	}
+	// no event tells of an answer that waits for the person's word
+	ticks := (&sidecarTeamAgentsCoreSource{owner: self.owner}).every(defaultSidecarTeamAgentsSourceSettings().RefreshInterval, changed)
+	context.AfterFunc(ctx, ticks.Close)
 }
 
 // See sidecarApprovalsViewSource. What was decided here is left out while the
@@ -106,7 +109,7 @@ func (self *sidecarApprovalsCoreSource) read(ctx context.Context) (cards []*side
 	devices, _ := approvals.backend.devices(ctx)
 	cards = sidecarApprovalCardsOf(items, sidecarDeviceNamesOf(devices))
 	for _, card := range cards {
-		if item := card.proof.(*SidecarApprovalItem); item.Kind == SidecarApprovalKindRequest {
+		if item := card.proof.(*SidecarApprovalItem); item.Kind == SidecarApprovalKindRequest && item.Agent == nil {
 			card.answerDevices = sidecarAnswerDevicesOf(devices, item.SidecarId)
 		}
 	}
@@ -340,6 +343,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		}
 	}
 	detail.addPage(item.Page, names, item.Refused != "")
+	detail.showAgent(item.Agent.copied())
 	detail.addUnlockRefusal(item)
 	if item.Cleanup != nil {
 		detail.AsksPresence = item.Cleanup.Presence
@@ -398,4 +402,9 @@ func (self *SidecarApprovalDetail) addAccess(request *SidecarAccessRequest) {
 		ReplacesAccessId:    request.StandingAccess,
 		ReplacesUntilMillis: request.StandingUntilMillis,
 	}, facts)
+}
+
+// See sidecarApprovalAnswersSource.
+func (self *sidecarApprovalsCoreSource) waitingAnswers(ctx context.Context) ([]*SidecarTeamAgentWaitingAnswer, error) {
+	return self.owner.waitingTeamAgentAnswers(ctx)
 }

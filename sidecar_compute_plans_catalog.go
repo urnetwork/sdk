@@ -143,8 +143,14 @@ type sidecarComputeCatalog struct {
 	salesOpen   bool
 	// why no plan is sold to this network where others can buy one, "" for none
 	notForSale string
-	mayBuy     bool
-	plans      []sidecarComputePlan
+	// whether whoever is at this device may buy. Where buysSignedIn, the service says
+	// it of the account's sign-in alone, once the person presses
+	mayBuy bool
+	// no device's token buys for this network: the account's own sign-in does
+	buysSignedIn bool
+	// and none was held here when this was read
+	accountFirst bool
+	plans        []sidecarComputePlan
 	// nil when the catalog sells none
 	credits     *sidecarComputeCreditPrices
 	sellers     []sidecarComputeSeller
@@ -381,6 +387,12 @@ func (self sidecarComputeBuild) opensCardPage() bool {
 // Whether pay as you go may show here at all.
 func (self sidecarComputeBuild) showsPaygo() bool {
 	return !self.store() || self.storePaygo != sidecarComputeStorePaygoNone
+}
+
+// Whether what a block costs may be said here. It is bought outside of the store that a
+// store's build is of.
+func (self sidecarComputeBuild) namesPaygoBlock() bool {
+	return !self.store()
 }
 
 // Who bills a plan, as this build says it to an app: one that opens no page of our

@@ -291,6 +291,8 @@ func (self *sidecarTeamFacts) keeping(last *sidecarTeamFacts) *sidecarTeamFacts 
 	if keeps(sidecarTeamViewUsage) {
 		kept.tier = last.tier
 		kept.team = kept.team || last.team
+		// the plan came with the usage, and says whether the network is a team
+		kept.standing.personal, kept.standing.planRead = last.standing.personal, last.standing.planRead
 	}
 	if keeps(sidecarTeamViewMembers) {
 		kept.people = last.people
@@ -488,6 +490,8 @@ type sidecarTeamOverviewSource interface {
 	// How many projects the Team's people show each other. errSidecarViewUnavailable
 	// where a Team has none of it here.
 	projectCount(ctx context.Context) (int64, error)
+	// The same of the sessions they show each other.
+	agentCount(ctx context.Context) (int64, error)
 	// Deletes target. The server checks the role, the name and the membership
 	// again.
 	deleteTeam(ctx context.Context, target sidecarTeamTarget) error

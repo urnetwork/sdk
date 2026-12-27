@@ -55,6 +55,8 @@ const (
 	SidecarAccountRowProfile   = "profile"
 	SidecarAccountRowSessions  = "sessions"
 	SidecarAccountRowApiKeys   = "api_keys"
+	// the own domains of a network that is no team; a team's are in Team
+	SidecarAccountRowDomains   = "domains"
 	SidecarAccountRowReferrals = "referrals"
 	// the app's group
 	SidecarAccountRowNetwork   = "network"
@@ -128,11 +130,14 @@ type sidecarAccountPage struct {
 	areaId string
 }
 
-// The person's own pages, behind the row Account.
-func sidecarAccountPersonPages() []sidecarAccountPage {
-	return []sidecarAccountPage{
-		{id: SidecarAccountRowProfile}, {id: SidecarAccountRowSessions}, {id: SidecarAccountRowApiKeys}, {id: SidecarAccountRowReferrals},
+// The person's own pages, behind the row Account. Their domains are there once the
+// network's plan was read and is no team's.
+func (self *sidecarAccountRowsState) personPages() []sidecarAccountPage {
+	pages := []sidecarAccountPage{{id: SidecarAccountRowProfile}, {id: SidecarAccountRowSessions}, {id: SidecarAccountRowApiKeys}}
+	if team := self.team; team != nil && !team.refused && !team.isTeam && team.tier != "" {
+		pages = append(pages, sidecarAccountPage{id: SidecarAccountRowDomains})
 	}
+	return append(pages, sidecarAccountPage{id: SidecarAccountRowReferrals})
 }
 
 // The list in the order of the design (UI-87): the account's rows, then the
@@ -182,6 +187,7 @@ var sidecarAccountRowParents = map[string]string{
 	SidecarAccountRowProfile:   SidecarAccountRowAccount,
 	SidecarAccountRowSessions:  SidecarAccountRowAccount,
 	SidecarAccountRowApiKeys:   SidecarAccountRowAccount,
+	SidecarAccountRowDomains:   SidecarAccountRowAccount,
 	SidecarAccountRowReferrals: SidecarAccountRowAccount,
 	SidecarAccountRowDeveloper: SidecarAccountRowSettings,
 	// Settings' rows (SidecarShellRow*)
@@ -551,7 +557,7 @@ func (self *SidecarAccountRowsViewController) GetSnapshotSince(version int64) *S
 	state, nowVersion, _ := self.since(version)
 	snapshot := &SidecarAccountRowsSnapshot{Version: nowVersion, Rows: &SidecarAccountRowList{}, PageRows: &SidecarAccountRowList{}}
 	snapshot.Rows.addAll(state.rows()...)
-	for _, page := range sidecarAccountPersonPages() {
+	for _, page := range state.personPages() {
 		snapshot.PageRows.addAll(state.row(page, SidecarAccountGroupAccount))
 	}
 	return snapshot

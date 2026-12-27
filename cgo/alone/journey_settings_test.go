@@ -76,47 +76,84 @@ func (self *App) acknowledge(id string) {
 	page.Await("the person's yes", func(page Snapshot) bool { return 0 < page.Number("detail.acknowledged_at_millis") })
 }
 
-// Approvals: Automatic approvals.
+// Approvals: Automatic approvals. A new person is asked every time: the setting stands at automatic, which counts only once they
+// understood its disclosure. Ask, as they press it, stays whatever they accept later. Then they turn it on, off, and on again
+// after a no.
 func TestJourneyKeepsAutomaticApprovals(t *testing.T) {
 	t.Parallel()
+	const id = "approvals:auto"
+	isAt := func(mode string) func(page Snapshot) bool {
+		return func(page Snapshot) bool {
+			return page.Text("mode_id") == mode && page.at("review") == nil && page.Text("changing_to_id") == "" && !page.Bool("saving")
+		}
+	}
 	journeySetting(t, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
-			app.acknowledge("approvals:auto")
+			app.requireUrApprovals("auto", false)
+			app.acknowledge(id)
+			app.requireUrApprovals("auto", true)
+			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "approvals", "mode", "ask")
 			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "approvals", "mode", "auto")
-			if shown := app.Ur("approvals"); !strings.Contains(shown, "Stored approval preference  ask") {
-				t.Fatalf("ur changed the approvals on a no: %s", shown)
-			}
+			app.requireUrApprovals("ask", true)
 			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "approvals", "mode", "auto")
 			return
 		}
 		page := app.openToRead("AutoApprovals")
-		defer page.Close()
+		defer func() { page.Close() }()
 		if app.Name == "browser" {
 			app.turnsOnAutomaticApprovals(page)
 			return
 		}
+		page.Await("that a new person is asked every time", func(page Snapshot) bool {
+			return isAt("ask")(page) && page.Bool("auto_offered") && page.Bool("can_change")
+		})
+		// it is explained first, and can't be turned on without the person's word to that
+		page.Act("SetMode", "auto")
+		explained := page.Await("the review of automatic approvals", func(page Snapshot) bool { return page.at("review") != nil })
+		if explained.Bool("review.can_save") {
+			t.Fatalf("%s turns automatic approvals on for a person who didn't say that they understood: %s", app.Name, explained)
+		}
+		page.Act("CancelReview")
+		page.Await("that nothing changed", isAt("ask"))
+		// they press Ask, which is shown already: what they accept later turns nothing on by itself
+		page.Act("SetMode", "ask")
+		app.acknowledge(id)
+		page.Close()
+		page = app.openToRead("AutoApprovals")
+		page.Await("that they are asked, though they accepted how automatic approvals work", func(page Snapshot) bool {
+			return isAt("ask")(page) && page.Bool("acknowledged")
+		})
+
 		ask := func() Snapshot {
 			page.Act("SetMode", "auto")
 			return page.Await("the review of automatic approvals", func(page Snapshot) bool { return page.Bool("review.can_save") })
 		}
+		page.Act("Save", int64(ask().Number("review.version")))
+		page.Await("automatic approvals", isAt("auto"))
+		page.Act("SetMode", "ask")
+		page.Await("that the person is asked again", isAt("ask"))
 		ask()
 		page.Act("CancelReview")
-		if shown := page.Await("no review", func(page Snapshot) bool { return page.Number("review.version") == 0 && !page.Bool("saving") }); shown.Text("mode_id") != "ask" {
-			t.Fatalf("%s changed the approvals on a no: %s", app.Name, shown)
-		}
+		page.Await("that nothing changed", isAt("ask"))
 		page.Act("Save", int64(ask().Number("review.version")))
-		page.Await("automatic approvals", func(page Snapshot) bool { return page.Text("mode_id") == "auto" && !page.Bool("saving") })
+		page.Await("automatic approvals", isAt("auto"))
 	}, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
-			if shown := app.Ur("approvals"); !strings.Contains(shown, "Stored approval preference  auto") {
-				t.Fatalf("ur lost the approvals' setting: %s", shown)
-			}
+			app.requireUrApprovals("auto", true)
 			return
 		}
 		page := app.openToRead("AutoApprovals")
 		defer page.Close()
-		page.Await("automatic approvals", func(page Snapshot) bool { return page.Text("mode_id") == "auto" })
+		page.Await("automatic approvals", isAt("auto"))
 	})
+}
+
+func (self *App) requireUrApprovals(mode string, acknowledged bool) {
+	self.t.Helper()
+	shown := self.Ur("approvals")
+	if !strings.Contains(shown, "Stored approval preference  "+mode) || strings.Contains(shown, "not acknowledged") == acknowledged {
+		self.t.Fatalf("ur's approvals aren't at %s, understood: %v: %s", mode, acknowledged, shown)
+	}
 }
 
 // ur.io: the page only lays the key origin's sheet, which has the explanation and takes the passkey (AutoApprovals.jsx and

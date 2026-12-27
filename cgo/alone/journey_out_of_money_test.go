@@ -65,10 +65,11 @@ func TestJourneyRunsOutOfMoneyAndGoesOn(t *testing.T) {
 		held := bar.Await("what the call set aside", func(now Snapshot) bool { return 0 < now.Number("set_aside_nano_usd") })
 		app.othersSpend(int64(held.Number("available_nano_usd")))
 		bar.Await("that nothing is left", func(now Snapshot) bool { return now.Number("available_nano_usd") == 0 })
+		asked := len(bot.Heard().Asks)
 		app.world.letGo(t, bot.talk)
 
 		page, key := bot.awaitOutOfMoney("")
-		if asks := bot.Heard().Asks; len(asks) != 1 {
+		if asks := bot.Heard().Asks; len(asks) != asked {
 			t.Errorf("%s's agent asked a model that nobody pays: %+v", app.Name, asks)
 		}
 		// it is asked again after that choice, for when the credit is there
@@ -87,7 +88,7 @@ func TestJourneyRunsOutOfMoneyAndGoesOn(t *testing.T) {
 			app.BuyCompute("", 10)
 		}
 		bar.Await("the new credit", func(now Snapshot) bool { return float64(4*usd) < now.Number("available_nano_usd") })
-		if asks := bot.Heard().Asks; len(asks) != 1 {
+		if asks := bot.Heard().Asks; len(asks) != asked {
 			t.Errorf("%s's agent went on before its person said so: %+v", app.Name, asks)
 		}
 		if page == nil {

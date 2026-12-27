@@ -44,6 +44,9 @@ const (
 	SidecarComputePurchaseStore = "store"
 	// a guest adds a way to sign in first, and the payment goes on after it
 	SidecarComputePurchaseSignIn = "sign_in"
+	// the person signs in to their account again first, and the payment goes on
+	// after it
+	SidecarComputePurchaseAccountSignIn = "account_sign_in"
 	// the checkout page is open in the browser
 	SidecarComputePurchaseBrowser = "browser"
 	// a coin's invoice is shown and waits for its payment
@@ -113,6 +116,8 @@ type sidecarComputePurchase struct {
 	pageEnded bool
 	// it went through, and a checkout page of another payment may still be open
 	pageOpen bool
+	// the account's sign-in that it waited for is here
+	signedIn bool
 }
 
 // Whether something is on its way that a second press must not repeat.
@@ -170,7 +175,7 @@ func (self *sidecarComputePurchase) givesWay() bool {
 	switch self.state {
 	case SidecarComputePurchaseBrowser, SidecarComputePurchaseInvoice:
 		return true
-	case SidecarComputePurchaseChecking, SidecarComputePurchaseStore, SidecarComputePurchaseSignIn:
+	case SidecarComputePurchaseChecking, SidecarComputePurchaseStore, SidecarComputePurchaseSignIn, SidecarComputePurchaseAccountSignIn:
 		return false
 	}
 	return !self.waits()

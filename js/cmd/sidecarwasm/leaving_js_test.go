@@ -15,6 +15,8 @@ type testLeavingSidecar struct {
 	storage *sidecar.SidecarLogoutStorage
 	err     error
 	only    sidecar.SidecarOnlyDevice
+	changes int
+	unread  bool
 }
 
 func (self *testLeavingSidecar) LogoutStorage(ctx context.Context) (*sidecar.SidecarLogoutStorage, error) {
@@ -22,6 +24,8 @@ func (self *testLeavingSidecar) LogoutStorage(ctx context.Context) (*sidecar.Sid
 }
 
 func (self *testLeavingSidecar) OnlyDevice() sidecar.SidecarOnlyDevice { return self.only }
+
+func (self *testLeavingSidecar) UnsavedChangeCount() (int, bool) { return self.changes, self.unread }
 
 func testLeavingReply(t *testing.T, local pageLeavingSidecar) *pageLeavingReply {
 	t.Helper()
@@ -64,6 +68,10 @@ func TestLeavingAsksWhereSomethingStaysHereAlone(t *testing.T) {
 			view.Moving != (test.local.storage != nil && test.local.storage.Moving) {
 			t.Errorf("%s: %+v, storage %q", name, view, storage)
 		}
+	}
+	// a sign-out that leaves the browser in the network deletes none of them, so they alone ask nothing
+	if view := testLeavingReply(t, &testLeavingSidecar{storage: none, changes: 3, unread: true}).Leaving; view == nil || view.ChangeCount != 3 || !view.ChangesUnread || view.Asks {
+		t.Errorf("with changes that the storage doesn't have the answer is %+v", view)
 	}
 	if reply := testLeavingReply(t, &testLeavingSidecar{err: errors.New("offline")}); reply.Code != "failed" {
 		t.Errorf("a storage that nobody could ask about is answered as %+v", reply)

@@ -59,6 +59,9 @@ type sidecarPageCore struct {
 	framed bool
 	// the file links that this page serves, nil before its first use (sidecar_file_links_source_js.go)
 	pageFileShares *sidecar.SidecarPageFileShares
+	// the Worker's room for the files of a readable copy, nil for none, set before a
+	// controller opens (sidecar_takeout_source_js.go)
+	pageTakeout SidecarPageTakeout
 	// the public names' sign-in, made at its first call
 	tlsSignIn *SidecarTlsSignIn
 	sidecarPageMail

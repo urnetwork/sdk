@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -247,6 +248,77 @@ func TestSidecarModelSettingsSwitches(t *testing.T) {
 			connect.AssertEqual(t, vc.GetSnapshot().Residency == nil, true)
 		}
 		connect.AssertEqual(t, len(source.changes), 2)
+	})
+}
+
+// Who web searches may go to (decision 1498): the row's choices with their prices, those of the team's rule and of the
+// catalog that can't be chosen, a choice sent at once, and no row from an older daemon or where nothing is offered.
+func TestSidecarModelSettingsSearchEngine(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		both := []sidecar.InferModelsSearchEntry{
+			{Name: "search/brave/context", Provider: "brave", UsdPerSearch: "0.006"},
+			{Name: "search/parallel/fast", Provider: "parallel", UsdPerSearch: "0.012"}, {Name: "search/parallel/turbo", Provider: "parallel", UsdPerSearch: "0.024"},
+		}
+		source := newTestModelSettingsSource(testSettingsOf(sidecar.InferModelsSettings{SearchEngine: "auto"}))
+		source.listings[""].Search = both
+		vc, _ := openTestModelSettings(ownerCtx, t, source)
+		sidecarViewSettle()
+		rows := func() []string {
+			lines := []string{}
+			for _, row := range vc.GetSnapshot().SearchEngines.getAll() {
+				lines = append(lines, strings.Join([]string{row.Id, row.Name, row.UsdPerSearch, row.StateId}, "|"))
+			}
+			return lines
+		}
+		connect.AssertEqual(t, vc.GetSnapshot().SearchEngine, SidecarModelSearchEngineAuto)
+		connect.AssertEqual(t, rows(), []string{"auto|||", "brave|Brave|0.006|", "parallel|Parallel|0.012|"})
+		vc.SetSearchEngine("auto")
+		vc.SetSearchEngine("other")
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.counted("set"), 0)
+		vc.SetSearchEngine(SidecarModelSearchEngineParallel)
+		sidecarViewSettle()
+		parallel := "parallel"
+		connect.AssertEqual(t, source.changes, []*sidecar.InferModelsChange{{SearchEngine: &parallel}})
+		connect.AssertEqual(t, vc.GetSnapshot().SearchEngine, SidecarModelSearchEngineParallel)
+		// and goes back when it was not saved
+		source.update(func(source *testModelsSource) { source.setErr = errors.New("refused") })
+		vc.SetSearchEngine(SidecarModelSearchEngineAuto)
+		sidecarViewSettle()
+		connect.AssertEqual(t, []any{vc.GetSnapshot().SearchEngine, vc.GetSnapshot().ErrorAct}, []any{SidecarModelSearchEngineParallel, SidecarModelActSearch})
+
+		for _, c := range []struct {
+			settings sidecar.InferModelsSettings
+			search   []sidecar.InferModelsSearchEntry
+			rows     []string
+			// Brave can't be chosen
+			held bool
+		}{
+			{settings: sidecar.InferModelsSettings{SearchEngine: "auto", NetworkSearchEngines: []string{"parallel"}}, search: both,
+				rows: []string{"auto|||", "brave|Brave|0.006|team_off", "parallel|Parallel|0.012|"}, held: true},
+			{settings: sidecar.InferModelsSettings{SearchEngine: "parallel"}, search: both[1:],
+				rows: []string{"auto|||", "brave|Brave||not_offered", "parallel|Parallel|0.012|"}, held: true},
+			// one that a newer app chose stays shown
+			{settings: sidecar.InferModelsSettings{SearchEngine: "other"}, search: both,
+				rows: []string{"auto|||", "brave|Brave|0.006|", "parallel|Parallel|0.012|", "other|other||not_offered"}},
+			{settings: sidecar.InferModelsSettings{SearchEngine: "auto"}, rows: []string{}, held: true},
+			{settings: sidecar.InferModelsSettings{}, search: both, rows: []string{}, held: true},
+		} {
+			count := source.counted("set")
+			source.update(func(source *testModelsSource) {
+				listing := *source.listings[""]
+				listing.Search = c.search
+				source.listings[""], source.settingsRead, source.setErr = &listing, testSettingsOf(c.settings), nil
+			})
+			vc.Refresh()
+			sidecarViewSettle()
+			connect.AssertEqual(t, rows(), c.rows)
+			if c.held {
+				vc.SetSearchEngine(SidecarModelSearchEngineBrave)
+				sidecarViewSettle()
+				connect.AssertEqual(t, source.counted("set"), count)
+			}
+		}
 	})
 }
 

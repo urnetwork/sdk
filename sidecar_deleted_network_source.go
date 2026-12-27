@@ -103,7 +103,8 @@ func (self *sidecarOwnDeletedSource) unsaved(ctx context.Context, id string) (*s
 	return readSidecarUnsavedSessions(ctx, core, remote, id)
 }
 
-// Counts the sessions with unsaved work of the network that core is in, or of networkId in ur daemon.
+// Counts the sessions with unsaved work, and the changes the storage doesn't have, of the network that core is in, or of
+// networkId in ur daemon.
 func readSidecarUnsavedSessions(ctx context.Context, core *sidecar.Sidecar, remote sidecarBackend, networkId string) (*sidecarUnsavedSessions, error) {
 	ctx, cancel := context.WithTimeout(ctx, sidecarDeletedNetworkUnsavedTimeout)
 	defer cancel()
@@ -112,13 +113,17 @@ func readSidecarUnsavedSessions(ctx context.Context, core *sidecar.Sidecar, remo
 		return sidecarCoreUnsavedSessions(ctx, core)
 	case remote != nil:
 		var unsaved struct {
-			SessionCount int `json:"session_count"`
-			UnreadCount  int `json:"unread_count"`
+			SessionCount  int  `json:"session_count"`
+			UnreadCount   int  `json:"unread_count"`
+			ChangeCount   int  `json:"change_count"`
+			ChangesUnread bool `json:"changes_unread"`
 		}
 		if err := remote.call(ctx, sidecarControlMethodNetworkUnsaved, &sidecarDeletedNetworkParams{Network: networkId}, false, &unsaved); err != nil {
 			return nil, err
 		}
-		return &sidecarUnsavedSessions{sessionCount: unsaved.SessionCount, unreadCount: unsaved.UnreadCount}, nil
+		return &sidecarUnsavedSessions{
+			sessionCount: unsaved.SessionCount, unreadCount: unsaved.UnreadCount, changeCount: unsaved.ChangeCount, changesUnread: unsaved.ChangesUnread,
+		}, nil
 	}
 	return nil, errSidecarNoSidecar
 }

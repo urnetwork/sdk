@@ -29,6 +29,11 @@ func (self *Sidecar) AddPageFolder(folder sidecar.StorageFolder) (string, error)
 	return self.pageFiles.addFolder(folder)
 }
 
+// The files of the page "Changes that aren't in your storage", which has no folder to save a version in.
+func (self *Sidecar) storageConflictFiles() *sidecarPageViewFiles {
+	return self.pageFiles.ofView()
+}
+
 // The bytes of a file that a controller wrote (written_file), once.
 func (self *Sidecar) TakePageFile(name string) ([]byte, error) {
 	return self.pageFiles.take(name)

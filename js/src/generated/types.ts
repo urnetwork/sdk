@@ -4928,6 +4928,7 @@ export interface SidecarComputeButton {
   store_price: string;
   charges_now: boolean;
   sign_in_first: boolean;
+  account_sign_in_first: boolean;
 }
 
 export interface SidecarComputePurchase {
@@ -5063,6 +5064,7 @@ export interface SidecarComputePaygo {
   cap_nano_usd: number;
   can_turn_on: boolean;
   can_turn_off: boolean;
+  account_sign_in_first: boolean;
   web_id: string;
   reason_id: string;
   setup_refused_id: string;
@@ -5228,6 +5230,7 @@ export interface SidecarComputeCreditRow {
   refund_by: string;
   refundable_nano_usd: number;
   refund_until_millis: number;
+  extended_days: number;
 }
 
 export interface SidecarComputeRefund {

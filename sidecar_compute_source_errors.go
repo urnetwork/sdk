@@ -110,7 +110,7 @@ func sidecarComputePlansActError(err error, sent bool) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, errSidecarComputeReviewMoved):
+	case errors.Is(err, errSidecarComputeReviewMoved), errors.Is(err, sidecar.ErrComputeReviewMoved):
 		return &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
 	case sidecarComputeHeld(err):
 		return &sidecarComputeActError{id: SidecarComputeErrorHold, refused: true}

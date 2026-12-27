@@ -19,7 +19,7 @@ import (
 func (self *App) startComputers() *balance {
 	self.t.Helper()
 	self.SignUp()
-	self.Pay(Pro)
+	self.Pay(Compute)
 	self.SetUp()
 	self.AddApprovalKey()
 	self.AwaitOnline()
@@ -76,7 +76,7 @@ func TestJourneyComputerWithoutMoney(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.AddApprovalKey()
 		app.AwaitOnline()

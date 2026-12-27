@@ -287,6 +287,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarStandingApprovalsViewController": true,
 	// Team, Projects: what somebody shows to their team, asking for access, and who has it
 	"SidecarTeamProjectsViewController": true,
+	// Team, Shared sessions: what somebody shows to their team, asking for one, using it, and the answers that wait
+	"SidecarTeamAgentsViewController": true,
 	// The Bot's programs and what is reviewed there: the list, a program, a run's plan, a schedule, what leaves and
 	// arrives as a file, templates, skills, the reviewer, the mentor and the deliveries that wait.
 	"SidecarProgramsViewController":        true,
@@ -424,7 +426,6 @@ var behavioralTypes = map[string]bool{
 	"SidecarStorageViewController":          true,
 	"SidecarSupportFormViewController":      true,
 	"SidecarSupportViewController":          true,
-	"SidecarUnsentChangesViewController":    true,
 	"SidecarUpdateViewController":           true,
 	// the Linux app's system service (linux_service_view_controller.go)
 	"LinuxServiceViewController": true,

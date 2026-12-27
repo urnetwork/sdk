@@ -202,6 +202,9 @@ type SidecarBurnerHomeSnapshot struct {
 	// a SidecarMailIndexer* value, and a SidecarBurnerAsk* value where none stands
 	Indexer    string `json:"indexer"`
 	IndexerAsk string `json:"indexer_ask"`
+	// A cloud computer receives the network's mail, which every member is told until
+	// they pressed Got it here (DismissIndexerNotice); nil for nothing to tell
+	IndexerNotice *SidecarMailIndexerNotice `json:"indexer_notice"`
 	// An Owner or Admin turned mail off for the whole network, which everybody in it
 	// is told, whatever Body is: the addresses and the saved mail of who has any stay,
 	// and Body is mail then. An Owner or Admin turns it on again with the mail records
@@ -291,6 +294,7 @@ type sidecarDeskPreferenceChange struct {
 // does.
 type sidecarBurnerHomeSource interface {
 	sidecarAddressSource
+	sidecarIndexerNoticeSource
 	readStatus(ctx context.Context) (*sidecarDeskStatus, error)
 	// The codes that arrived by mail since, newest first. A code that a login makes
 	// is no part of the home: it asks for an unlock (B6, UI-90).
@@ -376,6 +380,11 @@ type sidecarBurnerHomeState struct {
 	rulesTurningOn bool
 	rulesErrorId   string
 
+	// the network's mail indexer, nil for none or not read yet, and the notice the
+	// person dismissed since the screen opened
+	notice     *sidecarDeskIndexerNotice
+	noticeTold string
+
 	query      string
 	burnedOpen bool
 
@@ -433,6 +442,8 @@ type SidecarBurnerHomeViewController struct {
 	codesRead     []*sidecarDeskMailedCode
 	settingsSends sidecarViewSends
 	rulesSends    sidecarViewSends
+	noticeAsks    sidecarViewAsks
+	noticeSends   sidecarViewSends
 }
 
 func newSidecarBurnerHomeViewController(
@@ -455,6 +466,7 @@ func newSidecarBurnerHomeViewController(
 		member: desk.source,
 		left: func(state *sidecarBurnerHomeState) {
 			state.bookRead.hidden = SidecarReadNotAllowed
+			state.notice = nil
 			self.do(self.leave)
 		},
 		start: self.start,
@@ -542,6 +554,39 @@ func (self *SidecarBurnerHomeViewController) SetSendWhenApproved(on bool) {
 	self.desk.setSendWhenApproved(on)
 	self.do(func() {
 		self.takeDesk()
+	})
+}
+
+// Got it: the person read the notice with key (SidecarMailIndexerNotice.Key), and the
+// home of this device doesn't show it again. The mail indexer's screen still does.
+func (self *SidecarBurnerHomeViewController) DismissIndexerNotice(key string) {
+	self.do(func() {
+		state := self.current()
+		if state.notice == nil || state.notice.Key != key || state.noticeTold == key {
+			return
+		}
+		self.change(func(state *sidecarBurnerHomeState) {
+			state.noticeTold = key
+		})
+		sidecarViewSend(self.sidecarView, &self.noticeSends, func(ctx context.Context) (bool, error) {
+			return true, self.source.keepIndexerNoticeTold(ctx, key)
+		}, func(bool, error) {
+			// one that wasn't kept is told again when the app next opens
+		})
+	})
+}
+
+// Reads what every member is told of a cloud computer that receives the network's mail.
+// What can't be read leaves the last one.
+func (self *SidecarBurnerHomeViewController) readIndexerNotice() {
+	sidecarViewAsk(self.sidecarView, &self.noticeAsks, func(ctx context.Context) (*sidecarDeskIndexerNotice, error) {
+		return self.source.readIndexerNotice(ctx, false)
+	}, func(notice *sidecarDeskIndexerNotice, err error) {
+		if err == nil {
+			self.change(func(state *sidecarBurnerHomeState) {
+				state.notice = notice
+			})
+		}
 	})
 }
 
@@ -795,6 +840,7 @@ func (self *SidecarBurnerHomeViewController) suggest() {
 }
 
 func (self *SidecarBurnerHomeViewController) readStatus(asked bool) {
+	self.readIndexerNotice()
 	self.statusWaits.drop()
 	self.change(func(state *sidecarBurnerHomeState) {
 		state.statusRead.begin(asked)
@@ -1357,6 +1403,9 @@ func (self *sidecarBurnerHomeState) snapshot() *SidecarBurnerHomeSnapshot {
 	off := snapshot.Body == SidecarBurnerHomeOff
 	if !off {
 		snapshot.Codes.addAll(self.codes...)
+	}
+	if notice := self.notice; notice != nil && !notice.told && notice.Key != self.noticeTold && self.bookRead.hidden == "" {
+		snapshot.IndexerNotice = notice.snapshot()
 	}
 	if self.firstRun() {
 		snapshot.Create = self.create.snapshot()
