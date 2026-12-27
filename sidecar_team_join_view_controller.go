@@ -23,6 +23,7 @@ package sdk
 //     closes.
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"strings"
@@ -36,6 +37,10 @@ const (
 	// invitation is for an address
 	SidecarTeamJoinNoAddress = "no_address"
 )
+
+// The invitation is into the Team that this device is signed in to
+// (SidecarTeamJoinSnapshot.ErrorId): there is nowhere to go.
+const SidecarTeamErrorInviteHere = "invite_here"
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
 type SidecarTeamJoinViewListener interface {
@@ -81,8 +86,12 @@ type SidecarTeamJoinSnapshot struct {
 	RetryAfterSeconds int64 `json:"retry_after_seconds"`
 
 	// once done: the role the invitation has, which the device that approves this
-	// one gives
-	RoleId string `json:"role_id"`
+	// one gives. "" for a person who was in the Team before, who can open it as well
+	RoleId    string `json:"role_id"`
+	WasMember bool   `json:"was_member"`
+	// once done: this device could not keep the invitation, and needs it to be let in.
+	// The person joins again with the same one, or gives it once more in the Team
+	NotKept bool `json:"not_kept"`
 	// once done: every seat of the Team is taken, and the person has access only when
 	// one is free or added
 	WaitingForSeat bool `json:"waiting_for_seat"`
@@ -101,6 +110,17 @@ type sidecarTeamJoined struct {
 	networkId      string
 	role           string
 	waitingForSeat bool
+	// the person was in it before
+	wasMember bool
+	// this device could not keep the invitation
+	notKept bool
+}
+
+// What keeps an invitation on this device, for a source that can.
+type sidecarTeamJoinKeeper interface {
+	// Keeps the invitation, whole, that the person joined the Team of networkId with.
+	// Whether it did.
+	keep(ctx context.Context, networkId string, invite string) bool
 }
 
 // Where the calls go. Safe for concurrent use.
@@ -108,8 +128,11 @@ type sidecarTeamJoinSource interface {
 	signIn(ctx context.Context) (*sidecarTeamJoinSignIn, error)
 	// What an invitation is for, by the invitation alone.
 	invitation(ctx context.Context, inviteBearer string) (*sidecarTeamInvitation, error)
-	// Joins the Team of the invitation, once.
+	// Joins the Team of the invitation, once. A refusal of somebody who is in it
+	// comes with the Team.
 	join(ctx context.Context, inviteBearer string) (*sidecarTeamJoined, error)
+	// The network of the person's sign-in, "" where it names none.
+	networkId() string
 	// The person's sign-in for a Team of theirs.
 	open(ctx context.Context, networkId string) (byJwt *sidecarTeamSecret, err error)
 }
@@ -242,21 +265,25 @@ func (self *sidecarTeamJoinState) canJoin() bool {
 // Joins with the invitation in text, which SetInvite was given. Another one joins
 // nothing: the Team that the page shows is the one joined.
 func (self *SidecarTeamJoinViewController) Join(text string) {
-	invite := sidecarTeamInviteOf(text)
-	digest := sha256.Sum256([]byte(invite))
-	bearer := newSidecarTeamSecret([]byte(invite))
+	invited := sidecarTeamInviteOf(text)
+	digest := sha256.Sum256([]byte(invited))
+	bearer := newSidecarTeamSecret([]byte(invited))
+	// with the part that only this device may have, for one that keeps it
+	invite := newSidecarTeamSecret([]byte(cmp.Or(sidecarTeamWholeInviteOf(text), invited)))
 	self.do(func() {
 		if bearer == nil || digest != self.invitationSha256 || !self.current().canJoin() {
 			bearer.clear()
+			invite.clear()
 			return
 		}
 		self.change(func(state *sidecarTeamJoinState) {
 			state.step, state.err = SidecarTeamStepSending, nil
 		})
 		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*sidecarTeamJoined, error) {
-			return self.source.join(ctx, bearer.text())
+			return self.joinWith(ctx, bearer, invite)
 		}, func(joined *sidecarTeamJoined, err error) {
 			bearer.clear()
+			invite.clear()
 			self.change(func(state *sidecarTeamJoinState) {
 				state.step, state.joined = SidecarTeamStepDone, joined
 				if err != nil || joined == nil {
@@ -268,6 +295,22 @@ func (self *SidecarTeamJoinViewController) Join(text string) {
 			})
 		})
 	})
+}
+
+// Joins with bearer, and keeps invite for this device's own way in. Somebody who is
+// in the Team can open it all the same, unless this device is signed in to it.
+func (self *SidecarTeamJoinViewController) joinWith(ctx context.Context, bearer *sidecarTeamSecret, invite *sidecarTeamSecret) (*sidecarTeamJoined, error) {
+	joined, err := self.source.join(ctx, bearer.text())
+	if joined == nil {
+		return nil, err
+	}
+	if joined.networkId == self.source.networkId() {
+		return nil, &sidecarTeamError{code: SidecarTeamErrorInviteHere}
+	}
+	if keeper, ok := self.source.(sidecarTeamJoinKeeper); ok {
+		joined.notKept = !keeper.keep(ctx, joined.networkId, invite.text())
+	}
+	return joined, nil
 }
 
 // Asks for the sign-in of the Team that the person joined, to go there.
@@ -345,6 +388,7 @@ func (self *SidecarTeamJoinViewController) GetSnapshot() *SidecarTeamJoinSnapsho
 	}
 	if state.joined != nil {
 		snapshot.RoleId, snapshot.WaitingForSeat = state.joined.role, state.joined.waitingForSeat
+		snapshot.WasMember, snapshot.NotKept = state.joined.wasMember, state.joined.notKept
 	}
 	if opening := state.opening; opening != nil {
 		snapshot.Opening = &SidecarTeamJoinOpening{StateId: opening.step, ByJwt: opening.byJwt.text()}
