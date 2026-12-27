@@ -48,6 +48,8 @@ type Api struct {
 	// the versions of the reliability windows it answers (GetNetworkReliability)
 	reliabilityWindowVersions snapshotVersions
 
+	peersOffRead atomic.Pointer[networkPeersOffRead]
+
 	// Serializes credential mutations and non-streaming transport publications
 	// without holding mutex across I/O. Never held during callback delivery or joins.
 	// Lock order: authMutationLock -> LocalState.authStateLock -> mutex.
@@ -1669,22 +1671,26 @@ func (self *Api) GetNetworkClient(clientId *Id, callback GetNetworkClientsCallba
 			callback.Result(nil, errors.New("missing client id"))
 			return
 		}
-		query := url.Values{}
-		query.Set("client_id", clientId.String())
-		result, err := connect.HttpGetWithRawFunction(
-			self.ctx,
-			self.getHttpGetRaw(),
-			fmt.Sprintf("%s/network/clients?%s", self.apiUrl, query.Encode()),
-			self.GetByJwt(),
-			&NetworkClientsResult{},
-			connect.NewNoopApiCallback[*NetworkClientsResult](),
-		)
-		if err != nil {
-			callback.Result(nil, err)
-			return
-		}
-		callback.Result(networkClientsResultFor(result, clientId), nil)
+		callback.Result(self.readNetworkClient(self.ctx, clientId, self.GetByJwt()))
 	})
+}
+
+// GetNetworkClient's read, with byJwt.
+func (self *Api) readNetworkClient(ctx context.Context, clientId *Id, byJwt string) (*NetworkClientsResult, error) {
+	query := url.Values{}
+	query.Set("client_id", clientId.String())
+	result, err := connect.HttpGetWithRawFunction(
+		ctx,
+		self.getHttpGetRaw(),
+		fmt.Sprintf("%s/network/clients?%s", self.apiUrl, query.Encode()),
+		byJwt,
+		&NetworkClientsResult{},
+		connect.NewNoopApiCallback[*NetworkClientsResult](),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return networkClientsResultFor(result, clientId), nil
 }
 
 type DeviceSetNameCallback connect.ApiCallback[*DeviceSetNameResult]

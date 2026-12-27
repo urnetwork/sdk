@@ -128,7 +128,7 @@ func TestManageDevicesSnapshotVersionFollowsTheDevices(t *testing.T) {
 		func() {
 			vc.stateLock.Lock()
 			defer vc.stateLock.Unlock()
-			vc.devices = []*ManagedDevice{{ClientId: clientId, Name: name}}
+			vc.list = &manageDevicesList{pages: []*manageDevicesPage{{rows: []*managedDeviceRow{{ManagedDevice: ManagedDevice{ClientId: clientId, Name: name}}}}}}
 		}()
 		return vc.GetSnapshot()
 	}
