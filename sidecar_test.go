@@ -254,6 +254,7 @@ func TestNewSidecarLocalTakesTheSpacesUrls(t *testing.T) {
 			want: map[string]string{
 				"auth": "https://auth.sdktest.example", "evs": "https://evs.sdktest.example", "gkm": "https://gkm.sdktest.example",
 				"sockets": "https://sockets.sdktest.example", "dns": "https://dns.sdktest.example",
+				"compute": "https://compute.sdktest.example",
 			},
 		},
 		{
@@ -263,6 +264,8 @@ func TestNewSidecarLocalTakesTheSpacesUrls(t *testing.T) {
 				"auth": "https://test-auth.sdktest.example:8443/synthetic-env-path", "evs": "https://test-evs.sdktest.example:8443/synthetic-env-path",
 				"gkm": "https://test-gkm.sdktest.example:8443/synthetic-env-path", "sockets": "https://test-sockets.sdktest.example:8443/synthetic-env-path",
 				"dns": "https://test-dns.sdktest.example:8443/synthetic-env-path",
+				// no broker answers under a path
+				"compute": "",
 			},
 		},
 	}
@@ -277,7 +280,7 @@ func TestNewSidecarLocalTakesTheSpacesUrls(t *testing.T) {
 		})
 		got := map[string]string{
 			"auth": coreSettings.AuthUrl, "evs": coreSettings.EvsUrl, "gkm": coreSettings.GkmUrl,
-			"sockets": coreSettings.SocketsUrl, "dns": coreSettings.DnsUrl,
+			"sockets": coreSettings.SocketsUrl, "dns": coreSettings.DnsUrl, "compute": coreSettings.Infer.ComputeServiceUrl,
 		}
 		for service, want := range c.want {
 			if got[service] != want {

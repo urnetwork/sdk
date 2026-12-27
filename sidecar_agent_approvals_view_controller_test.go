@@ -24,6 +24,14 @@ type testAgentApprovalsSource struct {
 	decideDelay time.Duration
 	readDelay   time.Duration
 	changed     func()
+	// see sidecarAgentApprovalsUnreadSource
+	unread bool
+}
+
+func (self *testAgentApprovalsSource) requestsUnread() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.unread
 }
 
 func (self *testAgentApprovalsSource) set(change func(source *testAgentApprovalsSource)) {
@@ -266,6 +274,76 @@ func TestSidecarAgentApprovalsRefusedSaysWhy(t *testing.T) {
 		screen.Decide("a", version, "approve")
 		if a := screen.shows(`approve a "a", read`, "a refused").Approvals.Get(0); a.OutcomeText != "" || a.OutcomeSupportText != "why" || !a.Detail.CanApprove {
 			t.Fatalf("it is %+v", *a)
+		}
+	})
+}
+
+// An answer that has not gone out keeps its request in the list, which says so and takes no other, whether it was given on
+// this page or elsewhere on this device. It leaves once the answer went.
+func TestSidecarAgentApprovalsAnUnsentAnswerStays(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		unsent := func(key string, atMillis int64) *sidecarAgentApprovalCard {
+			card := testAgentApprovalCard(key, "one", atMillis, key)
+			card.detail.showUnsent(true)
+			card.row.CanDecide = false
+			return card
+		}
+		a, b := testAgentApprovalCard("a", "one", 1000, "a"), testAgentApprovalCard("b", "one", 2000, "b")
+		screen := openTestAgentApprovals(t, ownerCtx, a, b)
+		version := screen.shows("read", "b, a").Approvals.Get(1).Version
+		screen.source.set(func(source *testAgentApprovalsSource) {
+			source.cards = []*sidecarAgentApprovalCard{unsent("a", 1000), b}
+		})
+		screen.Decide("a", version, "approve")
+		snapshot := screen.shows(`approve a "a", read`, "b, a unsent")
+		shown := snapshot.Approvals.Get(1)
+		if !shown.Detail.AnswerUnsent || shown.Detail.CanApprove || shown.Detail.CanDeny || snapshot.DecidableCount != 1 {
+			t.Fatalf("it is %+v", *shown)
+		}
+		screen.Decide("a", shown.Version, "deny")
+		screen.shows("", "b, a unsent")
+
+		// b was answered elsewhere on this device: it is the same request, not one that changed
+		screen.source.set(func(source *testAgentApprovalsSource) {
+			source.cards = []*sidecarAgentApprovalCard{unsent("a", 1000), unsent("b", 2000)}
+		})
+		screen.source.tell()
+		if snapshot = screen.shows("read", "b unsent, a unsent"); snapshot.DecidableCount != 0 {
+			t.Fatalf("%d can be decided", snapshot.DecidableCount)
+		}
+		screen.source.set(func(source *testAgentApprovalsSource) { source.cards = []*sidecarAgentApprovalCard{unsent("a", 1000)} })
+		screen.source.tell()
+		screen.shows("read", "a unsent")
+		screen.source.set(func(source *testAgentApprovalsSource) { source.cards = nil })
+		screen.source.tell()
+		screen.shows("read", "")
+	})
+}
+
+// Requests that were not all read are said to be still reading, beside those that are known, until they were.
+func TestSidecarAgentApprovalsUnreadRequestsAreSaid(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		screen := openTestAgentApprovals(t, ownerCtx, testAgentApprovalCard("a", "one", 1000, "a"))
+		if snapshot := screen.shows("read", "a"); snapshot.RequestsUnread {
+			t.Fatal("all were read")
+		}
+		screen.source.set(func(source *testAgentApprovalsSource) { source.unread = true })
+		screen.source.tell()
+		if snapshot := screen.shows("read", "a"); !snapshot.RequestsUnread || snapshot.Read.State != SidecarReadContent {
+			t.Fatalf("it is %+v", *snapshot)
+		}
+		// a read that brings none at all keeps what is known, and still says so
+		screen.source.set(func(source *testAgentApprovalsSource) {
+			source.readErr = errors.New("synthetic: the requests weren't read")
+		})
+		screen.source.tell()
+		if snapshot := screen.shows("read", "a"); !snapshot.RequestsUnread {
+			t.Fatalf("it is %+v", *snapshot)
+		}
+		screen.source.set(func(source *testAgentApprovalsSource) { source.unread, source.readErr = false, nil })
+		screen.source.tell()
+		if snapshot := screen.shows("read", "a"); snapshot.RequestsUnread {
+			t.Fatal("all were read again")
 		}
 	})
 }

@@ -384,12 +384,15 @@ func (self *SidecarPrograms) runWithDeadline(programId, inputsJson string, deadl
 		}
 		var result json.RawMessage
 		params := &sidecarControlProgramRunParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Inputs: inputs, Deadline: deadline, Enclave: enclave}
-		if err := remote.call(self.ctx(), sidecarControlMethodProgramRun, params, true, &result); err != nil {
+		// the daemon may wait for a key's log as it reads the program and then starts the run without the app, so the call is
+		// not given up meanwhile: the person would start a second run (sidecar_config_save.go)
+		if err := sidecarConfigSaveApart(self.ctx(), remote, sidecarControlMethodProgramRun, params, &result); err != nil {
 			return "", err
 		}
 		if enclave != "" {
 			var started sidecar.ProgramRunResult
-			if json.Unmarshal(result, &started) != nil || started.Program != id || started.Run == (sidecar.Id{}) || started.Agent == (sidecar.Id{}) {
+			// an installed template's run names its schedule, since its checks come before any agent
+			if json.Unmarshal(result, &started) != nil || started.Program != id || started.Run == (sidecar.Id{}) || started.Agent == (sidecar.Id{}) && started.Schedule == nil {
 				return "", errSidecarProgramsRequest
 			}
 		}

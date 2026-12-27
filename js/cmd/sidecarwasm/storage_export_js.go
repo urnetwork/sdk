@@ -57,6 +57,9 @@ const (
 	pageStorageExportCodeCleared = "cleared"
 )
 
+// Another export of this browser's has the directory for the parts.
+var errPageExportRunning = errors.New("an export runs in this browser already")
+
 // The limits of an export from the browser.
 type pageStorageExportSettings struct {
 	// The largest part, one larger file aside: 256 MB, as the page writes it, under D-SDK-36's 256 MiB. Must be
@@ -122,6 +125,9 @@ type pageStorageExports struct {
 	current func(ctx context.Context) (pageRunIdentity, bool)
 	// the directory the parts are made in
 	openStaging func() (*opfsRoot, error)
+	// held by whichever export has that directory, one into a folder or as parts of the storage screen's
+	// (storage_acts_js.go) too
+	roomLock *sync.Mutex
 	// the core's export into a folder
 	export func(ctx context.Context, folder sidecar.StorageFolder, progress func(sidecar.StorageExportProgress)) (*sidecar.StorageExportResult, error)
 
@@ -151,7 +157,8 @@ func startPageStorageExports(network *pageNetwork) (pageComponent, error) {
 			}
 			return root.(*opfsRoot), nil
 		},
-		export: network.local.StorageExport,
+		roomLock: &network.exportRoomLock,
+		export:   network.local.StorageExport,
 	}, nil
 }
 
@@ -215,7 +222,8 @@ func pageStorageExportCode(err error) string {
 	switch {
 	case err == nil:
 		return ""
-	case errors.Is(err, errPageView), errors.Is(err, sidecar.ErrStorageExportIncomplete), errors.Is(err, sidecar.ErrStorageUnsupported):
+	case errors.Is(err, errPageView), errors.Is(err, errPageExportRunning), errors.Is(err, sidecar.ErrStorageExportIncomplete),
+		errors.Is(err, sidecar.ErrStorageUnsupported):
 		return sidecarworker.CodeUnavailable
 	case errors.Is(err, context.Canceled):
 		return sidecarworker.CodeCancelled
@@ -280,11 +288,15 @@ func (self *pageStorageExports) end(run *pageStorageExportRun) {
 
 // Begins an export for identity, in a directory cleared of what an earlier one left.
 func (self *pageStorageExports) start(identity pageRunIdentity) (*pageStorageExportRun, error) {
-	staging, err := self.openStaging()
-	if err != nil {
-		return nil, err
+	if !self.roomLock.TryLock() {
+		return nil, errPageExportRunning
 	}
-	if err := clearPageStorageExportParts(staging); err != nil {
+	staging, err := self.openStaging()
+	if err == nil {
+		err = clearPageStorageExportParts(staging)
+	}
+	if err != nil {
+		self.roomLock.Unlock()
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(self.ctx)
@@ -300,6 +312,7 @@ func (self *pageStorageExports) start(identity pageRunIdentity) (*pageStorageExp
 	folder := &pageStorageExportFolder{staging: staging, partByteCount: self.settings.PartByteCount, handOver: run.handOver}
 	go func() {
 		defer close(run.done)
+		defer self.roomLock.Unlock()
 		_, err := self.export(ctx, folder, run.progressed)
 		if err == nil {
 			err = folder.finish()
@@ -316,30 +329,7 @@ func (self *pageStorageExports) start(identity pageRunIdentity) (*pageStorageExp
 
 // Removes every file of a directory of parts.
 func clearPageStorageExportParts(staging *opfsRoot) error {
-	names := []string{}
-	directory, err := staging.OpenDirectory(".")
-	if err != nil {
-		return err
-	}
-	defer directory.Close()
-	for {
-		entries, err := directory.Next(256)
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		for _, entry := range entries {
-			names = append(names, entry.Name)
-		}
-	}
-	for _, name := range names {
-		if err := staging.Remove(name); err != nil {
-			return err
-		}
-	}
-	return nil
+	return clearPageStaging(staging, defaultPageStorageFolderSettings().ListPageCount)
 }
 
 // One export under way.

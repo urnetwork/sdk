@@ -6,12 +6,15 @@ package sdk
 // holds the storage (owner decision 1322), over the core's own runner
 // (storage_move_run.go), which goes on by itself while the app is open: an app's, and
 // ur.io's page program that has the storage service in it (the core's
-// sidecar_page_whole_leg.go).
+// sidecar_page_whole_leg.go). An app's every other migration is here too, which the
+// core's jobs run (storage_migrate_jobs.go).
 
 import (
 	"context"
 	"errors"
 	"math"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -24,6 +27,8 @@ type sidecarStorageMoveRunner struct {
 	beginWork func() (func(), bool)
 	// the presence key of the app or the page, which a move's signed acts ask where the network's log does, nil for none
 	check sidecar.SidecarPresenceCheck
+	// the other migrations' acts, each a job that ends with the Sidecar; nil for ur.io's page, which drives none
+	jobs *sidecar.StorageMigrationJobs
 }
 
 // The Sidecar has no core and no daemon, or it closed.
@@ -62,7 +67,7 @@ func sidecarStorageLocalErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, sidecar.ErrStorageChoice) {
+	if errors.Is(err, sidecar.ErrStorageChoice) || errors.Is(err, sidecar.ErrStorageMigrateParams) {
 		return &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: err.Error()}
 	}
 	if refusal := sidecar.StorageActRefusal(err); refusal != nil {
@@ -89,45 +94,120 @@ type sidecarStorageMigrateArgs struct {
 	hosted  bool
 	clashId *Id
 	choice  string
+	// the answer to a clash's review, in place of a choice, and the items it signs
+	approve  bool
+	approved []string
 }
 
-// The local backend's acts, until the job layer links into app hosts (the file's comment).
-const sidecarStorageMigrationActsNotBuilt = "moving a store from this app is not built yet: move it from ur daemon"
+// An act before this app's sidecar is enrolled and unlocked, or as it closes, and on ur.io's page any but a move's.
+const sidecarStorageMigrationNotOpen = "this device has no open store to move from"
 
-// See sidecarStorageBackend: the core's own records.
-func (self *sidecarStorageMoveRunner) migrations(ctx context.Context) ([]*SidecarMigration, error) {
+// The core's own records, and those of the store's holder. ErrSidecarNoIdentity before enrollment, or while the store is
+// locked.
+func (self *sidecarStorageMoveRunner) jobStates(ctx context.Context) ([]*sidecar.StorageMigrationJobState, error) {
+	if self.jobs != nil {
+		list, err := self.jobs.List(ctx, self.local)
+		if err != nil {
+			return nil, err
+		}
+		return list.Migrations, nil
+	}
 	engine := self.local.StorageMigrations()
 	if engine == nil {
-		// before enrollment, or while the store is locked: no record to read
-		return []*SidecarMigration{}, nil
+		return nil, sidecar.ErrSidecarNoIdentity
 	}
 	records, err := engine.List()
 	if err != nil {
+		return nil, err
+	}
+	states := make([]*sidecar.StorageMigrationJobState, 0, len(records))
+	for _, record := range records {
+		states = append(states, &sidecar.StorageMigrationJobState{Migration: record})
+	}
+	return states, nil
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageMoveRunner) migrations(ctx context.Context) ([]*SidecarMigration, error) {
+	states, err := self.jobStates(ctx)
+	if errors.Is(err, sidecar.ErrSidecarNoIdentity) {
+		// no record to read
+		return []*SidecarMigration{}, nil
+	}
+	if err != nil {
 		return nil, sidecarStorageLocalErr(err)
 	}
-	migrations := make([]*SidecarMigration, 0, len(records))
-	for _, record := range records {
-		if record.Stage != "" {
+	migrations := make([]*SidecarMigration, 0, len(states))
+	for _, state := range states {
+		if state.HolderId == nil && state.Migration.Stage != "" {
 			// the app's own runner drives it
-			migrations = append(migrations, self.moveOfCore(ctx, record))
+			migrations = append(migrations, self.moveOfCore(ctx, state.Migration))
 			continue
 		}
-		// no act of this app drives it yet (the file's comment)
-		migrations = append(migrations, sidecarStorageMigrationOfCore(record, false))
+		migration := sidecarStorageMigrationOfJob(state)
+		migration.Driver = self.jobs != nil
+		migrations = append(migrations, migration)
 	}
 	if elsewhere := self.moveElsewhere(ctx); elsewhere != nil {
+		// its holder's own word of it may be listed too: what our servers have of it is what this device follows
+		migrations = slices.DeleteFunc(migrations, func(migration *SidecarMigration) bool {
+			return migration.HeldElsewhere && migration.MigrationId != nil && elsewhere.MigrationId != nil && migration.MigrationId.id == elsewhere.MigrationId.id
+		})
 		migrations = append(migrations, elsewhere)
 	}
 	return migrations, nil
 }
 
-// See sidecarStorageBackend: a move to a plan's hosted storage is the core's own runner's, and no other is built in an app
-// host (the file's comment).
+// One of the core's migrations as this app drives it.
+func sidecarStorageMigrationOfJob(state *sidecar.StorageMigrationJobState) *SidecarMigration {
+	migration := sidecarStorageMigrationOfCore(state.Migration, true)
+	migration.Running = state.Running
+	migration.HeldElsewhere = state.HolderId != nil
+	if migration.Message == "" {
+		migration.Message = state.JobError
+	}
+	return migration
+}
+
+// An act's answer: the migration after it, or its refusal.
+func sidecarStorageMigrationAnswer(state *sidecar.StorageMigrationJobState, err error) (*SidecarMigration, error) {
+	if !sidecar.EvsForkFound(err) && (errors.Is(err, sidecar.ErrSidecarNoIdentity) || errors.Is(err, sidecar.ErrStorageStoreUnreachable)) {
+		// a store found with two histories is told as that, also where the other store is out of reach beside it
+		return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationNotOpen}
+	}
+	if err != nil {
+		return nil, sidecarStorageLocalErr(err)
+	}
+	return sidecarStorageMigrationOfJob(state), nil
+}
+
+// One act of the core's jobs.
+func (self *sidecarStorageMoveRunner) jobAct(act func(jobs *sidecar.StorageMigrationJobs) (*sidecar.StorageMigrationJobState, error)) (*SidecarMigration, error) {
+	if self.jobs == nil {
+		return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationNotOpen}
+	}
+	return sidecarStorageMigrationAnswer(act(self.jobs))
+}
+
+// See sidecarStorageBackend: the person's act in the app. A move to a plan's hosted storage is the core's own runner's,
+// and every other migration the core's jobs'.
 func (self *sidecarStorageMoveRunner) migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {
 	if args.clashId == nil && self.holdsMove(args.migrationId) {
 		return self.startMove(ctx, args)
 	}
-	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
+	params := &sidecar.StorageMigrateParams{
+		MigrationId: sidecarCoreIdOf(args.migrationId), ClashId: sidecarCoreIdOf(args.clashId),
+		Choice: sidecar.SidecarMigrationResolution(args.choice), Approve: args.approve, Approved: args.approved,
+	}
+	switch {
+	case args.destinationId != nil:
+		params.Destination = args.destinationId.String()
+	case args.hosted:
+		params.Destination = sidecar.StorageDestinationHosted
+	}
+	return self.jobAct(func(jobs *sidecar.StorageMigrationJobs) (*sidecar.StorageMigrationJobState, error) {
+		return jobs.Migrate(ctx, self.local, params, sidecar.SidecarActConfirmed)
+	})
 }
 
 // See sidecarStorageBackend: as migrate.
@@ -137,7 +217,9 @@ func (self *sidecarStorageMoveRunner) pause(ctx context.Context, migrationId *Id
 			return moves.Pause(sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed)
 		})
 	}
-	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
+	return self.jobAct(func(jobs *sidecar.StorageMigrationJobs) (*sidecar.StorageMigrationJobState, error) {
+		return jobs.Pause(ctx, self.local, sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed)
+	})
 }
 
 // See sidecarStorageBackend: as migrate.
@@ -147,7 +229,9 @@ func (self *sidecarStorageMoveRunner) resume(ctx context.Context, migrationId *I
 			return moves.Resume(sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed)
 		})
 	}
-	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
+	return self.jobAct(func(jobs *sidecar.StorageMigrationJobs) (*sidecar.StorageMigrationJobState, error) {
+		return jobs.Resume(ctx, self.local, sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed)
+	})
 }
 
 // Whether migrationId is a move of the core's runner, or what was offered of one.
@@ -305,6 +389,7 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 		EstimateMillis: record.Estimate.Milliseconds(),
 		NeedsReview:    record.NeedsReview,
 		Reviewed:       record.Reviewed,
+		Notice:         strings.Join(sidecar.StoreRemovalNotice(record), "\n"),
 		Readmit:        NewSidecarDeviceList(),
 		Message:        record.Error,
 	}
@@ -332,7 +417,7 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 		}
 		row := &SidecarMigrationRepo{
 			RepoId: sidecarIdOfValue(repo.RepoId), Name: repo.Name, ObjectCount: repo.ObjectCount, ByteCount: repo.ByteCount,
-			Vault: repo.Vault, Admin: repo.Admin, AdminDeviceId: sidecarIdOf(repo.AdminDeviceId), Step: string(repo.Step),
+			Vault: repo.Vault, Admin: repo.Movable(), AdminDeviceId: sidecarIdOf(repo.AdminDeviceId), JoinsAdmins: repo.JoinsAdmins(), Step: string(repo.Step),
 			Finished: repo.Finished(), ClashId: sidecarIdOf(repo.ClashId), Message: repo.Error, WholeArrival: repo.WholeArrival && !repo.Finished(),
 		}
 		if repo.Kind != 0 {
@@ -349,18 +434,18 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 		}
 		row := &SidecarMigrationClash{
 			ClashId: sidecarIdOfValue(clash.RepoId), Detected: clash.ClashId != nil, Reason: clash.Reason, RepoId: sidecarIdOfValue(clash.RepoId),
-			WithRepoId: sidecarIdOf(clash.WithRepoId), Name: clash.Name, Choices: NewStringList(),
-			KeepBothName: clash.KeepBothName, Choice: string(clash.Choice), Order: int32(min(max(clash.Order, 0), math.MaxInt32)),
+			WithRepoId: sidecarIdOf(clash.WithRepoId), Name: clash.Name, Choices: NewStringList(), ReviewItems: NewSidecarMigrationReviewItemList(),
+			KeepBothName: clash.KeepBothName, KeepBothHeld: clash.KeepBothHeld, Choice: string(clash.Choice), Order: int32(min(max(clash.Order, 0), math.MaxInt32)),
 			Review: clash.Review, Open: clash.Open(), Message: clash.Error,
 		}
 		if clash.ClashId != nil {
 			row.ClashId = sidecarIdOf(clash.ClashId)
-			for _, choice := range clash.Choices {
-				row.Choices.Add(string(choice))
+			for _, item := range clash.ReviewItems {
+				row.ReviewItems.Add(&SidecarMigrationReviewItem{ItemId: item.Id, Kind: item.Kind, Label: item.Label})
 			}
-		} else {
-			row.Choices.Add(SidecarMigrationRetry)
-			row.Choices.Add(SidecarMigrationSkip)
+		}
+		for _, choice := range clash.Answers() {
+			row.Choices.Add(string(choice))
 		}
 		if clash.Kind != 0 {
 			row.Kind = clash.Kind.String()

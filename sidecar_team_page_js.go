@@ -118,6 +118,16 @@ func (self *sidecarTeamPageCore) networkId() (connect.Id, bool) {
 	return credentialNetworkId(self.api.networkCredential())
 }
 
+// See sidecarTeamKeyCore: a page has no config to file a name in.
+func (self *sidecarTeamPageCore) authKeyNameRefusal(ctx context.Context) error {
+	return errSidecarTeamAuthKeyNames
+}
+
+// See sidecarTeamKeyCore: a page has no key to sign a Delegation with.
+func (self *sidecarTeamPageCore) preApprovalRefusal(tagIds []sidecarTeamId) error {
+	return errSidecarTeamPreApproval
+}
+
 // The Team of each Api. Every screen of the page reads the one, until its Api
 // closes.
 var sidecarTeamsOfPage = struct {
@@ -335,7 +345,7 @@ func (self *sidecarTeamCoreSource) planRole(ctx context.Context, asked sidecarTe
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamCoreSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string) (*sidecarTeamSigned, error) {
+func (self *sidecarTeamCoreSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string, losesKeys bool) (*sidecarTeamSigned, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
 

@@ -85,7 +85,8 @@ func (self *sidecarMailOwnerSource) sendMail(ctx context.Context, draft *sidecar
 		if 0 < len(draft.files) {
 			timeout = mail.settings.SendFilesTimeout
 		}
-		callCtx, cancel := context.WithTimeout(ctx, timeout)
+		// the daemon's own bound stands still while the write waits for a key's log, and so does this one
+		callCtx, cancel := sidecar.WithRequestTimeout(ctx, nil, timeout)
 		defer cancel()
 		return mail.backend.send(callCtx, sidecarDraftOf(draft))
 	}()

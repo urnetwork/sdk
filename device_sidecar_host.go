@@ -20,7 +20,8 @@
 //	binding    each role's LinkTargetKey reads a target's current binding through F (ForwardingClient.Binding), which
 //	           the link verifies under the identity key it carries whole, which must hash to the one the rules pin
 //	           (D-TEAM-44), before it trusts the client key it names; an app host's pinned client key needs none
-//	           (device/bridge_link.go)
+//	           (device/bridge_link.go). A binding of another client than the link's has the role's Forwarder read it
+//	           again (targetBinding)
 //	resign     resignShares signs each live window client of a share's links again (Bridge.ResignShares), for when a
 //	           compile brings the share a new BridgeShareSigner (§17.10). The Forwarder carries no share signer yet and
 //	           its signer refuses share links (BRIDGE-M6-04), so nothing calls it and share links fail closed until it
@@ -146,11 +147,20 @@ type deviceForwardLinkClient struct {
 }
 
 var _ connect.UserNatBatchClient = (*deviceForwardLinkClient)(nil)
+var _ sidecardevice.BridgeTcpResetCloser = (*deviceForwardLinkClient)(nil)
 
 func (self *deviceForwardLinkClient) Close() {
 	self.closeOnce.Do(func() {
 		self.cancel()
 		self.RemoteUserNatMultiClient.Close()
+	})
+}
+
+// A revocation's close: the sender's open tcp connections are reset first.
+func (self *deviceForwardLinkClient) CloseWithTcpReset() {
+	self.closeOnce.Do(func() {
+		defer self.cancel()
+		self.RemoteUserNatMultiClient.CloseWithTcpReset()
 	})
 }
 
@@ -333,7 +343,10 @@ func deviceForwardSignWindowDelegation(signer *sidecar.ForwardingSigner, network
 	return signer.SignWindowDelegation(request)
 }
 
-// The role's LinkTargetKey (the file's binding row): the target's current binding through F.
+// The role's LinkTargetKey (the file's binding row): the target's current binding through F. One that names another client
+// than the link's, as of a target that paired again, refuses the build before the link opens any contract, so no bridge
+// tells of it: the role's Forwarder is asked to read the binding again, and the state it then compiles links the target's
+// new client (sidecar's DESIGN-DETAILS 12.2.4). A build that failed waits LinkDownTimeout, and so does the next ask.
 func (self *deviceLocalForwarding) targetBinding(ctx context.Context, targetSidecarId connect.Id, targetClientId connect.Id) ([]byte, error) {
 	self.stateLock.Lock()
 	client := self.client
@@ -341,7 +354,15 @@ func (self *deviceLocalForwarding) targetBinding(ctx context.Context, targetSide
 	if client == nil {
 		return nil, errDeviceForwardLinkNoClient
 	}
-	return client.Binding(ctx, sidecar.Id(targetSidecarId))
+	signedBinding, err := client.Binding(ctx, sidecar.Id(targetSidecarId))
+	if err != nil {
+		return nil, err
+	}
+	if binding, err := sidecar.VerifySidecarIdentityBinding(signedBinding); err == nil &&
+		binding.SidecarId == sidecar.Id(targetSidecarId) && binding.ClientId != sidecar.Id(targetClientId) {
+		self.host.readBindingAgain(self.networkId, targetSidecarId)
+	}
+	return signedBinding, nil
 }
 
 // Signs each live window client of the shares' links again (the file's resign row), through the role's bridge.

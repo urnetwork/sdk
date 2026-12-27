@@ -678,7 +678,9 @@ type ApiError struct {
 	// else empty
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
-	// Account deletion's last_team_owner names the Team to hand over.
+	// Account deletion's last_team_owner names the Team to hand over, and
+	// last_team_idp_owner the Team whose IdP no other Owner has signed in
+	// through, which another Owner alone does not help: show its message alone.
 	TeamNetworkId   string `json:"team_network_id,omitempty"`
 	TeamNetworkName string `json:"team_network_name,omitempty"`
 }

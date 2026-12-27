@@ -78,12 +78,14 @@ func (self *SidecarPrograms) editor(ctx context.Context, programId string, optio
 			Network: sidecarSupportNetwork(remote), Program: id.String(), Goal: options.Goal,
 			AllowHistory: options.AllowHistory, EditorReview: options.EditorReview,
 		}
-		method := sidecarControlMethodProgramEditor
-		if propose {
-			method = sidecarControlMethodProgramPropose
-		}
 		var result json.RawMessage
-		if err := remote.call(ctx, method, params, true, &result); err != nil {
+		if propose {
+			// as long as the model works: one given up would have spent the review and the model's charges
+			err = sidecarCallApart(ctx, remote, sidecarControlMethodProgramPropose, params, true, &result)
+		} else {
+			err = remote.call(ctx, sidecarControlMethodProgramEditor, params, true, &result)
+		}
+		if err != nil {
 			return "", err
 		}
 		return string(result), nil

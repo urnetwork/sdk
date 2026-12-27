@@ -239,9 +239,11 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 	}
 	detail.addPage(sidecarPageApprovalPageOf(request), names, request.Refused != "")
 	detail.showAgent(sidecarApprovalAgentOf(request.TeamAgent))
+	detail.showFiles(sidecarApprovalFilesOf(request.Files))
 	if events := detail.Events.getAll(); detail.Subject == "" && len(events) != 0 {
 		detail.Subject = events[0].Title
 	}
+	detail.showUnsent(request.AnswerUnsent)
 	card.detail = detail
 	return card
 }

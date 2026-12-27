@@ -8,8 +8,9 @@
 //
 //	SetBackupHost(host)   the app's seam, at each start: applied at once with the switch the status names, and again
 //	                      at each change of the switch, the store's mode or the directory
-//	included              the network's store is this phone's own island and its switch is on; a store held
-//	                      elsewhere, a hosted network, or a switch turned off takes the directory out
+//	included              the network's store is this phone's own island, given to another device that has yet to take
+//	                      it or not, and its switch is on; a store held elsewhere, a hosted network, or a switch turned
+//	                      off takes the directory out
 //
 // Only a phone's local backend applies it: a desktop's sidecar, and a remote-mode app's daemon, keep no island in an
 // app's backup. A host that answers other than 0 has not applied it: the state names the backup part unavailable
@@ -66,7 +67,8 @@ func (self *SidecarStorage) applyBackup() {
 	self.stateLock.Lock()
 	host := self.backupHost
 	status := self.state.Status
-	included := status != nil && status.Mode == sidecarStorageModeIsland && status.HolderThis && status.Backup
+	included := status != nil && status.HolderThis && status.Backup &&
+		(status.Mode == sidecarStorageModeIsland || status.Mode == SidecarStorageStoreNetwork)
 	due := host != nil && storeRoot != "" && status != nil &&
 		(!self.backupApplied || self.backupAppliedRoot != storeRoot || self.backupAppliedIncluded != included)
 	self.stateLock.Unlock()

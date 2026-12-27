@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -92,9 +93,101 @@ func TestPagePartsFailClosed(t *testing.T) {
 	refusingConfigure := &pageComponentRegistration{name: "misconfigures", configure: func(settings *sidecar.SidecarSettings) error {
 		return sidecar.ErrSidecarClosed
 	}}
-	if err := configurePageComponents([]*pageComponentRegistration{refusingConfigure}, sidecar.DefaultSidecarSettings()); err == nil {
+	if err := configurePageComponents([]*pageComponentRegistration{refusingConfigure}, sidecar.DefaultSidecarSettings(), false); err == nil {
 		t.Fatal("a part that does not configure let the open go on")
 	}
+}
+
+// A part that panics as it starts reads unavailable, like one that refuses, and one that panics as it closes ends alone:
+// the parts beside it start and close, on a network and on a quick burner.
+func TestPagePartsOutliveAPanic(t *testing.T) {
+	closed := 0
+	starts := func(part pageComponent) func(network *pageNetwork) (pageComponent, error) {
+		return func(network *pageNetwork) (pageComponent, error) {
+			if part == nil {
+				panic(errors.New("a synthetic panic"))
+			}
+			return part, nil
+		}
+	}
+	registrations := []*pageComponentRegistration{}
+	for _, row := range []struct {
+		name string
+		part pageComponent
+	}{{name: "before", part: &testPagePart{closed: &closed}}, {name: "panics"}, {name: "after", part: &testPagePart{closed: &closed}}, {name: "closes badly", part: &testPanickingPagePart{}}} {
+		registrations = append(registrations, &pageComponentRegistration{name: row.name, start: starts(row.part), startBurner: starts(row.part)})
+	}
+	want := []string{pageComponentStateRunning, pageComponentStateUnavailable, pageComponentStateRunning, pageComponentStateRunning}
+	for what, start := range map[string]func(registrations []*pageComponentRegistration, network *pageNetwork) []*pageComponentEntry{
+		"network": startPageComponents, "burner": startPageBurnerComponents,
+	} {
+		closed = 0
+		entries := start(registrations, &pageNetwork{})
+		states := []string{}
+		for _, view := range pageComponentViews(entries) {
+			states = append(states, view.State)
+		}
+		if !slices.Equal(states, want) {
+			t.Fatalf("on a %s the parts are %v", what, states)
+		}
+		closePageComponents(entries)
+		if closed != 2 {
+			t.Fatalf("on a %s closing closed %d parts of the two beside the one that panics", what, closed)
+		}
+	}
+}
+
+// A part whose own work panics after its start ends that work alone: the program goes on, and the part still closes. Each
+// part's work runs at the first yield, so what it reads is taken away before it reads it.
+func TestPagePartsOutliveAPanicInTheirWork(t *testing.T) {
+	testFakeOpfs(t)
+	worker := testPageWorker(t)
+	testOpenNetwork(t, worker, sidecar.NewId())
+	for _, part := range []struct {
+		name  string
+		start func(network *pageNetwork) (pageComponent, error)
+		done  func(component pageComponent) <-chan struct{}
+	}{
+		{name: "approvals", start: startPageApprovals, done: func(component pageComponent) <-chan struct{} { return component.(*pageApprovals).done }},
+		{name: "sockets", start: startPageSockets, done: func(component pageComponent) <-chan struct{} { return component.(*pageSockets).done }},
+	} {
+		network := &pageNetwork{networkId: sidecar.NewId(), ctx: t.Context(), local: worker.current().local, memberDevice: true}
+		component, err := part.start(network)
+		if err != nil {
+			t.Fatalf("%s: %v", part.name, err)
+		}
+		network.local = nil
+		// before the close, whose cancel ends work that never began
+		<-part.done(component)
+		component.Close()
+	}
+
+	network := &pageNetwork{networkId: sidecar.NewId(), ctx: t.Context(), local: worker.current().local, memberDevice: true}
+	component, err := startPageStorageActs(network)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged := false
+	component.(*pageStorageActs).staging = func() (*opfsRoot, error) {
+		staged = true
+		panic(errors.New("a synthetic panic"))
+	}
+	for step := 0; !staged; step += 1 {
+		if step == 1000 {
+			t.Fatal("the storage acts never looked for what a killed export staged")
+		}
+		if err := yieldToEventLoop(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	component.Close()
+}
+
+// A part that panics as it closes.
+type testPanickingPagePart struct{}
+
+func (self *testPanickingPagePart) Close() {
+	panic(errors.New("a synthetic panic"))
 }
 
 // A part that counts its close.

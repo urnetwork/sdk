@@ -110,6 +110,7 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarCompute", "Reserve", "(enclave string, on bool) (string, error)", "tier-sdk-cli-upsell"},
 	{"SidecarCompute", "Request", "(action string) error", "tier-sdk-cli-upsell"},
 	{"SidecarCompute", "Upsell", "(action string) (string, error)", "tier-sdk-cli-upsell"},
+	{"SidecarCompute", "ChargeMismatches", "() (string, error)", "INFER-M12-06"},
 	{"SidecarCompute", "Charges", "(json string) (string, error)", "BAL-M12-19"},
 	// a url, as text
 	{"SidecarCompute", "Checkout", "(pack string) (string, error)", "BAL-M12-19"},
@@ -179,8 +180,11 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarConnections", "Connect", "(json string, listener listener) error", "CONN-M13-10"},
 	{"SidecarConnections", "AddFeature", "(label string, feature string, listener listener) error", "CONN-M13-10"},
 	{"SidecarConnections", "Disconnect", "(label string) error", "CONN-M13-10"},
+	{"SidecarConnections", "LeavePlan", "() (string, error)", "MODEL-7"},
+	{"SidecarConnections", "Leave", "(planJson string, anyway bool) (string, error)", "MODEL-7"},
 	{"SidecarConnections", "Answer", "(requestId string, json string) error", "CONN-M13-10"},
 	{"SidecarConnections", "UseHere", "(label string, listener listener) error", "CONN-M13-10"},
+	{"SidecarConnections", "Replace", "(label string, listener listener) error", "CONN-M13-10"},
 	{"Sidecar", "SetConnectHost", "(host SidecarConnectHost)", "CSURF-M11-01"},
 	{"SidecarConnectHost", "Open", "(json string) (string, error)", "CSURF-M11-01"},
 	{"SidecarConnectHost", "Authorize", "(json string) (string, error)", "CSURF-M11-01"},
@@ -233,7 +237,7 @@ var sdkComputeMethodUnbuilt = []string{
 	"SidecarCalendar.Connect", "SidecarCalendar.List", "SidecarCalendar.Undo",
 	"SidecarConnections.Services", "SidecarConnections.Connect",
 	"SidecarConnections.AddFeature", "SidecarConnections.Disconnect", "SidecarConnections.Answer",
-	"SidecarConnections.UseHere",
+	"SidecarConnections.UseHere", "SidecarConnections.Replace",
 	"SidecarListeners.Map",
 	"SidecarAutoApprovals.Settings", "SidecarAutoApprovals.SetSettings", "SidecarAutoApprovals.Digest",
 }

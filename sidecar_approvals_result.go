@@ -37,6 +37,8 @@ var sidecarApprovalEventKinds = []string{
 var (
 	// The Sidecar closed, or the call's context ended, before an answer.
 	errSidecarApprovalsUnavailable = errors.New("approvals are unavailable: the sidecar closed or the call was cancelled")
+	// The requests could not be read in the call's time, so whether the item still waits is not known.
+	errSidecarApprovalsUnread = errors.New("the requests could not be read yet: nothing was signed, try again")
 	// The call named no item, device, plan or reason it takes.
 	errSidecarApprovalsArgument = errors.New("the call names nothing it can act on")
 	// This Sidecar decided the item, or is deciding it.
@@ -47,6 +49,10 @@ var (
 	errSidecarApprovalDecision = errors.New("the item does not take that decision from this device")
 	// A selection of events outside a calendar write, one naming none, or one past its events (§23.9).
 	errSidecarApprovalEvents = errors.New("a selection names at least one event of a calendar write, by its index")
+	// An approval of a message whose files the app did not all show.
+	errSidecarApprovalFiles = errors.New("show each of the message's files whole before approving it")
+	// A daemon from before approvals.decide.begin hosts several networks, and its approvals.decide names none.
+	errSidecarApprovalDaemonOld = errors.New("the ur daemon hosts several networks and is too old to be told which one this decision is for: nothing was signed, update ur and try again")
 )
 
 var (
@@ -112,7 +118,7 @@ func sidecarApprovalsCodeOf(err error) string {
 		return deviceRefusal.code
 	case errors.As(err, &revokeErr):
 		return revokeErr.Code
-	case errors.Is(err, errSidecarApprovalsUnavailable), errors.Is(err, sidecar.ErrSidecarClosed),
+	case errors.Is(err, errSidecarApprovalsUnavailable), errors.Is(err, errSidecarApprovalsUnread), errors.Is(err, sidecar.ErrSidecarClosed),
 		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, errSidecarRemoteOffline), errors.Is(err, errSidecarRemoteClosed),
 		errors.Is(err, sidecar.ErrSidecarActNoAuthority), errors.Is(err, sidecar.ErrSidecarNoIdentity):
@@ -121,14 +127,16 @@ func sidecarApprovalsCodeOf(err error) string {
 		return SidecarCodeFailedPrecondition
 	case errors.Is(err, errSidecarApprovalsArgument), errors.Is(err, sidecar.ErrSidecarRevokeReason),
 		errors.Is(err, sidecar.ErrSidecarRevokeKey), errors.Is(err, errSidecarApprovalEvents),
-		errors.Is(err, sidecar.ErrApprovalSelected):
+		errors.Is(err, sidecar.ErrApprovalSelected), errors.Is(err, errSidecarApprovalFiles),
+		errors.Is(err, sidecar.ErrConfigClientNameInvalid), errors.Is(err, sidecar.ErrConfigClientNameReserved),
+		errors.Is(err, sidecar.ErrConfigDeviceNameUnknown):
 		return SidecarCodeInvalidArgument
 	case errors.Is(err, sidecar.ErrSidecarActPresence), errors.Is(err, errSidecarPresenceNoSigner),
 		errors.Is(err, errSidecarPresenceRefused), errors.Is(err, errSidecarPresenceEvidence):
 		return SidecarCodeRevokeCancelled
 	case errors.Is(err, sidecar.ErrSidecarActRefused):
 		return SidecarCodeRevokeRefused
-	case errors.Is(err, errSidecarApprovalDecided):
+	case errors.Is(err, errSidecarApprovalDecided), errors.Is(err, sidecar.ErrSidecarApprovalAnswered):
 		return SidecarCodeApprovalDecided
 	case errors.Is(err, errSidecarApprovalUnknown), errors.Is(err, sidecar.ErrSidecarApprovalUnknown),
 		errors.Is(err, sidecar.ErrDirectoryRequestDecided), errors.Is(err, sidecar.ErrSidecarRevokeProposalUnknown):
@@ -142,7 +150,8 @@ func sidecarApprovalsCodeOf(err error) string {
 		return sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalId(err))
 	case errors.Is(err, errSidecarApprovalDecision), errors.Is(err, sidecar.ErrSidecarApprovalDecision),
 		errors.Is(err, sidecar.ErrSidecarApprovalNotEligible), errors.Is(err, sidecar.ErrApprovalOwnRequest),
-		errors.Is(err, sidecar.ErrDirectoryDecideNotEligible), errors.Is(err, sidecar.ErrDirectoryReadOnly):
+		errors.Is(err, sidecar.ErrDirectoryDecideNotEligible), errors.Is(err, sidecar.ErrDirectoryReadOnly),
+		errors.Is(err, sidecar.ErrServiceSettingsSigner):
 		return SidecarCodeApprovalNotEligible
 	case errors.Is(err, sidecar.ErrSidecarApprovalAuthority):
 		return SidecarCodeApprovalAuthority
@@ -172,6 +181,7 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		err  error
 		code string
 	}{
+		{sidecar.ErrSidecarApprovalAnswered, SidecarCodeApprovalDecided},
 		{sidecar.ErrSidecarApprovalUnknown, SidecarCodeApprovalUnknown},
 		{sidecar.ErrApprovalRetired, SidecarCodeApprovalRetired},
 		{sidecar.ErrApprovalNotShown, SidecarCodeApprovalChanged},
@@ -181,9 +191,14 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrSidecarApprovalDecision, SidecarCodeApprovalNotEligible},
 		{sidecar.ErrSidecarApprovalNotEligible, SidecarCodeApprovalNotEligible},
 		{sidecar.ErrSidecarApprovalAuthority, SidecarCodeApprovalAuthority},
+		{sidecar.ErrSidecarAdmissionAdmin, SidecarCodeApprovalAuthority},
 		{sidecar.ErrSidecarActPresence, SidecarCodeRevokeCancelled},
 		{sidecar.ErrSidecarActRefused, SidecarCodeRevokeRefused},
 		{sidecar.ErrSidecarActNoAuthority, SidecarCodeUnavailable},
+		{sidecar.ErrConfigClientNameInvalid, SidecarCodeInvalidArgument},
+		{sidecar.ErrConfigClientNameReserved, SidecarCodeInvalidArgument},
+		{sidecar.ErrConfigDeviceNameUnknown, SidecarCodeInvalidArgument},
+		{sidecar.ErrServiceSettingsSigner, SidecarCodeApprovalNotEligible},
 	}
 	for _, text := range texts {
 		if strings.Contains(message, text.err.Error()) {

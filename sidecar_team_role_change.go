@@ -87,6 +87,13 @@ type SidecarTeamRoleChange struct {
 	ReplacesWaiting bool `json:"replaces_waiting"`
 	// the person can no longer invite, so the invites they sent end
 	EndsInvites bool `json:"ends_invites"`
+	// what may be lost for good with the role, as SidecarTeamRemoval has it: the
+	// person's devices read the admin inbox and the Team's record by it.
+	// SetRoleChangeLosesKeys gives the yes that AsksLoseKeys waits for
+	InboxKeys    *SidecarInboxKeysLossList `json:"inbox_keys"`
+	AsksLoseKeys bool                      `json:"asks_lose_keys"`
+	LosesKeys    bool                      `json:"loses_keys"`
+	CanConfirm   bool                      `json:"can_confirm"`
 
 	// the outcome, a SidecarTeamSignature* value, and when a proposed change ends by
 	// itself
@@ -113,6 +120,7 @@ type sidecarTeamRolePlan struct {
 	neededAfter      int64
 	replaces         bool
 	devices          []sidecarTeamRoleDevice
+	losses           sidecarInboxKeysLosses
 }
 
 type sidecarTeamRoleDevice struct {
@@ -138,21 +146,29 @@ type sidecarTeamRoleAsked struct {
 // The writes of a person's role. Safe for concurrent use.
 type sidecarTeamRoleSource interface {
 	planRole(ctx context.Context, asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error)
-	// signs the plan that digest names, and nothing else
-	changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string) (*sidecarTeamSigned, error)
+	// signs the plan that digest names, and nothing else; losesKeys is the person's yes
+	// to the keys that it loses
+	changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string, losesKeys bool) (*sidecarTeamSigned, error)
 	// whether the Team has a single Owner
 	oneOwner(ctx context.Context) (bool, error)
 }
 
 // A change in the state. Immutable.
 type sidecarTeamRoleChange struct {
-	id     int64
-	asked  sidecarTeamRoleAsked
-	from   string
-	step   string
-	plan   *sidecarTeamRolePlan
-	signed *sidecarTeamSigned
-	err    *sidecarTeamError
+	id    int64
+	asked sidecarTeamRoleAsked
+	from  string
+	step  string
+	plan  *sidecarTeamRolePlan
+	// the person's yes to the keys that the plan loses
+	losesKeys bool
+	signed    *sidecarTeamSigned
+	err       *sidecarTeamError
+}
+
+// See sidecarTeamRemoval.
+func (self *sidecarTeamRoleChange) confirmable() bool {
+	return self.step == SidecarTeamStepConfirm && (self.losesKeys || !self.plan.losses.holds())
 }
 
 // Why the role of the person of row can't be changed here, "" where it can.
@@ -217,20 +233,43 @@ func (self *SidecarTeamPeopleViewController) ChooseRole(id int64, roleId string)
 	})
 }
 
+// The person's yes, or its end, to the keys that the change of id loses for good.
+func (self *SidecarTeamPeopleViewController) SetRoleChangeLosesKeys(id int64, loses bool) {
+	self.do(func() {
+		change := self.current().roleChange
+		if change == nil || change.id != id || change.step != SidecarTeamStepConfirm || !change.plan.losses.holds() || change.losesKeys == loses {
+			return
+		}
+		next := *change
+		next.losesKeys = loses
+		self.setRoleChange(&next)
+	})
+}
+
 // Signs the change that the person read, once. It asks for the person's unlock where
 // the Team's log needs it.
 func (self *SidecarTeamPeopleViewController) ConfirmRoleChange(id int64) {
 	self.do(func() {
 		state := self.current()
 		change := state.roleChange
-		if change == nil || change.id != id || change.step != SidecarTeamStepConfirm || state.notRemovable(change.asked.memberId) != "" {
+		if change == nil || change.id != id || !change.confirmable() || state.notRemovable(change.asked.memberId) != "" {
 			return
 		}
 		sending := *change
 		sending.step = SidecarTeamStepSending
 		self.setRoleChange(&sending)
 		sidecarViewSend(self.sidecarView, &self.roleSends, func(ctx context.Context) (*sidecarTeamSigned, error) {
-			return self.source.changeRole(ctx, sending.asked, sending.plan.digest)
+			if sending.losesKeys {
+				// the digest says nothing of keys, and the yes was to those that were named
+				plan, err := self.source.planRole(ctx, sending.asked)
+				if err != nil {
+					return nil, err
+				}
+				if !plan.losses.within(sending.plan.losses) {
+					return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
+				}
+			}
+			return self.source.changeRole(ctx, sending.asked, sending.plan.digest, sending.losesKeys)
 		}, func(signed *sidecarTeamSigned, err error) {
 			if held := self.current().roleChange; held == nil || held.id != id {
 				// the person signed out meanwhile
@@ -297,6 +336,7 @@ func (self *sidecarTeamRoleChange) snapshot() *SidecarTeamRoleChange {
 	snapshot := &SidecarTeamRoleChange{
 		Id: self.id, MemberId: self.asked.memberId, Email: self.asked.address, StateId: self.step, FromRoleId: self.from, ToRoleId: self.asked.role,
 		Choices: NewStringList(), Devices: &SidecarTeamAccessSubjectList{}, SignatureId: SidecarTeamSignatureNone,
+		InboxKeys: NewSidecarInboxKeysLossList(),
 	}
 	snapshot.Choices.addAll(slices.DeleteFunc(slices.Clone(sidecarTeamRoles), func(role string) bool { return role == self.from })...)
 	if plan := self.plan; plan != nil {
@@ -307,6 +347,8 @@ func (self *sidecarTeamRoleChange) snapshot() *SidecarTeamRoleChange {
 		}
 		snapshot.SignaturesNeeded, snapshot.NeededBefore, snapshot.NeededAfter = plan.signaturesNeeded, plan.neededBefore, plan.neededAfter
 		snapshot.NeedsOwner, snapshot.ReplacesWaiting = plan.needsOwner, plan.replaces
+		snapshot.InboxKeys = plan.losses.list()
+		snapshot.AsksLoseKeys, snapshot.LosesKeys, snapshot.CanConfirm = plan.losses.holds(), self.losesKeys, self.confirmable()
 		snapshot.EndsInvites = sidecarTeamRoleHas(self.from, sidecarTeamActInvite) && !sidecarTeamRoleHas(self.asked.role, sidecarTeamActInvite)
 	}
 	if signed := self.signed; signed != nil {

@@ -168,6 +168,40 @@ func TestSidecarCloudSetupCreateWaitsForApproval(t *testing.T) {
 	testSidecarCloudSetupWait(t, sidecarCloudPendingApproval)
 }
 
+// The name an app's person gave an agents' enclave goes with the create of the plan they confirmed, whatever the app
+// makes of its sheet meanwhile.
+func TestSidecarCloudSetupCreateNamesTheEnclave(t *testing.T) {
+	names := make(chan string, 1)
+	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
+		switch method {
+		case sidecarControlMethodCloudPlan:
+			args := &sidecar.CloudPlanArgs{}
+			if err := json.Unmarshal(params, args); err != nil {
+				return nil, err
+			}
+			return testCloudPlanReply(args), nil
+		case sidecarControlMethodCloudCreate:
+			request := &sidecar.CloudCreateParams{}
+			if err := json.Unmarshal(params, request); err != nil {
+				return nil, err
+			}
+			names <- request.Name
+		}
+		return nil, errors.New("no cloud here")
+	})
+	setup := newSidecarCloudSetup(&sidecarComputeArgs{remote: daemon}, nil)
+	spec := testCloudSpec()
+	spec.Kind, spec.Name = sidecar.CloudKindAgentsEnclave, "build1"
+	plan := testCloudPlan(t, setup, spec)
+	spec.Name, plan.Spec.Name = "build2", "build3"
+	listener := newTestCloudListener()
+	setup.Create(plan.PlanId, listener)
+	if name := <-names; name != "build1" {
+		t.Fatalf("the create named the enclave %q", name)
+	}
+	setup.running.Wait()
+}
+
 // An open admission card keeps the listener attached.
 func TestSidecarCloudSetupCreateWaitsForTheAdmission(t *testing.T) {
 	testSidecarCloudSetupWait(t, sidecarCloudPendingAdmission)
@@ -438,7 +472,7 @@ func TestSidecarCloudSetupRefusalsKeepTheirCodes(t *testing.T) {
 	stackId := sidecar.NewId()
 	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
 		switch method {
-		case sidecarControlMethodCloudStart, sidecarControlMethodCloudStop, sidecarControlMethodCloudResize:
+		case sidecarControlMethodCloudStart, sidecarControlMethodCloudStop, sidecarControlMethodCloudResize, sidecarControlMethodCloudUpdate:
 			return &map[string]bool{"done": true}, nil
 		case sidecarControlMethodCloudDelete:
 			return nil, &sidecar.CloudError{Code: sidecar.CloudCodeHoldsStore, Reason: "the VM's sidecar holds the network's store"}
@@ -460,6 +494,7 @@ func TestSidecarCloudSetupRefusalsKeepTheirCodes(t *testing.T) {
 		sidecarControlMethodCloudStart:  func(callback SidecarResultCallback) { setup.Start(resourceId, callback) },
 		sidecarControlMethodCloudStop:   func(callback SidecarResultCallback) { setup.Stop(resourceId, callback) },
 		sidecarControlMethodCloudResize: func(callback SidecarResultCallback) { setup.Resize(resourceId, "cpu-4", 30<<30, callback) },
+		sidecarControlMethodCloudUpdate: func(callback SidecarResultCallback) { setup.Update(resourceId, callback) },
 	} {
 		if result := testCloudResult(t, act); !result.Ok || result.Code != "" {
 			t.Errorf("%s: %+v", name, result)
@@ -491,7 +526,7 @@ func TestSidecarCloudSetupRefusalsKeepTheirCodes(t *testing.T) {
 	}
 	for method, want := range map[string]bool{
 		sidecarControlMethodCloudStart: true, sidecarControlMethodCloudStop: true, sidecarControlMethodCloudResize: true,
-		sidecarControlMethodCloudDelete: true, sidecarControlMethodCloudStatus: false, sidecarControlMethodCloudClouds: false,
+		sidecarControlMethodCloudUpdate: true, sidecarControlMethodCloudDelete: true, sidecarControlMethodCloudStatus: false, sidecarControlMethodCloudClouds: false,
 	} {
 		if got, ok := confirmed[method]; !ok || got != want {
 			t.Errorf("%s: called %v, confirmed %v", method, ok, got)

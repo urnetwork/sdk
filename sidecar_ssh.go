@@ -7,6 +7,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"time"
 
@@ -30,12 +31,17 @@ type SidecarSshSession struct {
 type sidecarSshControl struct {
 	ctx       context.Context
 	stop      context.CancelFunc
-	local     *sidecar.HarnessRemoteControl
+	local     sidecarSshCore
 	paired    *sidecarPairedRoster
 	channel   sidecarControlChannel
 	lock      sync.Mutex
 	reference string
 	expiry    *time.Timer
+}
+
+// This device's own core, as its *sidecar.HarnessRemoteControl answers a terminal's operations.
+type sidecarSshCore interface {
+	Call(ctx context.Context, p *sidecar.HarnessRemoteParams) (*sidecar.HarnessRemoteReply, error)
 }
 
 // Keep input and polling on one authenticated channel. A private
@@ -118,8 +124,7 @@ func sidecarSshSize(cols, rows int) bool {
 	return cols > 0 && rows > 0 && cols <= 65535 && rows <= 65535
 }
 
-// The preview is a read, even for agent. Its response cannot replace
-// the requested user, host, shell or screen dimensions.
+// A control of its own holding the review of a shell on host, which it stops where the review is refused.
 func previewSidecarSsh(args *sidecarComputeArgs, host, user string, cols, rows int) (*sidecarSshControl, *sidecar.SshReview, error) {
 	if host == "" || !sidecarSshSize(cols, rows) {
 		return nil, nil, sidecar.ErrSshCommandRefused
@@ -128,20 +133,39 @@ func previewSidecarSsh(args *sidecarComputeArgs, host, user string, cols, rows i
 	if err != nil {
 		return nil, nil, err
 	}
-	reply, err := control.call("ssh_preview", "", map[string]any{"host": host, "user": user, "cols": cols, "rows": rows})
-	if err != nil || reply == nil || reply.SshReview == nil {
+	review, err := control.preview(host, user, cols, rows)
+	if err != nil {
 		control.stop()
-		return nil, nil, sidecar.ErrSshCommandRefused
+		return nil, nil, err
+	}
+	return control, review, nil
+}
+
+// The preview is a read, even for agent. Its response cannot replace
+// the requested user, host, shell or screen dimensions.
+func (self *sidecarSshControl) preview(host, user string, cols, rows int) (*sidecar.SshReview, error) {
+	reply, err := self.call("ssh_preview", "", map[string]any{"host": host, "user": user, "cols": cols, "rows": rows})
+	if err != nil || reply == nil || reply.SshReview == nil {
+		return nil, sidecarSshRefusal(self.local != nil, err)
 	}
 	r := reply.SshReview
 	if r.User != user || r.Host != host || r.Command != "" || int(r.Cols) != cols || int(r.Rows) != rows || r.EnclaveId == "" || r.Reference == "" ||
-		r.Incarnation == 0 || r.Fingerprint == "" || r.Network == "" || control.paired != nil && r.Network != control.paired.network {
-		control.stop()
-		return nil, nil, sidecar.ErrSshCommandRefused
+		r.Incarnation == 0 || r.Fingerprint == "" || r.Network == "" || self.paired != nil && r.Network != self.paired.network {
+		return nil, sidecar.ErrSshCommandRefused
 	}
-	control.reference = r.Reference
-	control.expiry = time.AfterFunc(sidecar.DefaultSshSettings().CommandReviewTimeout, control.stop)
-	return control, r, nil
+	self.reference = r.Reference
+	self.expiry = time.AfterFunc(sidecar.DefaultSshSettings().CommandReviewTimeout, self.stop)
+	return r, nil
+}
+
+// What the app shows of a refused review. This device's own core words a
+// refusal for its person, with what they can do about it. Of a paired
+// host's nothing is passed on.
+func sidecarSshRefusal(local bool, err error) error {
+	if local && errors.Is(err, sidecar.ErrSshCommandRefused) {
+		return err
+	}
+	return sidecar.ErrSshCommandRefused
 }
 
 // OpenSsh is deliberately limited to a native agent shell. Even a

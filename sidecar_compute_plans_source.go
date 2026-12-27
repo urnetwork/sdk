@@ -9,6 +9,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 
 	"github.com/urnetwork/sidecar"
@@ -40,6 +41,8 @@ func newSidecarComputePlansCoreSource(owner *Sidecar, api *Api) *sidecarComputeP
 		compute: owner.Compute(), api: api,
 	}
 	if api != nil {
+		// a network that keeps its own log takes the person's own sign-in for what is bought and read there
+		self.compute.SetApi(api)
 		self.added = newSidecarComputePlansApiSource(owner.ctx, api)
 	}
 	return self
@@ -213,21 +216,30 @@ func (self *sidecarComputePlansCoreSource) buyCredits(ctx context.Context, shown
 		return nil, nil, sidecarComputePlansActError(err, false)
 	}
 	var invoice *sidecar.ComputeInvoice
+	// the service's refusal of the device
+	var refused *sidecarComputeRefusal
 	if person != nil {
 		invoice, err = person.Invoice(ctx, credits, method)
 	} else if remote == nil {
 		invoice, err = client.Invoice(ctx, credits, method)
+		if reply := sidecarComputeRefusalOf(err); reply != nil {
+			refused = reply.Refusal
+		}
 	} else {
 		var word string
 		word, err = sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeInvoice, &sidecarControlComputeInvoice{
 			Network: sidecarSupportNetwork(remote), Asset: method, Usd: credits,
 		}, false)
 		if refusal := sidecarComputeRemoteRefusal(word); err == nil && refusal != nil {
-			err = sidecarComputeRefusalErrorOf(refusal)
+			err, refused = sidecarComputeRefusalErrorOf(refusal), refusal
 		}
 		if err == nil {
 			invoice, err = sidecar.ReadComputeInvoice([]byte(word), method, quantity)
 		}
+	}
+	if refused != nil && slices.Contains(computeSignInRefusalCodes, refused.Code) {
+		// it can't tell the person by this device, and may take their own sign-in (SidecarCompute.SetApi)
+		invoice, err = self.compute.invoiceSignedIn(ctx, refused, method, quantity)
 	}
 	if err != nil {
 		return nil, nil, sidecarComputePlansActError(err, true)

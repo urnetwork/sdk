@@ -143,6 +143,8 @@ func sidecarPageAgentApprovalCardOf(request *sidecar.SidecarRequestItem, names m
 		}
 	}
 	detail.addPage(sidecarPageApprovalPageOf(request), names, request.Refused != "")
+	detail.showFiles(sidecarApprovalFilesOf(request.Files))
+	detail.showUnsent(request.AnswerUnsent)
 	// one that this device shows refused has no id
 	detail.Key = detail.KindId + ":" + detail.ApprovalId
 	card.detail = detail

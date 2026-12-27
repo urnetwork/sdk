@@ -211,6 +211,8 @@ type testSupportDaemon struct {
 	sessions  int
 	// support.watch's replies, each one call's
 	updates chan []*sidecar.SupportUpdate
+	// the revision its last support.watch reply named
+	revision uint64
 	// told once each of its own sessions closes
 	sessionClosed chan struct{}
 	// methods answered from a core, as ur daemon's handlers answer them (testSupportLiveMethods), on the call session
@@ -245,7 +247,7 @@ func testSupportLiveAnswer(ctx context.Context, method testSupportLiveMethod, pa
 	return json.Unmarshal(replyJson, result)
 }
 
-// The daemon's support methods over client, each as cli/cmd_support_conversation.go's handler answers it from the same
+// The daemon's support methods over client, each as the core's support_daemon.go handler answers it from the same
 // core calls: the person's send, set, resend and discard, the reads, the person's list with the outbox whole, the
 // passive wake and the state watch's long poll.
 func testSupportLiveMethods(client *sidecar.SupportClient) map[string]testSupportLiveMethod {
@@ -415,7 +417,11 @@ func (self *testSupportDaemonSession) call(ctx context.Context, method string, p
 		for _, update := range updates {
 			lines = append(lines, &sidecarControlSupportWatchLine{Update: update})
 		}
-		replyJson, err := json.Marshal(&sidecarControlSupportWatchReply{Updates: lines})
+		self.daemon.stateLock.Lock()
+		self.daemon.revision += uint64(len(updates))
+		revision := self.daemon.revision
+		self.daemon.stateLock.Unlock()
+		replyJson, err := json.Marshal(&sidecarControlSupportWatchReply{Updates: lines, Revision: revision})
 		if err != nil {
 			return err
 		}
@@ -578,6 +584,13 @@ func TestSidecarSupportRemoteCallsTheDaemonsSupportMethods(t *testing.T) {
 	if setParams := testSupportParamsOf(t, set); set.method != sidecarControlMethodSupportSet || !set.confirmed || setParams.Agents != "off" || setParams.AgentLogs != "on" {
 		t.Fatalf("support.set took %+v confirmed %v", setParams, set.confirmed)
 	}
+	// a switch the app leaves out is not the person's to change here, so the daemon is told nothing of it
+	if err := support.SetSettings(`{"agents":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if setParams := testSupportParamsOf(t, daemon.last(t)); setParams.Agents != "on" || setParams.AgentLogs != "" {
+		t.Fatalf("support.set of one switch took %+v", setParams)
+	}
 
 	logsJson, err := support.Logs(`{"sent":"abcd"}`)
 	if err != nil || !strings.Contains(logsJson, "urnetwork-support-log-bundle-v1") {
@@ -632,7 +645,9 @@ func TestSidecarSupportRemoteListenerWatchesOnItsOwnSession(t *testing.T) {
 		{Product: "urnetwork", Entry: "100171", Seq: 2, Type: "note", Status: "in_progress", Agents: []string{"release-bot"}},
 		{Product: "urnetwork", Entry: "100171", Seq: 3, Type: "status", Status: "fixed", FixedIn: "2026.11.24-1234"},
 	}
-	for range 2 {
+	// the next call's answer proves the call, which names what the one before it reached
+	daemon.updates <- []*sidecar.SupportUpdate{{Product: "urnetwork", Entry: "100171", Seq: 4, Type: "note", Status: "fixed"}}
+	for range 3 {
 		select {
 		case <-listener.heard:
 		case <-time.After(30 * time.Second):
@@ -642,7 +657,7 @@ func TestSidecarSupportRemoteListenerWatchesOnItsOwnSession(t *testing.T) {
 	listener.stateLock.Lock()
 	heard := slices.Clone(listener.updates)
 	listener.stateLock.Unlock()
-	if len(heard) != 2 || !strings.Contains(heard[0], `"seq":2`) || !strings.Contains(heard[1], `"fixed_in":"2026.11.24-1234"`) {
+	if len(heard) != 3 || !strings.Contains(heard[0], `"seq":2`) || !strings.Contains(heard[1], `"fixed_in":"2026.11.24-1234"`) || !strings.Contains(heard[2], `"seq":4`) {
 		t.Fatalf("the listener heard %v", heard)
 	}
 	sub.Close()
@@ -664,56 +679,66 @@ func TestSidecarSupportRemoteListenerWatchesOnItsOwnSession(t *testing.T) {
 			}
 		}
 		if call.method == sidecarControlMethodSupportWatch {
+			// one update between two calls would be lost to a watch that began anew at each
+			if want := []uint64{0, 2, 3}; len(want) <= watches || testSupportParamsOf(t, call).Revision != want[watches] {
+				t.Fatalf("watch %d named revision %d", watches+1, testSupportParamsOf(t, call).Revision)
+			}
 			watches += 1
 		}
 	}
 	daemon.stateLock.Lock()
 	sessions := daemon.sessions
 	daemon.stateLock.Unlock()
-	if watches < 1 || sessions != 2 || calls[0].method != sidecarControlMethodSupportSettings {
+	if watches < 2 || sessions != 2 || calls[0].method != sidecarControlMethodSupportSettings {
 		t.Fatalf("%d watches on %d sessions after %+v", watches, sessions, calls)
 	}
 }
 
-// The control methods and params the remote backend sends and reads are cli's ur support's, read from its source since
-// cli is package main, so a renamed method or field fails here rather than at the daemon, which reads params strictly.
+// The control methods and params the remote backend sends and reads are the daemon's, read from the core's source, so a
+// renamed method or field fails here rather than at the daemon, which reads params strictly.
 func TestSupportControlWireMatchesUr(t *testing.T) {
-	cliDirectory := filepath.Join("..", "sidecar", "cli")
-	cli := testSidecarDeclarations(t, filepath.Join(cliDirectory, "cmd_support_conversation.go"), filepath.Join(cliDirectory, "cmd_support.go"))
+	core := filepath.Join("..", "sidecar")
+	daemon := testSidecarDeclarations(t, filepath.Join(core, "support_daemon.go"), filepath.Join(core, "support_daemon_logs.go"),
+		filepath.Join(core, "cli", "cmd_support_conversation.go"))
 	for own, name := range map[string]string{
-		sidecarControlMethodSupportList:       "urMethodSupportList",
-		sidecarControlMethodSupportShow:       "urMethodSupportShow",
-		sidecarControlMethodSupportSend:       "urMethodSupportSend",
-		sidecarControlMethodSupportDelete:     "urMethodSupportDelete",
-		sidecarControlMethodSupportState:      "urMethodSupportState",
-		sidecarControlMethodSupportSettings:   "urMethodSupportSettings",
-		sidecarControlMethodSupportSet:        "urMethodSupportSet",
-		sidecarControlMethodSupportWatch:      "urMethodSupportWatch",
-		sidecarControlMethodSupportLogs:       "urMethodSupportLogs",
-		sidecarControlMethodSupportWake:       "urMethodSupportWake",
-		sidecarControlMethodSupportStateWatch: "urMethodSupportStateWatch",
-		sidecarControlMethodSupportResend:     "urMethodSupportResend",
-		sidecarControlMethodSupportDiscard:    "urMethodSupportDiscard",
+		sidecarControlMethodSupportList:       "DaemonMethodSupportList",
+		sidecarControlMethodSupportShow:       "DaemonMethodSupportShow",
+		sidecarControlMethodSupportSend:       "DaemonMethodSupportSend",
+		sidecarControlMethodSupportDelete:     "DaemonMethodSupportDelete",
+		sidecarControlMethodSupportState:      "DaemonMethodSupportState",
+		sidecarControlMethodSupportSettings:   "DaemonMethodSupportSettings",
+		sidecarControlMethodSupportSet:        "DaemonMethodSupportSet",
+		sidecarControlMethodSupportWatch:      "DaemonMethodSupportWatch",
+		sidecarControlMethodSupportLogs:       "DaemonMethodSupportLogs",
+		sidecarControlMethodSupportWake:       "DaemonMethodSupportWake",
+		sidecarControlMethodSupportStateWatch: "DaemonMethodSupportStateWatch",
+		sidecarControlMethodSupportResend:     "DaemonMethodSupportResend",
+		sidecarControlMethodSupportDiscard:    "DaemonMethodSupportDiscard",
+
+		sidecarControlMethodSupportAuto:        "DaemonMethodSupportAuto",
+		sidecarControlMethodSupportAutoSet:     "DaemonMethodSupportAutoSet",
+		sidecarControlMethodSupportAutoPreview: "DaemonMethodSupportAutoPreview",
 	} {
-		if !strings.Contains(cli[name], strconv.Quote(own)) {
-			t.Errorf("%s is not %q: %s", name, own, cli[name])
+		if !strings.Contains(daemon[name], strconv.Quote(own)) {
+			t.Errorf("%s is not %q: %s", name, own, daemon[name])
 		}
 	}
 	for declaration, fields := range map[string][]string{
-		"urSupportParams": {`json:"network,omitempty"`, `json:"entry,omitempty"`, `json:"status,omitempty"`, `json:"text,omitempty"`,
+		"DaemonSupportParams": {`json:"network,omitempty"`, `json:"entry,omitempty"`, `json:"status,omitempty"`, `json:"text,omitempty"`,
 			`json:"kind,omitempty"`, `json:"logs,omitempty"`, `json:"files,omitempty"`, `json:"secret_confirmed,omitempty"`,
-			`json:"agents,omitempty"`, `json:"agent_logs,omitempty"`, `json:"revision,omitempty"`, `json:"client_ref,omitempty"`},
-		"urSupportFile":       {`json:"name"`, `json:"data"`},
-		"urSupportLogsParams": {`json:"network,omitempty"`, `json:"sent,omitempty"`, `json:"entry,omitempty"`},
-		"urSupportLogsReply":  {`json:"manifest"`, `json:"document"`},
-		"urSupportListReply":  {`json:"items"`, `json:"outbox,omitempty"`, `[]*sidecar.SupportPageOutbox`},
-		"urSupportWatchReply": {`json:"updates"`},
-		"urSupportWatchLine":  {`json:"update"`},
+			`json:"agents,omitempty"`, `json:"agent_logs,omitempty"`, `json:"revision,omitempty"`, `json:"client_ref,omitempty"`,
+			`json:"code,omitempty"`, `json:"auto,omitempty"`, `json:"agent,omitempty"`, `json:"days,omitempty"`},
+		"DaemonSupportFile":       {`json:"name"`, `json:"data"`},
+		"DaemonSupportLogsParams": {`json:"network,omitempty"`, `json:"sent,omitempty"`, `json:"entry,omitempty"`},
+		"DaemonSupportLogsReply":  {`json:"manifest"`, `json:"document"`},
+		"DaemonSupportListReply":  {`json:"items"`, `json:"outbox,omitempty"`, `[]*SupportPageOutbox`},
+		"DaemonSupportWatchReply": {`json:"updates"`, `json:"revision,omitempty"`},
+		"DaemonSupportWatchLine":  {`json:"update"`},
 		// the send's answer is the core's own type on both sides, which sidecarSupportSendAnswer aliases too
 		"urSupportSendReply": {`= sidecar.SupportSendAnswer`},
 	} {
 		for _, field := range fields {
-			if !strings.Contains(cli[declaration], field) {
+			if !strings.Contains(daemon[declaration], field) {
 				t.Errorf("%s lacks %s", declaration, field)
 			}
 		}
@@ -722,7 +747,7 @@ func TestSupportControlWireMatchesUr(t *testing.T) {
 
 // Every exported signature the file adds is one gomobile binds (sidecar_accessors_compute_test.go's check).
 func TestSupportConversationSignaturesAreGomobileSafe(t *testing.T) {
-	findings := testComputeSignatureFindings(t, []string{"sidecar_support_conversation.go"}, map[string]string{"Sidecar": "struct", "Sub": "interface"})
+	findings := testComputeSignatureFindings(t, []string{"sidecar_support_conversation.go", "sidecar_support_auto.go", "sidecar_approval_files.go"}, map[string]string{"Sidecar": "struct", "Sub": "interface", "Id": "struct"})
 	for _, finding := range findings {
 		t.Error(finding)
 	}
