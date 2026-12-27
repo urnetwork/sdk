@@ -149,6 +149,8 @@ type SidecarMailSentDomain struct {
 	Cap  *SidecarMailSize `json:"cap"`
 	// deferred: when it is tried again, 0 for not known
 	RetryAtMillis int64 `json:"retry_at_millis"`
+	// deferred at a limit of the plan: which, and what helps; nil for any other wait
+	Limit *SidecarLimitText `json:"limit"`
 	// refused: the mail server's code, 0 where it gave none
 	ReplyCode int `json:"reply_code"`
 	// it went where an active URnetwork edge could read it
@@ -265,6 +267,9 @@ type SidecarMailComposeSnapshot struct {
 	// the last Send was refused, for ErrorId
 	Refused bool   `json:"refused"`
 	ErrorId string `json:"error_id"`
+	// Refused: what keeps the network's mail inside, as a new network's first days
+	// do, to be shown in place of ErrorId; nil for none
+	Limit *SidecarLimitText `json:"limit"`
 	// an earlier Send may have sent it all the same
 	MaybeSent bool `json:"maybe_sent"`
 	// SendAgain filled it in, and it surely was not sent since: it could arrive twice,
@@ -1339,7 +1344,7 @@ func (self *SidecarMailComposeViewController) showForm(snapshot *SidecarMailComp
 			snapshot.OnApproval = true
 		case SidecarMailOutboxNotSent:
 			snapshot.Refused = true
-			snapshot.ErrorId = self.send.errorId
+			snapshot.ErrorId, snapshot.Limit = self.send.errorId, self.send.limit
 		}
 	}
 	if !snapshot.Sending {
@@ -1384,6 +1389,7 @@ func (self *sidecarMailSend) sentOf(sender string) *SidecarMailSent {
 		outside[strings.ToLower(outcome.domain)] = true
 		domain := &SidecarMailSentDomain{
 			Domain: outcome.domain, Recipients: NewStringList(), Outcome: outcome.shown(sender), RetryAtMillis: outcome.retryAtMillis,
+			Limit:     outcome.limit,
 			ReplyCode: outcome.replyCode, Readable: outcome.outcome == SidecarMailOutcomeSent && outcome.readable,
 			CanAllow: outcome.allowable,
 		}
