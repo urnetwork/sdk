@@ -766,10 +766,14 @@ func sidecarTeamRemoveRequestOf(requestJson string) (*sidecarTeamRemoveRequest, 
 	return request, nil, nil
 }
 
-// The refusal of a member-device call that failed.
+// The refusal of a member-device call that failed: a want of a paid seat, this device's own or api's, as upgrade with the
+// limit's sentence.
 func (self *SidecarTeam) coreRefusal(err error) *sidecarTeamRefusal {
 	if self.ctx.Err() != nil || errors.Is(err, errSidecarTeamNoCore) {
 		return &sidecarTeamRefusal{Code: sidecarTeamCodeClosed, Message: self.boundedMessage(err.Error())}
+	}
+	if refusal := sidecar.TeamSeatsRefusalOf(err); refusal != nil {
+		return self.seatsRefusal(sidecarTeamRoleSeatsOf(refusal))
 	}
 	return &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: self.boundedMessage(err.Error())}
 }

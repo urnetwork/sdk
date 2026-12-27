@@ -11,21 +11,24 @@
 //	                          inbox and the Team's record where their keys may go with the role, with a notice for the
 //	                          person. Refused in words for the person where no signature here could make it: their own
 //	                          role, the last Owner's, a change to the admin set by no Owner, or another such change still
-//	                          waiting
+//	                          waiting. Refused as upgrade, with limit_key team_seats and the plan, where the role takes a
+//	                          paid seat, the member's took none and the Team has none free, which api is asked for
 //	ChangeRole(json)          the same request, the person having confirmed the plan: signs the AdminSet or MemberAdmit
 //	                          under the app's presence check where the log covers it. change.proposal_id says it waits
 //	                          for the other admins, and change.waits for whom and until when, in words. Refused as
 //	                          inbox_keys, with the plan, while the admin inbox or the Team's record would lose its keys
-//	                          with the role, unless lose_inboxes says the person read that and goes on
+//	                          with the role, unless lose_inboxes says the person read that and goes on, and as upgrade as
+//	                          PlanChangeRole is, whatever lose_inboxes says
 //	MemberProposals()         the open changes to the team's people, a role's or a removal's, for each admin's app: whose
 //	                          role goes from what to what (no new_role for a removal), who signed, how many it takes, when
 //	                          it expires, may_sign, whether this device's person may sign it, and inboxes, the shared
 //	                          inboxes and the Team's record whose keys it may take along as this device sees them, each
-//	                          with a notice
+//	                          with a notice, and seats, with a notice, where it needs a paid seat and none is free
 //	ApproveMemberProposal(json)
 //	                          {"proposal_id", "effect"}, both as MemberProposals answered them, the person having
 //	                          confirmed it: this device's signature of exactly that. Refused where the change would do
-//	                          something else by now, which the app reads again. completes says it was the last one needed
+//	                          something else by now, which the app reads again, and while it needs a paid seat and none is
+//	                          free. completes says it was the last one needed
 //
 // The local core answers what ur daemon's admin.members methods answer (sidecar/cli/cmd_admin_member_role.go), so the
 // two backends read alike.
@@ -85,6 +88,29 @@ type sidecarTeamRolePlan struct {
 	// The admin inbox where its keys may go with the role, and the repos that may lose what was moved into them (inbox
 	// moved), none in most changes: the app shows each one's notice.
 	Inboxes []*sidecarTeamRevokeInbox `json:"inboxes,omitempty"`
+	// What refuses a role that takes a paid seat where the Team has none free, left out of every other plan.
+	Seats *sidecarTeamRoleSeats `json:"seats,omitempty"`
+}
+
+// The Team's paid seats where a change of roles needs more of them than are free (§20.9).
+type sidecarTeamRoleSeats struct {
+	LimitKey string `json:"limit_key"`
+	Limit    int64  `json:"limit"`
+	Used     int64  `json:"used"`
+	// The limit's sentence, for the person.
+	Notice string `json:"notice"`
+}
+
+func sidecarTeamRoleSeatsOf(refusal *sidecar.QuotaRefusal) *sidecarTeamRoleSeats {
+	if refusal == nil {
+		return nil
+	}
+	return &sidecarTeamRoleSeats{LimitKey: refusal.LimitKey, Limit: refusal.Limit, Used: refusal.Used, Notice: sidecar.LimitSentence(refusal)}
+}
+
+// The refusal of a change that needs a seat: a purchase lifts it, as it does a join's.
+func (self *SidecarTeam) seatsRefusal(seats *sidecarTeamRoleSeats) *sidecarTeamRefusal {
+	return &sidecarTeamRefusal{Code: sidecarTeamCodeUpgrade, Message: self.boundedMessage(seats.Notice), LimitKey: seats.LimitKey, Limit: seats.Limit}
 }
 
 // One member's role as a proposal changes it.
@@ -112,7 +138,10 @@ type sidecarTeamProposal struct {
 	// into them (inbox moved), as this device sees them now: the app shows each one's notice before the person signs.
 	// Shown alone, never held.
 	Inboxes []*sidecarTeamRevokeInbox `json:"inboxes,omitempty"`
-	Effect  string                    `json:"effect"`
+	// What refuses a change that needs a paid seat where the Team has none free: the app shows its notice, and an approval
+	// is refused until a seat is bought or freed.
+	Seats  *sidecarTeamRoleSeats `json:"seats,omitempty"`
+	Effect string                `json:"effect"`
 }
 
 type sidecarTeamProposals struct {
@@ -157,7 +186,7 @@ func (self *sidecarTeamLocalCore) planMemberRole(ctx context.Context, memberId s
 	return &sidecarTeamRolePlan{
 		MemberId: newId([16]byte(plan.MemberId)), Role: sidecarTeamRoleWord(plan.Role), NewRole: sidecarTeamRoleWord(plan.NewRole),
 		AdminSet: plan.AdminSet, Signatures: plan.Signatures, AdminCount: plan.AdminCount, AdminThreshold: plan.AdminThreshold,
-		Inboxes: inboxes,
+		Inboxes: inboxes, Seats: sidecarTeamRoleSeatsOf(plan.Seats),
 	}, nil
 }
 
@@ -197,7 +226,7 @@ func sidecarTeamProposalOf(proposal *sidecar.MemberProposal) *sidecarTeamProposa
 		AdminCount: proposal.AdminCount, AdminThreshold: proposal.AdminThreshold,
 		SignedBy: sidecarTeamIdsOf(proposal.SignedBy), Signatures: proposal.Signatures, Windowed: proposal.Windowed,
 		ProposedAt: proposal.ProposedAt, NotAfterMs: proposal.NotAfter.UnixMilli(),
-		MaySign: proposal.MaySign, Presence: proposal.Presence, Effect: proposal.Effect,
+		MaySign: proposal.MaySign, Presence: proposal.Presence, Effect: proposal.Effect, Seats: sidecarTeamRoleSeatsOf(proposal.Seats),
 	}
 	for _, move := range proposal.Moves {
 		bound.Moves = append(bound.Moves, &sidecarTeamRoleMove{
@@ -309,7 +338,8 @@ type sidecarTeamRolePlanAnswer struct {
 	Plan *sidecarTeamRolePlan `json:"plan,omitempty"`
 }
 
-// The role change's plan (the file's comment). Reads only the verified log: nothing is sent.
+// The role change's plan (the file's comment). Reads the verified log, and the Team's paid seats where the role takes one
+// that the member's did not: nothing is changed.
 func (self *SidecarTeam) PlanChangeRole(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request, role, refusal, err := sidecarTeamRoleRequestOf(requestJson)
@@ -326,6 +356,9 @@ func (self *SidecarTeam) PlanChangeRole(requestJson string) (string, error) {
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
 		}
+		if answer.Plan.Seats != nil {
+			return self.answer(answer, self.seatsRefusal(answer.Plan.Seats))
+		}
 		// a plan changes nothing, so it tells no listener
 		answer.Ok = true
 		return sidecarTeamJson(answer)
@@ -338,7 +371,7 @@ type sidecarTeamRoleAnswer struct {
 	MemberId *Id                    `json:"member_id,omitempty"`
 	Role     string                 `json:"role,omitempty"`
 	Change   *sidecarTeamRevocation `json:"change,omitempty"`
-	// What holds the change, beside the code inbox_keys.
+	// What holds the change, beside the codes inbox_keys and upgrade.
 	Plan *sidecarTeamRolePlan `json:"plan,omitempty"`
 }
 
@@ -359,7 +392,13 @@ func (self *SidecarTeam) ChangeRole(requestJson string) (string, error) {
 		defer cancel()
 		if !request.LoseInboxes {
 			// a plan that can't be read holds nothing here, since the signature looks again
-			if plan, err := self.core.planMemberRole(ctx, memberId, role); err == nil && sidecarTeamInboxesHeldBy(plan.Inboxes) != "" {
+			plan, err := self.core.planMemberRole(ctx, memberId, role)
+			switch {
+			case err != nil:
+			case plan.Seats != nil:
+				answer.Plan = plan
+				return self.answer(answer, self.seatsRefusal(plan.Seats))
+			case sidecarTeamInboxesHeldBy(plan.Inboxes) != "":
 				answer.Plan = plan
 				return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeInboxKeys, Message: self.boundedMessage(sidecarTeamInboxesHeldBy(plan.Inboxes))})
 			}
@@ -380,7 +419,8 @@ type sidecarTeamProposalsAnswer struct {
 	Proposals []*sidecarTeamProposal `json:"proposals"`
 }
 
-// The open changes to the team's people (the file's comment). Reads only the verified log.
+// The open changes to the team's people (the file's comment). Reads the verified log, and the Team's paid seats where a
+// change needs one.
 func (self *SidecarTeam) MemberProposals() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		answer := &sidecarTeamProposalsAnswer{Proposals: []*sidecarTeamProposal{}}
