@@ -173,7 +173,7 @@ func (self *testRequestLog) fileVersion(t *testing.T, requester sidecar.Id, memb
 // installed in place of a record.
 func newTestRequestPhone(t *testing.T, signer SidecarPresenceSigner) (*Sidecar, *testApprovalsAuthority, *testRequestLog) {
 	t.Helper()
-	local, authority, _ := newTestApprovalsSidecar(t, signer)
+	local, authority, _ := newTestApprovalsSidecarOf(t, SidecarHostClassIos, signer)
 	log := &testRequestLog{logId: sidecar.NewId()}
 	t.Cleanup(local.Core().InstallApproverLog(log))
 	return local, authority, log

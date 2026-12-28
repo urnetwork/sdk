@@ -231,6 +231,13 @@ func (self *testApprovalsApi) postCount() int {
 // its statements post to. Dials nothing but its test servers.
 func newTestApprovalsSidecar(t *testing.T, signer SidecarPresenceSigner) (*Sidecar, *testApprovalsAuthority, *testApprovalsApi) {
 	t.Helper()
+	return newTestApprovalsSidecarOf(t, SidecarHostClassDesktop, signer)
+}
+
+// newTestApprovalsSidecar on a device of hostClass, since a Mac approves its own requests by its unlock and a phone by
+// its presence key.
+func newTestApprovalsSidecarOf(t *testing.T, hostClass string, signer SidecarPresenceSigner) (*Sidecar, *testApprovalsAuthority, *testApprovalsApi) {
+	t.Helper()
 	world := newTestSidecarWorld(t)
 	childClientId := sidecar.NewId()
 	api := &testApprovalsApi{}
@@ -273,6 +280,7 @@ func newTestApprovalsSidecar(t *testing.T, signer SidecarPresenceSigner) (*Sidec
 	deviceApi.SetByJwt(dpopTestClientToken(t))
 	settings := DefaultSidecarSettings()
 	settings.StateDir = world.stateDir
+	settings.HostClass = hostClass
 	local, err := newTestSidecarLocal(context.Background(), world.space, world.keyStore, signer, settings, &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.ApiUrl = httpServer.URL
