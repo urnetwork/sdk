@@ -327,7 +327,8 @@ func (self *SidecarHarness) openPermitted(state *sidecarManagedHarnesses, view *
 	return view.agent, nil
 }
 
-// Open the selected session and return its verified agent id.
+// Open the selected session and return its verified agent id. An app attached
+// to ur daemon opens a device's with AttachForMember.
 func (self *SidecarHarness) Attach(harness string, sessionId string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		id, err := sidecar.ParseId(sessionId)
