@@ -63,7 +63,7 @@ var sidecarModelGroups = map[string]string{
 	"Your plans":                   SidecarModelGroupPlans,
 	"Your keys":                    SidecarModelGroupKeys,
 	"Providers that see your work": SidecarModelGroupProviders,
-	"Attached sessions":            SidecarModelGroupSessions,
+	"In your harnesses":            SidecarModelGroupSessions,
 	"Unavailable":                  SidecarModelGroupGone,
 }
 
