@@ -3,7 +3,7 @@
 package sdk
 
 // sidecar_browsers_app.go -- a Mac app that holds the logins itself serves the web
-// browsers of its computer itself (the root's mail_browser_app.go): on a Mac with the app
+// browsers of its computer itself (sidecar's nativehost/app.go): on a Mac with the app
 // and no ur, URnetwork's extension reaches the app through the app's own program. It is
 // built wherever the core has the unlock, so that its tests run on every computer.
 
@@ -106,7 +106,7 @@ func (self *SidecarAppHost) ServeBrowsers(folder string) *SidecarResult {
 		return sidecarResultOf("", errors.New("the browsers need a folder that is there"))
 	}
 	go connect.HandleError(func() {
-		if err := browsers.desk.ServeApp(self.ctx, folder); err != nil {
+		if err := nativehost.ServeApp(self.ctx, &nativehost.AppServeArgs{Desk: browsers.desk, Folder: folder}); err != nil {
 			browsers.stateLock.Lock()
 			browsers.serving = false
 			browsers.stateLock.Unlock()
@@ -159,11 +159,11 @@ func RunSidecarNativeHostIn(arguments *StringList, folder string, app SidecarNat
 	if arguments == nil {
 		return 1
 	}
-	args := &sidecar.MailBrowserAppHostArgs{Arguments: arguments.getAll(), Stdin: os.Stdin, Stdout: os.Stdout, Folder: folder}
+	args := &nativehost.AppHostArgs{Arguments: arguments.getAll(), Stdin: os.Stdin, Stdout: os.Stdout, Folder: folder}
 	if app != nil {
 		args.OpenApp = func() error { return sidecarNativeHostOpen(app) }
 	}
-	if err := sidecar.RunMailBrowserAppHost(context.Background(), args); err != nil {
+	if err := nativehost.RunAppHost(context.Background(), args); err != nil {
 		return 1
 	}
 	return 0
