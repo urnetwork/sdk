@@ -417,12 +417,15 @@ func (self *sidecarAppFill) lookNow(ctx context.Context) {
 	switch {
 	case place.gone:
 		// what they saved is put aside for them
-		store.SetOwner("")
-		if !store.HasSaved() {
+		err := store.SetOwner("")
+		if err == nil && !store.HasSaved() {
 			self.host.DeleteSecret(SidecarFillSecretApp)
 			self.host.DeleteSecret(SidecarFillSecretShared)
 		}
 		state = sidecarAppFillState{systemId: state.systemId}
+		if err != nil {
+			state.problemId = SidecarFillProblemFailed
+		}
 		return
 	case place.owner == "":
 		return
