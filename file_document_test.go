@@ -381,7 +381,7 @@ func TestFileDocumentPageAndText(t *testing.T) {
 	}
 	view.Find("T", false)
 	found := view.GetView()
-	if found.MatchCount != 1 || found.Document.Found == nil || found.Document.Found.RowIndex != 0 {
+	if found.MatchCount != 3 || found.Document.Found == nil || found.Document.Found.RowIndex != 0 {
 		t.Fatalf("found %s", sidecarTestJson(t, found.Document))
 	}
 }

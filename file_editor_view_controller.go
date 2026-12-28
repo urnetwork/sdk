@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && (!js || sidecar_page)
 
 // One controller owns one screen and one enrollment. A single worker
 // orders open, draft, save and leave. Fast local edits never wait on I/O.
@@ -602,6 +602,10 @@ func (self *FileEditorViewController) Save(choice string) {
 	if editor.Conflict != nil {
 		switch choice {
 		case "resolve":
+			if editor.document != nil && !editor.document.isText() {
+				// there is no text of both to change by hand
+				return
+			}
 			editor.reset(editor.Conflict.Text)
 			editor.Conflict = nil
 			editor.resolving = true
