@@ -279,10 +279,12 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 		if request.Method != sidecar.DaemonMethodPair {
 			return nil, nil, false
 		}
-		return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no pairing by " + link}, true
+		return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no pairing now"}, true
 	})
-	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); !errors.Is(err, errSidecarRemotePairRefused) {
-		t.Fatalf("a refusal repeating the invite: %v", err)
+	// the daemon was given no invite, so its refusal has none to repeat
+	var refusal *sidecarControlError
+	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); !errors.As(err, &refusal) || refusal.Message != "no pairing now" {
+		t.Fatalf("a refused pairing: %v", err)
 	}
 	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
 		t.Fatalf("a refused pairing lost the invite: %v", err)
