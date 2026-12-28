@@ -164,6 +164,9 @@ type Api struct {
 	// the sign-ups whose answer was lost, kept to resume with their keys
 	// (api_sign_up_resume.go)
 	signUps *apiSignUps
+	// the password of a sign-up that waits for its code
+	// (api_sign_up_password.go)
+	signUpPassword *apiSignUpPassword
 }
 
 // The settings of the api's keyed operations (connect api_idempotency.go), a
@@ -267,6 +270,7 @@ func newApi(
 		clientRegistrations:             newApiClientRegistrations(defaultApiClientRegistrationSettings()),
 		idempotentOperationSettings:     defaultApiIdempotentOperationSettings(),
 		signUps:                         newApiSignUps(DefaultSignUpResumeSettings()),
+		signUpPassword:                  newApiSignUpPassword(defaultApiSignUpPasswordSettings()),
 		balanceNews:                     newApiBalanceNews(),
 	}
 	// both workers read the same immutable schedule
@@ -330,6 +334,10 @@ func (self *Api) SetByJwt(byJwt string) {
 	}
 	self.networkRenewer.credentialChanged()
 	self.networkSessionsChanged(&NetworkSessionsRevision{})
+	if byJwt != "" {
+		// signed in, by whatever way: no sign-up waits for its code
+		self.signUpPassword.drop()
+	}
 }
 
 // clearByJwt clears the credential only when it is still the value owned by
@@ -653,6 +661,7 @@ func (self *Api) setHttpPostStreamRaw(httpPostStreamRaw connect.HttpPostStreamRa
 // Requests cancellation without joining the refresh worker. This remains safe
 // from refresh/logout callbacks, which must not join their own worker.
 func (self *Api) Close() {
+	self.signUpPassword.drop()
 	self.cancel()
 }
 
@@ -905,6 +914,7 @@ type AuthLoginWithPasswordResultNetwork struct {
 func (self *Api) AuthLoginWithPassword(authLoginWithPassword *AuthLoginWithPasswordArgs, callback AuthLoginWithPasswordCallback) {
 	noteCantReachSignIn()
 	authLoginWithPassword = self.authLoginWithPasswordArgsWithMailLocale(authLoginWithPassword)
+	signUpGeneration := self.signUpPassword.begin()
 	runAsyncApiRequest[*AuthLoginWithPasswordResult](callback, func(callback connect.ApiCallback[*AuthLoginWithPasswordResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
@@ -913,7 +923,10 @@ func (self *Api) AuthLoginWithPassword(authLoginWithPassword *AuthLoginWithPassw
 			authLoginWithPassword,
 			self.GetByJwt(),
 			&AuthLoginWithPasswordResult{},
-			callback,
+			connect.NewApiCallback[*AuthLoginWithPasswordResult](func(result *AuthLoginWithPasswordResult, err error) {
+				self.notePasswordSignInAnswer(signUpGeneration, authLoginWithPassword, result, err)
+				callback.Result(result, err)
+			}),
 		)
 	})
 }
@@ -924,7 +937,8 @@ func (self *Api) AuthLoginWithPassword(authLoginWithPassword *AuthLoginWithPassw
 func (self *Api) AuthLoginWithPasswordSyncWithContext(ctx context.Context, args *AuthLoginWithPasswordArgs) (*AuthLoginWithPasswordResult, error) {
 	noteCantReachSignIn()
 	args = self.authLoginWithPasswordArgsWithMailLocale(args)
-	return connect.HttpPostWithRawFunction(
+	signUpGeneration := self.signUpPassword.begin()
+	result, err := connect.HttpPostWithRawFunction(
 		ctx,
 		self.ownSignInHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 		fmt.Sprintf("%s/auth/login-with-password", self.apiUrl),
@@ -933,6 +947,8 @@ func (self *Api) AuthLoginWithPasswordSyncWithContext(ctx context.Context, args 
 		&AuthLoginWithPasswordResult{},
 		connect.NewNoopApiCallback[*AuthLoginWithPasswordResult](),
 	)
+	self.notePasswordSignInAnswer(signUpGeneration, args, result, err)
+	return result, err
 }
 
 type AuthVerifyCallback connect.ApiCallback[*AuthVerifyResult]
@@ -946,11 +962,19 @@ type AuthVerifyArgs struct {
 	// from SetMailLocale.
 	TimeZone string      `json:"time_zone,omitempty"`
 	Locales  *StringList `json:"locales,omitempty"`
+	// Password is the one chosen at the sign-up this code completes. Left
+	// empty, as every app leaves it, the api sends the one of the sign-up or
+	// the password sign-in that asked for this code (api_sign_up_password.go).
+	Password string `json:"password,omitempty"`
 }
 
 type AuthVerifyResult struct {
 	Network *AuthVerifyResultNetwork `json:"network,omitempty"`
 	Error   *ApiError                `json:"error,omitempty"`
+	// PasswordRetired is set when the verification ended the password the
+	// account was signed up with. The app says, once it is signed in, that a
+	// new one has to be set.
+	PasswordRetired bool `json:"password_retired,omitempty"`
 }
 
 type AuthVerifyResultNetwork struct {
@@ -959,7 +983,7 @@ type AuthVerifyResultNetwork struct {
 
 func (self *Api) AuthVerify(authVerify *AuthVerifyArgs, callback AuthVerifyCallback) {
 	noteCantReachSignIn()
-	authVerify = self.authVerifyArgsWithMailLocale(authVerify)
+	authVerify = self.authVerifyArgsWithSignUpPassword(self.authVerifyArgsWithMailLocale(authVerify))
 	runAsyncApiRequest[*AuthVerifyResult](callback, func(callback connect.ApiCallback[*AuthVerifyResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
@@ -968,7 +992,10 @@ func (self *Api) AuthVerify(authVerify *AuthVerifyArgs, callback AuthVerifyCallb
 			authVerify,
 			self.GetByJwt(),
 			&AuthVerifyResult{},
-			callback,
+			connect.NewApiCallback[*AuthVerifyResult](func(result *AuthVerifyResult, err error) {
+				self.noteVerifyAnswer(result, err)
+				callback.Result(result, err)
+			}),
 		)
 	})
 }
@@ -1219,6 +1246,7 @@ type NetworkCreateResultError struct {
 func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback NetworkCreateCallback) {
 	noteCantReachSignIn()
 	networkCreate = networkCreateArgsWithNormalAcquisition(self.networkCreateArgsWithMailLocale(networkCreate))
+	signUpGeneration := self.signUpPassword.begin()
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
 		operation := connect.NewIdempotentOperation(self.idempotentOperationSettings)
 		signUp, requestArgs, storeErr := self.signUps.begin(networkCreate, operation.Key())
@@ -1244,6 +1272,7 @@ func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback Networ
 				if storeErr := self.signUps.end(signUp, err); storeErr != nil {
 					self.logger().Infof("[api]the ended sign-up was not removed from storage: %s\n", storeErr)
 				}
+				self.noteNetworkCreateAnswer(signUpGeneration, networkCreate, result, err)
 				callback.Result(result, err)
 			}),
 		)
