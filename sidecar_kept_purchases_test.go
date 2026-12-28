@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -236,12 +237,14 @@ func TestSidecarComputeTwoWindowsSellOnce(t *testing.T) {
 			store := newTestKeptPurchases(t, "")
 			first := openTestComputePlansOf(ownerCtx, t, buying.distribution, source, store, SidecarComputeGuestNo)
 			second := openTestComputePlansOf(ownerCtx, t, buying.distribution, source, store, SidecarComputeGuestNo)
+			// each looks for what is kept as it starts: both have, before anybody pays
+			synctest.Wait()
 			buying.press(first)
 			buying.opened(first)
 			url := first.vc.GetSnapshot().Purchase.Url
 			buying.press(second)
 			// its own press may ask the service for a page, and finds the first one's payment as it would open that
-			second.settle()
+			synctest.Wait()
 			buying.requireTold(second, "in the second window")
 			connect.AssertEqual(t, second.vc.GetSnapshot().Purchase.Url, url)
 			if buying.inPlace {

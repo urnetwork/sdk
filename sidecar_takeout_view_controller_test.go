@@ -419,9 +419,11 @@ func TestSidecarTakeoutOfAPage(t *testing.T) {
 		screen.source.set(func(source *testTakeoutSource) { source.where = sidecarTakeoutHost{partByteCount: 256, noLogins: true} })
 		screen.Start()
 		screen.Measure()
+		// the count and the folder's room are two reads, and the person picks once the page has read
+		screen.shows("measure")
 		screen.ChoosePlace("picked", "Copies")
 		screen.SetLogins(true)
-		if snapshot := screen.shows("measure, room picked false"); snapshot.CanLogins || snapshot.Logins || snapshot.PlaceName != "Copies" {
+		if snapshot := screen.shows("room picked false"); snapshot.CanLogins || snapshot.Logins || snapshot.PlaceName != "Copies" {
 			t.Fatalf("it is %+v", snapshot)
 		}
 		screen.Begin("")

@@ -7,7 +7,8 @@ package sdk
 // decision 1148), signs its own store's Genesis, keeps its repos in
 // its own container with its own evs and gkm, and reads them back after the app closes, reopens, and finds no api at
 // all. The api is in process and counts what an island must never send it: a config log call, a token exchange, an evs
-// or gkm request. Synthetic values only.
+// or gkm request. A store that knows of no move of its log asks where that is (owner decision 1322), which names nothing
+// of it and is no such call. Synthetic values only.
 
 import (
 	"bytes"
@@ -15,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -59,9 +61,14 @@ func newTestIslandApi(networkId sidecar.Id, childId sidecar.Id, childToken strin
 	}))
 	self.Handler = http.HandlerFunc(func(reply http.ResponseWriter, request *http.Request) {
 		_, pattern := routes.Handler(request)
+		counts := pattern == ""
+		if counts {
+			body, err := io.ReadAll(request.Body)
+			counts = err != nil || !isTestIslandLogQuestion(request, body)
+		}
 		self.stateLock.Lock()
 		offline := self.offline
-		if pattern == "" {
+		if counts {
 			self.others = append(self.others, request.Method+" "+request.URL.Host+request.URL.Path)
 		}
 		self.stateLock.Unlock()
@@ -72,6 +79,22 @@ func newTestIslandApi(networkId sidecar.Id, childId sidecar.Id, childToken strin
 		routes.ServeHTTP(reply, request)
 	})
 	return self
+}
+
+// Whether the request asks where the network's log is and says nothing else: any part of a log, or a move, makes it
+// another.
+func isTestIslandLogQuestion(request *http.Request, body []byte) bool {
+	said := map[string]any{}
+	if request.Method != http.MethodPost || request.URL.Path != "/network/config/adopt" || json.Unmarshal(body, &said) != nil || said["step"] != "state" {
+		return false
+	}
+	delete(said, "step")
+	for _, value := range said {
+		if value != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // The requests that carry a network's content, log or tokens, which an island sends no one.

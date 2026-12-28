@@ -412,8 +412,12 @@ func TestSidecarAppHostOffersTheRealState(t *testing.T) {
 	account := phone.sidecarAppPhone.account(phone.signIn(testAppMemberClaims(testAppMemberId)))
 	phone.host.networkDeleted(account)
 	phone.signOut()
-	if left := phone.sealedFiles(testAppInstance); len(left) != len(kept) {
-		t.Fatalf("%d files of %d", len(left), len(kept))
+	// the open Sidecar may have written more until it closed, as where its account log stands
+	left := phone.sealedFiles(testAppInstance)
+	for name := range kept {
+		if _, ok := left[name]; !ok {
+			t.Errorf("%s is gone", name)
+		}
 	}
 	page := phone.host.OpenDeletedNetworkViewController()
 	defer page.Close()
