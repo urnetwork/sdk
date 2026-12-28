@@ -79,6 +79,8 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 				"sidecar_storage_move_served.go", "sidecar_storage_move_view_controller.go",
 				// the account pages' answer, held to the core's by a test that needs both
 				"sidecar_storage_move_account.go",
+				// the storage's page, whose sentences and buttons are the same for every direction, and what a plan's end says
+				"sidecar_storage_home.go", "sidecar_storage_move_words.go", "sidecar_storage_stays.go",
 			}, name):
 				want = leg.types
 			case slices.Contains([]string{
@@ -86,8 +88,8 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 			}, name):
 				// the web app's own thread, which asks the Worker, and the account pages, which load no core
 				want = leg.types && !leg.controller && !leg.page
-			case name == "sidecar_storage_repositories_source_none.go":
-				// a core without git, which none of these builds is
+			case slices.Contains([]string{"sidecar_storage_repositories_source_none.go", "sidecar_storage_enclave_view_source_none.go"}, name):
+				// a core without git, and one that only asks over https (sidecar_http): none of these builds is either
 				want = false
 			case name == "sidecar_storage_engines_app.go":
 				want = leg.app
@@ -95,13 +97,17 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 				want = leg.page && !leg.whole
 			case name == "sidecar_storage_move_view_source_whole_js.go":
 				want = leg.whole
-			case name == "sidecar_storage_move_runner.go":
+			case slices.Contains([]string{"sidecar_storage_move_runner.go", "sidecar_storage_home_runner.go"}, name):
 				want = leg.controller || leg.whole
 			case strings.HasSuffix(name, "_js.go"):
 				want = leg.page
 			case slices.Contains([]string{
 				"sidecar_storage_rules.go", "sidecar_storage_left_core.go", "sidecar_storage_repositories.go",
 				"sidecar_storage_repositories_source.go", "sidecar_storage_restore_view_source.go", "sidecar_storage_move_core.go",
+				// what of the storage waits or was left out, and the pages that a person decides it on
+				"sidecar_storage_asked_page.go", "sidecar_storage_brought.go", "sidecar_storage_conflict_choices.go", "sidecar_storage_conflicts.go",
+				"sidecar_storage_conflicts_source.go", "sidecar_storage_enclave_view_source.go", "sidecar_storage_kept.go",
+				"sidecar_storage_kept_source.go", "sidecar_storage_pages_source.go",
 			}, name) || strings.HasSuffix(name, "_view_controller.go"):
 				want = leg.controller || leg.page
 			}
