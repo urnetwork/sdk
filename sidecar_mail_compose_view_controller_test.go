@@ -334,6 +334,41 @@ func TestMailComposeOfACategorysMail(t *testing.T) {
 	})
 }
 
+// The message may be here before the book that says how its category stands: the answer waits for
+// it, so none is written that a paused category doesn't send. Where the book can't be read, the
+// core judges the answer.
+func TestMailComposeOfACategorysMailWaitsForTheBook(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		for _, bookErr := range []error{nil, &sidecarReadError{id: "MAIL_UNAVAILABLE"}} {
+			post := newTestMailPost()
+			post.book = testMailOwnBook(testMailSam)
+			post.book.categories = []*sidecarDeskCategory{{label: "otter-52", state: sidecarDeskCategoryPaused, currentAddress: "shop@otter-52.net.example"}}
+			post.change(1, func(mail *sidecarDeskMail) {
+				mail.address, mail.burnerLabel = "shop@otter-52.net.example", "otter-52"
+			})
+			post.bookErr, post.delay = bookErr, time.Second
+			answer := newTestMailCompose(t, ctx, post)
+			answer.act(answer.Start)
+			post.do(func() { post.delay = 0 })
+			now := answer.act(func() { answer.Reply(testMailId(2)) })
+			if now.State != SidecarMailComposeStateReading || now.Quote == nil {
+				t.Errorf("it doesn't ask for the app's words: %+v", now)
+			}
+			now = answer.act(func() { answer.SetQuoteLine("l") })
+			if now.State != SidecarMailComposeStateReading || now.Read.State != SidecarReadLoading || now.Quote != nil {
+				t.Errorf("before the book it is %+v, read as %+v", now, now.Read)
+			}
+			want := SidecarMailComposeStateCategoryPaused
+			if bookErr != nil {
+				want = SidecarMailComposeStateForm
+			}
+			if now = answer.act(func() { time.Sleep(time.Second) }); now.State != want {
+				t.Errorf("with the book's error %v it is %+v", bookErr, now)
+			}
+		}
+	})
+}
+
 func TestMailComposeOfAMessageThatIsNotHere(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		post := newTestMailPost()

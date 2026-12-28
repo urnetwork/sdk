@@ -996,6 +996,17 @@ func (self *SidecarMailComposeViewController) categoryBlocked() string {
 	return self.desk.current().book.categoryReplyBlocked(self.message.mail.category())
 }
 
+// Whether the book is still being read that says if the category this answer goes out from is
+// paused or deleted for good: until then it is not written. A book that can't be read leaves
+// it to the core, which judges the answer itself.
+func (self *SidecarMailComposeViewController) categoryWaits() bool {
+	if self.kind != SidecarMailComposeReply || self.message == nil || self.message.mail.category() == "" {
+		return false
+	}
+	desk := self.desk.current()
+	return desk.book == nil && !desk.bookRead.failed && !desk.bookRead.offline
+}
+
 // Fills the form in, once, when what it needs is there.
 func (self *SidecarMailComposeViewController) startForm() {
 	if self.target == nil || self.form != nil {
@@ -1021,7 +1032,7 @@ func (self *SidecarMailComposeViewController) startForm() {
 			self.linkMessage = nil
 		}
 	case SidecarMailComposeReply, SidecarMailComposeForward:
-		if self.message == nil || self.quoteLine == "" || self.categoryBlocked() != "" {
+		if self.message == nil || self.quoteLine == "" || self.categoryWaits() || self.categoryBlocked() != "" {
 			return
 		}
 		if self.kind == SidecarMailComposeReply {
@@ -1293,6 +1304,9 @@ func (self *SidecarMailComposeViewController) shown() *SidecarMailComposeSnapsho
 	if self.form == nil && self.target != nil && self.target.messageId != "" && self.linkMessage == nil && (read.hidden == "" || self.messageRead.answered) {
 		read = &self.messageRead
 	}
+	if self.form == nil && self.quoteLine != "" && self.categoryWaits() {
+		read = &desk.bookRead
+	}
 	snapshot := newSidecarMailComposeSnapshot(read)
 	snapshot.Key = self.key
 	if self.kind != "" {
@@ -1309,7 +1323,7 @@ func (self *SidecarMailComposeViewController) shown() *SidecarMailComposeSnapsho
 		snapshot.State = SidecarMailComposeStateGone
 	case self.categoryBlocked() != "":
 		snapshot.State = self.categoryBlocked()
-	case self.message != nil && self.target.link == 0:
+	case self.message != nil && self.target.link == 0 && self.quoteLine == "":
 		sender := sidecarDeskSenderOf(self.message.mail.from)
 		snapshot.Quote = &SidecarMailQuote{
 			Kind: self.kind, SenderName: sender.name, SenderAddress: sender.address, TimeMillis: self.message.mail.timeMillis,
