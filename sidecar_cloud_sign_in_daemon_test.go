@@ -123,7 +123,8 @@ func TestSidecarCloudSignInOverADaemon(t *testing.T) {
 	connect.AssertEqual(t, len(source.signInCloudIds()), 0)
 	opener := &testPageOpener{}
 	owner.SetPageOpener(opener)
-	connect.AssertEqual(t, source.signInCloudIds(), []string{SidecarCloudGoogle})
+	// the app takes the link of Amazon's console itself, and the daemon runs Google's sign-in
+	connect.AssertEqual(t, source.signInCloudIds(), []string{SidecarCloudAmazon, SidecarCloudGoogle})
 
 	signInId, enabled := sidecar.NewId(), false
 	page := func(call *sidecar.DaemonCall) error {
