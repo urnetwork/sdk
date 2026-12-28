@@ -52,7 +52,6 @@ var sidecarPageLegBase = []string{
 	"lazy_regexp.go",
 	"local_state_model_task_page.go", // the model picker's last task, for as long as the page is open
 	// the page's log is masked as every build's is
-	"diagnostics_redact.go",
 	"log_line_mask.go",
 	"log_private_key_mask.go",
 	"log_secret_mask.go",
