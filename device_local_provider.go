@@ -345,6 +345,8 @@ func newDeviceLocalProviderWithOverrides(
 		clientSettings.Log,
 		localDialContextSettings,
 	)
+	// its flows are the device's own, whose apps are on this host
+	localUserNatSettings.TcpBufferSettings.WindowFitsQueue = true
 	if transferMemory != nil {
 		localUserNatSettings.MemoryBudget = transferMemory.nat
 	}
