@@ -3963,7 +3963,6 @@ struct DeviceLocalMemoryUsage {
 struct DeviceLocalSettings {
 	int64_t MemoryTargetByteCount{};
 	bool LowMemoryProfile{};
-	int64_t ProviderSendBorrowByteCount{};
 	int64_t SendTimeout{};
 	int64_t SequenceBufferSize{};
 	int64_t NetContractStatusDuration{};
@@ -3984,7 +3983,6 @@ struct DeviceLocalSettings {
 	bool DefaultVpnInterfaceWhileOffline{};
 	bool DefaultTunnelStarted{};
 	bool AllowProvider{};
-	bool ProviderFamilyTransportsWhileNotProviding{};
 	int64_t ProviderCarrierRebuildRetryTimeout{};
 	int64_t ProviderCarrierRebuildRetryMaxTimeout{};
 	bool ProvideExtenderEnabled{};
@@ -4019,6 +4017,8 @@ struct DeviceLocalSettings {
 	bool DisableLogging{};
 	bool HostedIncompatible{};
 	bool UseExperimentalTunnelAddress{};
+	int64_t ProviderSendBorrowByteCount{};
+	bool ProviderFamilyTransportsWhileNotProviding{};
 };
 
 struct DeviceRemoteAddress {
@@ -16524,7 +16524,6 @@ inline void to_json(nlohmann::json& j, const DeviceLocalSettings& v) {
 	j = nlohmann::json::object();
 	j["MemoryTargetByteCount"] = v.MemoryTargetByteCount;
 	j["LowMemoryProfile"] = v.LowMemoryProfile;
-	j["ProviderSendBorrowByteCount"] = v.ProviderSendBorrowByteCount;
 	j["SendTimeout"] = v.SendTimeout;
 	j["SequenceBufferSize"] = v.SequenceBufferSize;
 	j["NetContractStatusDuration"] = v.NetContractStatusDuration;
@@ -16545,7 +16544,6 @@ inline void to_json(nlohmann::json& j, const DeviceLocalSettings& v) {
 	j["DefaultVpnInterfaceWhileOffline"] = v.DefaultVpnInterfaceWhileOffline;
 	j["DefaultTunnelStarted"] = v.DefaultTunnelStarted;
 	j["AllowProvider"] = v.AllowProvider;
-	j["ProviderFamilyTransportsWhileNotProviding"] = v.ProviderFamilyTransportsWhileNotProviding;
 	j["ProviderCarrierRebuildRetryTimeout"] = v.ProviderCarrierRebuildRetryTimeout;
 	j["ProviderCarrierRebuildRetryMaxTimeout"] = v.ProviderCarrierRebuildRetryMaxTimeout;
 	j["ProvideExtenderEnabled"] = v.ProvideExtenderEnabled;
@@ -16580,6 +16578,8 @@ inline void to_json(nlohmann::json& j, const DeviceLocalSettings& v) {
 	j["DisableLogging"] = v.DisableLogging;
 	j["HostedIncompatible"] = v.HostedIncompatible;
 	j["UseExperimentalTunnelAddress"] = v.UseExperimentalTunnelAddress;
+	j["ProviderSendBorrowByteCount"] = v.ProviderSendBorrowByteCount;
+	j["ProviderFamilyTransportsWhileNotProviding"] = v.ProviderFamilyTransportsWhileNotProviding;
 }
 inline void from_json(const nlohmann::json& j, DeviceLocalSettings& v) {
 	if (!j.is_object()) {
@@ -16590,9 +16590,6 @@ inline void from_json(const nlohmann::json& j, DeviceLocalSettings& v) {
 	}
 	if (auto it = j.find("LowMemoryProfile"); it != j.end() && !it->is_null()) {
 		it->get_to(v.LowMemoryProfile);
-	}
-	if (auto it = j.find("ProviderSendBorrowByteCount"); it != j.end() && !it->is_null()) {
-		it->get_to(v.ProviderSendBorrowByteCount);
 	}
 	if (auto it = j.find("SendTimeout"); it != j.end() && !it->is_null()) {
 		it->get_to(v.SendTimeout);
@@ -16653,9 +16650,6 @@ inline void from_json(const nlohmann::json& j, DeviceLocalSettings& v) {
 	}
 	if (auto it = j.find("AllowProvider"); it != j.end() && !it->is_null()) {
 		it->get_to(v.AllowProvider);
-	}
-	if (auto it = j.find("ProviderFamilyTransportsWhileNotProviding"); it != j.end() && !it->is_null()) {
-		it->get_to(v.ProviderFamilyTransportsWhileNotProviding);
 	}
 	if (auto it = j.find("ProviderCarrierRebuildRetryTimeout"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ProviderCarrierRebuildRetryTimeout);
@@ -16758,6 +16752,12 @@ inline void from_json(const nlohmann::json& j, DeviceLocalSettings& v) {
 	}
 	if (auto it = j.find("UseExperimentalTunnelAddress"); it != j.end() && !it->is_null()) {
 		it->get_to(v.UseExperimentalTunnelAddress);
+	}
+	if (auto it = j.find("ProviderSendBorrowByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProviderSendBorrowByteCount);
+	}
+	if (auto it = j.find("ProviderFamilyTransportsWhileNotProviding"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProviderFamilyTransportsWhileNotProviding);
 	}
 }
 

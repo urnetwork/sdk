@@ -6196,7 +6196,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* DeviceLocalSettings (json):
  *   MemoryTargetByteCount: number
  *   LowMemoryProfile: boolean
- *   ProviderSendBorrowByteCount: number
  *   SendTimeout: number (ns)
  *   SequenceBufferSize: number
  *   NetContractStatusDuration: number (ns)
@@ -6217,7 +6216,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   DefaultVpnInterfaceWhileOffline: boolean
  *   DefaultTunnelStarted: boolean
  *   AllowProvider: boolean
- *   ProviderFamilyTransportsWhileNotProviding: boolean
  *   ProviderCarrierRebuildRetryTimeout: number (ns)
  *   ProviderCarrierRebuildRetryMaxTimeout: number (ns)
  *   ProvideExtenderEnabled: boolean
@@ -6252,6 +6250,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   DisableLogging: boolean
  *   HostedIncompatible: boolean
  *   UseExperimentalTunnelAddress: boolean
+ *   ProviderSendBorrowByteCount: number
+ *   ProviderFamilyTransportsWhileNotProviding: boolean
  * A DeviceLocalSettings argument is decoded over
  * urnet_default_device_local_settings(): a field it omits keeps its default,
  * and NULL is the defaults.
