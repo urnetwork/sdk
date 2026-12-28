@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -20,7 +21,11 @@ func TestSidecarAgentsEndInBothWays(t *testing.T) {
 	defer cancel()
 	owner := newTestTeamEnrolledOwner(t, ctx, nil)
 	core := owner.local.Core()
-	methods := sidecar.DaemonAgentsMethods(nil)
+	// a daemon that can't tell whether a harness runs the caller takes it for one, and ur daemon reads it from its process
+	fromHarness := atomic.Bool{}
+	methods := sidecar.DaemonAgentsMethods(&sidecar.DaemonAgentsBackends{
+		UnderHarness: func(context.Context, *sidecar.DaemonCall) bool { return fromHarness.Load() },
+	})
 	index := slices.IndexFunc(methods, func(method *sidecar.DaemonMethod) bool { return method.Name == sidecarControlMethodAgentsEnd })
 	if index < 0 {
 		t.Fatal("the daemon has no method that ends an agent")
@@ -74,6 +79,13 @@ func TestSidecarAgentsEndInBothWays(t *testing.T) {
 			if !errors.As(err, &refusal) || errors.Is(sidecarRemoteKnown(err, sidecar.ErrAgentNotHere), sidecar.ErrAgentNotHere) {
 				t.Fatalf("an end that no person confirmed: %v", err)
 			}
+			stands(true)
+			// an app that an agent started says yes in nobody's name
+			fromHarness.Store(true)
+			if answerJson, err := app.Agents().End(name); err == nil {
+				t.Fatalf("an end from under a harness: %s", answerJson)
+			}
+			fromHarness.Store(false)
 			stands(true)
 		}
 		if reply := end(app, name); reply.ErrorId != SidecarAgentEndNone || string(reply.Name) != name {

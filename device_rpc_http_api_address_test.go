@@ -9,6 +9,7 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -70,6 +71,8 @@ var testingApiAddressChunkedBody = bytes.Repeat([]byte("pieces"), testingApiAddr
 type testingApiAddressCall struct {
 	name string
 	call func(ctx context.Context, requestUrl string) ([]byte, error)
+	// A request with a bearer or a body reaches its own endpoint alone (connect's net_http_redirect.go).
+	hasBody bool
 }
 
 // Every way a remote sends a request through its device.
@@ -80,10 +83,10 @@ func testingApiAddressCalls(deviceRemote *DeviceRemote) []*testingApiAddressCall
 		}},
 		{name: "post", call: func(ctx context.Context, requestUrl string) ([]byte, error) {
 			return deviceRemote.httpPostRaw(ctx, requestUrl, testingApiAddressSmallBody, "")
-		}},
+		}, hasBody: true},
 		{name: "post in pieces", call: func(ctx context.Context, requestUrl string) ([]byte, error) {
 			return deviceRemote.httpPostRaw(ctx, requestUrl, testingApiAddressChunkedBody, "")
-		}},
+		}, hasBody: true},
 	}
 }
 
@@ -135,7 +138,8 @@ func TestHostedDeviceApiRequestsGoToTheApiAddress(t *testing.T) {
 	}
 }
 
-// A device that is not hosted sends the requests of its app as they come.
+// A device that is not hosted sends the requests of its app as they come, to any address. A redirect is followed for a
+// request that has nothing to lose, and one with a body ends with the redirect's status, its body sent nowhere else.
 func TestDeviceApiRequestsOfAnAppAreSentAsTheyCome(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
@@ -152,8 +156,17 @@ func TestDeviceApiRequestsOfAnAppAreSentAsTheyCome(t *testing.T) {
 		if err != nil || string(body) != "other/path" {
 			t.Fatalf("%s: another address answered %q, err = %v", call.name, body, err)
 		}
+		sent := other.recorded()
 		body, err = call.call(ctx, redirecting.server.URL+"/redirect")
-		if err != nil || string(body) != "other/redirected" {
+		if call.hasBody {
+			var status *connect.HttpStatusError
+			if !errors.As(err, &status) || status.StatusCode != http.StatusTemporaryRedirect {
+				t.Fatalf("%s: a redirect answered %q, err = %v", call.name, body, err)
+			}
+			if requests := other.recorded(); !slices.Equal(requests, sent) {
+				t.Fatalf("%s: a redirect sent the body on: %q", call.name, requests[len(sent):])
+			}
+		} else if err != nil || string(body) != "other/redirected" {
 			t.Fatalf("%s: a redirect answered %q, err = %v", call.name, body, err)
 		}
 	}

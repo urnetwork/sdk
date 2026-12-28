@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && (!js || sidecar_page)
 
 // One controller owns one screen and one enrollment. A single worker
 // orders open, draft, save and leave. Fast local edits never wait on I/O.
@@ -258,8 +258,10 @@ func (self *FileEditorViewController) run(source fileViewAccess) {
 			apply := op.run(source)
 			live := source.valid()
 			self.stateLock.Lock()
+			again := false
 			if op.check {
-				self.editor.checking = false
+				again = self.editor.checkAgain
+				self.editor.checking, self.editor.checkAgain = false, false
 			} else {
 				self.editor.Busy = false
 			}
@@ -273,6 +275,9 @@ func (self *FileEditorViewController) run(source fileViewAccess) {
 				self.stateLock.Unlock()
 				self.revoke()
 				return
+			}
+			if again && self.editor.pending && self.ready() {
+				self.checkpoint()
 			}
 			if !self.closed {
 				self.publish()
@@ -602,6 +607,10 @@ func (self *FileEditorViewController) Save(choice string) {
 	if editor.Conflict != nil {
 		switch choice {
 		case "resolve":
+			if document := editor.document; document != nil && !document.isText() {
+				// there is no text to join by hand (FileEditorConflict.CanResolve)
+				return
+			}
 			editor.reset(editor.Conflict.Text)
 			editor.Conflict = nil
 			editor.resolving = true
@@ -776,7 +785,12 @@ func (self *FileEditorViewController) Checkpoint() {
 // conflict keeps the personal copy and the server's proposal separately.
 func (self *FileEditorViewController) checkpoint() {
 	editor := &self.editor
-	if editor.Revision == nil || editor.checking {
+	if editor.Revision == nil {
+		return
+	}
+	if editor.checking {
+		// it may have left with the text of before the last edit
+		editor.checkAgain = editor.checkAgain || editor.pending
 		return
 	}
 	id, pending, epoch := editor.Revision.SessionId, editor.pending, editor.editEpoch

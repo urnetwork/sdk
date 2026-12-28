@@ -40,7 +40,7 @@ func TestProgramListHoldsEachProgramOnceInItsFirstSection(t *testing.T) {
 		shown = append(shown, row.section+" "+row.Name)
 	}
 	connect.AssertEqual(t, []string{"running Repo migration", "favorites Weekly report", "recent Support mail", "other Nightly review"}, shown)
-	// the schedules this core does not have yet are no failure
+	// every source was read
 	connect.AssertEqual(t, false, list.partial)
 	connect.AssertEqual(t, 4, len(list.statuses))
 

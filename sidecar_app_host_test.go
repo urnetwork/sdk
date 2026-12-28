@@ -243,7 +243,7 @@ func (self *testAppRole) setMetered(metered bool) {
 func (self *testAppRole) holdWakes(wanted sidecarAppNotifications, answer func(whole bool)) {
 	self.call(map[sidecarAppNotifications]string{
 		{approvals: true, mail: true}: "hold-wakes", {approvals: true}: "hold-approvals", {mail: true}: "hold-mail", {}: "end-wakes",
-		{finishes: true}: "hold-finishes", {security: true}: "hold-security",
+		{finishes: true}: "hold-finishes", {security: true}: "hold-security", {approvals: true, security: true}: "hold-approvals-security",
 	}[wanted])
 	self.platform.set(func() { self.holds = append(self.holds, answer) })
 }

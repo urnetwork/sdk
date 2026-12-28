@@ -36,16 +36,20 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-func TestAppSupportStateGolden(t *testing.T) {
-	const file = "testdata/app/support/state-release-off.json"
-	world := newTestSidecarWorld(t)
-	local := world.openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+// A local Sidecar in a release whose support switch is off. This one's is on (owner decision 1196).
+func newTestSupportReleaseOffSidecar(t *testing.T) *Sidecar {
+	t.Helper()
+	return newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.Support.ServiceEnabled = false
 		},
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 	})
-	state, err := local.Support().State()
+}
+
+func TestAppSupportStateGolden(t *testing.T) {
+	const file = "testdata/app/support/state-release-off.json"
+	state, err := newTestSupportReleaseOffSidecar(t).Support().State()
 	if err != nil {
 		t.Fatalf("read Support state with the release gate off: %v", err)
 	}
@@ -886,7 +890,7 @@ func TestAppSupportGoldens(t *testing.T) {
 		}
 	}
 
-	releaseOffJson, err := local.Support().Send(`{"text":"The VPN drops after sleep."}`)
+	releaseOffJson, err := newTestSupportReleaseOffSidecar(t).Support().Send(`{"text":"The VPN drops after sleep."}`)
 	if err != nil {
 		t.Fatal(err)
 	}

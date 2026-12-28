@@ -221,6 +221,8 @@ const (
 	SidecarApprovalFieldAllows        = "allows"
 	SidecarApprovalFieldAddressRanges = "address_ranges"
 	SidecarApprovalFieldOtherNetwork  = "other_network"
+	// The most that a teammate's work with an agent may cost.
+	SidecarApprovalFieldSpendLimit = "spend_limit"
 	// The devices whose internet access another one uses.
 	SidecarApprovalFieldExits = "exits"
 	// A named socket: its name, the port on the device behind it, what it speaks, and its share of the connections.
@@ -390,6 +392,9 @@ const (
 	SidecarApprovalWordMayPublish = "may_publish"
 	SidecarApprovalWordMayRoute   = "may_route"
 	SidecarApprovalWordMayRunHere = "may_run_agents"
+	// What a teammate may do with one agent.
+	SidecarApprovalWordMaySeeAgent    = "may_see_agent"
+	SidecarApprovalWordMayPromptAgent = "may_prompt_agent"
 	// What a message to support is about, who reads it, and what a file in it is.
 	SidecarApprovalWordBug          = "bug"
 	SidecarApprovalWordFeature      = "feature"
@@ -514,6 +519,8 @@ const (
 	SidecarApprovalNoteDoesShareOut     = "does_share_out"
 	SidecarApprovalNoteDoesShareIn      = "does_share_in"
 	SidecarApprovalNoteDoesManageAgents = "does_manage_agents"
+	SidecarApprovalNoteDoesSeeAgent     = "does_see_agent"
+	SidecarApprovalNoteDoesPromptAgent  = "does_prompt_agent"
 	// An enclave: it is made, in the person's own cloud account where it names a region, and for an import; it reaches
 	// the internet straight; it is deleted.
 	SidecarApprovalNoteDoesCreateEnclave = "does_create_enclave"

@@ -993,7 +993,7 @@ func (self *sidecarTeamWaitingState) requestSnapshot() *SidecarTeamWaitingReques
 		Refusing:  self.request.refusing,
 	}
 	request.SafetyNumber.addAll(sidecarSafetyNumberGroups(self.request.admission.safetyNumber)...)
-	request.setSignsOut(self.request.admission.signedOut())
+	request.setSignsOut(&self.request.admission)
 	request.ErrorId, request.ErrorMessage = self.request.err.snapshot()
 	return request
 }

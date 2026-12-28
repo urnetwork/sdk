@@ -26,10 +26,6 @@ const (
 // The line of each of several browsers, with the values device and day.
 const SidecarApprovalFieldSignsOut = "signs_out"
 
-// Number, unix milliseconds of which only the day is shown; Text says it in
-// English.
-const SidecarApprovalValueDay = "day"
-
 // Says which browsers approving signs out, nothing where it signs out nobody.
 // names are this member's own devices.
 func (self *SidecarApprovalDetail) addSignsOut(signsOut *sidecar.SidecarSignsOut, names map[sidecar.Id]string) {

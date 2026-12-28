@@ -34,6 +34,11 @@ func apiCredentialNoExtensionCases() []apiCredentialCase {
 			_, err := nameApiPost(ctx, api, nameRouteCaseAct, &nameApiCaseActArgs{}, &nameApiCaseResult{})
 			return err
 		}},
+		// which team an invite is for (DESIGN-UI.md TM2): the invite's bearer is the whole credential
+		{"teamInviteRead", "POST /network/member-invite-read", "/network/member-invite-read", sendsNone, func(ctx context.Context, api *Api) error {
+			_, err := api.teamInviteRead(ctx, []byte("{}"))
+			return err
+		}},
 		// the Protocol leaderboard: public with optional auth, and the
 		// caller's detail
 		{"SnTop", "GET /sn/top", "/sn/top", sendsCurrent, func(ctx context.Context, api *Api) error {

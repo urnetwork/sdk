@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Shared file screen decisions. The editor keeps unsaved bytes and
 // undo history in memory only. All native positions are UTF-16 offsets.
@@ -132,6 +132,7 @@ type fileViewEditor struct {
 	resolving    bool
 	pending      bool
 	checking     bool
+	checkAgain   bool // a checkpoint was asked for while one was on its way
 	editEpoch    uint64
 	historyBytes int
 	undo         []fileViewDelta
