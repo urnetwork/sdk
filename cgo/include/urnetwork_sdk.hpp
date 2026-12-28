@@ -715,7 +715,7 @@ inline constexpr const char* GuestSignInTitle = "add_a_sign_in_method";
 inline constexpr const char* GuestSignOutAnyway = "guest_paid_sign_out_anyway";
 inline constexpr const char* GuestSignOutBody = "guest_paid_sign_out_body";
 inline constexpr const char* GuestSignOutTitle = "guest_paid_sign_out_title";
-inline constexpr const char* HostedProxiesEmbedAddress = "ur.io/embed";
+inline constexpr const char* HostedProxiesEmbedAddress = "support@ur.io";
 inline constexpr const char* HostedProxiesEntrySite = "site";
 inline constexpr const char* HostedProxiesEntryUnchanged = "";
 inline constexpr const char* HostedProxiesEntryUpgrade = "upgrade";
@@ -1313,6 +1313,8 @@ inline constexpr const char* SnTopNotMeasurableReasonNone = "";
 inline constexpr const char* SnTopNotMeasurableReasonNotInCohort = "not_in_cohort";
 inline constexpr const char* SnTopNotMeasurableReasonNotProviding = "not_providing";
 inline constexpr const char* SnTopNotMeasurableReasonSharedEgress = "shared_egress";
+inline constexpr const char* SnTopStartsTextDated = "top200_starts_epoch";
+inline constexpr const char* SnTopStartsTextUndated = "top200_starts_epoch_undated";
 inline constexpr const char* SnTopTileActionClaim = "claim";
 inline constexpr const char* SnTopTileActionClaimingSoon = "claiming_soon";
 inline constexpr const char* SnTopTileActionNone = "none";
@@ -1320,6 +1322,7 @@ inline constexpr const char* SnTopTileActionSign = "sign";
 inline constexpr const char* SnTopTileKindClaim = "claim";
 inline constexpr const char* SnTopTileKindClaimed = "claimed";
 inline constexpr const char* SnTopTileKindNone = "none";
+inline constexpr const char* SnTopTileKindStarts = "starts";
 inline constexpr const char* SnTxTypeEip1559 = "eip1559";
 inline constexpr const char* SnTxTypeLegacy = "legacy";
 inline constexpr const char* SnWalletConsentScopeHotkey = "hotkey";
@@ -6616,6 +6619,8 @@ struct SnHeadResult {
 	std::string not_measurable_reason{};
 	bool claim_prompt{};
 	bool bound{};
+	std::optional<int64_t> bound_from_epoch;
+	std::optional<std::string> bound_from_time;
 	std::optional<std::string> hotkey;
 	std::optional<int64_t> uid;
 	std::optional<int64_t> rank;
@@ -6809,6 +6814,9 @@ struct SnTopRow {
 	bool measurable{};
 	bool verify_eligible{};
 	bool claim_prompt{};
+	std::optional<int64_t> bound_from_epoch;
+	std::optional<std::string> bound_from_time;
+	std::optional<std::string> starts_text;
 	bool close_to_line{};
 	bool is_me{};
 	std::optional<SnTopFleetList> fleets;
@@ -28432,6 +28440,12 @@ inline void to_json(nlohmann::json& j, const SnHeadResult& v) {
 	j["not_measurable_reason"] = v.not_measurable_reason;
 	j["claim_prompt"] = v.claim_prompt;
 	j["bound"] = v.bound;
+	if (v.bound_from_epoch) {
+		j["bound_from_epoch"] = *v.bound_from_epoch;
+	}
+	if (v.bound_from_time) {
+		j["bound_from_time"] = *v.bound_from_time;
+	}
 	if (v.hotkey) {
 		j["hotkey"] = *v.hotkey;
 	}
@@ -28481,6 +28495,16 @@ inline void from_json(const nlohmann::json& j, SnHeadResult& v) {
 	}
 	if (auto it = j.find("bound"); it != j.end() && !it->is_null()) {
 		it->get_to(v.bound);
+	}
+	if (auto it = j.find("bound_from_epoch"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.bound_from_epoch = std::move(tmp);
+	}
+	if (auto it = j.find("bound_from_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.bound_from_time = std::move(tmp);
 	}
 	if (auto it = j.find("hotkey"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -29248,6 +29272,15 @@ inline void to_json(nlohmann::json& j, const SnTopRow& v) {
 	j["measurable"] = v.measurable;
 	j["verify_eligible"] = v.verify_eligible;
 	j["claim_prompt"] = v.claim_prompt;
+	if (v.bound_from_epoch) {
+		j["bound_from_epoch"] = *v.bound_from_epoch;
+	}
+	if (v.bound_from_time) {
+		j["bound_from_time"] = *v.bound_from_time;
+	}
+	if (v.starts_text) {
+		j["starts_text"] = *v.starts_text;
+	}
 	j["close_to_line"] = v.close_to_line;
 	j["is_me"] = v.is_me;
 	if (v.fleets) {
@@ -29299,6 +29332,21 @@ inline void from_json(const nlohmann::json& j, SnTopRow& v) {
 	}
 	if (auto it = j.find("claim_prompt"); it != j.end() && !it->is_null()) {
 		it->get_to(v.claim_prompt);
+	}
+	if (auto it = j.find("bound_from_epoch"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.bound_from_epoch = std::move(tmp);
+	}
+	if (auto it = j.find("bound_from_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.bound_from_time = std::move(tmp);
+	}
+	if (auto it = j.find("starts_text"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.starts_text = std::move(tmp);
 	}
 	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
 		it->get_to(v.close_to_line);
