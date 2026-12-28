@@ -100,6 +100,10 @@ type SidecarStorageStatus struct {
 	// why this device goes on with a storage of its own beside its network's, a SidecarStorageApart* value, "" where it
 	// doesn't
 	Apart string `json:"apart,omitempty"`
+	// with SidecarStorageApartSomeLeft: the names of the repositories that didn't all come in, one a line, and how many
+	// more there are than are named
+	ApartRepos     string `json:"apart_repos,omitempty"`
+	ApartMoreCount int64  `json:"apart_more_count,omitempty"`
 	// where bringing this device's own storage into its network's stands, a SidecarStorageJoin* value, "" for none of its own
 	JoinStage string `json:"join_stage,omitempty"`
 	// what holds the network's storage meanwhile, a SidecarStorageHolder* value for the kind, and whether the page is to
@@ -182,6 +186,8 @@ type sidecarControlEventStorage struct {
 
 	MoveVersion    int64  `json:"move_version,omitempty"`
 	Apart          string `json:"apart,omitempty"`
+	ApartRepos     string `json:"apart_repos,omitempty"`
+	ApartMoreCount int64  `json:"apart_more_count,omitempty"`
 	JoinStage      string `json:"join_stage,omitempty"`
 	JoinHolder     string `json:"join_holder,omitempty"`
 	JoinHolderKind string `json:"join_holder_kind,omitempty"`
@@ -273,6 +279,8 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CanMoveHome:        self.CanMoveHome,
 		MoveVersion:        self.MoveVersion,
 		Apart:              self.Apart,
+		ApartRepos:         self.ApartRepos,
+		ApartMoreCount:     self.ApartMoreCount,
 		JoinStage:          self.JoinStage,
 		JoinHolderName:     sidecarShownName(self.JoinHolder),
 		JoinHolderKind:     self.JoinHolderKind,

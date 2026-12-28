@@ -215,6 +215,93 @@ func TestFileViewLookThatFails(t *testing.T) {
 	})
 }
 
+// The repos whose names this device put away are a button and no line of what wasn't searched.
+// A press reads their names for this one search, once, and what stands stays until then and
+// after a failure. New words are looked for in what the device keeps, and so is a chosen file.
+func TestFileViewSearchesMore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const away = "1 repo not searched on this phone: Search more"
+		view, source := newTestFileLook(t, nil)
+		defer view.Close()
+		close(source.allowOpen)
+		set := func(slow chan struct{}, fails bool) {
+			source.lock.Lock()
+			defer source.lock.Unlock()
+			source.answer = func(asked fileViewSelection) (string, error) {
+				if !asked.More {
+					if asked.Typing {
+						return testFileLookCards(asked)
+					}
+					return `{"cards":[{"path":"held.md"}],"coverage":["build1 not searched","` + away + `"],"away":"` + away + `"}`, nil
+				}
+				if slow != nil {
+					<-slow
+				}
+				if fails {
+					return "", errors.New("unavailable")
+				}
+				return `{"cards":[{"path":"held.md"},{"path":"a.md"}],"coverage":["build1 not searched"]}`, nil
+			}
+		}
+		require := func(what string, paths []string, line string, can bool, searching bool, failed string) {
+			t.Helper()
+			synctest.Wait()
+			now := view.GetView()
+			if !slices.Equal(testFileCardPaths(now.Cards), paths) || now.Away != line || now.CanSearchMore != can || now.SearchingMore != searching || now.Reading != searching || now.Failed != failed ||
+				now.Busy || !slices.Equal(now.Coverage.getAll(), []string{"build1 not searched"}) {
+				t.Fatalf("%s: %s", what, sidecarTestJson(t, now))
+			}
+		}
+		asks := func(what string, count int, more bool) {
+			t.Helper()
+			asked := source.take()
+			if len(asked) != count || slices.ContainsFunc(asked, func(asked fileViewSelection) bool { return asked.More != more || more && asked.Typing }) {
+				t.Fatalf("%s asked %+v", what, asked)
+			}
+		}
+		held, both := []string{"held.md"}, []string{"held.md", "a.md"}
+		set(nil, false)
+		view.SearchMore()
+		synctest.Wait()
+		asks("nothing to search", 0, false)
+		view.Type("plan")
+		time.Sleep(time.Second)
+		require("a search", held, away, true, false, "")
+		asks("a search", 2, false)
+
+		slow := make(chan struct{})
+		set(slow, true)
+		view.SearchMore()
+		view.SearchMore()
+		require("while it reads", held, away, false, true, "")
+		close(slow)
+		require("not read", held, away, true, false, FileEditorActFind)
+		asks("one press", 1, true)
+
+		// Retry is for what failed
+		set(nil, false)
+		view.Search("", false)
+		require("read", both, "", false, false, "")
+		view.Search("", true)
+		require("all their names", both, "", false, false, "")
+		view.Search("plan", false)
+		require("the same words", both, "", false, false, "")
+		asks("the same search", 3, true)
+
+		view.Type("plans")
+		time.Sleep(time.Second)
+		require("other words", held, away, true, false, "")
+		asks("other words", 2, false)
+		view.SearchMore()
+		require("read again", both, "", false, false, "")
+		view.Choose("a.md", "")
+		synctest.Wait()
+		if now := view.GetView(); now.File == nil || now.File.Path != "a.md" {
+			t.Fatalf("a file of theirs: %s", sidecarTestJson(t, now))
+		}
+	})
+}
+
 // A name opens before the whole answer is there, which then changes nothing. So does a
 // file that deleted mail found.
 func TestFileViewChoosesWhileItReads(t *testing.T) {

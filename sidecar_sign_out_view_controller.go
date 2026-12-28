@@ -10,6 +10,12 @@ package sdk
 // storage where this device holds it. That storage has a question of its own, and where
 // others use it this device stays in its network.
 //
+// A device that was removed from its network may still have the storage it kept, which
+// nobody else can use any more. The question about that says so, whose word the removal
+// is, and who else the storage's log names, whose files go too if they are only here, with
+// Export beside it. A page that has those sentences calls SetShowsRemoved(true) before Ask.
+// Without it a storage with others is SidecarSignOutStepShared.
+//
 // Nobody is held in the app, though: where the device can't leave its network now, as
 // offline, with its keys gone or while others use its storage, SignOutAndLeave signs
 // the person out of the app alone. The device stays one of theirs, and everything here
@@ -40,7 +46,9 @@ const (
 	SidecarSignOutStepReading = "reading"
 	// "Sign out?", with what goes and where the network's storage is: SignOut
 	SidecarSignOutStepAsk = "ask"
-	// "Delete this network's storage?", after it: DeleteStorageAndSignOut
+	// "Delete this network's storage?", after it: DeleteStorageAndSignOut. Where Removed,
+	// sign_out_storage_removed or sign_out_storage_removed_servers in place of
+	// sign_out_storage_own
 	SidecarSignOutStepStorage = "storage"
 	// others use the storage on this device, so it stays in the network: SignOutAndLeave
 	SidecarSignOutStepShared = "shared"
@@ -145,8 +153,13 @@ type SidecarSignOutSnapshot struct {
 	MailboxCount int   `json:"mailbox_count"`
 	VaultCount   int   `json:"vault_count"`
 	ByteCount    int64 `json:"byte_count"`
-	// who uses it, for SidecarSignOutStepShared: up to three names, and how many
-	// devices and people there are beside them
+	// this device was removed from its network and still has the storage it kept, and
+	// RemovedByServers where only URnetwork's servers say so and its own records don't
+	Removed          bool `json:"removed"`
+	RemovedByServers bool `json:"removed_by_servers"`
+	// who uses it, for SidecarSignOutStepShared, and who else its log names, for
+	// SidecarSignOutStepStorage where Removed (sign_out_storage_removed_others): up to
+	// three names, and how many devices and people there are beside them
 	OtherNames      *StringList `json:"other_names"`
 	MoreDeviceCount int         `json:"more_device_count"`
 	MorePersonCount int         `json:"more_person_count"`
@@ -173,6 +186,8 @@ type SidecarSignOutViewController struct {
 	storageAskedAt time.Time
 	// it signs out unasked where that loses nothing, until a question came up
 	onlyIfLost bool
+	// the page has the sentences for a device that was removed
+	showsRemoved bool
 }
 
 func newSidecarSignOutViewController(ownerCtx context.Context, source sidecarSignOutSource) *SidecarSignOutViewController {
@@ -192,6 +207,12 @@ func newSidecarSignOutViewController(ownerCtx context.Context, source sidecarSig
 
 func (self *SidecarSignOutViewController) AddListener(listener SidecarSignOutListener) Sub {
 	return self.listen(listener.SignOutChanged)
+}
+
+// Says whether the page has the sentences for a removed device, with the export beside
+// them. It counts from the next Ask or TryAgain.
+func (self *SidecarSignOutViewController) SetShowsRemoved(showsRemoved bool) {
+	self.do(func() { self.showsRemoved = showsRemoved })
 }
 
 // Begins a sign-out. Nothing changes before the person's yes, but for a device that
@@ -276,6 +297,11 @@ func (self *SidecarSignOutViewController) read() {
 			}
 			self.show(sidecarSignOutState{stepId: SidecarSignOutStepFailed, errorId: errorId})
 			return
+		}
+		if self.showsRemoved && read.storage.Removed {
+			storage := *read.storage
+			storage.StateId = SidecarSignOutStorageOwn
+			read.storage = &storage
 		}
 		if self.onlyIfLost && read.losesNothing() {
 			// by the review that said so: what is written since stops it
@@ -428,6 +454,7 @@ func (self *SidecarSignOutViewController) GetSnapshot() *SidecarSignOutSnapshot 
 	}
 	snapshot.FolderCount, snapshot.MailboxCount, snapshot.VaultCount = storage.FolderCount, storage.MailboxCount, storage.VaultCount
 	snapshot.ByteCount = storage.ByteCount
+	snapshot.Removed, snapshot.RemovedByServers = storage.Removed, storage.RemovedByServers
 	if storage.Others == nil {
 		return snapshot
 	}

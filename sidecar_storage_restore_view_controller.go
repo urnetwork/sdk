@@ -23,6 +23,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -86,6 +87,9 @@ const (
 	// nothing was removed, since our servers haven't said that the export's devices are signed out: again, or the person
 	// removes them at ur.io first
 	SidecarStorageRestoreErrorSignedIn = "signed_in"
+	// another device than the export says has the storage at URnetwork's servers. OtherHolder asks about it, and
+	// once the person said that they still have it: storage_other_holder_kept
+	SidecarStorageRestoreErrorOtherHolder = "other_holder"
 	// this device is in the export already
 	SidecarStorageRestoreErrorKnown = "known"
 	// the store holds something, or another tab or program has it open
@@ -166,6 +170,8 @@ type SidecarStorageRestoreSnapshot struct {
 	ActId      string `json:"act_id"`
 	ErrorId    string `json:"error_id"`
 	ErrorActId string `json:"error_act_id"`
+	// open after a GoOn that URnetwork's servers refused, nil for none (sidecar_storage_other_holder.go)
+	OtherHolder *SidecarStorageOtherHolder `json:"other_holder"`
 	// how far the check or the restore is, a total of 0 for not known yet, and whether Cancel ends it
 	DoneByteCount  int64 `json:"done_byte_count"`
 	TotalByteCount int64 `json:"total_byte_count"`
@@ -227,6 +233,7 @@ func (self *sidecarStorageRestoreReading) takesExport() bool {
 
 // Where the controller reads and acts. Safe for concurrent use.
 type sidecarStorageRestoreSource interface {
+	sidecarStorageOtherHolderSource
 	// calls changed when the store may have changed, until ctx ends
 	follow(ctx context.Context, changed func())
 	reading(ctx context.Context) (*sidecarStorageRestoreReading, error)
@@ -257,6 +264,8 @@ type sidecarStorageRestoreViewState struct {
 	actId    string
 	errorId  string
 	errorAct string
+	// what the end was refused by, the zero value for none
+	otherHolder SidecarStorageOtherHolder
 }
 
 type SidecarStorageRestoreViewController struct {
@@ -281,6 +290,9 @@ type SidecarStorageRestoreViewController struct {
 	looks   sidecarViewAsks
 	checks  sidecarViewAsks
 	acts    sidecarViewSends
+	others  sidecarViewAsks
+	// the words of the last GoOn, kept only until OtherHolder is answered, nil for none
+	goOnCode *sidecar.RecoveryCode
 }
 
 func newSidecarStorageRestoreViewController(
@@ -323,7 +335,9 @@ func (self *SidecarStorageRestoreViewController) stop() {
 	isKept := self.source.leave(self.ctx.Err() != nil, self.holds)
 	self.holds = self.holds && isKept
 	self.checkGoesOn = isKept && self.current().actId == SidecarStorageRestoreActCheck
+	self.forgetCode()
 	self.change(func(state *sidecarStorageRestoreViewState) {
+		state.otherHolder = SidecarStorageOtherHolder{}
 		if !isKept {
 			state.export = nil
 		}
@@ -493,10 +507,82 @@ func (self *SidecarStorageRestoreViewController) act(
 			code.Erase()
 			return
 		}
+		self.forgetCode()
+		if actId == SidecarStorageRestoreActGoOn {
+			self.goOnCode = code.Clone()
+		}
 		self.begin(actId)
 		self.send(actId, func(ctx context.Context) error { return act(ctx, code) })
 	})
 	return true
+}
+
+// The person's word that OtherHolder's device is lost too: it is signed out for good, and the restore goes on with the words
+// that were entered. Nothing happens where the page asks about another device by now.
+func (self *SidecarStorageRestoreViewController) ConfirmHolderLost(key string) {
+	self.do(func() {
+		if state := self.current(); state.actId != "" || key == "" || state.otherHolder.Key != key || self.goOnCode == nil {
+			return
+		}
+		code := self.goOnCode.Clone()
+		self.begin(SidecarStorageRestoreActGoOn)
+		self.send(SidecarStorageRestoreActGoOn, func(ctx context.Context) error {
+			if err := self.source.holderLost(ctx, key); err != nil {
+				code.Erase()
+				return &sidecarStorageHolderStaysError{err: err}
+			}
+			return self.source.goOn(ctx, code)
+		})
+	})
+}
+
+// The person still has OtherHolder's device: nothing changes.
+func (self *SidecarStorageRestoreViewController) CancelHolderLost() {
+	self.do(func() {
+		if self.current().actId != "" {
+			return
+		}
+		self.forgetCode()
+		self.change(func(state *sidecarStorageRestoreViewState) { state.otherHolder = SidecarStorageOtherHolder{} })
+	})
+}
+
+// The device wasn't signed out, so its question stays open.
+type sidecarStorageHolderStaysError struct {
+	err error
+}
+
+func (self *sidecarStorageHolderStaysError) Error() string { return self.err.Error() }
+
+func (self *sidecarStorageHolderStaysError) Unwrap() error { return self.err }
+
+func (self *SidecarStorageRestoreViewController) forgetCode() {
+	if self.goOnCode != nil {
+		self.goOnCode.Erase()
+		self.goOnCode = nil
+	}
+}
+
+// After an act that ended with err: asks about the device that our servers refused by, or lets the question and the words go. A
+// yes that got no answer leaves the question open. One that our servers refused closes it, so that the page's line is seen, which
+// sends the person to ur.io.
+func (self *SidecarStorageRestoreViewController) askOtherHolder(actId string, err error) {
+	if actId != SidecarStorageRestoreActGoOn {
+		return
+	}
+	if stays := (*sidecarStorageHolderStaysError)(nil); errors.As(err, &stays) && self.goOnCode != nil && self.source.errorId(err) != SidecarStorageRestoreErrorSignedIn {
+		return
+	}
+	self.change(func(state *sidecarStorageRestoreViewState) { state.otherHolder = SidecarStorageOtherHolder{} })
+	if self.stopped || self.source.errorId(err) != SidecarStorageRestoreErrorOtherHolder {
+		self.forgetCode()
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.others, self.source.otherHolder, func(other SidecarStorageOtherHolder, err error) {
+		if err == nil && self.goOnCode != nil && self.current().actId == "" {
+			self.change(func(state *sidecarStorageRestoreViewState) { state.otherHolder = other })
+		}
+	})
 }
 
 // Runs act, which has begun as actId, past the page's end, and reads again after it.
@@ -505,6 +591,7 @@ func (self *SidecarStorageRestoreViewController) send(actId string, act func(ctx
 		return true, act(ctx)
 	}, func(done bool, err error) {
 		self.end(actId, err)
+		self.askOtherHolder(actId, err)
 		if !self.stopped {
 			self.ask(false)
 		}
@@ -577,6 +664,7 @@ func (self *SidecarStorageRestoreViewController) GetSnapshotSince(version int64)
 		ActId:          state.actId,
 		ErrorId:        state.errorId,
 		ErrorActId:     state.errorAct,
+		OtherHolder:    state.otherHolder.shown(""),
 
 		Offered:   state.reading.stateId == SidecarStorageRestoreReady,
 		Begun:     state.reading.begun() || state.actId == SidecarStorageRestoreActRestore,

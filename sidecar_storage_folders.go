@@ -1,6 +1,6 @@
 //go:build !ios_extension && !js
 
-// SetStorageFolders and Storage().SetFolders (§18.7's storage hosts; D-SDK-34; QD-1870): the folder the person picked for Export or Import,
+// SetStorageFolders and Storage().SetFolders (§18.7's storage hosts; D-SDK-34; QD-1870): the folder the person picked for Export or a restore,
 // opened through the app's own seam (an iOS security-scoped folder, an Android document tree), which dir names in the
 // app's own terms. With none set, dir is a path the core opens, as on a daemon's host.
 //
@@ -11,8 +11,8 @@
 // its size, the listing under a directory. RemoveFile makes the folder a StorageFolderRemover, so a killed export
 // resumes. A descriptor of -1, or any answer but 0, is the folder's refusal, which the act answers STORAGE_FOLDER.
 //
-// A remote-mode app's daemon opens folders by path alone: with a seam set, its Export and Import answer STORAGE_FOLDER
-// and send nothing.
+// A remote-mode app's daemon opens folders by path alone: with a seam set, its Export answers STORAGE_FOLDER
+// and sends nothing.
 
 package sdk
 
@@ -29,7 +29,7 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// What a remote-mode Export and Import answer while a folder seam is set (the file's comment).
+// What a remote-mode Export answers while a folder seam is set (the file's comment).
 const sidecarStorageFoldersRemote = "ur daemon opens an export's folder by its path: name the folder's path"
 
 // A file being written is named this beside its own name until its Commit, as the core's own directory folder names
@@ -75,7 +75,7 @@ func (self *Sidecar) pickedStorageFolder(dir string) (sidecar.StorageFolder, err
 	return folder, nil
 }
 
-// The app host's folder seam, at each start: Export writes and Import reads the folder the person picked through it.
+// The app host's folder seam, at each start: Export writes and the pages that bring an export back read the folder the person picked through it.
 // Nil takes dir as a path the core opens. An app sets it through SetStorageFolders, which needs no open store.
 func (self *SidecarStorage) SetFolders(folders SidecarStorageFolders) {
 	trace(func() {

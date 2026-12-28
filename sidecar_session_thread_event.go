@@ -99,7 +99,7 @@ type sidecarThreadEvent struct {
 	CommandTool   string                `json:"commandTool"`
 	Args          json.RawMessage       `json:"args"`
 	PartialResult *sidecarThreadContent `json:"partialResult"`
-	// a tool's content, a compaction's counts
+	// a tool's content, a compaction's counts, what the check of a machine found
 	Result     json.RawMessage `json:"result"`
 	IsError    bool            `json:"isError"`
 	DurationMs *int64          `json:"durationMs"`

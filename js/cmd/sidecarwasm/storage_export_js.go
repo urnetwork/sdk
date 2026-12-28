@@ -114,6 +114,8 @@ type pageStorageExportView struct {
 	// What the store's snapshot has listed so far.
 	ObjectCount int64 `json:"object_count"`
 	ByteCount   int64 `json:"byte_count"`
+	// With Done: how much of the store couldn't be read any more and is missing in the export (StorageExportResult.LeftOut).
+	LeftOutCount int64 `json:"left_out_count,omitempty"`
 }
 
 // The network's exports, one at a time. Safe for concurrent use.
@@ -121,7 +123,8 @@ type pageStorageExports struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
 	settings *pageStorageExportSettings
-	// the enrolled full member now, and false when there is none
+	// the enrolled full member now, or the one whose browser was removed and still keeps the storage, and false when there
+	// is none
 	current func(ctx context.Context) (pageRunIdentity, bool)
 	// the directory the parts are made in
 	openStaging func() (*opfsRoot, error)
@@ -149,7 +152,7 @@ func startPageStorageExports(network *pageNetwork) (pageComponent, error) {
 		ctx:      ctx,
 		cancel:   cancel,
 		settings: defaultPageStorageExportSettings(),
-		current:  network.currentMember,
+		current:  network.exportingMember,
 		openStaging: func() (*opfsRoot, error) {
 			root, err := disk.OpenStorageRoot(network.networkId.String() + pageStorageExportSuffix)
 			if err != nil {
@@ -313,8 +316,9 @@ func (self *pageStorageExports) start(identity pageRunIdentity) (*pageStorageExp
 	go func() {
 		defer close(run.done)
 		defer self.roomLock.Unlock()
-		_, err := self.export(ctx, folder, run.progressed)
+		result, err := self.export(ctx, folder, run.progressed)
 		if err == nil {
+			run.exported(result)
 			err = folder.finish()
 		}
 		folder.abandon()
@@ -349,6 +353,16 @@ type pageStorageExportRun struct {
 
 	stateLock sync.Mutex
 	progress  sidecar.StorageExportProgress
+	// once the store is read to its end
+	leftOutCount int64
+}
+
+func (self *pageStorageExportRun) exported(result *sidecar.StorageExportResult) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if result != nil {
+		self.leftOutCount = int64(min(result.Manifest.GetLeftOutCount(), uint64(1)<<62))
+	}
 }
 
 func (self *pageStorageExportRun) progressed(progress sidecar.StorageExportProgress) {
@@ -392,17 +406,26 @@ func (self *pageStorageExportRun) next(ctx context.Context) (*pageStorageExportV
 		self.isOut = true
 		view := self.view()
 		view.Part, view.PartByteCount, view.Done = part.number, part.byteCount, part.isLast
+		if view.Done {
+			view.LeftOutCount = self.leftOut()
+		}
 		return view, file, nil
 	case <-self.done:
 		if self.err != nil {
 			return nil, js.Null(), self.err
 		}
 		view := self.view()
-		view.Done = true
+		view.Done, view.LeftOutCount = true, self.leftOut()
 		return view, js.Null(), nil
 	case <-ctx.Done():
 		return nil, js.Null(), ctx.Err()
 	}
+}
+
+func (self *pageStorageExportRun) leftOut() int64 {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.leftOutCount
 }
 
 func (self *pageStorageExportRun) view() *pageStorageExportView {

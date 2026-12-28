@@ -3478,6 +3478,7 @@ public interface Raw extends Library {
   long urnet_sidecar_harness_add_listener(long a0, urnet_sidecar_harness_cb a1, Pointer a2);
   Pointer urnet_sidecar_harness_agents(long a0, PointerByReference a1);
   Pointer urnet_sidecar_harness_attach(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_harness_attach_for_member(long a0, String a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_harness_change_deadline(long a0, String a1, String a2, String a3, PointerByReference a4);
   byte urnet_sidecar_harness_close(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_harness_compact(long a0, String a1, String a2, PointerByReference a3);

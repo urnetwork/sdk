@@ -165,12 +165,13 @@ func TestAStorageRestoreOverTheAppsOwnServicesThatFails(t *testing.T) {
 	ready := &sidecar.DaemonStorageRestoreStatus{Phase: sidecar.StorageRestoreAloneReady}
 	ctx := t.Context()
 	for refusal, want := range map[string]string{
-		sidecar.StorageRestoreAloneReasonWordsOther: SidecarStorageRestoreErrorWordsOther,
-		sidecar.StorageRestoreAloneReasonNoRoom:     SidecarStorageRestoreErrorNoRoom,
-		sidecar.StorageRestoreAloneReasonIndexer:    SidecarStorageRestoreErrorIndexer,
-		sidecar.StorageRestoreAloneReasonElsewhere:  SidecarStorageRestoreErrorElsewhere,
-		sidecar.StorageRestoreAloneReasonSignedIn:   SidecarStorageRestoreErrorSignedIn,
-		sidecar.DaemonStorageRestoreUnchecked:       SidecarStorageRestoreErrorRetry,
+		sidecar.StorageRestoreAloneReasonWordsOther:  SidecarStorageRestoreErrorWordsOther,
+		sidecar.StorageRestoreAloneReasonNoRoom:      SidecarStorageRestoreErrorNoRoom,
+		sidecar.StorageRestoreAloneReasonIndexer:     SidecarStorageRestoreErrorIndexer,
+		sidecar.StorageRestoreAloneReasonElsewhere:   SidecarStorageRestoreErrorElsewhere,
+		sidecar.StorageRestoreAloneReasonSignedIn:    SidecarStorageRestoreErrorSignedIn,
+		sidecar.StorageRestoreAloneReasonOtherHolder: SidecarStorageRestoreErrorOtherHolder,
+		sidecar.DaemonStorageRestoreUnchecked:        SidecarStorageRestoreErrorRetry,
 	} {
 		ur := newTestRestoreUr(t, ready)
 		ur.refusal = refusal
@@ -184,6 +185,11 @@ func TestAStorageRestoreOverTheAppsOwnServicesThatFails(t *testing.T) {
 		if got := ur.source.errorId(ur.source.giveUp(ctx)); got != want {
 			t.Errorf("a give-up refused with %s says %q", refusal, got)
 		}
+	}
+	// what a computer hears that came by ur login, after the yes about the device with the newer storage
+	stands := &sidecar.DaemonStoragePageReply{Refusal: &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalOtherHolderStands, Message: "synthetic"}}
+	if got := newTestRestoreUr(t, ready).source.errorId(stands.Err()); got != SidecarStorageRestoreErrorSignedIn {
+		t.Errorf("a yes that our servers refuse says %q", got)
 	}
 	ur := newTestRestoreUr(t, ready, &sidecar.DaemonStorageRestoreStatus{
 		Phase: sidecar.StorageRestoreAloneReady, Reason: sidecar.StorageRestoreAloneReasonFiles, ReasonAct: sidecar.StorageRestoreAloneActCheck,

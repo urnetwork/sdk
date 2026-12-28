@@ -72,6 +72,31 @@ func (self *testStoredPerson) keeps(both bool) {
 	}
 }
 
+// The page reads that a removed browser's storage has others and whose word the removal is, and never that only this browser
+// uses it.
+func TestTheStorageOfARemovedBrowserNamesTheOthers(t *testing.T) {
+	others := []sidecar.SidecarLogoutOther{{SidecarId: sidecar.NewId(), Name: "nas"}}
+	for _, one := range []struct {
+		held             sidecar.SidecarLogoutStorage
+		state            string
+		removed, servers bool
+	}{
+		{sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageOwn, Removed: true}, "own", true, false},
+		{sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageOwn, Removed: true, Others: others}, "shared", true, false},
+		{sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageOwn, Removed: true, RemovedByServers: true, Others: others}, "shared", true, true},
+		{sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageShared, Removed: true, Others: others}, "shared", false, false},
+	} {
+		view := newPageRemoveStorageView(&one.held)
+		if view.State != one.state || view.Removed != one.removed || view.RemovedByServers != one.servers || len(view.Names) != len(one.held.Others) {
+			t.Errorf("%+v is shown as %+v", one.held, view)
+		}
+		// the person's yes to those sentences takes it all the same
+		if pageMayRemove(&one.held, true) != one.removed || pageMayRemove(&one.held, false) {
+			t.Errorf("%+v may go: %t", one.held, pageMayRemove(&one.held, true))
+		}
+	}
+}
+
 func TestRemoveRefusesStorageThatMayNotGo(t *testing.T) {
 	person := newTestStoredPerson(t)
 	signOut := testSignOutAnswers(t, person.worker.current(), nil)

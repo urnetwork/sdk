@@ -35,6 +35,8 @@ type sidecarStorageAskedState[R any] struct {
 	noticeText string
 	// the row whose question is open, "" for none
 	asked string
+	// what else the reading asks and the person said no to, "" for nothing
+	kept string
 	// what the person was shown last to answer, and which it was
 	shown        string
 	shownVersion int64
@@ -47,7 +49,9 @@ type sidecarStorageAskedPage[R any] struct {
 	looksAfter func(reading *R) time.Duration
 	// what reading has the person answer, of the row asked where a question is of one, "" for nothing
 	shownOf func(reading *R, asked string) string
-	told    sidecarViewFold
+	// the page is hidden or closed, on its goroutine, nil for nothing to do
+	forgot func()
+	told   sidecarViewFold
 
 	// the goroutine's own
 	asks       sidecarViewAsks
@@ -76,7 +80,10 @@ func newSidecarStorageAskedPage[R any](
 		stop:  func() { self.asking, self.askNext = false, false },
 		// a question doesn't outlive the page
 		forget: func(state *sidecarStorageAskedState[R]) {
-			state.asked, state.shown = "", ""
+			state.asked, state.shown, state.kept = "", "", ""
+			if self.forgot != nil {
+				self.forgot()
+			}
 			if state.read.hidden != "" {
 				state.reading = nil
 			}

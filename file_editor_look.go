@@ -29,7 +29,7 @@ type fileViewLook struct {
 	typed bool
 	// when the whole answer is asked for
 	at time.Time
-	// its names stand, under the controller's lock
+	// its names stand, or an earlier answer of the same search, under the controller's lock
 	isNamed bool
 }
 
@@ -49,8 +49,28 @@ func (self *FileEditorViewController) Type(words string) {
 		}
 		target = *held
 	}
-	target.Path, target.Query, target.DraftId, target.NamesOnly = "", words, "", false
+	target.Path, target.Query, target.DraftId, target.NamesOnly, target.More = "", words, "", false, false
 	self.look(&fileViewLook{target: target, typed: true, at: time.Now().Add(fileLookRest)})
+}
+
+// Looks for the same again, in the repos too whose names this device put away (Away), and
+// reads those names for it. What was found stands until then, and stays when they can't be
+// read. Other words are looked for in what the device keeps, as before.
+func (self *FileEditorViewController) SearchMore() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	editor := &self.editor
+	if !self.ready() || editor.Revision != nil || editor.Selection == nil || !editor.canSearchMore() {
+		return
+	}
+	target := *editor.Selection
+	target.More = true
+	self.look(&fileViewLook{target: target, isNamed: editor.look == nil || editor.look.isNamed})
+}
+
+// Whether there is something that SearchMore reads, and it isn't on its way.
+func (self *fileViewEditor) canSearchMore() bool {
+	return self.cards != nil && self.cards.away != "" && (self.look == nil || !self.look.target.More)
 }
 
 // With the lock held, looks for something else. The last answer stays until its own is here.

@@ -81,7 +81,13 @@ type pageRemoveStorageView struct {
 	MailboxCount   int    `json:"mailbox_count"`
 	VaultCount     int    `json:"vault_count"`
 	StoreByteCount int64  `json:"store_byte_count"`
-	// for shared: the names this browser knows of who else uses it, and how many more devices and people there are
+	// this browser was removed from the network and still has the storage it kept, which nobody else can use any more. A page
+	// that has the sentences for it asks this before state, names the others, whose files go too if they are only here, and
+	// has Export beside its buttons: then delete_storage takes it. removed_by_servers where only our servers say so
+	Removed          bool `json:"removed"`
+	RemovedByServers bool `json:"removed_by_servers"`
+	// for shared, and who else the log of a removed one names: the names this browser knows of who else uses it, and how many
+	// more devices and people there are
 	Names       []string `json:"names"`
 	DeviceCount int      `json:"device_count"`
 	PersonCount int      `json:"person_count"`
@@ -136,6 +142,13 @@ func newPageRemoveStorageView(held *sidecar.SidecarLogoutStorage) *pageRemoveSto
 	view := &pageRemoveStorageView{
 		State: string(held.State), FolderCount: held.FolderCount, MailboxCount: held.MailboxCount,
 		VaultCount: held.VaultCount, StoreByteCount: held.StoreByteCount, Names: []string{},
+	}
+	if held.State == sidecar.SidecarLogoutStorageOwn && held.Removed {
+		view.Removed, view.RemovedByServers = true, held.RemovedByServers
+		if 0 < len(held.Others) {
+			// "only this browser uses it" would be untrue
+			view.State = string(sidecar.SidecarLogoutStorageShared)
+		}
 	}
 	for _, other := range held.Others {
 		switch {

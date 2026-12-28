@@ -385,6 +385,7 @@
   },
   "storage": {
     "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap", "setRepositoryKeptOffline"],
+    "after_removal": "a browser that was removed still keeps what was saved only there, and the person exports it",
     "left_out": {
       "getCapEffect": "the page says it by the sizes in the snapshot, and the core keeps the cap",
       "setBackupOn": "a phone's backup of the store it holds",
@@ -417,8 +418,10 @@
     }
   },
   "storageRestore": {
+    "asked": {"confirmHolderLost": "key"},
     "unversioned": [
       "cancel",
+      "cancelHolderLost",
       "check",
       "giveUp",
       "goOn",
@@ -1048,7 +1051,7 @@
       "copyCells", "copyRows", "cropPicture", "editRow", "editRows", "editTableCell", "export", "fillField", "find", "handOver", "history",
       "indentRow", "joinRow", "linkSelection", "markPicture", "moveCell", "openElsewhere", "pasteCells", "putPagePicture",
       "putPageWords", "readGridRows", "readPageRows", "removeAdded", "removeRow", "removeSheet", "renameSheet", "save", "search",
-      "selectRow", "setCell", "setRowKind", "show", "showLine", "showSource", "styleSelection", "takeFile", "takePicture",
+      "searchMore", "selectRow", "setCell", "setRowKind", "show", "showLine", "showSource", "styleSelection", "takeFile", "takePicture",
       "turnPicture", "type"
     ],
     "left_out": {
@@ -1112,9 +1115,11 @@
     }
   },
   "storageEnclave": {
-    "unversioned": ["cancelSignIn", "refresh", "signIn", "unlock"]
+    "asked": {"confirmHolderLost": "key"},
+    "unversioned": ["cancelHolderLost", "cancelSignIn", "refresh", "signIn", "unlock"]
   },
   "storageCopies": {
-    "unversioned": ["add", "askTakeOver", "cancelTakeOver", "delete", "dismissNotice", "refresh", "remove", "removeLost"]
+    "asked": {"confirmHolderLost": "key"},
+    "unversioned": ["add", "askTakeOver", "cancelHolderLost", "cancelTakeOver", "delete", "dismissNotice", "refresh", "remove", "removeLost"]
   }
 }

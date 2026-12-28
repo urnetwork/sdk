@@ -17,6 +17,18 @@ func (self sidecarCloudNoSource) storageEnclave(ctx context.Context) (*sidecarSt
 	return nil, errSidecarViewUnavailable
 }
 
+func (self sidecarCloudNoSource) holderLost(ctx context.Context, key string) error {
+	return errSidecarViewUnavailable
+}
+
+func (self *Sidecar) storageOtherHolder(ctx context.Context) (SidecarStorageOtherHolder, error) {
+	return SidecarStorageOtherHolder{}, errSidecarViewUnavailable
+}
+
+func (self *Sidecar) storageHolderLost(ctx context.Context, key string) error {
+	return errSidecarViewUnavailable
+}
+
 func (self sidecarCloudNoSource) unlockStorageEnclave(ctx context.Context, key string) error {
 	return errSidecarViewUnavailable
 }

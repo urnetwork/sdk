@@ -30,6 +30,14 @@ func (self *testStorageEnclaveSource) storageEnclave(ctx context.Context) (readi
 	return
 }
 
+func (self *testStorageEnclaveSource) holderLost(ctx context.Context, key string) error {
+	self.call("lost %s", key)
+	self.set(func() {
+		self.told.errorId, self.told.otherHolder = "", SidecarStorageOtherHolder{}
+	})
+	return nil
+}
+
 func (self *testStorageEnclaveSource) unlockStorageEnclave(ctx context.Context, key string) error {
 	self.call("unlock %s", key)
 	if self.unlocks != nil {

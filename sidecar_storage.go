@@ -18,8 +18,8 @@
 //	SetStoreIndexer    an Owner's designation of the network's store indexer, or with neither id its removal
 //	                   (storage.designate, confirmed)
 //	Export             the held store, sealed, into a folder; resumable; Value the bytes written (storage.export)
-//	Import             checks an export's manifest (storage.import, confirmed)
-//	SetFolders         the app host's folder seam for Export and Import (§18.7's storage hosts)
+//	SetFolders         the app host's folder seam for Export (§18.7's storage hosts). An export comes back on its pages:
+//	                   OpenStorageRestoreViewController's and OpenStorageBringBackViewController's
 //	SetBackup          a phone's backup switch for its island, the person's act; SetBackupHost applies it to the
 //	                   island's directory at each start and change (QD-1563)
 //	Migrations()       sidecar_storage_migrations.go
@@ -135,6 +135,8 @@ type sidecarStorageExport struct {
 	ByteCount        int64 `json:"byte_count"`
 	WrittenByteCount int64 `json:"written_byte_count"`
 	KeptByteCount    int64 `json:"kept_byte_count,omitempty"`
+	// done: how much of the storage its disk didn't give, so that it isn't in the export.
+	LeftOutCount int64 `json:"left_out_count,omitempty"`
 	// failed: its refusal's code, and why.
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
@@ -194,7 +196,6 @@ type sidecarStorageBackend interface {
 	setStoreIndexer(ctx context.Context, sidecarId *Id, enclaveId *Id, signer SidecarPresenceSigner) (*SidecarStorageStatus, error)
 	// Runs the export to its end, progress called as it moves; folders, where set, opens dir.
 	export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error)
-	importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error)
 	giveUpImport(ctx context.Context) error
 	// Writes what a store that left this device never got into a new folder in dir, and answers that folder, "" with
 	// nothing to write.
@@ -951,25 +952,6 @@ func (self *SidecarStorage) Export(dir string, callback SidecarResultCallback) {
 	}()
 }
 
-// Brings the export in dir back (storage.import, confirmed): the person's act. The export is checked whole before any
-// write, STORAGE_EXPORT_INVALID where it fails. On a device that keeps a store of its own or uses the network's, the
-// store of devices that are gone is restored beside it, and Value then says what it waits for, as the status' Restored
-// does: "words", the 12 words RecoverWithCode takes. They bring it into use in the first case, and in the second they
-// open it and its repos wait in Migrations for the person to move them. A copy of the store this device uses is Ok with no Value:
-// it is checked, and the page "Bring files back" (OpenStorageBringBackViewController) shows what of it is missing here. It takes as long as the export is large; one interrupted goes on at the next Import of the same export.
-func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
-	self.stateLock.Lock()
-	folders := self.folders
-	self.stateLock.Unlock()
-	go trace(func() {
-		// a panic is answered as the fault it is
-		restored, err := traceWithReturnError(func() (string, error) {
-			return self.backend.importExport(self.ctx, dir, folders)
-		})
-		self.answer(callback, restored, err)
-	})
-}
-
 // Writes what this device made for a store that left it, and its own cannot take in, into a new folder in dir, an
 // absolute one of this device's (storage.left.export, confirmed): the person's act, for text leaves the sealed store. The
 // status' LeftCount says how much there is. The result's Value is the folder made, "" with nothing to write; its
@@ -1011,7 +993,7 @@ func (self sidecarStorageLeft) message() string {
 	return fmt.Sprintf("%d items could not be read and are not in the folder. Its index.jsonl says why.", self.unwritten)
 }
 
-// Gives up the store Import brought back, until the 12 words took it into use: its copy on this device is deleted and
+// Gives up the store that "Bring files back" opened from an export, until its repos move: its copy on this device is deleted and
 // the export stays as it is (storage.import with give_up, confirmed).
 func (self *SidecarStorage) GiveUpImport(callback SidecarResultCallback) {
 	self.run1(self.faultOf(callback), func(ctx context.Context) error {

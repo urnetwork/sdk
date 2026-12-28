@@ -180,13 +180,6 @@ func (self *testStorageBackend) export(ctx context.Context, dir string, folders 
 	return ended, nil
 }
 
-func (self *testStorageBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
-	if folders != nil {
-		dir = "seam:" + dir
-	}
-	return "words", self.record("import " + dir)
-}
-
 func (self *testStorageBackend) giveUpImport(ctx context.Context) error {
 	return self.record("give up")
 }
@@ -601,19 +594,14 @@ func TestSidecarStorageExportReportsProgressOneAtATime(t *testing.T) {
 		t.Fatalf("the ended export: %s", storage.State())
 	}
 
-	// with a folder seam set, both go through it
+	// with a folder seam set, it goes through that
 	storage.SetFolders(&testStorageFolders{})
-	for _, act := range []func(callback SidecarResultCallback){
-		func(callback SidecarResultCallback) { storage.Export("picked", callback) },
-		func(callback SidecarResultCallback) { storage.Import("picked", callback) },
-	} {
-		callback := newTestEvsCallback[*SidecarResult]()
-		act(callback)
-		if result, err := callback.await(t); err != nil || !result.Ok {
-			t.Errorf("through the seam: %+v %v", result, err)
-		}
+	callback := newTestEvsCallback[*SidecarResult]()
+	storage.Export("picked", callback)
+	if result, err := callback.await(t); err != nil || !result.Ok {
+		t.Errorf("through the seam: %+v %v", result, err)
 	}
-	if acts := backend.acts(); strings.Join(acts[len(acts)-2:], ",") != "export seam:picked,import seam:picked" {
+	if acts := backend.acts(); acts[len(acts)-1] != "export seam:picked" {
 		t.Fatalf("the seam's acts: %v", acts)
 	}
 }
@@ -627,10 +615,6 @@ func (self *testPanickingStorageBackend) export(ctx context.Context, dir string,
 	panic(errors.New("a synthetic panic"))
 }
 
-func (self *testPanickingStorageBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
-	panic(errors.New("a synthetic panic"))
-}
-
 func (self *testPanickingStorageBackend) exportLeft(ctx context.Context, dir string) (sidecarStorageLeft, error) {
 	panic(errors.New("a synthetic panic"))
 }
@@ -640,7 +624,7 @@ func (self *testPanickingStorageBackend) exportLeft(ctx context.Context, dir str
 func TestSidecarStorageAnswersAFileActThatPanics(t *testing.T) {
 	storage := newTestStorage(t, &testPanickingStorageBackend{testStorageBackend: newTestStorageBackend()}, nil)
 	for name, act := range map[string]func(dir string, callback SidecarResultCallback){
-		"import": storage.Import, "export of a left store": storage.ExportLeft, "export": storage.Export, "next export": storage.Export,
+		"export of a left store": storage.ExportLeft, "export": storage.Export, "next export": storage.Export,
 	} {
 		callback := newTestEvsCallback[*SidecarResult]()
 		act("/x", callback)

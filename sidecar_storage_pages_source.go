@@ -275,3 +275,7 @@ func (self *sidecarStorageCopiesCoreSource) takeOver(ctx context.Context, sideca
 		Act: sidecar.StorageCopiesActTakeOver, SidecarId: &sidecarId, MissingMark: missingMark,
 	}))
 }
+
+func (self *sidecarStorageCopiesCoreSource) holderLost(ctx context.Context, sidecarId sidecar.Id) (*SidecarResult, error) {
+	return sidecarStoragePageResult(self.backend.copiesAct(ctx, &sidecar.StorageCopiesAct{Act: sidecar.StorageCopiesActHolderLost, SidecarId: &sidecarId}))
+}

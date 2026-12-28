@@ -239,6 +239,23 @@ func (self *SidecarHarness) ManageForMember(expectedMemberId string, harness str
 	})
 }
 
+// Attach in the name of the member the app is signed in as, for the reason ManageForMember gives. The person unlocks this
+// computer before the first link to a device, as for a join. While the session is open, the agents of this computer's own
+// ur may start steps of their plans on that device.
+func (self *SidecarHarness) AttachForMember(expectedMemberId string, harness string, sessionId string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		member, err := sidecar.ParseId(expectedMemberId)
+		if err != nil || member == (sidecar.Id{}) || member.String() != expectedMemberId {
+			return "", errSidecarHarnessRequest
+		}
+		session, err := sidecar.ParseId(sessionId)
+		if err != nil || session == (sidecar.Id{}) || session.String() != sessionId {
+			return "", errSidecarHarnessRequest
+		}
+		return self.openManagedRoute(self.ctx(), &sidecarHarnessMember{id: member}, harness, sessionId, false, nil)
+	})
+}
+
 // Join in the name of member, until ctx ends.
 func (self *SidecarHarness) joinFor(ctx context.Context, member *sidecarHarnessMember, harness string, sessionId string) (string, error) {
 	return traceWithReturnError(func() (string, error) {

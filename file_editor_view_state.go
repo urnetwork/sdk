@@ -23,6 +23,8 @@ type fileViewSelection struct {
 	NamesOnly bool   `json:"names_only,omitempty"`
 	// the names alone, while the words are typed
 	Typing bool `json:"typing,omitempty"`
+	// the names that this device put away are read too (SearchMore)
+	More bool `json:"more,omitempty"`
 	// Opens a file the editor can't take for Share and Export alone. No selection on screen has it.
 	HandOver bool `json:"hand_over,omitempty"`
 }

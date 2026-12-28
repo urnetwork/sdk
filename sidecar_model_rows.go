@@ -350,13 +350,18 @@ func sidecarModelSessionState(row *sidecar.InferPickerRow, settings *sidecar.Inf
 	return SidecarModelSessionIdle
 }
 
+// The facts of a line that are there, in a row.
+func sidecarModelFacts(facts ...string) string {
+	return strings.Join(slices.DeleteFunc(slices.Clone(facts), func(fact string) bool { return fact == "" }), " · ")
+}
+
 // What a pick was shown with: a confirmation is of this, and no other. The tag
 // is not in it, which moves as results come and discloses nothing.
 func sidecarModelRevision(row *sidecar.InferPickerRow) string {
 	parts := []any{"model", row.Id, row.Name, row.Price, row.Privacy, row.Acknowledge}
 	for _, entry := range []*sidecar.InferModelsEntry{row.Worker, row.Mentor} {
 		if entry != nil {
-			parts = append(parts, entry.Name, string(entry.Label), entry.Signed, entry.DisclosureId, entry.DisclosureLine, entry.HolderLine)
+			parts = append(parts, entry.Name, string(entry.Label), entry.Signed, entry.DisclosureId, entry.DisclosureLine, entry.HolderLine, sidecar.AttestGpuNotesText(entry.GpuNotes))
 		}
 	}
 	return sidecarDigestOf(parts...)
