@@ -262,6 +262,18 @@ func startTestTeamInvite(team *SidecarTeam, api *Api, memberId string) <-chan te
 	return done
 }
 
+// Whether an invitation startTestTeamInvite started waits for a lock in the core as it keeps the invite. That is before
+// the reply's own check, and in the core's own wait, which makes no check again.
+func testTeamInviteWaitsToBeKept() bool {
+	for stack := range captureGoroutineStacks() {
+		if strings.Contains(stack, "(*Sidecar).KeepMemberInvite") && strings.Contains(stack, "(*Mutex).lockSlow") &&
+			strings.Contains(stack, "startTestTeamInvite") {
+			return true
+		}
+	}
+	return false
+}
+
 func testTeamInviteAnswer(t *testing.T, result string, err error, hidden ...string) sidecarTeamInviteAnswer {
 	t.Helper()
 	var answer sidecarTeamInviteAnswer
@@ -475,7 +487,8 @@ func TestSidecarTeamMemberInviteFencesHeldResults(t *testing.T) {
 // Other work that holds a lock the invitation's checks read says nothing of the person who invites: here a write of
 // sidecar.json under the instance's operation lock, then a read of the sign-in by the Api's own worker. The invitation
 // makes the check again wherever it met the lock: before anything is sent, at the connection its one POST goes over, and
-// with the reply here, where a refusal would lose the only receipt.
+// with the reply here, where a refusal would lose the only receipt. A device keeps the invite before it is given, so with
+// the reply here a write of sidecar.json is waited out by the core that keeps it.
 func TestSidecarTeamMemberInviteOutwaitsOtherWork(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
@@ -555,13 +568,20 @@ func TestSidecarTeamMemberInviteOutwaitsOtherWork(t *testing.T) {
 				}
 				release()
 			}
-			select {
-			case <-unsettled:
-			case reply := <-done:
-				answer := testTeamInviteAnswer(t, reply.data, reply.err, wire.jwt)
-				t.Fatalf("the invite answered %q at its %s while the %s was held (posts=%d)", answer.Code, test.stage, test.work, wire.posts.Load())
-			case <-ctx.Done():
-				t.Fatalf("the invite's %s met no lock while the %s was held", test.stage, test.work)
+			tick := time.NewTicker(10 * time.Millisecond)
+			defer tick.Stop()
+			for waits := false; !waits; {
+				select {
+				case <-unsettled:
+					waits = true
+				case reply := <-done:
+					answer := testTeamInviteAnswer(t, reply.data, reply.err, wire.jwt)
+					t.Fatalf("the invite answered %q at its %s while the %s was held (posts=%d)", answer.Code, test.stage, test.work, wire.posts.Load())
+				case <-ctx.Done():
+					t.Fatalf("the invite's %s met no lock while the %s was held", test.stage, test.work)
+				case <-tick.C:
+					waits = testTeamInviteWaitsToBeKept()
+				}
 			}
 			end()
 			reply := awaitTestSidecarCloseValue(t, done)
