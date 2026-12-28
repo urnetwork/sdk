@@ -167,12 +167,30 @@ func TestSidecarDaemonStaysWhileAStartReplacesTheClient(t *testing.T) {
 		test.daemon.set("unenrolled", "refused", 1)
 		test.looks(2)
 		stays("not paired at " + step.during)
+		// the server refused the old client first, and with it went the enrollment
+		test.daemon.set("unenrolled", "refused", 0)
+		test.looks(2)
+		stays("not enrolled at " + step.during)
 		test.daemon.set("online", "", 2)
 		test.setNetworkStart(step.after)
 		test.hold.lookNow()
 		test.untilNetworkStart(step.after)
 		stays("paired at " + step.after)
 	}
+	pass := func(wait time.Duration) {
+		clock.Lock()
+		defer clock.Unlock()
+		now = now.Add(wait)
+	}
+
+	// a look read the start's end before the server refused the old client
+	test.daemon.set("unenrolled", "refused", 0)
+	test.looks(2)
+	stays("not enrolled once the end was read")
+	test.daemon.set("online", "", 3)
+	test.hold.lookNow()
+	test.untilNetworkStart(SidecarDaemonNetworkStartStarted)
+	stays("paired once the end was read")
 
 	test.setNetworkStart(SidecarDaemonNetworkStartAsked)
 	test.hold.lookNow()
@@ -180,11 +198,16 @@ func TestSidecarDaemonStaysWhileAStartReplacesTheClient(t *testing.T) {
 	test.daemon.set("unenrolled", "refused", 2)
 	test.looks(2)
 	stays("not paired at last")
-	func() {
-		clock.Lock()
-		defer clock.Unlock()
-		now = now.Add(test.hold.tuning.IdentityTimeout)
-	}()
+	pass(test.hold.tuning.IdentityTimeout)
+	test.hold.lookNow()
+	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
+
+	// long after a start a daemon that isn't paired is taken at its word
+	test.daemon.set("online", "", 4)
+	test.setNetworkStart(SidecarDaemonNetworkStartStarted)
+	test.hold.lookNow()
+	test.untilNetworkStart(SidecarDaemonNetworkStartStarted)
+	test.daemon.set("unenrolled", "refused", 4)
 	test.hold.lookNow()
 	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
 }

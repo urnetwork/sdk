@@ -30,6 +30,11 @@ func sidecarDaemonNetworkStartOf(status *sidecarControlStatus, networkId *Id) st
 	return ""
 }
 
+// Whether a start in this state still replaces the daemon's client.
+func sidecarDaemonStartsNetwork(networkStart string) bool {
+	return networkStart == SidecarDaemonNetworkStartAsked || networkStart == SidecarDaemonNetworkStartReturn
+}
+
 // Pairs again where look found a start that waits for it, and answers how long until the next look, 0 for none by time.
 // Each try mints a client, so they are bounded: a daemon that never takes one would use up the person's devices.
 func (self *SidecarDaemon) followNetworkStart(look *sidecarDaemonLook) time.Duration {
