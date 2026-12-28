@@ -29,6 +29,8 @@ func (self *App) openShares() (page *View) {
 // network.
 func (self *App) InviteNetwork() (code string, target string) {
 	self.t.Helper()
+	// a network of a few minutes shares with no other: its first week is on probation (DESIGN.md 21.7)
+	self.world.age(self.t, self.NetworkId, 8)
 	if self.ur != nil {
 		target = "192.168.77.0/24"
 		args := []string{"bridge", "invite", self.sidecarId() + "=" + target + ",tcp:8080"}

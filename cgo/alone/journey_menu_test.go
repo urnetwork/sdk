@@ -92,6 +92,7 @@ func TestJourneyRunsOnWithItsWindowClosed(t *testing.T) {
 		if !app.hasPorts() {
 			app.Leave()
 			port := other.StartServer()
+			other.TellTheOthers()
 			time.Sleep(leftAppEnds)
 			app.Return()
 			app.AwaitOnline()
