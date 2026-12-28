@@ -153,14 +153,15 @@ func TestJourneyHearsOfWhatEndedWhileItWasClosed(t *testing.T) {
 		}
 
 		bot.AwaitIdle()
+		bot.HearAStranger()
 		bot.SetReviewer("auto")
-		bot.Script(turn{After: "say", Has: "Kim", Calls: appointment("Lunch with Kim")}, reviewOf("Please add: Lunch with Kim", "Noon is taken."))
+		bot.Script(turn{After: "say", Has: "a cake for Kim", Calls: webFetch(bakersPage("order"))}, reviewOf("Order a cake for Kim", "Kim eats no nuts."))
 		app.Quit()
-		bot.Say("Please add: Lunch with Kim")
+		bot.Say("Order a cake for Kim")
 		if notice := app.awaitNotice("held"); app.wakePlatform() != "" && (notice.Text("link") != "needs_you" || !notice.Bool("quiet")) {
 			t.Errorf("%s tells of what is held with %s", app.Name, notice)
 		}
-		bot.AnswerReview(stopDelivery, "Noon is taken.")
+		bot.AnswerReview(stopDelivery, "Kim eats no nuts.")
 	})
 }
 
