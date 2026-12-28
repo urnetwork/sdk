@@ -44,6 +44,12 @@ func (self *Sidecar) startNetwork(ctx context.Context, deviceApi *Api) error {
 	if !sidecarAccountSignInOf(byJwt, deviceApi.GetByJwt()) {
 		return &sidecarChildMintRefusal{code: SidecarCodeNetworkStartSignIn, message: "this sign-in can't start the network"}
 	}
+	if mode, _ := local.NetworkStartStore(); mode == sidecar.StorageModeIsland {
+		// the device's own store takes its log from the client the app gave it, whose session goes on
+		return local.StartNetwork(ctx, sidecar.SidecarActConfirmed, func(context.Context) (*sidecar.SidecarAuthClientResult, error) {
+			return nil, sidecar.ErrSidecarEnrolled
+		})
+	}
 	description := sidecarDeviceNameOf(ctx, deviceApi)
 	return self.bindOnSession(local, deviceApi, func(session *sidecarApiSession) error {
 		return local.StartNetwork(ctx, sidecar.SidecarActConfirmed, func(ctx context.Context) (*sidecar.SidecarAuthClientResult, error) {
