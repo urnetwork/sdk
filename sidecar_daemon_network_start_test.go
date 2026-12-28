@@ -6,6 +6,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,6 +24,8 @@ type testingStartingDaemon struct {
 	refuse       bool
 	// what a pairing leaves
 	after string
+	// see passes
+	passed atomic.Int64
 }
 
 func newTestingStartingDaemon(t *testing.T, networkStart string) *testingStartingDaemon {
@@ -81,11 +84,17 @@ func (self *testingStartingDaemon) looks(count int) {
 	}
 }
 
+// Has the hold's clock go on by wait, on top of the time that passes.
+func (self *testingStartingDaemon) passes(wait time.Duration) {
+	self.passed.Add(int64(wait))
+}
+
 // What the daemon says of the network's start is in the snapshot beside a Sidecar, which a page needs to start it, and
 // nothing is paired for it. Without this person's Sidecar nothing is said.
 func TestSidecarDaemonShowsTheNetworkStart(t *testing.T) {
 	test := newTestingStartingDaemon(t, "")
 	defer test.close()
+	test.hold.now = func() time.Time { return time.Now().Add(time.Duration(test.passed.Load())) }
 	test.daemon.start()
 	test.hold.start()
 	for _, networkStart := range []string{"", SidecarDaemonNetworkStartAbsent, SidecarDaemonNetworkStartAsked, SidecarDaemonNetworkStartStarted} {
@@ -100,6 +109,8 @@ func TestSidecarDaemonShowsTheNetworkStart(t *testing.T) {
 		t.Fatalf("%d clients were minted that nobody asked for", len(minted))
 	}
 
+	// not right after a start, where a daemon that isn't paired is waited for
+	test.passes(test.hold.tuning.IdentityTimeout)
 	test.daemon.set("unenrolled", "", 0)
 	test.hold.lookNow()
 	if snapshot := test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair); snapshot.NetworkStart != "" {
@@ -207,6 +218,7 @@ func TestSidecarDaemonStaysWhileAStartReplacesTheClient(t *testing.T) {
 	test.setNetworkStart(SidecarDaemonNetworkStartStarted)
 	test.hold.lookNow()
 	test.untilNetworkStart(SidecarDaemonNetworkStartStarted)
+	pass(test.hold.tuning.IdentityTimeout)
 	test.daemon.set("unenrolled", "refused", 4)
 	test.hold.lookNow()
 	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
