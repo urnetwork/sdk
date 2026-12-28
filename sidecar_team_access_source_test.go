@@ -510,7 +510,11 @@ func TestSidecarTeamAccessChangeWithoutWords(t *testing.T) {
 		sidecar.TeamAccessChangeMemberRemove: true, sidecar.TeamAccessChangeRoleRights: true,
 		sidecar.TeamAccessChangeRecoveryCode: true, sidecar.TeamAccessChangeRoleFollow: true, "a later kind": false,
 	} {
-		access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{ProposalId: "ab", Change: change, Shown: true, MaySign: true, Digest: "cd"}}})
+		// a recovery code is signed only where its member is said (TestSidecarTeamChangeSaysOfWhom)
+		member := sidecar.NewId()
+		access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{
+			ProposalId: "ab", Change: change, Shown: true, MaySign: true, Digest: "cd", MemberId: &member,
+		}}})
 		if proposal := access.proposals[0]; proposal.shown != words || !words && proposal.notSignable(true) != SidecarTeamChangeNotShown {
 			t.Errorf("%s: shown %t, %q", change, proposal.shown, proposal.notSignable(true))
 		}
