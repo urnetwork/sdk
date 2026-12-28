@@ -1760,7 +1760,7 @@ func (self *SidecarDirectory) act(callback SidecarResultCallback, call func(ctx 
 			if self.ctx.Err() != nil {
 				return sidecarResultOf("", errSidecarDirectoryUnavailable), nil
 			}
-			ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+			ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
 			defer cancel()
 			value, message, err := call(ctx)
 			if err != nil && self.ctx.Err() != nil {

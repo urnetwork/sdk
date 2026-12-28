@@ -232,7 +232,7 @@ func sidecarDirectLinksReadError(err error) error {
 }
 
 func (self *sidecarDirectLinksCoreSource) set(ctx context.Context, on bool) error {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.SaveTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.SaveTimeout)
 	defer cancel()
 	if self.core != nil {
 		return self.core.SetDirectLinks(ctx, on, sidecar.SidecarActConfirmed)

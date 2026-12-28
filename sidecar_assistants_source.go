@@ -41,7 +41,7 @@ func (self *sidecarAssistantsCoreSource) follow(changed func()) Sub {
 
 // See sidecarAssistantsSource.
 func (self *sidecarAssistantsCoreSource) turnCloud(ctx context.Context, key string, actId string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.TakeBackTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.TakeBackTimeout)
 	defer cancel()
 	return self.clouds.turn(ctx, key, actId)
 }
@@ -135,7 +135,7 @@ func sidecarAssistantsHereOf(status *sidecar.AssistantServerStatus) *SidecarAssi
 
 // See sidecarAssistantsSource.
 func (self *sidecarAssistantsCoreSource) turn(ctx context.Context, actId string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.TakeBackTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.TakeBackTimeout)
 	defer cancel()
 	act := (*sidecar.Assistants).Connect
 	switch actId {

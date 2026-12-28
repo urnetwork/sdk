@@ -333,7 +333,7 @@ func (self *sidecarRemoteBackend) readDisclosurePolicy(ctx context.Context) (*si
 		return nil, errSidecarDisclosuresNoCore
 	}
 	// A subscription cancellation ends only its own read.
-	callCtx, cancel := context.WithTimeout(ctx, self.settings.CallTimeout)
+	callCtx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.CallTimeout)
 	defer cancel()
 	channel, err := self.dialOwn(callCtx)
 	if err != nil {

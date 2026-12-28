@@ -318,7 +318,7 @@ func (self *sidecarTeamAgentsCoreSource) act(
 	method string,
 	paramsOf func(network string) any,
 ) error {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.ActTimeout)
 	defer cancel()
 	switch core, remote := self.owner.viewBackends(); {
 	case core != nil:
