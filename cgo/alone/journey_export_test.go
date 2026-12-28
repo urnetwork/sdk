@@ -7,6 +7,7 @@ package alone
 // row; DESIGN-UI.md's Export and "Restore from an export".
 
 import (
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -95,15 +96,19 @@ func TestJourneyRestoresFromAnExport(t *testing.T) {
 	})
 }
 
-// The export was made while a device that the person had lost before still asked to be let in with the same words. Whoever has
-// it could be let in by the restored log, so the restore ends with "Create a new code", and until then the storage serves this
-// device alone (decision 1421).
+// The paid month is over and the storage came home, in the days in which our servers still have their old copy. The export was
+// made while a device that the person had lost before still asked to be let in with the same words: it could ask only while the
+// storage was with us, since without a plan each device begins with a storage of its own. Whoever has it could be let in by the
+// restored log, so the restore ends with "Create a new code", and until then the storage serves this device alone (decision 1421).
+// The log also names the device that had the storage, which is signed out before anything else is removed (1641).
 func TestJourneyRestoresWithAnotherAttemptOpen(t *testing.T) {
 	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
+		app.Pay(Compute)
 		words := app.SetUpWithCode()
 		app.MakeRepository("recipes")
+		app.AwaitStored("hosted", 1)
 		asks := app.Beside(app.kind)
 		asks.SignIn(app)
 		asks.AwaitWaiting()
@@ -120,19 +125,28 @@ func TestJourneyRestoresWithAnotherAttemptOpen(t *testing.T) {
 			})
 			page.Close()
 		}
+		asks.Lose()
+		app.PlanRunsOut()
+		app.BringStorageHome()
+		app.AwaitStoredHere(1)
 		export := app.NewExport()
 		app.Export(export)
+		lost := app.siteDevices()
 		app.Lose()
-		asks.Lose()
 
 		back := app.Beside(app.kind)
 		if back.ur != nil {
 			back.takeAccount(app)
 			back.UrRestore(export, words)
 			back.AfterDays(recoveryDays)
-			shown := ""
+			removed := false
 			back.Until("asked for new words", func() bool {
-				shown, _ = back.ur.enter(t.Context(), urWords(words), "storage", "restore")
+				shown, _ := back.ur.enter(t.Context(), urWords(words), "storage", "restore")
+				if !removed && strings.Contains(shown, "haven't said that your lost devices are signed out") {
+					// a computer that came in by a key signs no other device out, so the person does it on our site, as ur says
+					back.removeSiteDevices(lost)
+					removed = true
+				}
 				return strings.Contains(shown, "keychain recovery-rotate")
 			})
 		} else {
@@ -191,6 +205,39 @@ func (self *App) openRestorePage() *View {
 		return page.Text("act_id") == "" && slices.Contains([]string{"ready", "stopped"}, page.Text("state_id"))
 	})
 	return page
+}
+
+// The network's devices, as our site lists them to the person's own sign-in.
+func (self *App) siteDevices() (clientIds []string) {
+	self.t.Helper()
+	listed := struct {
+		Clients []struct {
+			ClientId string `json:"client_id"`
+		} `json:"clients"`
+	}{}
+	self.siteCall(http.MethodGet, "/network/clients", self.siteSignIn(), nil, &listed)
+	for _, client := range listed.Clients {
+		clientIds = append(clientIds, client.ClientId)
+	}
+	if len(clientIds) == 0 {
+		self.t.Fatal("our site lists no device of the network")
+	}
+	return clientIds
+}
+
+// The person removes devices there that they don't have any more.
+func (self *App) removeSiteDevices(clientIds []string) {
+	self.t.Helper()
+	credential := self.siteSignIn()
+	for _, clientId := range clientIds {
+		answer := struct {
+			Error any `json:"error"`
+		}{}
+		self.site("/network/remove-client", credential, map[string]any{"client_id": clientId}, &answer)
+		if answer.Error != nil {
+			self.t.Fatalf("our site doesn't remove the device %s: %v", clientId, answer.Error)
+		}
+	}
 }
 
 func (self *App) takeAccount(made *App) {
