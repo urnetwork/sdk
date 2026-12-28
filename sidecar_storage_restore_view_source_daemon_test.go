@@ -167,6 +167,9 @@ func TestAStorageRestoreOverTheAppsOwnServicesThatFails(t *testing.T) {
 	for refusal, want := range map[string]string{
 		sidecar.StorageRestoreAloneReasonWordsOther: SidecarStorageRestoreErrorWordsOther,
 		sidecar.StorageRestoreAloneReasonNoRoom:     SidecarStorageRestoreErrorNoRoom,
+		sidecar.StorageRestoreAloneReasonIndexer:    SidecarStorageRestoreErrorIndexer,
+		sidecar.StorageRestoreAloneReasonElsewhere:  SidecarStorageRestoreErrorElsewhere,
+		sidecar.StorageRestoreAloneReasonSignedIn:   SidecarStorageRestoreErrorSignedIn,
 		sidecar.DaemonStorageRestoreUnchecked:       SidecarStorageRestoreErrorRetry,
 	} {
 		ur := newTestRestoreUr(t, ready)

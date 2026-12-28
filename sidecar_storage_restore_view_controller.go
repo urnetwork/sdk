@@ -78,8 +78,14 @@ const (
 	SidecarStorageRestoreErrorNoWords = "no_words"
 	// other members are in the network: one of their devices lets this one in
 	SidecarStorageRestoreErrorMembers = "members"
-	// the store of the export was held by an indexer
+	// the store of the export was held by an enclave, which may open it again
 	SidecarStorageRestoreErrorIndexer = "indexer"
+	// another device has the storage online, with all that came after the export: that one lets this one in, or the person
+	// removes it at ur.io first
+	SidecarStorageRestoreErrorElsewhere = "elsewhere"
+	// nothing was removed, since our servers haven't said that the export's devices are signed out: again, or the person
+	// removes them at ur.io first
+	SidecarStorageRestoreErrorSignedIn = "signed_in"
 	// this device is in the export already
 	SidecarStorageRestoreErrorKnown = "known"
 	// the store holds something, or another tab or program has it open
