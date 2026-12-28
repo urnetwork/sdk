@@ -472,11 +472,9 @@ func (self *App) AwaitSite(address string, listed bool) {
 		}
 		return
 	}
-	page := self.Open("ConnectedApps")
+	page := self.openToRead("ConnectedApps")
 	defer page.Close()
-	page.Await("the sites", func(page Snapshot) bool {
-		return page.Text("read.state") != "loading" && (page.Row("rows", "key", address) != nil) == listed
-	})
+	page.Await("the sites", func(page Snapshot) bool { return isRead(page) && (page.Row("rows", "key", address) != nil) == listed })
 }
 
 // Has the site forgotten, or with a no leaves it.
@@ -492,7 +490,7 @@ func (self *App) ForgetSite(address string, answer bool) {
 		}
 		return
 	}
-	page := self.Open("ConnectedApps")
+	page := self.openToRead("ConnectedApps")
 	defer page.Close()
 	page.Await("the site", func(page Snapshot) bool { return page.Row("rows", "key", address) != nil })
 	page.Act("OpenSite", address)

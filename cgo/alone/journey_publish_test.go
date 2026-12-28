@@ -198,6 +198,7 @@ func TestJourneyLeavesASite(t *testing.T) {
 		app.AwaitSite(address, true)
 		app.ForgetSite(address, false)
 		app.Restart()
+		app.AwaitOnline()
 		app.AwaitSite(address, true)
 		app.ForgetSite(address, true)
 		app.AwaitSite(address, false)
