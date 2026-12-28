@@ -647,6 +647,8 @@ func TestSidecarStorageRemotePairingsTakeTwoCallsToSign(t *testing.T) {
 		sidecar.PersonUnlockDeclined: sidecar.StorageRefusalNotUnlocked, sidecar.PersonUnlockNoDisplay: sidecar.StorageRefusalNoUnlock,
 		sidecar.PersonUnlockTooMany: sidecar.StorageRefusalRefused,
 	} {
+		// each Confirm reads the pairing's peer first
+		daemon.on(sidecar.DaemonMethodStoragePairings, &sidecar.DaemonStoragePairReply{Pairings: listed})
 		daemon.on(sidecar.DaemonMethodStoragePairBegin, &sidecar.DaemonPresenceBeginReply{ActId: &actId})
 		daemon.on(sidecar.DaemonMethodStoragePairFinish, &sidecar.DaemonStoragePairReply{Refusal: &sidecar.DaemonStorageRefusal{
 			Code: sidecar.DaemonRecoveryUnlockPrefix + string(reason), Message: "this computer wasn't unlocked for it",
