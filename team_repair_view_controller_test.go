@@ -111,12 +111,12 @@ func TestTeamRepairLeavesTheRestToAnotherOwner(t *testing.T) {
 		view, _ := openTestTeamRepair(t, ownerCtx, server)
 		view.OpenRemove(teamTestIdpId)
 		change := testTeamRepairSettled(view).Change
-		if !change.EndsRequired || !change.CanSend {
+		if !change.EndsRequired || !change.CanSend || change.Effect != nil || !change.EffectUnknown {
 			t.Fatalf("asked: %+v", change)
 		}
 		view.ConfirmChange(change.Id)
 		snapshot := testTeamRepairSettled(view)
-		if snapshot.Change.StateId != SidecarTeamStepFailed || snapshot.Change.ErrorId != TeamRepairErrorOtherOwner || snapshot.ReasonId != TeamRepairErrorOtherOwner ||
+		if snapshot.Change.StateId != SidecarTeamStepFailed || snapshot.Change.EffectUnknown || snapshot.Change.ErrorId != TeamRepairErrorOtherOwner || snapshot.ReasonId != TeamRepairErrorOtherOwner ||
 			snapshot.CanRemove || snapshot.CanNotRequire || !snapshot.CanRenew || snapshot.NextId != "" {
 			t.Fatalf("another Owner came: %+v", snapshot)
 		}
