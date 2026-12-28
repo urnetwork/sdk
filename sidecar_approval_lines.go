@@ -410,6 +410,53 @@ const (
 	SidecarApprovalWordAsksLater      = "asks_later"
 )
 
+// The lines and the choices of an assistant's request, of an import's setup, of an
+// agent's review and of its answer whether a fix works.
+const (
+	// An assistant outside URnetwork: its name, the site its sign-in returns to, the code the browser shows too, what it
+	// may read, whether it may also change that, after how many days it ends, and the address it uses.
+	SidecarApprovalFieldAssistant        = "assistant"
+	SidecarApprovalFieldAssistantSite    = "assistant_site"
+	SidecarApprovalFieldAssistantCode    = "assistant_code"
+	SidecarApprovalFieldAssistantReads   = "assistant_reads"
+	SidecarApprovalFieldAssistantChanges = "assistant_changes"
+	SidecarApprovalFieldAssistantDays    = "assistant_days"
+	SidecarApprovalFieldAssistantAddress = "assistant_address"
+	// After how many minutes an import's setup stops.
+	SidecarApprovalFieldSetupMinutes = "setup_minutes"
+	// A review's 1 to 5, and whether the fix works.
+	SidecarApprovalFieldRating = "rating"
+	SidecarApprovalFieldWorked = "worked"
+
+	// The parts of a person's data and devices an assistant may read, and whether it may also change them.
+	SidecarApprovalWordAssistantFiles     = "assistant_files"
+	SidecarApprovalWordAssistantMail      = "assistant_mail"
+	SidecarApprovalWordAssistantSessions  = "assistant_sessions"
+	SidecarApprovalWordAssistantNetwork   = "assistant_network"
+	SidecarApprovalWordAssistantReadsOnly = "assistant_reads_only"
+	SidecarApprovalWordAssistantChanges   = "assistant_also_changes"
+	// What a message to support is about, beside SidecarApprovalWordBug and its like.
+	SidecarApprovalWordReview   = "review"
+	SidecarApprovalWordFixCheck = "fix_check"
+)
+
+// What a yes to an assistant does, and to an address for assistants, and what one
+// to a map of a device's bridge does, as the ids below.
+const (
+	// It reads, it may change things, and the code to compare.
+	SidecarApprovalNoteDoesAssistantRead   = "does_assistant_read"
+	SidecarApprovalNoteDoesAssistantChange = "does_assistant_change"
+	SidecarApprovalNoteDoesAssistantCode   = "does_assistant_code"
+	// Assistants can ask through a cloud computer from then on, and who else could read there.
+	SidecarApprovalNoteDoesAssistantsOpen = "does_assistants_open"
+	SidecarApprovalNoteDoesAssistantsWho  = "does_assistants_provider"
+	// What is named is reached through the device, or the whole internet is; and the request doesn't say which machine
+	// its port is on.
+	SidecarApprovalNoteDoesExpose         = "does_expose"
+	SidecarApprovalNoteDoesExposeInternet = "does_expose_internet"
+	SidecarApprovalNoteDoesExposeUnnamed  = "does_expose_unnamed"
+)
+
 // What approving does (SidecarApprovalNote.Id in SidecarApprovalDetail.Meanings),
 // each with its words in localizations' approval_note_<id>.
 const (
