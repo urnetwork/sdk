@@ -385,7 +385,11 @@ func TestSidecarStandingApprovalsThatEndElsewhere(t *testing.T) {
 
 // Up to 12 are one list, up to 100 are whole in their groups, and more are read in pages, with a filter and a search.
 func TestSidecarStandingApprovalsAtEverySize(t *testing.T) {
-	kindIds := []string{SidecarStandingKindNetwork, SidecarStandingKindListen, SidecarStandingKindTemplate, SidecarStandingKindRepository, SidecarStandingKindProgramShare}
+	// one kind of each group
+	kindIds := []string{
+		SidecarStandingKindNetwork, SidecarStandingKindListen, SidecarStandingKindRepository, SidecarStandingKindTemplate, SidecarStandingKindProgramShare,
+		SidecarStandingKindAssistant,
+	}
 	for _, check := range []struct {
 		count  int
 		sizeId string
@@ -395,8 +399,8 @@ func TestSidecarStandingApprovalsAtEverySize(t *testing.T) {
 	}{
 		{0, SidecarSizeSmall, 0, false, ""},
 		{12, SidecarSizeSmall, 12, false, SidecarStandingGroupNetworks},
-		{13, SidecarSizeMedium, 13, false, SidecarStandingGroupPrograms},
-		{100, SidecarSizeMedium, 100, false, SidecarStandingGroupPrograms},
+		{13, SidecarSizeMedium, 13, false, SidecarStandingGroupAssistants},
+		{100, SidecarSizeMedium, 100, false, SidecarStandingGroupAssistants},
 		{101, SidecarSizeLarge, 100, true, SidecarStandingGroupNetworks},
 		{2000, SidecarSizeLarge, 100, true, SidecarStandingGroupNetworks},
 	} {
@@ -420,7 +424,7 @@ func TestSidecarStandingApprovalsAtEverySize(t *testing.T) {
 			if first := snapshot.Approvals.Get(0).GroupId; first != check.first {
 				t.Fatalf("%d: the first is of %s, not %s", check.count, first, check.first)
 			}
-			if snapshot.Groups.Len() != len(sidecarStandingGroupIds) || snapshot.Groups.Get(0).GroupId != SidecarStandingGroupPrograms {
+			if snapshot.Groups.Len() != len(sidecarStandingGroupIds) || snapshot.Groups.Get(0).GroupId != SidecarStandingGroupAssistants {
 				t.Fatalf("%d: the groups are %+v", check.count, snapshot.Groups.getAll())
 			}
 			for pages := 0; screen.app.read().MoreApprovals; pages += 1 {
