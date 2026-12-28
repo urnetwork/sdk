@@ -55,8 +55,8 @@ var legs = map[string]*leg{
 		on:  phoneOn + `|^sidecar/settings_leg_ios\.go$` + checkOn + engineOn + keysOn,
 		off: phoneOff + checkOff + engineOff + keysOff},
 	"mac": {goos: "darwin", tags: []string{"sdk_mobile_bind", "macos"},
-		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_names_here_mac|sidecar_storage_engines_app)\.go$` + checkOn + engineOn + keysOn,
-		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_(approvals_unlock|names_here)_other\.go$|^sdk/cgo/in_app_daemon\.go$` + checkOff + engineOff + keysOff},
+		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_assistants_mac|sidecar_names_here_mac|sidecar_storage_engines_app)\.go$` + checkOn + engineOn + keysOn,
+		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_(approvals_unlock|assistants|names_here)_other\.go$|^sdk/cgo/in_app_daemon\.go$` + checkOff + engineOff + keysOff},
 }
 
 // Files of the app's build whose question this computer answers by a call of its own: the text that stands in their place.
@@ -108,6 +108,7 @@ var stays = []struct{ files, why string }{
 	{`^sidecar/enclave/image/`, "a cloud computer's image and what tests it: programs of their own, which no app has"},
 	{`^sidecar/(git_file_clone|git_stat|storage_fs|storage_clock|infer_download_space|rg_walk_workspace_link_search|state_machine|mcp/restore_ctime|goappengine/memory_free|file_internet_mark|listeners_discover)_(linux|darwin|other)\.go$`, "the system's own files and calls"},
 	{`^sidecar/(file_internet_mark|listeners_discover_netns_(linux|other)|person_home|person_home_other)\.go$`, "the system's own files and calls"},
+	{`^sidecar/(daemon_(peercred|proc)|mcp/(harness_uninstall_directory|restore_rename)|scrub_store_open)_(linux|darwin)\.go$`, "the system's own files and calls"},
 	{`^sidecar/harness_\w+_(linux|darwin|other)\.go$`, "how the system starts and measures a program"},
 	{`^sidecar/infer_engine_\w+\.go$`, "how the system confines the engine and opens a library of another kind"},
 	{`^sidecar/provider_key_roots(_android)?\.go$`, "Android's folder of certificate authorities, which this computer hasn't"},

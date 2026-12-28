@@ -172,6 +172,8 @@ type Sidecar struct {
 	socketsSettings *sidecarSocketsSettings
 	// the local backend's file links, served from when its sockets stand (sidecar_file_links.go); nil before
 	fileShares *sidecar.SidecarFileShares
+	// Ends the server of outside assistants (sidecar_assistants_mac.go); nil before it is up.
+	endAssistants func()
 	// the wrappers, made at their first Get
 	evs     *SidecarEvs
 	sockets *SidecarSockets
@@ -458,6 +460,7 @@ func newSidecarLocal(
 	if err := installSidecarModelExits(cancelCtx, local); err != nil {
 		return nil, fmt.Errorf("the model exit dialer: %w", err)
 	}
+	self.endAssistants = serveSidecarAssistants(cancelCtx, local, hostClass, coreSettings)
 	// whatever components the app names, the network's label table, which every zone the core's DnsClient fetches
 	// writes, and the zone's hints, from the core's first client generation on (the core's dns component, §12.5's
 	// label row), as ur daemon adds it to each network's Sidecar; the core closes it with itself
@@ -803,6 +806,7 @@ func (self *Sidecar) Close() {
 		var computeWrappers []any
 		var tunings *sidecarTuningHere
 		var fileShares *sidecar.SidecarFileShares
+		var endAssistants func()
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -823,6 +827,7 @@ func (self *Sidecar) Close() {
 			computeWrappers = self.computeWrappersWithLock()
 			tunings = self.tunings
 			fileShares = self.fileShares
+			endAssistants = self.endAssistants
 			return false
 		}()
 		if alreadyClosed {
@@ -895,6 +900,10 @@ func (self *Sidecar) Close() {
 		// no file link is served after it, and each stands for the next run
 		if fileShares != nil {
 			fileShares.Close()
+		}
+		// what an assistant did here is recorded while the core still can
+		if endAssistants != nil {
+			endAssistants()
 		}
 		// a tuning stops before what it runs on, so it says that the app ended it
 		tunings.cancel()
