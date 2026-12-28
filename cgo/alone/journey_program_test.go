@@ -13,13 +13,26 @@ import (
 	"time"
 )
 
+// A person whose storage is with us, and their Bot. A link to a program answers only there: where a network keeps its storage itself,
+// nothing proves to our server yet whose link it is (DESIGN-COMPUTE.md QD-1984), which the app says before the link is made.
+func (self *App) startBotStoredWithUs() *bot {
+	self.t.Helper()
+	self.SignUp()
+	self.Pay(Compute)
+	self.SetUp()
+	self.AwaitOnline()
+	self.world.credit(self.t, self.NetworkId, 5*usd)
+	self.AcceptTiers()
+	return self.NewBot(privateModel)
+}
+
 // T13, T14, T16, kind 28: a link that anyone may open, refused once and then approved. The person's own computer answers it, and one
 // alone is enough for that (decision 1423).
 func TestJourneySharesAProgram(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		bot := app.StartBot()
+		bot := app.startBotStoredWithUs()
 		app.AddApprovalKey()
 		bot.Script(turn{After: "say", Text: "Water them on Monday."})
 		bot.Say("When do I water the plants?")
@@ -59,7 +72,7 @@ func TestJourneyTakesBackALink(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		bot := app.StartBot()
+		bot := app.startBotStoredWithUs()
 		app.AddApprovalKey()
 		bot.Script(turn{After: "say", Text: "Water them on Monday."})
 		bot.Say("When do I water the plants?")
