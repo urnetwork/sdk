@@ -153071,7 +153071,7 @@ URNETWORK_SDK_INLINE void SidecarDesktopHost::setPageOpener(SidecarPageOpener op
 	urnet_sidecar_desktop_host_set_page_opener(handle(), opener_fn ? &detail::retained_sidecar_page_opener : nullptr, opener_fn.get());
 }
 URNETWORK_SDK_INLINE void SidecarDesktopHost::setWindow(int64_t handle) const {
-	urnet_sidecar_desktop_host_set_window(handle(), handle);
+	urnet_sidecar_desktop_host_set_window(this->handle(), handle);
 }
 URNETWORK_SDK_INLINE void SidecarDesktopHost::signedOut() const {
 	urnet_sidecar_desktop_host_signed_out(handle());
@@ -165039,10 +165039,10 @@ URNETWORK_SDK_INLINE void SidecarWindowsPasskeyRequest::addCredential(const uint
 	urnet_sidecar_windows_passkey_request_add_credential(handle(), id, id_len);
 }
 URNETWORK_SDK_INLINE void SidecarWindowsPasskeyRequest::setUser(const uint8_t* handle, int32_t handle_len, const std::string& name) const {
-	urnet_sidecar_windows_passkey_request_set_user(handle(), handle, handle_len, name.c_str());
+	urnet_sidecar_windows_passkey_request_set_user(this->handle(), handle, handle_len, name.c_str());
 }
 URNETWORK_SDK_INLINE void SidecarWindowsPasskeyRequest::setWindow(int64_t handle) const {
-	urnet_sidecar_windows_passkey_request_set_window(handle(), handle);
+	urnet_sidecar_windows_passkey_request_set_window(this->handle(), handle);
 }
 URNETWORK_SDK_INLINE void SidecarWindowsPasskeyRequest::setWithoutPerson() const {
 	urnet_sidecar_windows_passkey_request_set_without_person(handle());
