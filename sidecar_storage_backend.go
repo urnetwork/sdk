@@ -106,16 +106,15 @@ type sidecarControlStorageDesignateParams struct {
 	Remove  bool   `json:"remove,omitempty"`
 }
 
-// storage.export's and storage.import's params.
+// storage.export's params.
 type sidecarControlStorageFolderParams struct {
 	Network string `json:"network,omitempty"`
 	Dir     string `json:"dir"`
 }
 
-// An import's params: the folder, or the giving up of what an earlier one brought back.
+// storage.import's params: the giving up of what an import brought back.
 type sidecarControlStorageImportParams struct {
 	Network string `json:"network,omitempty"`
-	Dir     string `json:"dir,omitempty"`
 	GiveUp  bool   `json:"give_up,omitempty"`
 }
 
@@ -163,11 +162,9 @@ type sidecarControlStorageExportReply struct {
 	Refusal *sidecarControlStorageRefusal   `json:"refusal,omitempty"`
 }
 
-// storage.import's reply: the check, or its refusal.
+// storage.import's reply.
 type sidecarControlStorageImportReply struct {
-	Import   *struct{}                     `json:"import,omitempty"`
-	Restored string                        `json:"restored,omitempty"`
-	Refusal  *sidecarControlStorageRefusal `json:"refusal,omitempty"`
+	Refusal *sidecarControlStorageRefusal `json:"refusal,omitempty"`
 }
 
 // storage.left.export's reply: the folder it made and how many items could not be read, or a refusal.
@@ -327,32 +324,6 @@ func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, 
 	return ended, nil
 }
 
-// See sidecarStorageBackend: the whole check, then the restore, or the check of the page "Bring files back", as the daemon does.
-func (self *sidecarStorageLocalBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
-	folder, err := sidecarStorageLocalFolderOf(dir, folders)
-	if err != nil {
-		return "", err
-	}
-	restored := ""
-	err = self.work(func() error {
-		offer, err := self.local.StorageImport(ctx, folder, sidecar.SidecarActConfirmed)
-		if err != nil {
-			return sidecarStorageLocalErr(err)
-		}
-		defer offer.Reader.Close()
-		if !offer.AnotherLog {
-			// what of it is missing here is chosen on the page "Bring files back", whose check reads the folder itself
-			return sidecarStorageLocalErr(self.local.ActOnStorageBringBack(ctx, &sidecar.StorageBringBackAct{Act: sidecar.StorageBringBackActCheck, Folder: folder}, sidecar.SidecarActConfirmed))
-		}
-		if err := self.local.StorageRestoreExport(ctx, offer, sidecar.SidecarActConfirmed); err != nil {
-			return sidecarStorageLocalErr(err)
-		}
-		restored = self.local.StorageStatus().Restored
-		return nil
-	})
-	return restored, err
-}
-
 // See sidecarStorageBackend.
 func (self *sidecarStorageLocalBackend) giveUpImport(ctx context.Context) error {
 	return self.work(func() error {
@@ -506,26 +477,6 @@ func (self *sidecarStorageRemoteBackend) export(ctx context.Context, dir string,
 		case <-self.after(self.exportPollInterval):
 		}
 	}
-}
-
-// See sidecarStorageBackend: a whole check answers what the store it brought back waits for; a check's own refusal its code.
-func (self *sidecarStorageRemoteBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
-	if folders != nil {
-		return "", &sidecarStorageRefusal{code: sidecarStorageFolder, message: sidecarStorageFoldersRemote}
-	}
-	reply := &sidecarControlStorageImportReply{}
-	params := &sidecarControlStorageImportParams{Network: self.network(), Dir: dir}
-	// the daemon reads every object before it restores one, for as long as the export is large
-	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodStorageImport, params, true, reply); err != nil {
-		return "", err
-	}
-	if err := reply.Refusal.refusal(); err != nil {
-		return "", err
-	}
-	if reply.Import == nil {
-		return "", errSidecarStorageReply
-	}
-	return reply.Restored, nil
 }
 
 // See sidecarStorageBackend.

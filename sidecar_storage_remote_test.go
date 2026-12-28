@@ -275,38 +275,20 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	if exports != 3 || folder.Dir != "/x" {
 		t.Fatalf("export asked %d times, dir %q", exports, folder.Dir)
 	}
-	// the import: confirmed; a whole check answers what is not built
-	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{
-		Import:  &sidecar.DaemonStorageImportCheck{Directory: "export-1", RepoCount: 2},
-		Refusal: &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalRefused, Message: "not built"},
-	})
-	if result := act(func(callback SidecarResultCallback) { storage.Import("/x", callback) }); result.Ok || result.Code != sidecar.StorageRefusalRefused {
-		t.Fatalf("import: %+v", result)
-	}
-	imported := &sidecar.DaemonStorageImportParams{}
-	if daemon.last(t, sidecar.DaemonMethodStorageImport, true, imported); imported.Dir != "/x" || imported.GiveUp {
-		t.Fatalf("import asked %+v", imported)
-	}
-	// one that brought a store back names what it waits for, and it can be given up
-	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{
-		Import: &sidecar.DaemonStorageImportCheck{Directory: "export-1", RepoCount: 2}, Restored: sidecar.StorageRestoredWords,
-	})
-	if result := act(func(callback SidecarResultCallback) { storage.Import("/x", callback) }); !result.Ok || result.Value != sidecar.StorageRestoredWords {
-		t.Fatalf("an import that brought a store back: %+v", result)
-	}
+	// what an import brought back is given up, confirmed
 	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{})
 	if result := act(storage.GiveUpImport); !result.Ok {
 		t.Fatalf("giving it up: %+v", result)
 	}
 	givenUp := &sidecar.DaemonStorageImportParams{}
-	if daemon.last(t, sidecar.DaemonMethodStorageImport, true, givenUp); !givenUp.GiveUp || givenUp.Dir != "" {
+	if daemon.last(t, sidecar.DaemonMethodStorageImport, true, givenUp); !givenUp.GiveUp {
 		t.Fatalf("giving up asked %+v", givenUp)
 	}
 }
 
-// An import and its giving up run as long as the export is large: neither is under the bound of the app's other calls,
-// which here every one of them passes at once.
-func TestSidecarStorageRemoteImportHasNoCallBound(t *testing.T) {
+// The giving up of an import runs as long as its copy is large: it isn't under the bound of the app's other calls, which here
+// every one of them passes at once.
+func TestSidecarStorageRemoteGivingUpHasNoCallBound(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	fake := newTestRemoteDaemon(t, socketPath)
 	daemon := &testStorageDaemon{answers: map[string][]any{}}
@@ -325,12 +307,7 @@ func TestSidecarStorageRemoteImportHasNoCallBound(t *testing.T) {
 	if _, err := storage.status(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a call under the bound: %v", err)
 	}
-	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{
-		Import: &sidecar.DaemonStorageImportCheck{Directory: "export-1"}, Restored: sidecar.StorageRestoredWords,
-	}, &sidecar.DaemonStorageImportReply{})
-	if restored, err := storage.importExport(t.Context(), "/x", nil); err != nil || restored != sidecar.StorageRestoredWords {
-		t.Fatalf("the import: %q, %v", restored, err)
-	}
+	daemon.on(sidecar.DaemonMethodStorageImport, &sidecar.DaemonStorageImportReply{})
 	if err := storage.giveUpImport(t.Context()); err != nil {
 		t.Fatalf("the giving up: %v", err)
 	}

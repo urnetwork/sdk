@@ -72069,20 +72069,6 @@ func urnet_sidecar_storage_give_up_import(self C.uint64_t, callback_result C.urn
 	self_.GiveUpImport(callback_)
 }
 
-//export urnet_sidecar_storage_import
-func urnet_sidecar_storage_import(self C.uint64_t, dir *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
-	defer cgoGuard("urnet_sidecar_storage_import")
-	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_import")
-	if !ok {
-		return
-	}
-	var callback_ sdk.SidecarResultCallback
-	if callback_result != nil {
-		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
-	}
-	self_.Import(goString(dir), callback_)
-}
-
 //export urnet_sidecar_storage_keeps_offline
 func urnet_sidecar_storage_keeps_offline(self C.uint64_t, repoId *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_storage_keeps_offline")
