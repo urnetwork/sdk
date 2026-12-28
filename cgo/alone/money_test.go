@@ -347,7 +347,7 @@ func (self *App) urAwaitsPlan(what string, is func(plan Snapshot) bool) Snapshot
 		plan := Snapshot{"plan": "free", "pro": false}
 		if said := urPlanPattern.FindStringSubmatch(shown); said != nil {
 			plan = Snapshot{"plan": "pro", "pro": true, "store": "stripe", "end_time": said[2] + "T00:00:00Z", "renews": said[1] == "renews"}
-		} else if !strings.Contains(shown, "No Pro plan is billed to ") {
+		} else if !strings.Contains(shown, "No Pro plan is billed to ") && !strings.Contains(shown, "This network doesn't have Pro now") {
 			continue
 		}
 		if is(plan) {
