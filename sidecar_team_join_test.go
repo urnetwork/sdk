@@ -246,18 +246,20 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 	link := testTeamInviteLink(t, teamTestSidecarId(t, teamTestInviteId))
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
-	daemon.start()
 	device := newTestBoundRemoteDeviceApi(t, daemon)
+	networkId, ok := credentialNetworkId(device.deviceToken)
+	if !ok {
+		t.Fatal("the device's token names no network")
+	}
+	// the child is of the device's own network, so the daemon pairs in that one
+	daemon.networkId = sidecar.Id(networkId)
+	daemon.start()
 	remote, _, _ := openTestRemoteSidecar(t, socketPath)
 	if remote.teamJoins() != nil {
 		t.Fatal("a remote Sidecar keeps invites with no store")
 	}
 	keyStore := newTestSidecarKeyStore()
 	remote.SetTeamJoinStore(keyStore)
-	networkId, ok := credentialNetworkId(device.deviceToken)
-	if !ok {
-		t.Fatal("the device's token names no network")
-	}
 	if err := remote.teamJoins().keep(networkId, credentialTestUserId, link); err != nil {
 		t.Fatal(err)
 	}
@@ -313,14 +315,11 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 		}
 		return map[string]any{"network_id": daemon.networkId.String(), "waiting": true, "safety_number": number}, nil, true
 	})
-	if err := remote.teamJoins().keep(connect.Id(daemon.networkId), credentialTestUserId, link); err != nil {
-		t.Fatal(err)
-	}
 	shown := teamTestAnswerOf(t)(remote.Team().DeviceAdmission())
 	if shown["ok"] != true || shown["waiting"] != true || shown["admitted"] != false || shown["safety_number"] != number {
 		t.Errorf("the waiting device reads %v", shown)
 	}
-	if invite, err := remote.teamJoins().inviteOf(connect.Id(daemon.networkId), credentialTestUserId); err != nil || invite != link {
+	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
 		t.Errorf("a waiting device's link is gone: %v", err)
 	}
 	// an Admin lets it in, and it waits for its own person's approval, by the same number
