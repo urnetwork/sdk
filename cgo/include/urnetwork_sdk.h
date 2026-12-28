@@ -11269,6 +11269,7 @@ void urnet_sidecar_harness_abort(uint64_t self, const char* agent_id);
 uint64_t urnet_sidecar_harness_add_listener(uint64_t self, urnet_sidecar_harness_cb listener_on_event, void* listener_user_data);
 char* urnet_sidecar_harness_agents(uint64_t self, char** out_error);
 char* urnet_sidecar_harness_attach(uint64_t self, const char* harness, const char* session_id, char** out_error);
+char* urnet_sidecar_harness_attach_for_member(uint64_t self, const char* expected_member_id, const char* harness, const char* session_id, char** out_error);
 char* urnet_sidecar_harness_change_deadline(uint64_t self, const char* agent_id, const char* run_id, const char* change_json, char** out_error);
 bool urnet_sidecar_harness_close(uint64_t self, const char* agent_id, char** out_error);
 bool urnet_sidecar_harness_compact(uint64_t self, const char* agent_id, const char* instructions, char** out_error);
