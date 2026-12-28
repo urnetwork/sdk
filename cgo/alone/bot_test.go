@@ -86,8 +86,19 @@ func (self *App) AcceptTiers() {
 	if start.Bool("accepted") {
 		return
 	}
-	page.Act("Accept", int64(start.Number("text_version")))
-	end := page.Await("the person's yes", func(page Snapshot) bool { return page.Bool("accepted") || page.Text("error_id") != "" })
+	accept := func() Snapshot {
+		self.t.Helper()
+		page.Act("Accept", int64(start.Number("text_version")))
+		return page.Await("the person's yes", func(page Snapshot) bool { return page.Bool("accepted") || page.Text("error_id") != "" })
+	}
+	end := accept()
+	if self.Name == "browser" && end.Text("error_id") == "presence" {
+		// this browser has no passkey yet, and the page says so: nothing is kept until the person made one and says yes again
+		page.Act("ClearError")
+		page.Await("no refusal", func(page Snapshot) bool { return page.Text("error_id") == "" && !page.Bool("accepted") })
+		self.addPageKey()
+		end = accept()
+	}
 	if !end.Bool("accepted") {
 		self.t.Fatalf("%s doesn't take the person's yes to the tiers: %s", self.Name, end)
 	}

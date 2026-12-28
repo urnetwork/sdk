@@ -102,6 +102,8 @@ for (const service of ["api", "auth", "evs", "gkm", "sockets", "dns", "compute"]
 }
 
 const page = await context.newPage();
+page.on("crash", () => console.error("page: it crashed"));
+context.on("close", () => console.error("page: the browser has ended"));
 // its own last lines, which a message to support can take along
 const pageLines = ["the page opened"];
 page.on("console", (message) => {
@@ -160,6 +162,9 @@ async function openMember() {
       const client = window.member = new window.MemberSidecarClient({document, window, keyOrigin, signIn: () => localStorage.getItem("by_jwt")});
       // pageApprovals.js: what waits for this browser's decision
       window.approvals = [];
+      // connection.js: the person had the page's program start anew
+      window.askedAnew = false;
+      client.watchMemberAccess((available, restart, asked) => { if (!available && asked) window.askedAnew = true; });
       client.addApprovalsListener(({approvals}) => { window.approvals = approvals?.items ?? []; });
       return client.open();
     }, keyOrigin);
@@ -372,6 +377,8 @@ const operations = {
     const given = controller === "setUp" && args.length === 0 ? [true] : args;
     const {view} = await request("view_open", {controller, args: named(controllers[controller].params, given, name)});
     views.set(view.id, controller);
+    // connection/WorkerComputeBar.jsx: the Worker's balance is read only while the page shows it
+    if (controller === "computeBar") await request("view_act", {view: view.id, controller, action: "setOn", args: {on: true}});
     if (controller === "support") {
       // areas/support: the page's own last lines, which the Worker masks
       await request("view_act", {view: view.id, controller, action: "setPageLogs", args: {lines: pageLines.join("\n")}});
@@ -396,6 +403,12 @@ const operations = {
     // a []byte is base64 in a request
     if (entries[name] && ["waiting", "storageRestore"].includes(controller)) {
       return enterWords(view, entries[name], name === "EnterCode" ? Buffer.from(args[0], "base64").toString() : args[0]);
+    }
+    // areas/storage/capEffect.js: which words the page has under a cap, by the sizes that it shows
+    if (controller === "storage" && name === "GetCapEffect") {
+      const {part} = (await request("view_read", {view})).view.snapshot;
+      const {capEffect} = await import(join(parts.client, "../../ur.io/react/src/app/sidecar/areas/storage/capEffect.js"));
+      return capEffect(part, args[0]);
     }
     const action = controllers[controller]?.actions[camel(name)];
     if (!action) throw new Error(`${controller} has no ${name} in the page`);
@@ -578,6 +591,8 @@ const operations = {
   }, [approvalId, decision, more]),
   add_key: async () => {
     const {ok, code, presence} = await page.evaluate(() => window.member.presenceStatus());
+    // it has one, and the page offers no second
+    if (ok && presence?.state === "ready") return true;
     if (!ok || presence?.state !== "enroll") throw new Error("the browser makes no key: " + (code ?? presence?.state ?? "unavailable"));
     const outcome = await addKey();
     if (outcome !== "added") throw new Error("the browser makes no key: " + outcome);
@@ -587,6 +602,23 @@ const operations = {
       if (now.ok && now.presence?.state !== "enroll") return true;
     }
     throw new Error("the browser's new key does not count after two minutes");
+  },
+  // storage/Move.jsx: the first yes to a move loads the program that can move a storage, and the page starts anew with it as
+  // connection.js does, its views gone. Answers whether it did: with that program running already, the storage moves.
+  starts_anew: async ({view}) => {
+    for (const end = Date.now() + 180000; Date.now() < end; await page.waitForTimeout(100)) {
+      if (await page.evaluate(() => window.askedAnew)) {
+        await page.evaluate(() => { window.member?.close(); window.member = undefined; });
+        views.clear();
+        sheet = null;
+        await openMember();
+        return true;
+      }
+      const {move, act_id: acts} = await request("view_read", {view}).then((reply) => reply.view.snapshot, () => ({}));
+      if (!move || acts) continue;
+      if (!["new", "offer", "review", "ask"].includes(move.step_id) || !["", "program"].includes(move.blocked_id)) return false;
+    }
+    throw new Error("the page neither starts anew nor moves the storage");
   },
   close: async ({view}) => {
     if (accountViews.delete(view)) return account.close(view);
@@ -601,7 +633,7 @@ const operations = {
   },
 };
 
-Object.assign(operations, rest({page, api, signIn, open, request, overPage, confirmIn}),
+Object.assign(operations, rest({page, api, apiUrl: config.api_url, signIn, open, request, overPage, confirmIn}),
   left({page, keyOrigin, signIn, request, overPage, pressIn, ask, signedOut}));
 
 // read and standing answer once they are another value than the request's after, or its wait is over.

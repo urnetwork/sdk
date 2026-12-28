@@ -196,8 +196,9 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 	case self.Name == "browser":
 		page := self.Open("Approvals")
 		defer page.Close()
-		rows := page.Await("the device that waits", func(page Snapshot) bool { return len(page.List("rows")) != 0 }).List("rows")
-		page.Act("Open", rows[0].Text("key"))
+		// a request of the person's own agent or computer may stand there too
+		waits := page.Await("the device that waits", func(page Snapshot) bool { return page.Row("rows", "kind_id", "admission") != nil })
+		page.Act("Open", waits.Row("rows", "kind_id", "admission").Text("key"))
 		detail := page.Await("its number", func(page Snapshot) bool { return page.Text("detail.safety_number") != "" })
 		compare(detail.Text("detail.safety_number"))
 		decision, more := "deny", map[string]any{}

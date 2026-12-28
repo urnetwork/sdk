@@ -6,7 +6,7 @@ import {writeFileSync} from "node:fs";
 // How long the Worker may take to hear of the deletion and to erase.
 const eraseMillis = 120_000;
 
-export const rest = ({page, api, signIn, open, request, overPage, confirmIn}) => ({
+export const rest = ({page, api, apiUrl, signIn, open, request, overPage, confirmIn}) => ({
   // burner/ComposeFiles.jsx and support/supportPictures.js: the file that the person picks, by the one name the Worker has for it
   put_file: async ({args: [path]}) => {
     await page.evaluate(() => {
@@ -41,6 +41,14 @@ export const rest = ({page, api, signIn, open, request, overPage, confirmIn}) =>
       return false;
     }
   },
+  // screens/ApiKeys.jsx, by auth/api.js: createApiKey, fetchApiKeys and removeApiKey
+  create_api_key: async ({args: [name]}) => api("/account/api-key", {name}, await signIn()),
+  api_keys: async () => {
+    const response = await fetch(apiUrl + "/account/api-keys", {headers: {Authorization: "Bearer " + await signIn()}});
+    if (!response.ok) throw new Error("/account/api-keys: " + response.status);
+    return response.json();
+  },
+  delete_api_key: async ({args: [id]}) => api("/account/api-key/remove", {id}, await signIn()),
   delete_account: async () => {
     await api("/auth/network-delete", {}, await signIn());
     // the page restarts its Worker, which hears from the server that the network is gone

@@ -67,7 +67,8 @@ func (self *App) openBridge() *View {
 	self.t.Helper()
 	page := self.Open("Bridge")
 	start := page.Await("the network's devices", func(page Snapshot) bool {
-		return page.Text("read.state") == "content" || page.at("live.disclosure") != nil
+		// a browser is no computer of the network's, so a person who has nothing else sees an empty list
+		return page.Text("read.state") == "content" || page.at("live.disclosure") != nil || self.Name == "browser" && page.Text("read.state") == "empty"
 	})
 	// the text stays on the page once the person has said yes to it, and asks nothing more
 	if self.Name != "browser" && start.at("live.disclosure") != nil && !start.Bool("live.disclosure.acknowledged") {
@@ -201,6 +202,26 @@ func (self *App) HidePort(port int, hide bool) {
 	})
 }
 
+// The page of a move that has begun, after the person's yes to what look finds. ur.io's page loads the program that can move a
+// storage at the first yes and starts anew with it, so its person looks and says yes a second time. A browser signs a move with
+// its passkey.
+func (self *App) startMove(look func(page *View) (offer Snapshot)) *View {
+	self.t.Helper()
+	self.addPageKey()
+	page := self.Open("StorageMove")
+	page.Act("StartMove", look(page).Number("move.plan_version"), "")
+	if self.Name != "browser" || string(self.must(&request{Op: "starts_anew", View: page.id})) != "true" {
+		return page
+	}
+	self.AwaitOnline()
+	page = self.Open("StorageMove")
+	page.Act("StartMove", look(page).Number("move.plan_version"), "")
+	if string(self.must(&request{Op: "starts_anew", View: page.id})) == "true" {
+		self.t.Fatal("the page starts anew at the second yes too")
+	}
+	return page
+}
+
 // Moves the network's storage from this device to us, on the page of the move: it lists what moves, and the person says yes.
 func (self *App) MoveStorage() {
 	self.t.Helper()
@@ -210,14 +231,15 @@ func (self *App) MoveStorage() {
 		}
 		return
 	}
-	page := self.Open("StorageMove")
+	page := self.startMove(func(page *View) Snapshot {
+		page.Act("LookForPro")
+		offer := page.Await("what moves", func(page Snapshot) bool { return page.Bool("move.can_start") || page.Text("move.blocked_id") != "" })
+		if !offer.Bool("move.can_start") {
+			self.t.Fatalf("%s can't move the storage: %s", self.Name, offer)
+		}
+		return offer
+	})
 	defer page.Close()
-	page.Act("LookForPro")
-	offer := page.Await("what moves", func(page Snapshot) bool { return page.Bool("move.can_start") || page.Text("move.blocked_id") != "" })
-	if !offer.Bool("move.can_start") {
-		self.t.Fatalf("%s can't move the storage: %s", self.Name, offer)
-	}
-	page.Act("StartMove", offer.Number("move.plan_version"), "")
 	end := page.Await("that it moved", func(page Snapshot) bool {
 		return slices.Contains([]string{"done", "failed"}, page.Text("move.step_id"))
 	})
