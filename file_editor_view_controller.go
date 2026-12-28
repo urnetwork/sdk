@@ -267,6 +267,13 @@ func (self *FileEditorViewController) run(source fileViewAccess) {
 			if held := self.elsewhere; held != nil && (self.editor.Revision == nil || self.editor.Revision.Path != held.of) {
 				self.dropElsewhere()
 			}
+			if op.check && self.editor.checkAgain {
+				self.editor.checkAgain = false
+				// also after Stop, which counts on it. A save that began meanwhile takes the edits itself
+				if live && !self.closed && self.editor.pending && !self.editor.Busy {
+					self.checkpoint()
+				}
+			}
 			if !live {
 				self.editor.pending = false
 				self.started = false
@@ -780,7 +787,12 @@ func (self *FileEditorViewController) Checkpoint() {
 // conflict keeps the personal copy and the server's proposal separately.
 func (self *FileEditorViewController) checkpoint() {
 	editor := &self.editor
-	if editor.Revision == nil || editor.checking {
+	if editor.Revision == nil {
+		return
+	}
+	if editor.checking {
+		// what was edited since that one began goes with the next
+		editor.checkAgain = true
 		return
 	}
 	id, pending, epoch := editor.Revision.SessionId, editor.pending, editor.editEpoch

@@ -126,12 +126,14 @@ type fileViewEditor struct {
 	// what is looked for and not all answered, nil for nothing
 	look *fileViewLook
 	// what of the state is made once, for the typed view
-	cards        *fileViewCards
-	failedAct    string
-	offline      bool
-	resolving    bool
-	pending      bool
-	checking     bool
+	cards     *fileViewCards
+	failedAct string
+	offline   bool
+	resolving bool
+	pending   bool
+	checking  bool
+	// a checkpoint was asked for while one was on its way
+	checkAgain   bool
 	editEpoch    uint64
 	historyBytes int
 	undo         []fileViewDelta

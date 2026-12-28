@@ -75,6 +75,9 @@
     "unversioned": [],
     "left_out": {
       "save": "the sheet turns Automatic on alone, and ask is the page's to set",
+      "getCheck": "a browser holds no model to check with",
+      "cancelGetCheck": "a browser holds no model to check with",
+      "markShouldHaveAsked": "the page shows what was approved",
       "cancelReview": "closing the sheet ends the change",
       "dismissNotice": "the sheet says how it went until it closes",
       "loadOlder": "the page shows what was approved",

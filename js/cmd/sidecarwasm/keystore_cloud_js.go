@@ -119,8 +119,9 @@ type pageCloudSigner struct {
 	public  *ecdsa.PublicKey
 }
 
-// The signer of a stored pair, refused where it isn't one that CloudSigner made.
-func newPageCloudSigner(pair js.Value) (*pageCloudSigner, error) {
+// The signer of a stored pair, refused where it isn't one that CloudSigner made. A refusal answers no signer at all, which
+// a nil *pageCloudSigner in the interface would be.
+func newPageCloudSigner(pair js.Value) (crypto.Signer, error) {
 	if pair.Type() != js.TypeObject {
 		return nil, errPageCloudKey
 	}

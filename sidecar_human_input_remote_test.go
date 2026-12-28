@@ -160,10 +160,16 @@ func TestSidecarDesktopAnswersTheDaemonsPrivateQuestions(t *testing.T) {
 	submit(shown, "synthetic plum")
 	shown = await("the question once more", func(shown *SidecarHumanInputSnapshot) bool { return of(first)(shown) && shown.Unverified })
 	submit(shown, "synthetic pear")
-	await("the end", func(shown *SidecarHumanInputSnapshot) bool { return shown.RequestId == "" && shown.EndedReason == "" })
-	daemon.stateLock.Lock()
-	submits := daemon.submits
-	daemon.stateLock.Unlock()
+	given := func() []*sidecarControlHumanSubmitParams {
+		daemon.stateLock.Lock()
+		defer daemon.stateLock.Unlock()
+		return slices.Clone(daemon.submits)
+	}
+	// the dialog closes as the person answers, which is before the daemon has the answer
+	await("the end", func(shown *SidecarHumanInputSnapshot) bool {
+		return 2 <= len(given()) && shown.RequestId == "" && shown.EndedReason == ""
+	})
+	submits := given()
 	if len(submits) != 2 || string(submits[0].Values[0]) != "synthetic plum" || string(submits[1].Values[0]) != "synthetic pear" ||
 		submits[1].Shown.RequestId != first.Request.RequestId || !slices.Equal(submits[1].Uses, []string{""}) {
 		t.Fatalf("the daemon was given %d answers", len(submits))

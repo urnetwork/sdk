@@ -266,7 +266,7 @@ func TestCryptoWalletSuggestions(t *testing.T) {
 func TestCryptoWalletSuggestionsTaoOnly(t *testing.T) {
 	taoWallets := []string{"btcli", "Talisman", "Nova", "SubWallet", "Polkadot.js", "Ledger", "Tangem"}
 	for _, asset := range []string{CryptoAssetUsdcSolana, CryptoAssetZec, CryptoAssetXmr, CryptoAssetTao, CryptoAssetBtc, CryptoAssetEth, CryptoAssetSol} {
-		if !slices.Contains(cryptoAssetOrder, asset) {
+		if !slices.Contains(cryptoAssetOrder(), asset) {
 			t.Errorf("%s is not among the widget's coins", asset)
 		}
 	}
@@ -274,7 +274,7 @@ func TestCryptoWalletSuggestionsTaoOnly(t *testing.T) {
 	for _, vector := range loadCryptoPayVectors(t).CryptoWalletSuggestions {
 		pinned[vector.Asset] = true
 	}
-	for _, asset := range cryptoAssetOrder {
+	for _, asset := range cryptoAssetOrder() {
 		wallets := CryptoWalletSuggestions(asset)
 		if wallets == nil {
 			t.Fatalf("CryptoWalletSuggestions(%q) is nil; the bindings need an empty list", asset)
@@ -392,7 +392,7 @@ func TestCryptoAssetLinesAreTheStoresEnglish(t *testing.T) {
 		return storeEntry.Source
 	}
 	pairs := 0
-	for _, asset := range cryptoAssetOrder {
+	for _, asset := range cryptoAssetOrder() {
 		lines := CryptoAssetLinesFor(asset)
 		if lines.NetworkLineKey == "" {
 			t.Errorf("%s has no network line", asset)
@@ -591,15 +591,15 @@ func TestCryptoAssetsVectorsNameEveryCoin(t *testing.T) {
 			vectorAssets = append(vectorAssets, vector.Asset)
 		}
 	}
-	if !slices.Equal(vectorAssets, cryptoAssetOrder) {
-		t.Fatalf("the vectors' coins are %v, the sdk's %v", vectorAssets, cryptoAssetOrder)
+	if !slices.Equal(vectorAssets, cryptoAssetOrder()) {
+		t.Fatalf("the vectors' coins are %v, the sdk's %v", vectorAssets, cryptoAssetOrder())
 	}
-	for _, asset := range cryptoAssetOrder {
+	for _, asset := range cryptoAssetOrder() {
 		if !isCryptoAsset(asset) {
 			t.Errorf("%q is in the order but not in the table", asset)
 		}
 	}
-	connect.AssertEqual(t, len(cryptoAssetCoins), len(cryptoAssetOrder))
+	connect.AssertEqual(t, len(cryptoAssetCoins()), len(cryptoAssetOrder()))
 }
 
 func TestCryptoPaymentQrText(t *testing.T) {
@@ -621,8 +621,8 @@ func TestCryptoPaymentTabs(t *testing.T) {
 			layoutAssets = append(layoutAssets, coin.Asset)
 		}
 	}
-	if !slices.Equal(layoutAssets, cryptoAssetOrder) {
-		t.Fatalf("the layout's coins are %v, the method order %v", layoutAssets, cryptoAssetOrder)
+	if !slices.Equal(layoutAssets, cryptoAssetOrder()) {
+		t.Fatalf("the layout's coins are %v, the method order %v", layoutAssets, cryptoAssetOrder())
 	}
 	for _, vector := range vectors.CryptoPaymentTabs {
 		tabs := CryptoPaymentTabs(vector.Assets, vector.UnavailableAssets, vector.Items)

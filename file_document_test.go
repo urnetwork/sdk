@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar/filedoc"
 )
@@ -34,9 +35,12 @@ type testDocumentCore struct {
 	other func(content []byte) []byte
 	// how Save goes on, for a case of its own
 	saving chan struct{}
-	folder string
-	copies int
-	signal chan struct{}
+	// how a draft goes on, and how many were written
+	drafting chan struct{}
+	drafts   int
+	folder   string
+	copies   int
+	signal   chan struct{}
 }
 
 func (self *testDocumentCore) valid() bool { return true }
@@ -87,9 +91,14 @@ func (self *testDocumentCore) Draft(id string, text string) error {
 }
 
 func (self *testDocumentCore) draftDocument(id string, change *fileViewChange) error {
+	if self.drafting != nil {
+		<-self.drafting
+	}
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.steps, self.edited = change.steps, change.content
+	self.drafts += 1
+	self.OnFileEditorChanged()
 	return nil
 }
 
@@ -447,6 +456,40 @@ func TestFileDocumentWorkbook(t *testing.T) {
 	saved := core.wait(t, view, "the saved file", func(now *FileEditorView) bool { return !now.Busy && !now.Dirty })
 	if saved.CanUndo || testCell(view, 2, 0) != "43" || saved.Document.Grid.SheetId != saved.Document.Grid.Sheets.Get(0).Id {
 		t.Fatalf("saved it is %s", sidecarTestJson(t, saved.Document))
+	}
+}
+
+// What was typed while a draft was on its way is in the next one, also where the screen is hidden at once.
+func TestFileDocumentDraftHasTheLastEdits(t *testing.T) {
+	for _, hides := range []bool{false, true} {
+		view, core := openTestDocument(t, "a.xlsx", testWorkbook(t))
+		drafting := make(chan struct{})
+		core.drafting = drafting
+		t.Cleanup(func() { close(drafting) })
+		view.SetCell(0, 0, "40")
+		view.SetCell(0, 0, "=20+21")
+		if hides {
+			view.Stop()
+		} else {
+			view.Checkpoint()
+		}
+		// the one that is on its way, and one for all that came since
+		timeout := time.After(10 * time.Second)
+		for goes, steps := drafting, ""; !strings.Contains(steps, "20+21"); {
+			select {
+			case goes <- struct{}{}:
+			case <-core.signal:
+			case <-timeout:
+				t.Fatalf("hidden %v: no draft has what was typed while the first was on its way, the last is %s", hides, steps)
+			}
+			core.lock.Lock()
+			steps = string(core.steps)
+			if core.drafts > 2 {
+				t.Errorf("hidden %v: %d drafts", hides, core.drafts)
+				goes = nil
+			}
+			core.lock.Unlock()
+		}
 	}
 }
 

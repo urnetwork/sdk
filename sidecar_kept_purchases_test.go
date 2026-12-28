@@ -238,6 +238,9 @@ func TestSidecarComputeTwoWindowsSellOnce(t *testing.T) {
 			store := newTestKeptPurchases(t, "")
 			first := openTestComputePlansOf(ownerCtx, t, buying.distribution, source, store, SidecarComputeGuestNo)
 			second := openTestComputePlansOf(ownerCtx, t, buying.distribution, source, store, SidecarComputeGuestNo)
+			// both are open before either pays: one that starts later finds the payment, and has nothing to press
+			first.settle()
+			second.settle()
 			buying.press(first)
 			shown := buying.opened(first)
 			url := first.vc.GetSnapshot().Purchase.Url

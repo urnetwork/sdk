@@ -214,8 +214,9 @@ func (self *sidecarMoveWriter) admins(there bool) {
 	move := self.move
 	joins := move.JoinsAdmins
 	if move.To != nil && move.StepId == SidecarStorageMoveStepOffer {
-		// the repos are as this device stands to them, and another one may take the storage
-		joins = move.To.JoinsAdmins
+		// the repos are as this device stands to them, and another one may take the storage. To our servers it is this one
+		// that moves them, and becomes their admin
+		joins = move.To.JoinsAdmins || joins && move.To.StoreId == SidecarStorageStoreHosted
 	}
 	switch {
 	case !joins:
