@@ -11,13 +11,14 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// The text holds each process's newest lines, masked, whatever another one wrote, and never a line that was cut off.
+// The text holds each process's newest lines, masked, whatever another one wrote, and never a line that was cut off. The
+// app has just started, so its newest file is nearly empty and its lines are in the one before (§28.7).
 func TestDeviceLogTextHoldsEveryProcessMasked(t *testing.T) {
 	restoreTestingLogDir(t)
 	root := t.TempDir()
 	modTime := time.Now().Add(-time.Hour)
-	appName := "urnetwork.host.user.log.INFO.20260901-000000.101"
-	extensionName := "urnetwork.host.user.log.INFO.20260901-000000.202"
+	appName := "urnetwork.anns-laptop.ann.log.INFO.20260901-000000.101"
+	extensionName := "urnetwork.anns-laptop.ann.log.INFO.20260901-000000.202"
 	busy := strings.Repeat("a line of a busy process\n", 4000)
 	writeTestingUploadLogFile(t, filepath.Join(root, "app"), appName, "wrote to person@example.com\n"+busy+"the newest\n", modTime)
 	writeTestingUploadLogFile(t, filepath.Join(root, "extension"), extensionName, "mail for person@example.com from 192.0.2.7\nperson@exam", modTime)
@@ -37,7 +38,7 @@ func TestDeviceLogTextHoldsEveryProcessMasked(t *testing.T) {
 			t.Errorf("the text has no %q", want)
 		}
 	}
-	for _, not := range []string{"example.com", "192.0.2.7", "person@", ".host.user."} {
+	for _, not := range []string{"example.com", "192.0.2.7", "person@", "anns-laptop", ".ann."} {
 		if strings.Contains(text, not) {
 			t.Errorf("the text has %q", not)
 		}
