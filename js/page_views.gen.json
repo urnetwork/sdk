@@ -1,4 +1,33 @@
 {
+  "accountSignIns": {
+    "params": [],
+    "actions": {
+      "endAll": {
+        "params": [
+          {
+            "name": "anyway",
+            "kind": "bool"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "state_id",
+      "sign_ins",
+      "sign_ins.repo_id",
+      "sign_ins.name",
+      "sign_ins.account",
+      "sign_ins.page_url",
+      "can_delete",
+      "can_delete_anyway",
+      "may_delete",
+      "answered_count"
+    ]
+  },
   "agent": {
     "params": [
       {
@@ -4971,6 +5000,15 @@
       "unsaved_change_count",
       "changes_unread",
       "can_erase"
+    ]
+  },
+  "deviceClock": {
+    "params": [],
+    "actions": {},
+    "fields": [
+      "version",
+      "text_key",
+      "off_minutes"
     ]
   },
   "directLinks": {
@@ -23119,6 +23157,7 @@
       "holder_this",
       "away_since_millis",
       "holder_removed",
+      "holder_locked",
       "rows",
       "rows.key",
       "rows.group_id",
@@ -23157,6 +23196,37 @@
       "act_key",
       "notice_id",
       "notice_text"
+    ]
+  },
+  "storageEnclave": {
+    "params": [],
+    "actions": {
+      "cancelSignIn": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "signIn": {
+        "params": []
+      },
+      "unlock": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "state_id",
+      "cloud_id",
+      "machine_key",
+      "can_unlock",
+      "is_unlocking",
+      "needs_sign_in",
+      "sign_in_page_id",
+      "ends_at_millis",
+      "also_move_out",
+      "error_id",
+      "error_text"
     ]
   },
   "storageJoin": {
@@ -23426,6 +23496,7 @@
       "moves.from.joins_admins",
       "moves.from.blocked_id",
       "moves.from.heard_at_millis",
+      "moves.from.ends_at_millis",
       "moves.to",
       "moves.to.key",
       "moves.to.store_id",
@@ -23437,6 +23508,7 @@
       "moves.to.joins_admins",
       "moves.to.blocked_id",
       "moves.to.heard_at_millis",
+      "moves.to.ends_at_millis",
       "moves.byte_count",
       "move",
       "move.key",
@@ -23454,6 +23526,7 @@
       "move.from.joins_admins",
       "move.from.blocked_id",
       "move.from.heard_at_millis",
+      "move.from.ends_at_millis",
       "move.to",
       "move.to.key",
       "move.to.store_id",
@@ -23465,6 +23538,7 @@
       "move.to.joins_admins",
       "move.to.blocked_id",
       "move.to.heard_at_millis",
+      "move.to.ends_at_millis",
       "move.places",
       "move.places.key",
       "move.places.store_id",
@@ -23476,6 +23550,7 @@
       "move.places.joins_admins",
       "move.places.blocked_id",
       "move.places.heard_at_millis",
+      "move.places.ends_at_millis",
       "move.plan_version",
       "move.repo_count",
       "move.byte_count",
@@ -24144,6 +24219,7 @@
       "agents.busy",
       "busy_ids",
       "failed_act_id",
+      "failed_reason",
       "failed_id",
       "erasure",
       "erasure.state_id",
@@ -24153,6 +24229,30 @@
       "erasure.team_keeps_row",
       "erasure.waits",
       "erasure.unread_count"
+    ]
+  },
+  "supportAutomatic": {
+    "params": [],
+    "actions": {
+      "set": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "shown",
+      "on",
+      "until_millis",
+      "day_count",
+      "network_off",
+      "can_set",
+      "failed",
+      "failed_reason"
     ]
   },
   "takeout": {

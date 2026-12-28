@@ -27,13 +27,16 @@ func (self *Sidecar) OpenStorageMoveViewController(api *Api) *SidecarStorageMove
 	)
 }
 
-// The person closed the passkey's prompt, which they know: no notice says it again.
+// The person closed the passkey's prompt, which they know: no notice says it again. A browser that has no approval key
+// says that, for the person to make one.
 func sidecarStorageMovePresenceError(err error) error {
 	switch {
 	case errors.Is(err, errSidecarPresenceRefused), sidecarPresenceIdOf(err) == SidecarPresenceKeyRefused:
 		return &sidecar.StorageRefusalError{Code: sidecarStorageCodeNotUnlocked, Message: "the passkey wasn't used"}
-	case errors.Is(err, sidecar.ErrSidecarActPresence), errors.Is(err, errSidecarPresenceNoSigner):
-		return &sidecar.StorageRefusalError{Code: sidecar.StorageRefusalRefused, Message: "this browser has no passkey that can sign it"}
+	case errors.Is(err, errSidecarPresenceNoSigner):
+		return &sidecar.StorageRefusalError{Code: SidecarStorageNoticeNoKey, Message: "this browser has no approval key"}
+	case errors.Is(err, sidecar.ErrSidecarActPresence):
+		return &sidecar.StorageRefusalError{Code: sidecar.StorageRefusalRefused, Message: "the passkey didn't sign it"}
 	}
 	return err
 }

@@ -15,7 +15,8 @@ func TestPageWorkerNamesEverySaveOfTheCore(t *testing.T) {
 	worker := testSidecarDeclarations(t, filepath.Join("js", "cmd", "sidecarwasm", "page_controller_presence_js.go"))["pagePresenceNames"]
 	saveCount := 0
 	for name, declared := range testSidecarDeclarations(t, filepath.Join("..", "sidecar", "harness_save.go")) {
-		if !strings.HasPrefix(declared, name+" HarnessSave = ") {
+		// one that isn't exported takes nobody's presence
+		if !strings.HasPrefix(declared, name+" HarnessSave = ") || !strings.HasPrefix(name, "HarnessSave") {
 			continue
 		}
 		saveCount += 1

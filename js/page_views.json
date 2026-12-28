@@ -1087,6 +1087,18 @@
   "directLinks": {
     "unversioned": ["setOn"]
   },
+  "supportAutomatic": {
+    "unversioned": ["set"]
+  },
+  "accountSignIns": {
+    "unversioned": ["endAll", "refresh"],
+    "left_out": {
+      "end": "it answers a callback: a page asks endAll, and the snapshot has the answer"
+    }
+  },
+  "deviceClock": {
+    "before_admission": "a clock that is wrong can be why this browser isn't let in"
+  },
   "storageJoin": {
     "unversioned": ["allowReaders", "askAgain", "bringStayed", "dismissNotice", "done", "leaveOut", "refresh"]
   },
@@ -1095,6 +1107,9 @@
     "frame": {
       "open": "the recovery words are typed in the frame's own field"
     }
+  },
+  "storageEnclave": {
+    "unversioned": ["cancelSignIn", "refresh", "signIn", "unlock"]
   },
   "storageCopies": {
     "unversioned": ["add", "askTakeOver", "cancelTakeOver", "delete", "dismissNotice", "refresh", "remove", "removeLost"]

@@ -636,7 +636,8 @@ type testSetUpCore struct {
 	// what a code that is bound is in the log as
 	binds []byte
 	waits bool
-	back  bool
+	// a SidecarNetworkStart* value
+	start string
 }
 
 func (self *testSetUpCore) recoveryKeyWaits() bool {
@@ -663,8 +664,8 @@ func (self *testSetUpCore) startRefused() bool {
 	return false
 }
 
-func (self *testSetUpCore) goesBack() bool {
-	return self.back
+func (self *testSetUpCore) networkStart() string {
+	return self.start
 }
 
 func (self *testSetUpCore) bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error) {
@@ -765,13 +766,40 @@ func TestSidecarSetUpBindsAfterTheWayBack(t *testing.T) {
 		source := &sidecarSetUpCoreSource{
 			sidecarSetUpHost: &testSetUpHost{}, pollInterval: time.Second, bindTimeout: sidecarSetUpBindWait,
 			core: func(ctx context.Context) (sidecarSetUpCore, error) {
-				core.back = time.Since(begun) < 5*time.Second
+				core.start = ""
+				if time.Since(begun) < 5*time.Second {
+					core.start = SidecarNetworkStartReturn
+				}
 				return core, nil
 			},
 		}
 		code, err := source.bindCode(ownerCtx, testSetUpWords)
 		if passed := time.Since(begun); code != SidecarSetUpCodeOn || err != nil || passed != 5*time.Second {
 			t.Fatalf("the code is %q after %s: %v", code, passed, err)
+		}
+	})
+}
+
+// The plan changed after the press to one whose store is this device's own: the ask counts for nothing, and the wait ends
+// for the page to say what that store means. One that finds no log before its ask is known goes on.
+func TestSidecarSetUpEndsWithAnAskThatCountsNoMore(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		begun, core := time.Now(), &testSetUpCore{}
+		source := &sidecarSetUpCoreSource{
+			sidecarSetUpHost: &testSetUpHost{}, pollInterval: time.Second,
+			core: func(ctx context.Context) (sidecarSetUpCore, error) {
+				switch passed := time.Since(begun); {
+				case passed < 2*time.Second, 9*time.Second <= passed:
+					core.start = SidecarNetworkStartAbsent
+				default:
+					core.start = SidecarNetworkStartAsked
+				}
+				return core, nil
+			},
+		}
+		_, err := source.awaitStarted(ownerCtx)
+		if passed := time.Since(begun); !errors.Is(err, errSidecarSetUpRefused) || passed != 9*time.Second {
+			t.Fatalf("ended after %s: %v", passed, err)
 		}
 	})
 }

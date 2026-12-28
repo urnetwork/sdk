@@ -61,6 +61,7 @@ var pageComponentPlaces = map[string]pageComponentPlace{
 	"sidecar.EnclaveEvidenceServer":    {none: "it runs in a cloud computer"},
 	"sidecar.EnclaveSettingsServer":    {none: "it runs in a cloud computer"},
 	"sidecar.daemonEnclaveKeeper":      {none: "it runs in a cloud computer"},
+	"sidecar.AssistantServer":          {none: "a computer that stays on serves other companies' assistants; ur.io only lets them in"},
 	"sidecar.SidecarScimSigner":        {none: "a Team's indexer signs, which is always on and so never an app (§7.6)"},
 	"sidecar.ProgramShareServer":       {none: "ur.io serves no share (DESIGN-COMPUTE §29.10); ur daemon serves them"},
 	"sidecar.programScheduleComponent": {none: "ur.io runs no schedule (DESIGN-COMPUTE §29.11); a device that stays on does"},

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -35,6 +35,8 @@ type SidecarSupportAutomaticSnapshot struct {
 	CanSet bool `json:"can_set"`
 	// what the person set last wasn't kept
 	Failed bool `json:"failed"`
+	// why the browser's key didn't confirm it: SidecarSaveNoKey or SidecarSaveNotConfirmed, "" for any other reason and in an app
+	FailedReason string `json:"failed_reason"`
 }
 
 // The grant of the person's network. Safe for concurrent use.
@@ -47,9 +49,10 @@ type sidecarSupportAutomaticSource interface {
 // The snapshot's state. Immutable.
 type sidecarSupportAutomaticState struct {
 	// nil until it was read
-	view   *sidecar.SupportAutoView
-	busy   bool
-	failed bool
+	view *sidecar.SupportAutoView
+	busy bool
+	// what the last press brought, nil where it was kept
+	err error
 }
 
 // The switch for automatic failure reports. Its methods return at once and are safe for concurrent use.
@@ -106,7 +109,7 @@ func (self *SidecarSupportAutomaticViewController) Set(on bool) {
 			return
 		}
 		self.reads.drop()
-		self.change(func(state *sidecarSupportAutomaticState) { state.busy, state.failed = true, false })
+		self.change(func(state *sidecarSupportAutomaticState) { state.busy, state.err = true, nil })
 		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*sidecar.SupportAutoView, error) {
 			return self.source.setAutomatic(on)
 		}, func(view *sidecar.SupportAutoView, err error) {
@@ -114,7 +117,7 @@ func (self *SidecarSupportAutomaticViewController) Set(on bool) {
 				return
 			}
 			self.change(func(state *sidecarSupportAutomaticState) {
-				state.busy, state.failed = false, err != nil
+				state.busy, state.err = false, err
 				if err == nil {
 					state.view = view
 				}
@@ -129,7 +132,8 @@ func (self *sidecarSupportAutomaticState) canSet() bool {
 
 func (self *SidecarSupportAutomaticViewController) GetSnapshot() *SidecarSupportAutomaticSnapshot {
 	state, version, _ := self.since(0)
-	snapshot := &SidecarSupportAutomaticSnapshot{Version: version, CanSet: state.canSet(), Failed: state.failed}
+	snapshot := &SidecarSupportAutomaticSnapshot{Version: version, CanSet: state.canSet(), Failed: state.err != nil,
+		FailedReason: sidecarSaveKeyReason(state.err)}
 	if view := state.view; view != nil {
 		snapshot.Shown, snapshot.On, snapshot.DayCount, snapshot.NetworkOff = true, view.On, view.DefaultDays, !view.Network
 		if view.On {

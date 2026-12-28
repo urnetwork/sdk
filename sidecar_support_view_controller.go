@@ -222,9 +222,12 @@ type SidecarSupportSnapshot struct {
 	// the items and messages an act is on: each by its Entry or ClientRef
 	BusyIds *StringList `json:"busy_ids"`
 	// the act that failed last, a SidecarSupportAct* value, and on what
-	FailedActId string                 `json:"failed_act_id"`
-	FailedId    string                 `json:"failed_id"`
-	Erasure     *SidecarSupportErasure `json:"erasure"`
+	FailedActId string `json:"failed_act_id"`
+	// why the browser's key didn't confirm the act that failed, or the notice: SidecarSaveNoKey or SidecarSaveNotConfirmed, ""
+	// for any other reason and in an app
+	FailedReason string                 `json:"failed_reason"`
+	FailedId     string                 `json:"failed_id"`
+	Erasure      *SidecarSupportErasure `json:"erasure"`
 }
 
 // Whether support takes messages, and whether it was reached.
@@ -404,8 +407,10 @@ type sidecarSupportViewState struct {
 	busyIds     []string
 	failedActId string
 	failedId    string
-	erasure     sidecarSupportErasureState
-	erasedEntry string
+	// SidecarSaveNoKey, SidecarSaveNotConfirmed or ""
+	failedReason string
+	erasure      sidecarSupportErasureState
+	erasedEntry  string
 }
 
 func (self *sidecarSupportViewState) filter() sidecarSupportFilter {
@@ -526,9 +531,11 @@ func (self *sidecarSupportViewState) setBusy(id string, busy bool) {
 	self.busyIds = busyIds
 }
 
-func (self *sidecarSupportViewState) setFailed(actId string, id string) {
+// err is why, nil where nothing failed.
+func (self *sidecarSupportViewState) setFailed(actId string, id string, err error) {
 	self.failedActId = actId
 	self.failedId = id
+	self.failedReason = sidecarSaveKeyReason(err)
 }
 
 func (self *sidecarSupportViewState) setRefusal(refusalId string, detail string, retryAtMillis int64) {
@@ -912,14 +919,14 @@ func (self *SidecarSupportViewController) AcknowledgeNotice(textVersion int64, t
 		}
 		self.change(func(state *sidecarSupportViewState) {
 			state.noticeBusy = true
-			state.noticeErrorId = SidecarSupportNoticeErrorNone
+			state.noticeErrorId, state.failedReason = SidecarSupportNoticeErrorNone, ""
 		})
 		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (struct{}, error) {
 			return struct{}{}, self.source.ackNotice(ctx, shown)
 		}, func(_ struct{}, err error) {
 			self.change(func(state *sidecarSupportViewState) {
 				state.noticeBusy = false
-				state.noticeErrorId = sidecarSupportNoticeError(err)
+				state.noticeErrorId, state.failedReason = sidecarSupportNoticeError(err), sidecarSaveKeyReason(err)
 			})
 			self.noticeReader.ask(false)
 		})
@@ -1518,7 +1525,7 @@ func (self *SidecarSupportViewController) act(actId string, id string, write fun
 	}
 	self.change(func(state *sidecarSupportViewState) {
 		state.setBusy(id, true)
-		state.setFailed(SidecarSupportActNone, "")
+		state.setFailed(SidecarSupportActNone, "", nil)
 	})
 	sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, write(ctx)
@@ -1526,7 +1533,7 @@ func (self *SidecarSupportViewController) act(actId string, id string, write fun
 		self.change(func(state *sidecarSupportViewState) {
 			state.setBusy(id, false)
 			if err != nil {
-				state.setFailed(actId, id)
+				state.setFailed(actId, id, err)
 			}
 		})
 		if err == nil && done != nil {
@@ -1685,7 +1692,7 @@ func (self *SidecarSupportViewController) SetAgents(mayWrite bool, mayAttach boo
 		}
 		self.change(func(state *sidecarSupportViewState) {
 			state.agentsBusy = true
-			state.setFailed(SidecarSupportActNone, "")
+			state.setFailed(SidecarSupportActNone, "", nil)
 		})
 		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (struct{}, error) {
 			return struct{}{}, self.source.setAgents(ctx, change)
@@ -1693,7 +1700,7 @@ func (self *SidecarSupportViewController) SetAgents(mayWrite bool, mayAttach boo
 			self.change(func(state *sidecarSupportViewState) {
 				state.agentsBusy = false
 				if err != nil {
-					state.setFailed(SidecarSupportActAgents, "")
+					state.setFailed(SidecarSupportActAgents, "", err)
 				}
 			})
 			// what the core holds now, read back rather than assumed
@@ -1765,6 +1772,7 @@ func (self *sidecarSupportViewState) snapshot(version int64, held *sidecarWindow
 		Agents:             &agents,
 		BusyIds:            NewStringList(),
 		FailedActId:        self.failedActId,
+		FailedReason:       self.failedReason,
 		FailedId:           self.failedId,
 		Erasure: &SidecarSupportErasure{
 			StateId:      self.erasure.stateId,
