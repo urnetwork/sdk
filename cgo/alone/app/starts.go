@@ -553,6 +553,9 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
+	// as the apps report the network at their start: this computer's costs nothing by the byte
+	host.SetOffline(false)
+	host.SetMetered(false)
 	host.SetForeground(!self.config.Behind)
 	if !self.start.keepRunning {
 		// a phone's person lets the app show its notices, which the app says as it starts and each time it comes to the front

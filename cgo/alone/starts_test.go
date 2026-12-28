@@ -69,7 +69,7 @@ var appStarts = []*appStart{
 			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setFill": "", "setCloudKey": "the system's cloud key",
 			"setGoAppsHidden": "a build without Go apps", "setGoAppEngine": "the web view", "setLocalInference": "",
 			"setSafetyClassifier": "",
-			"setOffline":          "the network's path", "setMetered": "the network's path",
+			"setOffline":          "", "setMetered": "",
 		},
 	},
 	{
