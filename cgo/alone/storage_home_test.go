@@ -28,15 +28,14 @@ func (self *App) BringStorageHome() {
 		}
 		return
 	}
-	page := self.startMove(func(page *View) Snapshot {
-		page.Act("LookForHome")
-		offer := page.Await("what comes home", func(page Snapshot) bool { return page.Bool("move.can_start") || page.Text("move.blocked_id") != "" })
-		if !offer.Bool("move.can_start") {
-			self.t.Fatalf("%s can't bring the storage home: %s", self.Name, offer)
-		}
-		return offer
-	})
+	page := self.Open("StorageMove")
 	defer page.Close()
+	page.Act("LookForHome")
+	offer := page.Await("what comes home", func(page Snapshot) bool { return page.Bool("move.can_start") || page.Text("move.blocked_id") != "" })
+	if !offer.Bool("move.can_start") {
+		self.t.Fatalf("%s can't bring the storage home: %s", self.Name, offer)
+	}
+	page.Act("StartMove", offer.Number("move.plan_version"), "")
 	end := page.Await("that it is here", func(page Snapshot) bool {
 		return slices.Contains([]string{"done", "failed"}, page.Text("move.step_id"))
 	})
@@ -77,25 +76,21 @@ func (self *App) MoveStorageTo(other *App) {
 		}
 		return
 	}
-	page := self.startMove(func(page *View) Snapshot {
-		page.Act("LookForDevice")
-		offer := page.Await("the other device", func(page Snapshot) bool {
-			return len(page.List("move.places")) != 0 || page.Text("move.blocked_id") != ""
-		})
-		if self.Name == "browser" && offer.Text("move.blocked_id") == "program" {
-			// it lists the devices once that program is there
-			return offer
-		}
-		places := offer.List("move.places")
-		if len(places) != 1 || places[0].Text("blocked_id") != "" {
-			self.t.Fatalf("%s can't move the storage to %s: %s", self.Name, other.Name, offer)
-		}
-		page.Act("ChoosePlace", places[0].Text("key"))
-		return page.Await("the choice", func(page Snapshot) bool {
-			return page.Text("move.to.key") == places[0].Text("key") && page.Bool("move.can_start")
-		})
-	})
+	page := self.Open("StorageMove")
 	defer page.Close()
+	page.Act("LookForDevice")
+	offer := page.Await("the other device", func(page Snapshot) bool {
+		return len(page.List("move.places")) != 0 || page.Text("move.blocked_id") != ""
+	})
+	places := offer.List("move.places")
+	if len(places) != 1 || places[0].Text("blocked_id") != "" {
+		self.t.Fatalf("%s can't move the storage to %s: %s", self.Name, other.Name, offer)
+	}
+	page.Act("ChoosePlace", places[0].Text("key"))
+	offer = page.Await("the choice", func(page Snapshot) bool {
+		return page.Text("move.to.key") == places[0].Text("key") && page.Bool("move.can_start")
+	})
+	page.Act("StartMove", offer.Number("move.plan_version"), "")
 	end := page.Await("that it is there", func(page Snapshot) bool {
 		return slices.Contains([]string{"done", "failed"}, page.Text("move.step_id"))
 	})
