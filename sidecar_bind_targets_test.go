@@ -18,15 +18,17 @@ import (
 	"testing"
 )
 
-// One gomobile build of the package.
+// One gomobile build of a bound package, by its folder.
 type testBindBuild struct {
+	folder string
 	goos   string
 	goarch string
 	tags   string
 }
 
 // The package compiles for every bound target, its cgo aside: a compile with no cgo needs no NDK or Xcode, and the
-// failures this guards are Go's. One build per distinct GOOS, GOARCH and tags among each gomobile bind's targets.
+// failures this guards are Go's. One build per distinct GOOS, GOARCH and tags among each gomobile bind's targets, of
+// the package that the bind names first: the AutoFill extension's bind has fillkit alone.
 func TestSdkCompilesForEveryBoundTarget(t *testing.T) {
 	makefile, err := os.ReadFile("build/Makefile")
 	if err != nil {
@@ -47,14 +49,18 @@ func TestSdkCompilesForEveryBoundTarget(t *testing.T) {
 	}
 	// a bind's flags run from `gomobile bind` to the package it binds; a recipe continues every line, so two binds
 	// can share one
-	const boundPackage = `"github.com/urnetwork/sdk"`
+	packagePattern := regexp.MustCompile(`"github\.com/urnetwork/sdk(/[^"]*)?"`)
 	targetPattern := regexp.MustCompile(`-target\s+(\S+)`)
 	tagsPattern := regexp.MustCompile(`-tags\s+(\S+)`)
 	builds := []testBindBuild{}
 	for _, bind := range strings.Split(string(makefile), "gomobile bind")[1:] {
-		flags, _, found := strings.Cut(bind, boundPackage)
-		if !found {
-			t.Fatalf("a bind of no %s: %q", boundPackage, bind)
+		bound := packagePattern.FindStringSubmatchIndex(bind)
+		if bound == nil {
+			t.Fatalf("a bind of no package of the sdk: %q", bind)
+		}
+		flags, folder := bind[:bound[0]], "."
+		if bound[2] != -1 {
+			folder += bind[bound[2]:bound[3]]
 		}
 		target := targetPattern.FindStringSubmatch(flags)
 		if target == nil {
@@ -72,17 +78,18 @@ func TestSdkCompilesForEveryBoundTarget(t *testing.T) {
 			}
 			tags := slices.Concat(bindTags, platformTags)
 			slices.Sort(tags)
-			build := testBindBuild{goos: goos, goarch: arch, tags: strings.Join(slices.Compact(tags), ",")}
+			build := testBindBuild{folder: folder, goos: goos, goarch: arch, tags: strings.Join(slices.Compact(tags), ",")}
 			if !slices.Contains(builds, build) {
 				builds = append(builds, build)
 			}
 		}
 	}
-	// the Android and Apple binds and the network extension's, each with its platforms
+	// the Android and Apple binds, the network extension's and the AutoFill extension's, each with its platforms
 	for _, want := range []testBindBuild{
-		{goos: "android", goarch: "arm64", tags: "android,sdk_mobile_bind"},
-		{goos: "ios", goarch: "arm64", tags: "ios,sdk_mobile_bind"},
-		{goos: "ios", goarch: "arm64", tags: "ios,ios_extension,sdk_mobile_bind"},
+		{folder: ".", goos: "android", goarch: "arm64", tags: "android,sdk_mobile_bind"},
+		{folder: ".", goos: "ios", goarch: "arm64", tags: "ios,sdk_mobile_bind"},
+		{folder: ".", goos: "ios", goarch: "arm64", tags: "ios,ios_extension,sdk_mobile_bind"},
+		{folder: "./fillkit", goos: "ios", goarch: "arm64", tags: "ios"},
 	} {
 		if !slices.Contains(builds, want) {
 			t.Fatalf("build/Makefile binds no %+v: %+v", want, builds)
@@ -99,10 +106,10 @@ func TestSdkCompilesForEveryBoundTarget(t *testing.T) {
 			defer wait.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			command := exec.Command("go", slices.Concat([]string{"build"}, purego, []string{"-o", os.DevNull, "-tags", build.tags, "."})...)
+			command := exec.Command("go", slices.Concat([]string{"build"}, purego, []string{"-o", os.DevNull, "-tags", build.tags, build.folder})...)
 			command.Env = append(os.Environ(), "GOOS="+build.goos, "GOARCH="+build.goarch, "CGO_ENABLED=0")
 			if output, err := command.CombinedOutput(); err != nil {
-				failures[i] = build.goos + "/" + build.goarch + " " + build.tags + ": " + err.Error() + "\n" + string(output)
+				failures[i] = build.folder + " " + build.goos + "/" + build.goarch + " " + build.tags + ": " + err.Error() + "\n" + string(output)
 			}
 		}()
 	}
