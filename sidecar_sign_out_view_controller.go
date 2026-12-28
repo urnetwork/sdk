@@ -278,7 +278,8 @@ func (self *SidecarSignOutViewController) read() {
 			return
 		}
 		if self.onlyIfLost && read.losesNothing() {
-			self.signOut(&sidecarSignOutState{quiet: self.current().quiet}, false, false)
+			// by the review that said so: what is written since stops it
+			self.signOut(&sidecarSignOutState{quiet: self.current().quiet, read: sidecarSignOutRead{losses: read.losses}}, false, false)
 			return
 		}
 		self.onlyIfLost = false
