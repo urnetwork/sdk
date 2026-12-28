@@ -269,8 +269,56 @@ func testSdkIslandFindsItsOwnNote(t *testing.T, hostClass string) {
 // An app on its own island, enrolled, whose files are attached and whose config stands.
 func newTestIslandApp(t *testing.T, ctx context.Context, hostClass string) *Sidecar {
 	t.Helper()
-	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
-	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
+	networkId, childId := sidecar.NewId(), sidecar.NewId()
+	app := newTestUnstartedIslandApp(t, ctx, hostClass, networkId, childId, testSidecarChildToken(t, networkId.String(), childId.String(), 0))
+	startTestIslandNetwork(t, ctx, app.Core())
+	awaitTestIslandStanding(t, ctx, app.Core())
+	return app
+}
+
+// The app's start of its own island goes on with the client the app has and with that client's session, whose refreshes
+// the core counts on: it mints none and closes none.
+func TestSdkIslandStartKeepsTheChildsSession(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	childId := sidecar.NewId()
+	childToken := testSidecarChildToken(t, credentialTestNetworkId, childId.String(), 0)
+	networkId, err := sidecar.ParseId(credentialTestNetworkId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newTestUnstartedIslandApp(t, ctx, SidecarHostClassIos, networkId, childId, childToken)
+	_, api := newTestApi(t, newTestSessionServer(func(request testSessionRequest) (int, any) {
+		if request.path == "/network/auth-client" {
+			t.Error("the island's start asked the account for a client")
+		}
+		return http.StatusNotFound, nil
+	}))
+	signIn := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	api.SetByJwt(signIn)
+	api.mutex.Lock()
+	api.byJwt, api.networkByJwt = credentialTestClientJwt(t, credentialTestNetworkId, "device"), signIn
+	api.mutex.Unlock()
+	session := newSidecarApiSession(api.newSession(ctx))
+	defer session.close()
+	if !session.install(childToken) {
+		t.Fatal("the child's session took no token")
+	}
+	app.host.swapSession(session)
+
+	awaitTestIslandStore(t, ctx, app.Core())
+	if err := app.startNetwork(ctx, api); err != nil {
+		t.Fatalf("the person's start of their island: %v", err)
+	}
+	awaitTestIslandStanding(t, ctx, app.Core())
+	if source, ok := app.host.TokenSource().(*sidecarApiSession); !ok || source != session || session.api.ctx.Err() != nil {
+		t.Fatalf("the start left the child's session %v", app.host.TokenSource())
+	}
+}
+
+// newTestIslandApp before its person started the network, the child of networkId on childToken.
+func newTestUnstartedIslandApp(t *testing.T, ctx context.Context, hostClass string, networkId sidecar.Id, childId sidecar.Id, childToken string) *Sidecar {
+	t.Helper()
 	api := newTestIslandApi(networkId, childId, childToken)
 	settings := DefaultSidecarSettings()
 	settings.HostClass = hostClass
@@ -284,7 +332,7 @@ func newTestIslandApp(t *testing.T, ctx context.Context, hostClass string) *Side
 	})
 	awaitTestSidecarState(t, app, sidecar.SidecarStateUnenrolled, "")
 	if err := app.Core().Enroll(ctx, &sidecar.SidecarEnrollCredential{
-		ParentClientId: parentId,
+		ParentClientId: sidecar.NewId(),
 		MintChild: func(context.Context, []byte) (*sidecar.SidecarAuthClientResult, error) {
 			return &sidecar.SidecarAuthClientResult{
 				ByClientJwt: childToken, ClientId: childId, AdminRefused: true, StrictExp: true,
@@ -294,8 +342,6 @@ func newTestIslandApp(t *testing.T, ctx context.Context, hostClass string) *Side
 		t.Fatal(err)
 	}
 	awaitTestIslandFiles(t, ctx, app)
-	startTestIslandNetwork(t, ctx, app.Core())
-	awaitTestIslandStanding(t, ctx, app.Core())
 	return app
 }
 
@@ -354,6 +400,17 @@ func awaitTestIslandFiles(t *testing.T, ctx context.Context, phone *Sidecar) {
 // It goes on with the child it has, so no other client is made for it.
 func startTestIslandNetwork(t *testing.T, ctx context.Context, core *sidecar.Sidecar) {
 	t.Helper()
+	awaitTestIslandStore(t, ctx, core)
+	if err := core.StartNetwork(ctx, sidecar.SidecarActConfirmed, func(context.Context) (*sidecar.SidecarAuthClientResult, error) {
+		return nil, errors.New("an island needs no client of the account's")
+	}); err != nil {
+		t.Fatalf("the network's start: %v", err)
+	}
+}
+
+// Waits until the island's store takes a log.
+func awaitTestIslandStore(t *testing.T, ctx context.Context, core *sidecar.Sidecar) {
+	t.Helper()
 	for {
 		if _, open := core.NetworkStartStore(); open {
 			break
@@ -363,11 +420,6 @@ func startTestIslandNetwork(t *testing.T, ctx context.Context, core *sidecar.Sid
 		case <-ctx.Done():
 			t.Fatalf("the island's store never opened: %+v", core.StorageStatus())
 		}
-	}
-	if err := core.StartNetwork(ctx, sidecar.SidecarActConfirmed, func(context.Context) (*sidecar.SidecarAuthClientResult, error) {
-		return nil, errors.New("an island needs no client of the account's")
-	}); err != nil {
-		t.Fatalf("the network's start: %v", err)
 	}
 }
 
