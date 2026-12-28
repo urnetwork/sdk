@@ -1280,7 +1280,8 @@ func TestSidecarTlsSignInReadsTheDaemonAndWritesConfirmed(t *testing.T) {
 // The sdk's copies of daemon_tls.go's names, codes and params, which builds on the desktop legs alone, are the
 // daemon's.
 func TestSidecarTlsSignInRemoteMethodsMatchTheDaemon(t *testing.T) {
-	root := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "daemon_tls.go"), filepath.Join("..", "sidecar", "daemon_client.go"))
+	root := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "daemon_tls.go"), filepath.Join("..", "sidecar", "tls_names_sign_in.go"),
+		filepath.Join("..", "sidecar", "daemon_client.go"))
 	for own, name := range map[string]string{
 		sidecarControlMethodTlsSignInState:  "DaemonMethodTlsSignInState",
 		sidecarControlMethodTlsSetRoutes:    "DaemonMethodTlsSetRoutes",

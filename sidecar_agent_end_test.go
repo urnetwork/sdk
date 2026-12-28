@@ -20,7 +20,9 @@ func TestSidecarAgentsEndInBothWays(t *testing.T) {
 	defer cancel()
 	owner := newTestTeamEnrolledOwner(t, ctx, nil)
 	core := owner.local.Core()
-	methods := sidecar.DaemonAgentsMethods(nil)
+	methods := sidecar.DaemonAgentsMethods(&sidecar.DaemonAgentsBackends{
+		UnderHarness: func(context.Context, *sidecar.DaemonCall) bool { return false },
+	})
 	index := slices.IndexFunc(methods, func(method *sidecar.DaemonMethod) bool { return method.Name == sidecarControlMethodAgentsEnd })
 	if index < 0 {
 		t.Fatal("the daemon has no method that ends an agent")

@@ -57,7 +57,8 @@ func newTestMailSentOn(t *testing.T, ctx context.Context) (*testMailSentOnFiles,
 }
 
 func (self *testMailCompose) sendOn() *SidecarMailComposeSnapshot {
-	return self.act(self.Start, func() { self.Forward(testMailId(2)) }, func() { self.SetQuoteLine("Forwarded") }, self.typeIn(sidecarMailFieldTo, "someone@plain.example"))
+	self.act(self.Start, func() { self.Forward(testMailId(2)) }, func() { self.SetQuoteLine("Forwarded") })
+	return self.act(self.typeIn(sidecarMailFieldTo, "someone@plain.example"))
 }
 
 // Every file of the message is a row at once, holds Send until it is copied, and goes along, those that no list names

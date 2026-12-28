@@ -3,8 +3,8 @@
 package sdk
 
 // An app's own island (sidecar_storage_engines.go; owner decision 816; DESIGN §7.9's local row, §11.13.1): on Community
-// with no store indexer a phone enrolled as a device client's child signs its own store's Genesis, keeps its repos in
-// its own container with its own evs and gkm, and reads them back after the app closes, reopens, and finds no api at
+// with no store indexer a phone enrolled as a device client's child signs its own store's Genesis once its person starts
+// the network, keeps its repos in its own container with its own evs and gkm, and reads them back after the app closes, reopens, and finds no api at
 // all. The api is in process and counts what an island must never send it: a config log call, a token exchange, an evs
 // or gkm request. Synthetic values only.
 
@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -124,6 +125,7 @@ func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
 	}
 	// the files the app shows attach once the island the core just made is open, with no call of the app's
 	awaitTestIslandFiles(t, ctx, phone)
+	startTestIslandNetwork(t, ctx, core)
 	genesis := awaitTestIslandStanding(t, ctx, core)
 	identity := core.Identity()
 	if !bytes.Equal(genesis.GetOwnerSidecarId(), identity.SidecarId.Bytes()) || !bytes.Equal(genesis.GetNetworkId(), networkId.Bytes()) {
@@ -268,6 +270,7 @@ func newTestIslandApp(t *testing.T, ctx context.Context, hostClass string) *Side
 		t.Fatal(err)
 	}
 	awaitTestIslandFiles(t, ctx, app)
+	startTestIslandNetwork(t, ctx, app.Core())
 	awaitTestIslandStanding(t, ctx, app.Core())
 	return app
 }
@@ -320,6 +323,27 @@ func awaitTestIslandFiles(t *testing.T, ctx context.Context, phone *Sidecar) {
 		case <-ctx.Done():
 			t.Fatalf("the phone's files never attached: %v", ctx.Err())
 		}
+	}
+}
+
+// The person starts their network on the island, once its store is open: no device does that unasked (owner decision 1148).
+// It goes on with the child it has, so no other client is made for it.
+func startTestIslandNetwork(t *testing.T, ctx context.Context, core *sidecar.Sidecar) {
+	t.Helper()
+	for {
+		if _, open := core.NetworkStartStore(); open {
+			break
+		}
+		select {
+		case <-time.After(10 * time.Millisecond):
+		case <-ctx.Done():
+			t.Fatalf("the island's store never opened: %+v", core.StorageStatus())
+		}
+	}
+	if err := core.StartNetwork(ctx, sidecar.SidecarActConfirmed, func(context.Context) (*sidecar.SidecarAuthClientResult, error) {
+		return nil, errors.New("an island needs no client of the account's")
+	}); err != nil {
+		t.Fatalf("the network's start: %v", err)
 	}
 }
 

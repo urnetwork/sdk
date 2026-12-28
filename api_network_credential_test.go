@@ -1028,6 +1028,10 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamInviteAccept(ctx, []byte("{}"))
 			return err
 		}},
+		{"teamInviteRead", "POST /network/member-invite-read", "/network/member-invite-read", sendsNone, func(ctx context.Context, api *Api) error {
+			_, err := api.teamInviteRead(ctx, []byte("{}"))
+			return err
+		}},
 		{"teamOpenInvites", "GET /network/member-invites", "/network/member-invites", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamOpenInvites(ctx, credentialTestUserId, api.captureTeamMemberSession())
 			return err
@@ -1339,6 +1343,8 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"POST /network/dns/alias-release",
 		"POST /network/dns/custom-host-add",
 		"POST /network/dns/custom-host-remove",
+		"POST /mail/disable",
+		"POST /mail/enable-again",
 		"POST /mail/direct-mx",
 		"DELETE /mail/direct-mx",
 		"POST /smtp/appeal",
@@ -1362,7 +1368,6 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"POST /mail/records/check",
 		"POST /mail/records/repair",
 		"POST /mail/enable",
-		"POST /mail/disable",
 		"GET /mail/status",
 		"GET /smtp/status",
 		"GET /abuse/status",

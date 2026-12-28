@@ -191,16 +191,16 @@ func TestSidecarComputePlansReadAgainAtTheReturn(t *testing.T) {
 		source := newTestComputePlansSource(testComputeCatalog())
 		plans := openTestComputePlans(ownerCtx, t, ClientDistributionWeb, source)
 		read := func() int { return source.counted("tiers") + source.counted("balance") }
-		plans.settle()
+		sidecarViewSettle()
 		before := read()
 		plans.vc.Returned()
-		plans.settle()
+		sidecarViewSettle()
 		connect.AssertEqual(t, read(), before)
 		plans.vc.Open(SidecarComputeSheetPlans, "")
-		plans.settle()
+		sidecarViewSettle()
 		before = read()
 		plans.vc.Returned()
-		plans.settle()
+		sidecarViewSettle()
 		if read() == before {
 			t.Error("an open sheet keeps its old numbers")
 		}

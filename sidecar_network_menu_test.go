@@ -95,15 +95,20 @@ func TestNetworkMenuDesktopDaemon(t *testing.T) {
 // A desktop opens its sidecar as its token is renewed, and not once another device or network signed in meanwhile.
 func TestDesktopSidecarOpensAcrossATokenRenewal(t *testing.T) {
 	networkId, clientId, deviceId := sidecar.NewId().String(), NewId().String(), sidecar.NewId().String()
-	token := func(network, client, device, issued string) string {
+	tokenOf := func(user, network, client, device, issued string) string {
 		t.Helper()
 		signed, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, gojwt.MapClaims{
-			"network_id": network, "client_id": client, "device_id": device, "jti": issued,
+			"network_id": network, "user_id": user, "client_id": client, "device_id": device, "jti": issued,
 		}).SignedString([]byte("synthetic-network-menu-key"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return signed
+	}
+	userId := sidecar.NewId().String()
+	token := func(network, client, device, issued string) string {
+		t.Helper()
+		return tokenOf(userId, network, client, device, issued)
 	}
 	for _, c := range []struct {
 		name  string
@@ -114,6 +119,7 @@ func TestDesktopSidecarOpensAcrossATokenRenewal(t *testing.T) {
 		{name: "a renewed token", next: token(networkId, clientId, deviceId, "second"), opens: true},
 		{name: "another client", next: token(networkId, NewId().String(), deviceId, "second")},
 		{name: "another device", next: token(networkId, clientId, sidecar.NewId().String(), "second")},
+		{name: "another person", next: tokenOf(sidecar.NewId().String(), networkId, clientId, deviceId, "second")},
 		{name: "another network", next: token(sidecar.NewId().String(), clientId, deviceId, "second")},
 		{name: "signed out", next: ""},
 	} {

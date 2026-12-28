@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -135,7 +136,8 @@ func TestHostedDeviceApiRequestsGoToTheApiAddress(t *testing.T) {
 	}
 }
 
-// A device that is not hosted sends the requests of its app as they come.
+// A device that is not hosted sends the requests of its app as they come. Only one without a body or a credential goes on
+// to where a redirect leads (connect's httpRedirectsDisabled).
 func TestDeviceApiRequestsOfAnAppAreSentAsTheyCome(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
@@ -153,8 +155,12 @@ func TestDeviceApiRequestsOfAnAppAreSentAsTheyCome(t *testing.T) {
 			t.Fatalf("%s: another address answered %q, err = %v", call.name, body, err)
 		}
 		body, err = call.call(ctx, redirecting.server.URL+"/redirect")
-		if err != nil || string(body) != "other/redirected" {
+		if follows := call.name == "get"; follows != (err == nil && string(body) == "other/redirected") || !follows && err == nil {
 			t.Fatalf("%s: a redirect answered %q, err = %v", call.name, body, err)
 		}
+	}
+	redirected := slices.DeleteFunc(other.recorded(), func(request string) bool { return !strings.Contains(request, " /redirected ") })
+	if !slices.Equal(redirected, []string{"GET /redirected "}) {
+		t.Fatalf("the redirect's address was sent %q", redirected)
 	}
 }

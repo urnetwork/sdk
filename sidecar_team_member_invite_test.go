@@ -566,7 +566,7 @@ func TestSidecarTeamMemberInviteOutwaitsOtherWork(t *testing.T) {
 			end()
 			reply := awaitTestSidecarCloseValue(t, done)
 			answer := testTeamInviteAnswer(t, reply.data, reply.err, wire.jwt)
-			if !answer.Ok || answer.InviteId == nil || answer.InviteId.String() != inviteId.String() || answer.Invite != bearer ||
+			if !answer.Ok || answer.InviteId == nil || answer.InviteId.String() != inviteId.String() || !strings.HasPrefix(answer.Invite, bearer+"#") ||
 				wire.posts.Load() != 1 || wire.gets.Load() != 0 {
 				t.Fatalf("with the %s held at its %s the invite answered %q, not its one receipt (posts=%d)", test.work, test.stage, answer.Code, wire.posts.Load())
 			}

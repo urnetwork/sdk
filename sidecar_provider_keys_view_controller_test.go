@@ -585,9 +585,10 @@ func TestSidecarProviderKeysWithoutThePasskey(t *testing.T) {
 		for id, refused := range map[string]error{SidecarSaveNoKey: errSidecarPresenceNoSigner, SidecarSaveNotConfirmed: fmt.Errorf("%w: closed", sidecar.ErrSidecarActPresence)} {
 			source := newTestProviderKeysSource()
 			vc, _ := openTestProviderKeys(ownerCtx, t, source)
-			source.update(func() { source.actErr = refused })
 			vc.Connect(sidecar.ProviderKeyAnthropic)
 			sidecarViewSettle()
+			// the text is read without the passkey, and the yes to it takes one
+			source.update(func() { source.actErr = refused })
 			testProviderKeyProceed(t, vc, SidecarProviderKeyStepTerms)
 			connect.AssertEqual(t, testProviderKeyStep(t, vc, SidecarProviderKeyStepTerms).ErrorId, id)
 

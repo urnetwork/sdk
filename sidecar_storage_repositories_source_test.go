@@ -67,7 +67,7 @@ func TestSidecarStorageRepositoriesOverTheDaemon(t *testing.T) {
 	connect.AssertEqual(t, reading.canMake && reading.hasTeam && len(reading.rows) == 2, true)
 	connect.AssertEqual(t, *reading.rows[0], SidecarStorageRepository{
 		Key: repoId.String(), Name: "notes", Address: view.Address, FolderName: "notes", Own: true, ForTeam: true,
-		AccessId: SidecarStorageRepositoryWrites, MadeAtMillis: 7,
+		AccessId: SidecarStorageRepositoryWrites, MadeAtMillis: 7, CanOpenFolders: true,
 	})
 	connect.AssertEqual(t, *reading.rows[1], SidecarStorageRepository{
 		Key: repoId.String(), AccessId: SidecarStorageRepositoryClosed, Unfinished: true, DeviceName: "Phone",

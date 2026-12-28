@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -136,6 +137,11 @@ func testSetEveryDaemonField(t *testing.T, value reflect.Value) {
 		case field.Type() == reflect.TypeFor[*sidecar.Id]():
 			id := sidecar.NewId()
 			field.Set(reflect.ValueOf(&id))
+		case field.Type() == reflect.TypeFor[time.Time]():
+			field.Set(reflect.ValueOf(time.UnixMilli(1_700_000_000_123 + int64(i)).UTC()))
+		case field.Type() == reflect.TypeFor[*time.Time]():
+			at := time.UnixMilli(1_700_000_000_123 + int64(i)).UTC()
+			field.Set(reflect.ValueOf(&at))
 		case field.Kind() == reflect.Pointer && field.Type().Elem().Kind() == reflect.Struct:
 			field.Set(reflect.New(field.Type().Elem()))
 			testSetEveryDaemonField(t, field.Elem())

@@ -279,10 +279,15 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 		if request.Method != sidecar.DaemonMethodPair {
 			return nil, nil, false
 		}
-		return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no pairing by " + link}, true
+		// all that the daemon was given to repeat: the invite is none of it, as pairings() is held to below
+		params := &sidecar.DaemonPairParams{}
+		if err := json.Unmarshal(request.Params, params); err != nil || params.ChildJwt == "" {
+			t.Errorf("the pairing is asked by no token: %v", err)
+		}
+		return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no pairing by " + params.ChildJwt}, true
 	})
 	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); !errors.Is(err, errSidecarRemotePairRefused) {
-		t.Fatalf("a refusal repeating the invite: %v", err)
+		t.Fatalf("a refusal repeating the token: %v", err)
 	}
 	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
 		t.Fatalf("a refused pairing lost the invite: %v", err)

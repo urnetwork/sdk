@@ -300,7 +300,11 @@ func (self *testAlonePhone) registerKey() {
 	defer keys.Close()
 	keys.Start()
 	self.await("the page's offer of an approval key", func() bool { return keys.GetSnapshot().CanAdd })
-	keys.Add()
+	// their only device, and no recovery code: the page asks for one first, and this person goes on without it
+	if !keys.GetSnapshot().AsksRecoveryCode {
+		self.t.Fatal("the page doesn't ask for a recovery code first")
+	}
+	keys.AddWithoutRecoveryCode()
 	self.await("the approval key", func() bool {
 		return keys.GetSnapshot().OutcomeId != SidecarPresenceKeyOutcomeNone
 	})

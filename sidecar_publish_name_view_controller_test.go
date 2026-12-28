@@ -655,7 +655,7 @@ func TestSidecarPublishNameStopsTheTerminals(t *testing.T) {
 func TestSidecarPublishNameSaysWhyANameEnded(t *testing.T) {
 	for _, ended := range []string{
 		sidecar.TlsNameEndRestarted, sidecar.TlsNameEndTime, sidecar.TlsNameEndStopped, sidecar.TlsNameEndRefused, sidecar.TlsNameEndUnanswered, sidecar.TlsNameEndChanged,
-		sidecar.TlsNameEndPortClosed, sidecar.TlsNameEndRules, sidecar.TlsNameEndTaken, sidecar.TlsNameEndCertificate, sidecar.TlsNameEndLimit, sidecar.TlsNameEndFailed, "of a newer ur", "",
+		sidecar.TlsNameEndPortClosed, sidecar.TlsNameEndRules, sidecar.TlsNameEndTaken, sidecar.TlsNameEndCertificate, sidecar.TlsNameEndLimit, sidecar.TlsNameEndNoInternet, sidecar.TlsNameEndFailed, "of a newer ur", "",
 	} {
 		want := ended
 		if !slices.Contains(sidecarPublishNameEnds, ended) {
@@ -666,7 +666,7 @@ func TestSidecarPublishNameSaysWhyANameEnded(t *testing.T) {
 			t.Errorf("%q: %+v", ended, name)
 		}
 	}
-	if len(sidecarPublishNameEnds) != 12 || !slices.Equal(sidecarPublishNameStates, []string{sidecar.TlsNameAsking, sidecar.TlsNameOpening, sidecar.TlsNameOpen, sidecar.TlsNameEnded}) {
+	if len(sidecarPublishNameEnds) != 13 || !slices.Equal(sidecarPublishNameStates, []string{sidecar.TlsNameAsking, sidecar.TlsNameOpening, sidecar.TlsNameOpen, sidecar.TlsNameEnded}) {
 		t.Fatal("the core's states and ends are others")
 	}
 	state := &sidecarPublishNameState{}
@@ -944,7 +944,12 @@ func TestSidecarBridgeRowsOfferPublicNames(t *testing.T) {
 				{deviceKey: "home", key: sidecarBridgeOwnHarness, statusId: SidecarHarnessReady}, {deviceKey: "theirs", key: sidecarBridgeOwnHarness, statusId: SidecarHarnessReady},
 			},
 			attached: []sidecarBridgeHarness{{deviceKey: "phone", key: "a", name: "Codex", statusId: SidecarHarnessReady}},
-			cards:    []sidecarBridgeCard{{id: "an-id", name: "cloud", sidecarId: "cloud", stateId: SidecarBridgeEnclaveRunning}},
+			cards: []sidecarBridgeCard{
+				{id: "an-id", name: "cloud", sidecarId: "cloud", stateId: SidecarBridgeEnclaveRunning, forAgents: true},
+				{id: "stopped", name: "stopped", stateId: SidecarBridgeEnclaveStopped, forAgents: true},
+				// the network's mail
+				{id: "mail", name: "mail", stateId: SidecarBridgeEnclaveRunning},
+			},
 		}
 		view := openTestBridgeView(t, ownerCtx, source)
 		offers := func() string {
@@ -955,7 +960,7 @@ func TestSidecarBridgeRowsOfferPublicNames(t *testing.T) {
 			}
 			return strings.Join(texts, " ")
 		}
-		if offered := offers(); offered != testBridgeDeviceId+"= home=can phone= enclave:an-id=enclave theirs=" {
+		if offered := offers(); offered != testBridgeDeviceId+"= home=can phone= enclave:an-id=can enclave:mail= enclave:stopped=enclave theirs=" {
 			t.Fatalf("%q", offered)
 		}
 		// ur runs here too
@@ -967,7 +972,7 @@ func TestSidecarBridgeRowsOfferPublicNames(t *testing.T) {
 			t.Fatalf("%q", offered)
 		}
 		answer := view.current().answer
-		for deviceId, want := range map[string][]bool{testBridgeDeviceId: {true, false}, "home": {true}, "phone": {false}, "cloud": {false}, "theirs": {false}} {
+		for deviceId, want := range map[string][]bool{testBridgeDeviceId: {true, false}, "home": {true}, "phone": {false}, "cloud": {true}, "theirs": {false}} {
 			device := answer.device(deviceId)
 			can := []bool{}
 			for i := range device.shown {

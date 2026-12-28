@@ -97,6 +97,15 @@ func (self *testAuthFeaturesDaemon) taken() []testAuthFeaturesCall {
 	return slices.Clone(self.calls)
 }
 
+// The calls since the last take.
+func (self *testAuthFeaturesDaemon) take() []testAuthFeaturesCall {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	calls := self.calls
+	self.calls = nil
+	return calls
+}
+
 // A turning-on in the app's prompt goes to the daemon confirmed, as the Confirm method admin.settings.feature with the
 // feature and the paired network, and answers the feature as the daemon says it stands; a name that is no feature's is
 // refused before anything is sent, and the daemon's refusal reaches the app.

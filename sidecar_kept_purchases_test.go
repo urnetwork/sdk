@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -240,6 +241,8 @@ func TestSidecarComputeTwoWindowsSellOnce(t *testing.T) {
 			buying.opened(first)
 			url := first.vc.GetSnapshot().Purchase.Url
 			buying.press(second)
+			// a page is asked for before the first one's is found, and doesn't open
+			synctest.Wait()
 			buying.requireTold(second, "in the second window")
 			connect.AssertEqual(t, second.vc.GetSnapshot().Purchase.Url, url)
 			if buying.inPlace {

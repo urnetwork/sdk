@@ -177,7 +177,13 @@ type resultRecorder chan *SidecarResult
 
 func (self resultRecorder) Result(result *SidecarResult, err error) { self <- result }
 
+// Signs somebody in as the app does: this computer's own client of theirs is on file by then.
 func (self *testingDesktop) signIn(team bool) {
+	client := testingDesktopClaims(team)
+	client["client_id"], client["device_id"] = credentialTestClientId, credentialTestDeviceId
+	if err := self.localState.SetByClientJwt(credentialTestJwt(self.t, client)); err != nil {
+		self.t.Fatal(err)
+	}
 	self.api.SetByJwt(credentialTestJwt(self.t, testingDesktopClaims(team)))
 }
 
