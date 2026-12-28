@@ -155,7 +155,8 @@ type SidecarModelRow struct {
 	// a SidecarModelTier* value, a pair's the lower of its two, "" where nothing
 	// says one
 	TierId string `json:"tier_id"`
-	// who holds the machine it runs on, as far as anyone vouches, "" for none
+	// who holds the machine it runs on, as far as anyone vouches, and what its
+	// check can't show of the GPUs, "" for none
 	Holder string `json:"holder"`
 	// what it costs and who sees the work, in the catalog's words, and the
 	// prices of a million tokens of the model, -1 for none
@@ -553,7 +554,7 @@ func (self *sidecarModelPickerState) row(picker *sidecar.InferPicker, entry *sid
 	if worker == nil {
 		return row
 	}
-	row.Worker, row.Holder = sidecarModelShownName(worker, ""), sidecarShownText(worker.HolderLine)
+	row.Worker, row.Holder = sidecarModelShownName(worker, ""), sidecarShownText(sidecarModelFacts(worker.HolderLine, sidecar.AttestGpuNotesText(entry.GpuNotes())))
 	row.Provider, row.ProviderName, row.Label = worker.Provider, sidecarShownText(sidecarModelProviderNameOf(worker.Provider)), string(worker.Label)
 	if 1 < len(worker.Efforts) {
 		for _, effort := range worker.Efforts {
@@ -801,7 +802,7 @@ func (self *sidecarModelPickerState) combination(picker *sidecar.InferPicker, en
 	for _, other := range self.alternates(entry) {
 		combination.Alternates.Add(&SidecarModelAlternate{
 			Key: other.Id, Name: sidecarModelRowName(other), FullNames: sidecarModelRowFullNames(other), ProviderName: sidecarShownText(sidecarModelProviderNameOf(other.Worker.Provider)),
-			TierId: sidecarModelTierIdOf(other.Tier), Price: sidecarShownText(other.Price), Disclosure: sidecarShownText(other.Worker.DisclosureLine), On: slices.Contains(named, other.Id),
+			TierId: sidecarModelTierIdOf(other.Tier), Price: sidecarShownText(other.Price), Disclosure: sidecarShownText(sidecarModelFacts(other.Worker.DisclosureLine, sidecar.AttestGpuNotesText(other.GpuNotes()))), On: slices.Contains(named, other.Id),
 		})
 	}
 	return combination
