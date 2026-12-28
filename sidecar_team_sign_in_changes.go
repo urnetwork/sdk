@@ -86,7 +86,8 @@ type sidecarTeamSignInChange struct {
 	issuer       string
 	endsRequired bool
 	effect       *sidecarTeamProviderEffect
-	// where the send of a removal puts what it did, read once it ended
+	// where the send of a removal puts what it did, read once it ended. nil where nobody can say it: an Owner's repair of
+	// the provider that keeps them out has no session to read the people with
 	made   *sidecarTeamProviderEffect
 	secret *sidecarTeamSecret
 	// of the secret, 0 for none
@@ -131,16 +132,19 @@ func (self *sidecarTeamSignInChange) open() bool {
 		self.err != nil && self.err.code != SidecarTeamErrorUnknown
 }
 
-// Whether it is whole, so that a press sends it.
+// Whether it is whole, so that a press sends it. A removal whose effect the person has to read first is at
+// SidecarTeamStepChecking until it is there, and failed where it can't be read.
 func (self *sidecarTeamSignInChange) whole(settings *sidecarTeamSignInSettings) bool {
-	return self.open() && self.step != SidecarTeamStepChecking && (self.act != SidecarTeamSignInRemove || self.effect != nil) && (self.act != SidecarTeamSignInRenew || 0 < self.secretByteCount && self.secretByteCount <= settings.SecretByteCount)
+	return self.open() && self.step != SidecarTeamStepChecking && (self.act != SidecarTeamSignInRenew || 0 < self.secretByteCount && self.secretByteCount <= settings.SecretByteCount)
 }
 
 // The change as it is sent.
 func (self *sidecarTeamSignInChange) sending() *sidecarTeamSignInChange {
 	next := *self
 	next.step, next.err = SidecarTeamStepSending, nil
-	next.made = &sidecarTeamProviderEffect{}
+	if self.effect != nil {
+		next.made = &sidecarTeamProviderEffect{}
+	}
 	return &next
 }
 
