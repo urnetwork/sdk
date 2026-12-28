@@ -252,14 +252,20 @@ func TestSidecarComputeChangeOutlastsALostAnswer(t *testing.T) {
 // its question after it, not to the change.
 func TestSidecarComputeChangeAsksForTheAccount(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source := newTestComputePlansSource(testComputeCatalog().testPaid("pro", "stripe").testWith(func(catalog *sidecarComputeCatalog) { catalog.buysSignedIn = true }))
+		// what is read says whether the account is first, as long as this device holds no sign-in of it
+		catalog := func(accountFirst bool) *sidecarComputeCatalog {
+			return testComputeCatalog().testPaid("pro", "stripe").testWith(func(catalog *sidecarComputeCatalog) {
+				catalog.buysSignedIn, catalog.accountFirst = true, accountFirst
+			})
+		}
+		source := newTestComputePlansSource(catalog(true))
 		source.noAccountSignIn = true
 		holder := openTestComputePlans(ownerCtx, t, ClientDistributionWindows, source)
 		connect.AssertEqual(t, holder.openChange().AccountSignInFirst, true)
 		holder.vc.AskChange("mini")
 		handoff := holder.take(SidecarComputeHandoffAccountSignIn)
 		connect.AssertEqual(t, holder.vc.GetSnapshot().Change.Ask.Kind, "")
-		source.set(func(source *testComputePlansSource) { source.noAccountSignIn = false })
+		source.set(func(source *testComputePlansSource) { source.noAccountSignIn, source.catalog = false, catalog(false) })
 		holder.vc.HandoffDone(handoff.HandoffId, SidecarComputeHandoffAccountSignIn, SidecarComputeOutcomeDone)
 		ask := holder.await("the question after the sign-in", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Change.Ask.Revision != "" }).Change.Ask
 		connect.AssertEqual(t, []any{ask.To.Plan, source.counted("change")}, []any{"mini", 0})
