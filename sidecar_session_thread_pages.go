@@ -78,6 +78,12 @@ type sidecarThreadEvents struct {
 	linkErrorId string
 }
 
+// Whether the person redacted a value since the last event asked from (the core's harness_shown.go). What the thread drew of it goes,
+// and it is drawn again from the record and from the events that the core still keeps, both masked by then.
+func (self *sidecarThreadEvents) redacts() bool {
+	return slices.ContainsFunc(self.events, func(event *sidecarThreadEvent) bool { return event.Type == sidecarThreadEventRedaction })
+}
+
 // Where to read a run's record from: an entry by one of its ids, or with none the
 // end that the direction starts at.
 type sidecarThreadRecordRequest struct {
