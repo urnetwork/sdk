@@ -94,6 +94,7 @@ func TestJourneyIsToldTheLimitOfPublicAddresses(t *testing.T) {
 		app.SignUp()
 		app.SetUpWithCode()
 		computer := app.computerAtHome()
+		app.manages(computer)
 		app.AddApprovalKey()
 		port := computer.StartServer()
 
