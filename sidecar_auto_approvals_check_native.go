@@ -32,8 +32,12 @@ func (self *SidecarAutoApprovals) check(ctx context.Context, method string) (sid
 		return sidecarSafetyCheck{}, err
 	}
 	if remote != nil {
+		network, err := sidecarAutoApprovalsNetwork(remote)
+		if err != nil {
+			return sidecarSafetyCheck{}, err
+		}
 		check := &sidecar.SafetyCheck{}
-		if err := remote.call(ctx, method, &sidecarControlApprovalsParams{Network: sidecarSupportNetwork(remote)}, false, check); err != nil {
+		if err := remote.call(ctx, method, &sidecarControlApprovalsParams{Network: network}, false, check); err != nil {
 			return sidecarSafetyCheck{}, err
 		}
 		return sidecarSafetyCheckOf(check), nil
@@ -61,9 +65,13 @@ func (self *SidecarAutoApprovals) mark(ctx context.Context, approvalId string) e
 		return err
 	}
 	if remote != nil {
+		network, err := sidecarAutoApprovalsNetwork(remote)
+		if err != nil {
+			return err
+		}
 		var result json.RawMessage
 		return remote.call(ctx, sidecarControlMethodApprovalsMark,
-			&sidecarControlApprovalsMarkParams{Network: sidecarSupportNetwork(remote), ApprovalId: approvalId}, true, &result)
+			&sidecarControlApprovalsMarkParams{Network: network, ApprovalId: approvalId}, true, &result)
 	}
 	id, err := sidecar.ParseId(approvalId)
 	if err != nil {

@@ -210,6 +210,11 @@ func TestSidecarAppLetsInADeviceWithTheUnlock(t *testing.T) {
 	setTestAppUnlock(t, nil)
 	local, authority, api := newTestApprovalsSidecar(t, nil)
 	core, _ := local.backends()
+	// the number that both devices show is over the network's genesis
+	genesis := sha256.Sum256([]byte("synthetic genesis"))
+	if err := local.Core().TrustFirstUse(genesis[:]); err != nil {
+		t.Fatal(err)
+	}
 	local.stateLock.Lock()
 	local.approvalsBackend = &sidecarApprovalsCoreBackend{local: core, deviceNames: local.deviceNames,
 		unlocker: func() sidecarApprovalUnlocker { return &sidecarAppUnlocker{owner: local} }}
