@@ -120,7 +120,7 @@ func TestJourneyHearsOfWhatEndedWhileItWasClosed(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.AwaitOnline()
 		app.world.credit(t, app.NetworkId, 5*usd)
@@ -174,7 +174,7 @@ func TestJourneyGivesAnAgentAFolderOfThePhone(t *testing.T) {
 		if app.wakePlatform() == "" {
 			phone = app.Beside("android")
 		}
-		bot := phone.StartBot()
+		bot := phone.StartBotOn(Compute)
 		if phone != app {
 			app.SignIn(phone)
 			phone.LetIn(app, app.AwaitWaiting())

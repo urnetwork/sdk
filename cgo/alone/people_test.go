@@ -187,6 +187,9 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 			answers = self.signs()
 		}
 		shown := self.UrAnswering(answers, other.urCommand()...)
+		if strings.Contains(shown, "It is the first device of "+other.Address) != self.invited(other) {
+			self.t.Fatalf("ur doesn't say whose the device of %s is: %s", other.Address, shown)
+		}
 		_, rest, found := strings.Cut(shown, "Approve only if every digit matches:\n")
 		if !found {
 			self.t.Fatalf("ur shows no number to compare: %s", shown)
@@ -196,8 +199,9 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 	case self.Name == "browser":
 		page := self.Open("Approvals")
 		defer page.Close()
-		rows := page.Await("the device that waits", func(page Snapshot) bool { return len(page.List("rows")) != 0 }).List("rows")
-		page.Act("Open", rows[0].Text("key"))
+		// a request of the person's own agent or computer may stand there too
+		waits := page.Await("the device that waits", func(page Snapshot) bool { return page.Row("rows", "kind_id", "admission") != nil })
+		page.Act("Open", waits.Row("rows", "kind_id", "admission").Text("key"))
 		detail := page.Await("its number", func(page Snapshot) bool { return page.Text("detail.safety_number") != "" })
 		compare(detail.Text("detail.safety_number"))
 		decision, more := "deny", map[string]any{}
@@ -210,7 +214,7 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 			self.t.Fatalf("the page's %s of the device ended with %q (%v)", decision, answered, err)
 		}
 	default:
-		page := self.openWaitingRequest()
+		page := self.openWaitingRequest(other)
 		defer page.Close()
 		request := page.Await("its number", func(page Snapshot) bool { return len(page.Texts("request.safety_number")) != 0 })
 		compare(strings.Join(request.Texts("request.safety_number"), ""))
@@ -225,10 +229,16 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 		end := page.Await("that it is let in", func(page Snapshot) bool {
 			return page.Text("approved_id") != "" || page.Text("request.error_id") != ""
 		})
-		if end.Text("approved_id") == "" {
-			self.t.Fatalf("%s doesn't let the device in: %s", self.Name, end)
+		if letIn := map[bool]string{true: "invited", false: "own"}[self.invited(other)]; end.Text("approved_id") != letIn {
+			self.t.Fatalf("%s doesn't let the device in as one that is %s: %s", self.Name, letIn, end)
 		}
 	}
+}
+
+// Whether other is somebody else, whom this person invited, and no further device of their own: one that came in by a key of
+// this person's was never signed in to.
+func (self *App) invited(other *App) bool {
+	return other.Address != "" && other.Address != self.Address
 }
 
 // The yes on the page of other's request. Where other is a browser, the page takes one only after it showed what the code
@@ -271,7 +281,7 @@ func (self *App) LetInWithoutTheUnlock(other *App) {
 		return person(ask)
 	}
 	defer func() { self.Person = person }()
-	page := self.openWaitingRequest()
+	page := self.openWaitingRequest(other)
 	defer page.Close()
 	request := page.Await("its number", func(page Snapshot) bool { return len(page.Texts("request.safety_number")) != 0 })
 	self.sayYes(page, request, other)
@@ -285,9 +295,23 @@ func (self *App) LetInWithoutTheUnlock(other *App) {
 	})
 }
 
-// The page of the one device that waits to be let in here.
-func (self *App) openWaitingRequest() *View {
+// The page of the one device that waits to be let in here, opened as a person comes to it: their own from the list of their
+// devices, and that of somebody whom they invited from the Team's page, which says who it is.
+func (self *App) openWaitingRequest(other *App) *View {
 	self.t.Helper()
+	if self.invited(other) {
+		page, key := self.Open("TeamWaiting"), ""
+		page.Await("the device of "+other.Address, func(page Snapshot) bool {
+			for _, row := range page.List("rows") {
+				if row.Text("invited_email") == other.Address {
+					key = row.Text("key")
+				}
+			}
+			return key != ""
+		})
+		page.Act("OpenRequest", key)
+		return page
+	}
 	list := self.Open("WaitingDevices")
 	defer list.Close()
 	rows := list.Await("the device that waits", func(page Snapshot) bool { return len(page.List("rows")) != 0 }).List("rows")
@@ -336,7 +360,10 @@ func (self *App) SignOut(deletesStorage bool) {
 	default:
 		page := self.Open("SignOut")
 		page.Act("Ask")
-		asks := page.Await("its question", func(page Snapshot) bool { return !slices.Contains([]string{"", "reading"}, page.Text("step_id")) })
+		// where nothing here would be lost it asks nothing, and signs out at once
+		asks := page.Await("its question", func(page Snapshot) bool {
+			return !slices.Contains([]string{"", "reading", "signing_out"}, page.Text("step_id"))
+		})
 		if asks.Text("step_id") == "ask" {
 			page.Act("SignOut", asks.Number("version"))
 			asks = page.Await("what comes of it", func(page Snapshot) bool {
@@ -412,11 +439,40 @@ func hasRepository(page Snapshot, name string) bool {
 	})
 }
 
-// The person's other device by its id, as ur names it.
+// The person's other device by its id, as ur names it: one that waits, one that is in, and one that was in as it quit.
 func (self *App) sidecarId() string {
 	self.t.Helper()
-	command := self.urCommand()
-	return command[len(command)-1]
+	switch {
+	case self.isOff():
+		if self.lastSidecarId == "" {
+			self.t.Fatalf("%s quit before anybody asked for its id", self.Name)
+		}
+	case self.ur != nil:
+		command := self.urCommand()
+		self.lastSidecarId = command[len(command)-1]
+	default:
+		if err := json.Unmarshal(self.must(&request{Op: "device_id"}), &self.lastSidecarId); err != nil || self.lastSidecarId == "" {
+			self.t.Fatalf("%s says nothing of its own device (%v)", self.Name, err)
+		}
+	}
+	return self.lastSidecarId
+}
+
+// Whether the app was started, and has ended.
+func (self *App) isOff() bool {
+	ended := make(<-chan struct{})
+	switch {
+	case self.ur != nil:
+		ended = self.ur.ended
+	case self.running != nil:
+		ended = self.running.ended
+	}
+	select {
+	case <-ended:
+		return true
+	default:
+		return false
+	}
 }
 
 // Waits until the app says that another device took this one away.

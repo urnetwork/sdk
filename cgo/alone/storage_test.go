@@ -14,7 +14,7 @@ import (
 func (self *App) AwaitStored(where string, byteCount int64) {
 	self.t.Helper()
 	if self.ur != nil {
-		says := map[string]string{"island": "store: ", "hosted": "URnetwork"}[where]
+		says := map[string]string{"island": "store: ", "hosted": "mode:       hosted"}[where]
 		self.Until("saying where the data is", func() bool { return strings.Contains(self.Ur("storage", "status"), says) })
 		return
 	}

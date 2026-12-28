@@ -51,7 +51,7 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 	agent := &sidecar.HarnessAgentParams{}
 	strict("harness.agent", &sidecarControlHarnessAgentParams{Network: "n", Agent: "a", Name: "helper", Model: "m"}, agent)
 	spec := &sidecarHarnessAgentSpec{}
-	if err := sidecarComputeDecode(`{"model":"m","tools":["read"],"instructions":"Only read.","budget":{"run":0.25}}`, spec); err != nil {
+	if err := sidecarComputeDecode(`{"model":"m","first_words":"Fix the login","tools":["read"],"instructions":"Only read.","budget":{"run":0.25}}`, spec); err != nil {
 		t.Fatal(err)
 	}
 	narrowed, opened := &sidecar.HarnessAgentParams{}, func() *sidecarControlHarnessAgentParams {
@@ -62,7 +62,8 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 		return params
 	}()
 	strict("harness.agent", opened, narrowed)
-	if !slices.Equal(narrowed.Tools, []string{"read"}) || narrowed.Instructions != "Only read." || narrowed.RunBudgetUsd != "0.25" {
+	if !slices.Equal(narrowed.Tools, []string{"read"}) || narrowed.Instructions != "Only read." || narrowed.RunBudgetUsd != "0.25" ||
+		narrowed.Name != "" || narrowed.FirstWords != "Fix the login" {
 		t.Errorf("the app's agent opens with %+v", narrowed)
 	}
 	spec.Budget.Day = 1

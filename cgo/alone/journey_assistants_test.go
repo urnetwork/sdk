@@ -18,7 +18,7 @@ func TestJourneyLetsAnAssistantIn(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.AddApprovalKey()
 		computer := app.computerOfTheirs()

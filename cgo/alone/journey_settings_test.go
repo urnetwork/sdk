@@ -85,9 +85,31 @@ func (self *App) acknowledge(id string) {
 	page := self.openToRead("Disclosures")
 	defer page.Close()
 	page.openDisclosure(id)
-	detail := page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
-	page.Act("Acknowledge", int64(detail.Number("detail.version")))
+	detail := page.Await(id, canAcknowledge)
+	if detail.Bool("detail.acknowledge_elsewhere") {
+		self.addPageKey()
+		self.acknowledgeInSheet(true, "on")
+		page.Act("Refresh")
+	} else {
+		page.Act("Acknowledge", int64(detail.Number("detail.version")))
+	}
 	page.Await("the person's yes", func(page Snapshot) bool { return page.Text("detail.standing_id") == "acknowledged" })
+}
+
+func canAcknowledge(page Snapshot) bool {
+	return page.Bool("detail.can_acknowledge") || page.Bool("detail.acknowledge_elsewhere")
+}
+
+// ur.io shows among the disclosures how automatic approvals work, and takes the yes to it in the key origin's sheet that turns
+// them on.
+func (self *App) acknowledgeInSheet(yes bool, outcome string) {
+	self.t.Helper()
+	if self.Name != "browser" {
+		self.t.Fatalf("%s sends its person elsewhere to understand automatic approvals", self.Name)
+	}
+	if ended, shown := self.decideSheet("approvals_auto", map[string]any{}, yes); ended != outcome {
+		self.t.Fatalf("the sheet of automatic approvals ended with %s, not %s: %s", ended, outcome, shown)
+	}
 }
 
 // Approvals: Automatic approvals. A new person is asked every time: the setting stands at automatic, which counts only once they
@@ -210,7 +232,10 @@ func TestJourneyKeepsADisclosure(t *testing.T) {
 		} else {
 			page := app.openToRead("Disclosures")
 			page.openDisclosure(id)
-			page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
+			if page.Await(id, canAcknowledge).Bool("detail.acknowledge_elsewhere") {
+				app.addPageKey()
+				app.acknowledgeInSheet(false, "closed")
+			}
 			page.Act("CloseDetail")
 			page.Close()
 		}
@@ -257,6 +282,7 @@ func TestJourneyKeepsWhereModelsMayRun(t *testing.T) {
 			set("y")
 			return
 		}
+		app.addPageKey()
 		page := app.openToRead("ModelSettings")
 		defer page.Close()
 		page.Await("where models may run", func(page Snapshot) bool { return page.Bool("can_change") && page.Text("residency.rule") == "anywhere" })
@@ -322,6 +348,7 @@ func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
 			settings("y", "--when-busy=queue", "--deadline-minutes=45", "--digest=wednesday-07:30")
 			return
 		}
+		app.addPageKey()
 		page := app.openToRead("AgentSettings")
 		defer page.Close()
 		was := page.Await("the settings to be the person's to change", func(page Snapshot) bool { return page.Bool("can_change") }).Text("when_busy")
@@ -376,6 +403,7 @@ func TestJourneyKeepsTheAgentsInstructions(t *testing.T) {
 			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "harness", "instructions", "edit")
 			return
 		}
+		app.addPageKey()
 		page := app.openToRead("AgentInstructions")
 		defer page.Close()
 		page.Act("SetDraft", instructions)
@@ -414,6 +442,7 @@ func TestJourneyKeepsMemoryOff(t *testing.T) {
 			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "memory", "off")
 			return
 		}
+		app.addPageKey()
 		page := app.openToRead("Memory")
 		defer page.Close()
 		page.Act("SetEnabled", true)
@@ -553,7 +582,7 @@ func TestJourneyOpensEveryAccountRow(t *testing.T) {
 				}
 			}
 			// a sign-in on our site for the one command, and this person has no Team
-			if shown, _ := app.UrTrySigningIn(nil, "admin", "team"); !strings.Contains(shown, "this network is no team") && !strings.Contains(shown, "Team") {
+			if shown, _ := app.UrTrySigningIn(nil, "admin", "team"); !strings.Contains(shown, "This network is no team") {
 				t.Errorf("ur admin team says nothing of a Team: %s", shown)
 			}
 			return

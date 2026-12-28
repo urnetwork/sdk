@@ -181,6 +181,9 @@ type sidecarStorageViewSource interface {
 	sidecarStorageKeptSource
 }
 
+// How often a page that shows reads again what nothing tells of (readWhileShown).
+const sidecarStorageReadInterval = 10 * time.Second
+
 type sidecarStorageViewState struct {
 	read    sidecarRead
 	reading sidecarStorageReading
@@ -258,6 +261,28 @@ func (self *SidecarStorageViewController) start() {
 	self.take()
 	self.askOwner()
 	self.repositories.ask(false)
+	go self.readWhileShown(ctx)
+}
+
+// Nothing tells that a store grew, nor that a list which could not be read would be read now, as once a device that signed in
+// has its keys. Both are read again while the page shows.
+func (self *SidecarStorageViewController) readWhileShown(ctx context.Context) {
+	for sidecarViewWait(ctx, sidecarStorageReadInterval) == nil {
+		self.do(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			// the page's own reads, which hold no keychain open as the person's do
+			self.asking(true, func() {
+				if !self.refreshes.asking() {
+					self.refresh(false)
+				}
+				if self.current().repositories.read.failed {
+					self.repositories.ask(false)
+				}
+			})
+		})
+	}
 }
 
 func (self *SidecarStorageViewController) askOwner() {

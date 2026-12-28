@@ -25,7 +25,9 @@ type sidecarPageCore struct {
 	disclosures *sidecarDisclosureMemory
 	// none: the core has the page's log (sidecar_support_page_js.go)
 	supportLog *sidecarSupportLog
-	localWork  sync.WaitGroup
+	// the set-ups that the pages of this Sidecar began, as on Sidecar elsewhere
+	setUps    sidecarSetUpsAtWork
+	localWork sync.WaitGroup
 	// each made at its first call (sidecarComputeWrapperOf)
 	programs   *SidecarPrograms
 	redactions *SidecarRedactions

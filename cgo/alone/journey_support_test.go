@@ -48,6 +48,7 @@ func (self *App) readSupportNotice(page *View) {
 	}
 	// numbers as the page has them
 	version, revision, locale := int64(shown.Number("notice.text_version")), int64(shown.Number("notice.text_revision")), shown.Text("notice.locale")
+	self.addPageKey()
 	page.Act("OpenedNotice", version, revision, locale)
 	page.Act("AcknowledgeNotice", version, revision, locale)
 	page.Await("the open field", func(page Snapshot) bool { return page.Text("composer_id") == "open" })

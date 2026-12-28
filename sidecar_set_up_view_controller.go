@@ -41,6 +41,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/urnetwork/glog"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -898,6 +899,7 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 			continue
 		}
 		if err != nil {
+			glog.Infof("[set up]nothing is there to bind the code: %s", err)
 			return SidecarSetUpCodeOff, nil
 		}
 		code, err := sidecar.ParseRecoveryCode(words)
@@ -913,6 +915,7 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 			return self.awaitCodeFor(ctx, words, 10*time.Second), nil
 		case errors.Is(err, sidecar.ErrRecoveryBindingNotReady), errors.Is(err, sidecar.ErrSidecarActNoAuthority):
 			if !self.bindsLater(ctx, begun) {
+				glog.Infof("[set up]the code couldn't be bound yet: %s", err)
 				return SidecarSetUpCodeOff, nil
 			}
 			continue
@@ -924,6 +927,7 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 		if errors.Is(err, sidecar.ErrSidecarActPresence) {
 			return SidecarSetUpCodeOff, err
 		}
+		glog.Infof("[set up]the code wasn't bound: %v", err)
 		return SidecarSetUpCodeOff, nil
 	}
 }

@@ -8,7 +8,7 @@
 //
 //	NewHarness(settingsJson)  {workspace_directory, mobile, foreground}: the app's cache directory, whether it is a
 //	                          phone, and whether it starts in the foreground, set as the Harness's host (HarnessHost)
-//	NewAgent(specJson)        {name, model, hedge, tools, instructions, budget {day, month, run} in USD}: the agent's id;
+//	NewAgent(specJson)        {name or first_words, model, hedge, tools, instructions, budget {day, month, run} in USD}: the agent's id;
 //	                          remote: harness.agent
 //	Prompt, Steer, FollowUp   the person's text from the app's UI, with the person's origin; remote: harness.prompt,
 //	                          confirmed, its mode prompt, steer or follow_up
@@ -283,6 +283,7 @@ type sidecarHarnessAgentSpec struct {
 	MentorLabelAcknowledged bool                 `json:"mentor_label_acknowledged,omitempty"`
 	Fallback                string               `json:"fallback,omitempty"`
 	Name                    string               `json:"name,omitempty"`
+	FirstWords              string               `json:"first_words,omitempty"`
 	Model                   string               `json:"model"`
 	Tools                   []string             `json:"tools,omitempty"`
 	Instructions            string               `json:"instructions,omitempty"`
@@ -296,7 +297,7 @@ type sidecarHarnessAgentSpec struct {
 // What the daemon opens the agent with. It takes a budget for the agent's run, to the cent, and none for a day or a
 // month, so a spec that names one is refused rather than opened without it.
 func (self *sidecarHarnessAgentSpec) remoteParams(network string) (*sidecarControlHarnessAgentParams, error) {
-	params := &sidecarControlHarnessAgentParams{Task: self.Task, Hedge: self.Hedge, Network: network, Name: self.Name, Model: self.Model,
+	params := &sidecarControlHarnessAgentParams{Task: self.Task, Hedge: self.Hedge, Network: network, Name: self.Name, FirstWords: self.FirstWords, Model: self.Model,
 		SingleAttempt: self.SingleAttempt, PlanFirst: self.PlanFirst, Mentor: self.Mentor, MentorLabelAcknowledged: self.MentorLabelAcknowledged,
 		Fallback: self.Fallback, Tools: self.Tools, Instructions: self.Instructions}
 	if self.Budget != nil {
@@ -344,7 +345,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			}
 			return reply.Agent, nil
 		}
-		agentSpec := &sidecar.HarnessAgentSpec{Task: spec.Task, Hedge: spec.Hedge, Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback, Tools: spec.Tools, Instructions: spec.Instructions}
+		agentSpec := &sidecar.HarnessAgentSpec{Task: spec.Task, Hedge: spec.Hedge, Name: spec.Name, FirstWords: spec.FirstWords, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback, Tools: spec.Tools, Instructions: spec.Instructions}
 		if spec.Budget != nil {
 			agentSpec.Budget = &sidecar.HarnessBudget{Id: sidecar.NewId(), DayNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Day),
 				MonthNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Month), RunNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Run)}
@@ -1312,6 +1313,7 @@ type sidecarControlHarnessAgentParams struct {
 	Network                 string               `json:"network,omitempty"`
 	Agent                   string               `json:"agent,omitempty"`
 	Name                    string               `json:"name,omitempty"`
+	FirstWords              string               `json:"first_words,omitempty"`
 	Model                   string               `json:"model,omitempty"`
 	Instructions            string               `json:"instructions,omitempty"`
 	RunBudgetUsd            string               `json:"run_budget_usd,omitempty"`

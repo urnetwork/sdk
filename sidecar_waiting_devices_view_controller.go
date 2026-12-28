@@ -6,11 +6,13 @@ package sdk
 // Other devices: devices of the network that were set up and that its log doesn't
 // name, and the request of the one the person chose (DESIGN.md 5.6, H1).
 //
-//   - The server says which devices there are, and nobody signed that. So a row
-//     never says whose it is, and nothing is let in here: Open has the core read the
-//     device's own binding and answers the request's id, for the page that compares
-//     the number (SidecarTeamWaitingViewController).
-//   - What the log names is never listed. Where that can't be told, nothing is.
+//   - The server says which devices there are, and nobody signed that. So nothing is
+//     let in here: Open has the core read the device's own binding and answers the
+//     request's id, for the page that compares the number
+//     (SidecarTeamWaitingViewController).
+//   - The person's own alone are listed (sidecar.Sidecar's WaitingDevices): a yes makes
+//     a device one of theirs. What the log names is never listed. Where that can't be
+//     told, nothing is.
 
 import (
 	"context"
@@ -228,7 +230,7 @@ func sidecarWaitingDeviceErrorOf(err error) string {
 		return SidecarWaitingDeviceOther
 	case is(sidecar.ErrSidecarAdmissionIdentity):
 		return SidecarWaitingDeviceUnproven
-	case errors.As(err, &status) && status.Status == http.StatusNotFound:
+	case is(sidecar.ErrSidecarAdmissionMember), errors.As(err, &status) && status.Status == http.StatusNotFound:
 		return SidecarWaitingDeviceGone
 	case is(sidecar.ErrSidecarActNoAuthority), is(sidecar.ErrSidecarNoIdentity), errors.Is(err, errSidecarApprovalsUnavailable):
 		return SidecarWaitingDeviceFailed
@@ -258,61 +260,64 @@ func (self *sidecarWaitingDevicesAppSource) follow(ctx context.Context, changed 
 }
 
 func (self *sidecarWaitingDevicesAppSource) devices(ctx context.Context) ([]*SidecarWaitingDeviceRow, error) {
-	named, err := self.named(ctx)
+	waiting, err := self.waiting(ctx)
 	if err != nil {
 		return nil, err
 	}
-	clients, err := self.api.readNetworkClients(ctx, self.api.networkCredential())
-	if err != nil {
-		return nil, err
+	clients := []*NetworkClientInfo{}
+	if 0 < len(waiting) {
+		result, err := self.api.readNetworkClients(ctx, self.api.networkCredential())
+		switch {
+		case RolePermissionRefused(err):
+			// a plain Member of a Team doesn't read the network's clients, and lets their own devices in all the same
+		case err != nil:
+			return nil, err
+		default:
+			clients = result.Clients.getAll()
+		}
 	}
-	return sidecarWaitingDeviceRowsOf(clients.Clients.getAll(), named), nil
+	return sidecarWaitingDeviceRowsOf(waiting, clients), nil
 }
 
-// Which devices the network's log names. A daemon says so of the member's own alone, which are all in a personal network.
-// In a Team its admins read who waits on the Team's page.
-func (self *sidecarWaitingDevicesAppSource) named(ctx context.Context) (func(sidecarId sidecar.Id) bool, error) {
-	if local, _ := self.owner.backends(); local != nil {
-		return func(sidecarId sidecar.Id) bool {
-			named, known := local.NamesDevice(sidecarId)
-			return named || !known
-		}, nil
-	}
+// The person's own devices that wait. The network's clients are every device of a Team, for its admins, and say of none whose
+// it is: a request opened from them would let somebody else's device in as the person's own. Whom they invited they let in on
+// the Team's page, under that person's name.
+func (self *sidecarWaitingDevicesAppSource) waiting(ctx context.Context) ([]*sidecar.SidecarWaitingDevice, error) {
 	approvals := self.owner.GetApprovals()
-	if approvals == nil || self.person.memberId != self.person.userId {
-		return func(sidecar.Id) bool { return true }, nil
+	if approvals == nil {
+		return nil, errSidecarApprovalsUnavailable
+	}
+	backend, ok := approvals.backend.(sidecarApprovalsWaitingBackend)
+	if !ok {
+		return nil, errSidecarApprovalsUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, approvals.settings.ReadTimeout)
 	defer cancel()
-	devices, err := approvals.backend.devices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return func(sidecarId sidecar.Id) bool {
-		return slices.ContainsFunc(devices, func(device *SidecarDevice) bool {
-			return device != nil && device.SidecarId != nil && sidecar.Id(device.SidecarId.id) == sidecarId
-		})
-	}, nil
+	return backend.waitingDevices(ctx)
 }
 
-// The devices of clients that named doesn't know, the newest first, a browser marked as one. A quick burner is a browser that
-// asks for one mailbox for a while (ur approve burner) and no device to let in: it is left out, and the core opens no
-// request for it either.
-func sidecarWaitingDeviceRowsOf(clients []*NetworkClientInfo, named func(sidecarId sidecar.Id) bool) []*SidecarWaitingDeviceRow {
+// The rows of the devices that wait, the newest first, with what clients say of each: its name now, and whether it is a
+// browser, which the row then says. A quick burner is a browser that asks for one mailbox for a while (ur approve burner) and
+// no device to let in: it is left out, and the core opens no request for it either.
+func sidecarWaitingDeviceRowsOf(waiting []*sidecar.SidecarWaitingDevice, clients []*NetworkClientInfo) []*SidecarWaitingDeviceRow {
 	rows := []*SidecarWaitingDeviceRow{}
-	for _, client := range clients {
-		if client == nil || client.SidecarIds == nil ||
-			client.DeviceSpec == sidecarBrowserDeviceSpec && client.DeviceDescription == sidecarBurnerDescription {
+	for _, device := range waiting {
+		if device == nil {
 			continue
 		}
-		for _, sidecarId := range client.SidecarIds.getAll() {
-			if sidecarId == nil || named(sidecar.Id(sidecarId.id)) {
-				continue
-			}
-			row := &SidecarWaitingDeviceRow{Key: sidecarId.String(), Name: sidecarShownText(sidecarNameOfClient(client)), Browser: client.DeviceSpec == sidecarBrowserDeviceSpec}
-			if client.CreateTime != nil {
-				row.CreatedAtMillis = client.CreateTime.UnixMilli()
-			}
+		row := &SidecarWaitingDeviceRow{Key: device.SidecarId.String(), Name: sidecarShownText(device.DeviceName), CreatedAtMillis: device.CreateTime.UnixMilli()}
+		at := slices.IndexFunc(clients, func(client *NetworkClientInfo) bool {
+			return client != nil && client.SidecarIds != nil && slices.ContainsFunc(client.SidecarIds.getAll(), func(sidecarId *Id) bool {
+				return sidecarId != nil && sidecar.Id(sidecarId.id) == device.SidecarId
+			})
+		})
+		burner := device.DeviceName == sidecarBurnerDescription
+		if 0 <= at {
+			client := clients[at]
+			row.Name, row.Browser = sidecarShownText(sidecarNameOfClient(client)), client.DeviceSpec == sidecarBrowserDeviceSpec
+			burner = row.Browser && client.DeviceDescription == sidecarBurnerDescription
+		}
+		if !burner {
 			rows = append(rows, row)
 		}
 	}

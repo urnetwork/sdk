@@ -67,12 +67,22 @@ echo "this journey's service manager doesn't know $*" >&2
 exit 1
 `
 
+// What ur asks of the login itself (loginctl) on a computer with no screen, as here: that its service goes on when nobody is
+// signed in.
+const loginManager = `#!/bin/sh
+[ "$*" != enable-linger ] || exit 0
+echo "this journey's login doesn't know $*" >&2
+exit 1
+`
+
 // The first run is ur's own: its daemon, as its service starts it.
 func (self *App) startUr() {
 	self.t.Helper()
 	manager := self.t.TempDir()
-	if err := os.WriteFile(filepath.Join(manager, "systemctl"), []byte(serviceManager), 0o700); err != nil {
-		self.t.Fatal(err)
+	for name, program := range map[string]string{"systemctl": serviceManager, "loginctl": loginManager} {
+		if err := os.WriteFile(filepath.Join(manager, name), []byte(program), 0o700); err != nil {
+			self.t.Fatal(err)
+		}
 	}
 	self.ur.environment = append(self.environment(), "PATH="+manager+":/usr/local/bin:/usr/bin:/bin", "UR_INSTANCE=alone",
 		"XDG_STATE_HOME="+self.directory, "XDG_CONFIG_HOME="+self.directory, "XDG_CACHE_HOME="+self.directory)
@@ -153,6 +163,8 @@ type typed struct {
 	optional bool
 	// what the person does, before they type an answer if there is one, once the screen shows all that it takes: false until then
 	does func(shown string) bool
+	// what refused them there, "" for nothing: the command can't go on then, and the person ends it
+	refused *string
 }
 
 // One command in a terminal, and all that it shows there.
@@ -210,13 +222,18 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 	}
 	defer screen.Close()
 	defer context.AfterFunc(ctx, func() { screen.Close() })()
-	shown, from := bytes.Buffer{}, 0
+	shown, from, refusal := bytes.Buffer{}, 0, ""
 	for buffer := make([]byte, 4096); ; {
 		n, err := screen.Read(buffer)
 		shown.Write(buffer[:n])
 		for 0 < len(answers) {
 			if does := answers[0].does; does != nil {
 				if !does(strings.ReplaceAll(shown.String(), "\r\n", "\n")) {
+					break
+				}
+				if refused := answers[0].refused; refused != nil && *refused != "" {
+					io.WriteString(screen, "\x03")
+					refusal, answers = *refused, nil
 					break
 				}
 				if answers[0].answer != "" {
@@ -244,7 +261,7 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 			}
 			answers = answers[1:]
 		}
-		if asked := unanswered(shown.Bytes()[from:], 0 < from); err == nil && len(answers) == 0 && asked != "" {
+		if asked := unanswered(shown.Bytes()[from:], 0 < from); err == nil && len(answers) == 0 && refusal == "" && asked != "" {
 			// the journey has no answer to it, so the command would only stand there until its time is over
 			command.Process.Kill()
 			command.Wait()
@@ -261,6 +278,9 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 		err = fmt.Errorf("it never asked %q", answers[i].prompt)
 	}
 	text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
+	if refusal != "" {
+		text, err = text+refusal, fmt.Errorf("the person ended it, since its sign-in was refused")
+	}
 	self.shown, self.last = self.shown+text, strings.Join(args, " ")+": "+text
 	return text, err
 }
@@ -274,8 +294,9 @@ type urStatus struct {
 		ConfigPin uint64 `json:"config_pin"`
 		SidecarId string `json:"sidecar_id"`
 		Standing  struct {
-			NoCode    bool `json:"no_code"`
-			CodeWaits bool `json:"code_waits"`
+			Role      string `json:"role"`
+			NoCode    bool   `json:"no_code"`
+			CodeWaits bool   `json:"code_waits"`
 		} `json:"standing"`
 	} `json:"networks"`
 }
@@ -570,11 +591,15 @@ func (self *App) UrTrySigningIn(more []typed, args ...string) (shown string, err
 	return self.ur.enter(self.t.Context(), answers, append(args, "--device")...)
 }
 
+// How our server says that somebody's role in a Team hasn't got what they ask for.
+const urRoleRefusal = "Your role in this network does not permit this route."
+
 // The code that a command shows, and what the person does with it on another terminal: ur says there what is asked and in which
-// network. An act of a Team is allowed in the Team.
+// network. An act of a Team is allowed in the Team, and whose role hasn't got it is told so on that terminal.
 func (self *App) signingIn(act string) typed {
 	self.t.Helper()
-	return typed{prompt: "a code for another device", does: func(shown string) bool {
+	refused := ""
+	return typed{prompt: "a code for another device", refused: &refused, does: func(shown string) bool {
 		codes := urSignInPrompt.FindStringSubmatch(shown)
 		if codes == nil {
 			return false
@@ -587,7 +612,7 @@ func (self *App) signingIn(act string) typed {
 		if self.NetworkId != "" {
 			args = append(args, "--network="+self.NetworkId)
 		}
-		answered := self.UrAsPerson([]typed{{prompt: "allow?", answer: answer, does: func(page string) bool {
+		answered, err := self.UrTryAsPerson([]typed{{prompt: "allow?", answer: answer, does: func(page string) bool {
 			if !strings.Contains(page, "allow? [y/N] ") {
 				return false
 			}
@@ -596,7 +621,12 @@ func (self *App) signingIn(act string) typed {
 			}
 			return true
 		}}}, args...)
-		if !strings.Contains(answered, says) {
+		switch {
+		case err != nil && strings.Contains(answered, urRoleRefusal):
+			refused = answered
+		case err != nil:
+			self.t.Fatalf("ur approve login: %v: %s", err, answered)
+		case !strings.Contains(answered, says):
 			self.t.Errorf("ur approve login, answered %s: %s", answer, answered)
 		}
 		return true

@@ -560,6 +560,12 @@ func (self *sidecarAppSession) enrollAnew() {
 	self.enrollTried = self.enrolling
 }
 
+// Whether an enrollment that ended without one is asked for again without the person: nobody answered, or the Team isn't paid
+// yet, and nothing tells this device once it is, as on another device or our site.
+func (self *sidecarAppSession) asksAgain() bool {
+	return self.enrollRefusal != nil && (self.enrollUnanswered || self.enrollRefusal.code == SidecarErrorTeamUnpaid)
+}
+
 // Waits for the network's log anew.
 func (self *sidecarAppSession) endLogWait() {
 	self.logWaited = 0
@@ -1647,7 +1653,7 @@ func (self *SidecarAppHost) followWithLock() {
 	self.followWakesWithLock(session)
 	self.followSeenWithLock(session)
 	if session.enrollRefusal != nil && (session.enrollRefusedOffline && session.core.stateId == SidecarAppHostOnline ||
-		session.enrollUnanswered && !self.offline && session.enrollReturnCount != self.returnCount) {
+		session.asksAgain() && !self.offline && session.enrollReturnCount != self.returnCount) {
 		// the refusal was the network's, which is back. A core that was never set up doesn't say so
 		session.enrollAnew()
 	}
@@ -1677,7 +1683,7 @@ func (self *SidecarAppHost) followWithLock() {
 					switch {
 					case session.enrollRefusal == nil:
 						self.setEnrolledWithLock(session.instance, session.account.clientId)
-					case session.enrollUnanswered:
+					case session.asksAgain():
 						self.enrollLaterWithLock(session)
 					}
 				})

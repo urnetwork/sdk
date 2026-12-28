@@ -56,8 +56,14 @@ func (self *App) openBotScreen() *View {
 // A person with an account, credits and the page of the privacy tiers read and accepted, before their Bot.
 func (self *App) StartBot() *bot {
 	self.t.Helper()
+	return self.StartBotOn(Pro)
+}
+
+// StartBot on plan. A second device of theirs waits to be let in on Compute alone: with less, each begins with a storage of its own.
+func (self *App) StartBotOn(plan Plan) *bot {
+	self.t.Helper()
 	self.SignUp()
-	self.Pay(Pro)
+	self.Pay(plan)
 	self.SetUp()
 	self.AwaitOnline()
 	self.world.credit(self.t, self.NetworkId, 5*usd)
@@ -80,8 +86,19 @@ func (self *App) AcceptTiers() {
 	if start.Bool("accepted") {
 		return
 	}
-	page.Act("Accept", int64(start.Number("text_version")))
-	end := page.Await("the person's yes", func(page Snapshot) bool { return page.Bool("accepted") || page.Text("error_id") != "" })
+	accept := func() Snapshot {
+		self.t.Helper()
+		page.Act("Accept", int64(start.Number("text_version")))
+		return page.Await("the person's yes", func(page Snapshot) bool { return page.Bool("accepted") || page.Text("error_id") != "" })
+	}
+	end := accept()
+	if self.Name == "browser" && end.Text("error_id") == "presence" {
+		// this browser has no passkey yet, and the page says so: nothing is kept until the person made one and says yes again
+		page.Act("ClearError")
+		page.Await("no refusal", func(page Snapshot) bool { return page.Text("error_id") == "" && !page.Bool("accepted") })
+		self.addPageKey()
+		end = accept()
+	}
 	if !end.Bool("accepted") {
 		self.t.Fatalf("%s doesn't take the person's yes to the tiers: %s", self.Name, end)
 	}

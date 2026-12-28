@@ -731,6 +731,64 @@ func TestSidecarDesktopHostOffersWhatWasDeletedElsewhere(t *testing.T) {
 	test.eventually("the services stop", func() bool { return !test.services.isInApp() })
 }
 
+// Another device signed this computer out. ur says no more than that it isn't paired, and nothing else asks the server for as
+// long as nobody opens a page that does: the host asks, once, and again as the person comes back.
+func TestSidecarDesktopHostAsksWhetherTheSignInStands(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		write func(w http.ResponseWriter)
+		ends  bool
+	}{
+		{"it was ended elsewhere", testingWriteSessionRevoked, true},
+		{"it stands", func(w http.ResponseWriter) { testingDesktopDeleted("")(w) }, false},
+		{"the server is out of order", func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) }, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			networks := map[string]string{testingDesktopTeam: testingDesktopMember}
+			test := newTestingDesktop(t, true, networks)
+			test.untilOnline()
+			asked := 0
+			test.set(func() {
+				test.answers["/network/sessions"] = func(w http.ResponseWriter) {
+					test.set(func() { asked += 1 })
+					c.write(w)
+				}
+			})
+			times := func() (count int) {
+				test.set(func() { count = asked })
+				return
+			}
+			test.host.Retry()
+			test.untilOnline()
+			connect.AssertEqual(t, times(), 0)
+			test.set(func() { delete(networks, testingDesktopTeam) })
+			test.host.Retry()
+			if c.ends {
+				test.untilSignOut(SidecarSignOutNoticeRemote)
+				connect.AssertEqual(t, times(), 1)
+				return
+			}
+			notPaired := func(snapshot *SidecarDesktopHostSnapshot) bool {
+				return snapshot.ReasonId == SidecarDaemonReasonNotPaired
+			}
+			test.until("it isn't paired", notPaired)
+			test.eventually("the server is asked", func() bool { return times() == 1 })
+			// ur says the same again and again, and the server isn't asked over it
+			for range 3 {
+				test.host.Retry()
+				test.until("it still isn't paired", notPaired)
+			}
+			connect.AssertEqual(t, times(), 1)
+			test.host.SetForeground(false)
+			test.host.SetForeground(true)
+			test.eventually("the server is asked again", func() bool { return times() == 2 })
+			if snapshot := test.host.GetSnapshot(); snapshot.SignOutId != 0 || !snapshot.SignedIn {
+				t.Fatalf("an answer that ends nothing signed out: %+v", snapshot)
+			}
+		})
+	}
+}
+
 // The answer to a deletion was lost, and the server then says that the network is gone: the person said yes to that here.
 func TestSidecarDesktopHostTakesALostAnswerForAYes(t *testing.T) {
 	test := newTestingDesktop(t, false, map[string]string{testingDesktopOwn: testingDesktopUser})

@@ -120,6 +120,8 @@ type Sidecar struct {
 	host *sdkSidecarHost
 	// §18.4's host class
 	hostClass *sidecarHostClass
+	// what this device is called where its full store has no name (sidecar_storage_this_name.go)
+	thisName sidecarThisName
 	// closed once Close's teardown has finished
 	closeDone chan struct{}
 	// holds the local state directory through the end of teardown
