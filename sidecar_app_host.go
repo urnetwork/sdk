@@ -601,10 +601,11 @@ type SidecarAppHost struct {
 	cancel    context.CancelFunc
 	platform  sidecarAppPlatform
 	pauseKeep time.Duration
-	// foreground stays true, whatever the app reports, and inFront is what it reported
+	// foreground stays true, whatever the app reports
 	keepRunning bool
-	inFront     bool
-	listeners   *connect.CallbackList[SidecarAppHostListener]
+	// what the app reported
+	inFront   bool
+	listeners *connect.CallbackList[SidecarAppHostListener]
 
 	// held while the shell and the sign-in are read and taken, so an older read never lands on a newer one
 	signInLock sync.Mutex
@@ -885,11 +886,12 @@ func (self *SidecarAppHost) placeWithLock(place sidecarAppPlace) {
 // nothing, and coming back tries again what was refused.
 func (self *SidecarAppHost) SetForeground(on bool) {
 	self.update(func() {
+		cameBack := on && !self.inFront
+		self.inFront = on
 		if self.keepRunning {
-			if on && !self.inFront {
+			if cameBack {
 				self.retryWithLock()
 			}
-			self.inFront = on
 			return
 		}
 		if self.foreground == on {

@@ -89,7 +89,8 @@ func TestSidecarAppHostTakesMoreTimeForTheWork(t *testing.T) {
 		connect.AssertEqual(t, host.atWork(), "running")
 		testAppAfter(time.Hour)
 		connect.AssertEqual(t, host.atWork(), "paused time")
-		connect.AssertEqual(t, role.called(), "end-work")
+		// the time after which a paused Sidecar closes was over long before
+		connect.AssertEqual(t, role.called(), "end-work close")
 	})
 }
 
