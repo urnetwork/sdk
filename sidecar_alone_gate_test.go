@@ -293,14 +293,18 @@ func (self *testAlonePhone) awaitStanding() {
 	})
 }
 
-// Settings > Privacy, this device's approval key: made, and good from that moment on.
+// Settings > Privacy, this device's approval key: made, and good from that moment on. The person has no other device and no
+// recovery code, so the page asks for a code first (DESIGN.md §16.6), and they go on without one.
 func (self *testAlonePhone) registerKey() {
 	self.t.Helper()
 	keys := self.local.OpenPresenceKeyViewController(self.deviceApi)
 	defer keys.Close()
 	keys.Start()
-	self.await("the page's offer of an approval key", func() bool { return keys.GetSnapshot().CanAdd })
-	keys.Add()
+	self.await("the page's offer of an approval key", func() bool {
+		snapshot := keys.GetSnapshot()
+		return snapshot.CanAdd && snapshot.AsksRecoveryCode
+	})
+	keys.AddWithoutRecoveryCode()
 	self.await("the approval key", func() bool {
 		return keys.GetSnapshot().OutcomeId != SidecarPresenceKeyOutcomeNone
 	})
@@ -369,6 +373,7 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionThreadsFinish:          "",
 	sidecar.SidecarActionGitRepositoryUse:       "",
 	sidecar.SidecarActionGitPush:                "",
+	sidecar.SidecarActionAssistantUse:           "only a daemon serves an outside assistant",
 	sidecar.SidecarActionGivenFolderChange:      "",
 }
 
@@ -988,8 +993,8 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 	}
 }
 
-// Support takes no message in this release, from an app as from ur: the switch refuses it, not the gate, so nothing is
-// asked. The message at the gate is TestSupportMessageWaitsAtTheApprovalGate's.
+// Support takes no message while the signed list has no line for it (DESIGN-COMPUTE.md §28.10), from an app as from ur: that
+// refuses it, not the gate, so nothing is asked. The message at the gate is TestSupportMessageWaitsAtTheApprovalGate's.
 func TestAPhoneAloneHoldsNoSupportMessageBack(t *testing.T) {
 	phone := newTestAlonePhone(t)
 	client, err := phone.local.Core().Support()
@@ -1000,11 +1005,11 @@ func TestAPhoneAloneHoldsNoSupportMessageBack(t *testing.T) {
 		Surface: sidecar.SupportSurfaceHarness, Sender: &sidecar.SupportSender{AgentName: "Bot"}, Text: "the tunnel stops every hour",
 		Run: &sidecar.SupportRun{RunId: sidecar.NewId(), ToolCallId: "1", Private: true, MarksKnown: true},
 	})
-	if !errors.Is(err, sidecar.ErrSupportUnavailable) || phone.local.GetApprovals().GetPending().Len() != 0 {
+	if sidecar.SupportRefusalOf(err) != sidecar.SupportRefusalNoHost || phone.local.GetApprovals().GetPending().Len() != 0 {
 		t.Fatalf("a message to support: %+v, %v", result, err)
 	}
 	if err := phone.local.Core().OutwardActionReady(sidecar.SidecarActionSupportSend); err != nil {
-		t.Fatalf("the gate, once the release takes messages: %v", err)
+		t.Fatalf("the gate, once support is open: %v", err)
 	}
 }
 
