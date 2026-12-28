@@ -12,11 +12,14 @@ func TestSidecarComputeAndModelBindings(t *testing.T) {
 			"SearchSellers", "MoreSellers", "GetSnapshot",
 			"GetSnapshotSince", "AddListener", "SetBuild", "SetGuest", "SetProStore", "SetProRenewal", "Open", "OpenPlan", "OpenRequest", "Choose",
 			"SetCredits", "SetMethod", "Dismiss", "Refresh", "Proceed", "PayAgain", "StoreProduct", "StoreSubscription",
-			"ReportPurchase", "TakeHandoff", "HandoffDone", "AdvanceSuggestion",
+			"ReportPurchase", "TakeHandoff", "HandoffDone", "AdvanceSuggestion", "CancelStart", "ChooseAnother", "OpenBilling",
+			"ManageRenewal", "Returned", "OpenChange", "AskChange", "SendChange", "CloseChange", "OpenPaygo", "OpenPaygoWeb",
+			"SetPaygoLimit", "AskPaygo", "SendPaygo", "ClosePaygo",
 		},
 		"Compute": {
 			"AddListener", "SetBuild", "Refresh", "SetWindow", "SetActivityShown", "LoadOlder", "LoadNewer", "SetAtNewest",
-			"Redeem", "ClearNotices", "AcceptTerms", "SetReserve", "GetSnapshot", "GetSnapshotSince",
+			"Redeem", "ClearNotices", "AcceptTerms", "SetReserve", "GetSnapshot", "GetSnapshotSince", "SetCreditsShown",
+			"SetCreditsAtNewest", "LoadOlderCredits", "LoadNewerCredits", "OpenRefund", "SendRefund", "CloseRefund",
 		},
 		"ModelPicker": {
 			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "SetTask", "SetShowAll", "SetQuery", "LoadOlder",
@@ -27,16 +30,17 @@ func TestSidecarComputeAndModelBindings(t *testing.T) {
 			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "SetDefault",
 			"SetCacheLonger", "SetResidencyRule", "SetResidencyPlace", "CancelResidency", "SaveResidency",
 			"EditAllowed", "CancelAllowed", "SetAllowed", "SetAllowedQuery", "LoadMoreAllowed", "SaveAllowed", "AllowEvery",
-			"OpenReset", "CancelReset", "ConfirmReset", "OpenExits", "CloseExits", "ChooseExit",
+			"OpenReset", "CancelReset", "ConfirmReset", "OpenExits", "CloseExits", "ChooseExit", "SetSearchEngine",
 		},
 		"ModelProviders": {
 			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "OpenProvider", "CloseProvider", "LoadOlder",
 			"LoadNewer", "SetAtNewest", "Ask", "CancelAnswer", "ClearError", "Answer", "OpenNotice",
 		},
+		// a plan is signed in to on each device that uses it (owner decision 1594), and Google AI is none (1599), whose
+		// machines had their acts here
 		"PersonalPlans": {
-			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "Connect", "Replace", "Disconnect",
-			"SetLimitWait", "SetAllowed", "Proceed", "Cancel", "CloseMachines", "SetMachineQuery", "LoadMoreMachines",
-			"AskMachine", "SendCode",
+			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "Connect", "ConnectAnother",
+			"OpenPageAgain", "TryAgain", "Disconnect", "SetLimitWait", "SetBackground", "SetAllowed", "Proceed", "Cancel",
 		},
 		"AgentSettings": {
 			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "SetHedge", "SetWhenBusy",

@@ -477,7 +477,7 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
 		"SidecarHarnessListener", "SidecarHarnessWorkListener", "SidecarSshListener", "SidecarSupportListener",
 		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener", "SidecarProgramsListener", "SidecarThreadsListener",
-		"SidecarPlansListener", "SidecarPlanMachineListener",
+		"SidecarPlansListener",
 		// the calendar settings' link changes (AN-7)
 		"SidecarCalendarListener",
 		// the cloud setup wizard's create listener and its reads' answers (§18.5's CloudSetup(), D-SDK-38)
@@ -654,8 +654,9 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarCompute.Request", "SidecarCompute.Upsell", "SidecarCompute.NotNow", "SidecarCompute.StorageEstimate",
 		"SidecarCompute.Suggestions", "SidecarCompute.ChargeMismatches",
 		"Sidecar.Plans", "Sidecar.ModelEgresses", "SidecarPlans.Connect", "SidecarPlans.CancelSignIn", "SidecarPlans.AddListener",
-		"SidecarPlans.AddMachineListener", "SidecarPlans.DisconnectMachine", "SidecarPlans.SendCode",
-		"SidecarPlans.Machines", "SidecarPlans.SetupMachine", "SidecarPlans.SetMachineSandbox",
+		// a plan belongs to the device it was signed in on, and work nobody started asks first (owner decision 1594)
+		"SidecarPlans.List", "SidecarPlans.ConnectAnother", "SidecarPlans.TryAgain", "SidecarPlans.Disconnect",
+		"SidecarPlans.SetBackground", "SidecarPlans.SetLimitWait", "SidecarPlans.SetGateway",
 		"SidecarHarness.Work",
 		"SidecarSupport.Conversation", "SidecarSupport.Send", "SidecarSupport.Delete", "SidecarSupport.Logs",
 		"SidecarSupport.Settings", "SidecarSupport.SetSettings", "SidecarSupport.AddListener",
