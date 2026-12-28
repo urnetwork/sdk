@@ -78,7 +78,10 @@
       "cancelReview": "closing the sheet ends the change",
       "dismissNotice": "the sheet says how it went until it closes",
       "loadOlder": "the page shows what was approved",
-      "loadNewer": "the page shows what was approved"
+      "loadNewer": "the page shows what was approved",
+      "markShouldHaveAsked": "the page shows what was approved",
+      "getCheck": "a browser holds no model to check with",
+      "cancelGetCheck": "a browser holds no model to check with"
     },
     "lists": {"history": "rows"}
   },
