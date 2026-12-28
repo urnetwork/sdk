@@ -96,7 +96,7 @@ func TestJourneyStopsTheBot(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		bot := app.StartBot()
-		bot.Script(turn{After: "say", Text: "First the long part. ", Hold: true, Calls: []call{{Name: "write", Arguments: map[string]any{"path": "never.txt", "content": "never"}}}})
+		bot.Script(turn{After: "say", Text: "First the long part.\n", Hold: true, Calls: []call{{Name: "write", Arguments: map[string]any{"path": "never.txt", "content": "never"}}}})
 		bot.Say("Tell me all of it.")
 		bot.AwaitReply("First the long part.")
 		bot.Stop()
@@ -123,7 +123,7 @@ func TestJourneyGoesOnWithTheBot(t *testing.T) {
 		bot := app.StartBot()
 		bot.Script(
 			turn{After: "say", Text: "The first chapter is done."},
-			turn{After: "say", Has: "second", Text: "The second chapter begins. ", Hold: true},
+			turn{After: "say", Has: "second", Text: "The second chapter begins.\n", Hold: true},
 		)
 		bot.Say("Write the first chapter.")
 		bot.AwaitReply("The first chapter is done.")

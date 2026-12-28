@@ -170,7 +170,7 @@ func (self *feed) AwaitAgents(names ...string) {
 func (self *feed) Tell(name string, text string) {
 	self.app.t.Helper()
 	if self.page == nil {
-		self.app.Ur("agents", "send", name, text)
+		self.app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "agents", "send", name, text)
 		return
 	}
 	self.page.Act("MessageAgent", name)

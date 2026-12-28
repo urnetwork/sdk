@@ -133,7 +133,7 @@ func TestJourneyHearsOfWhatEndedWhileItWasClosed(t *testing.T) {
 		outside := app.world.addCalendar(t, "dana-"+app.kind+"-closed", "word-for-the-app")
 		computer.LinkCalendar("home", outside)
 		bot := computer.NewBot(privateModel)
-		bot.Script(turn{After: "say", Has: "Read them all", Text: "I read them. ", Hold: true})
+		bot.Script(turn{After: "say", Has: "Read them all", Text: "I read them.\n", Hold: true})
 		bot.Say("Read them all.")
 		bot.AwaitReply("I read them.")
 		// a session that answers at once is none that somebody waits for
@@ -265,7 +265,7 @@ func TestJourneyItsBotGoesOnBehindAnotherApp(t *testing.T) {
 		look := []call{{Name: "ls", Arguments: map[string]any{}}}
 		bot := app.StartBot()
 		bot.Script(
-			turn{After: "say", Has: "Count the guests", Text: "I look at the list. ", Hold: true, Calls: look},
+			turn{After: "say", Has: "Count the guests", Text: "I look at the list.\n", Hold: true, Calls: look},
 			turn{After: "result", Text: "Twelve guests come."},
 		)
 		bot.Say("Count the guests.")
@@ -281,7 +281,7 @@ func TestJourneyItsBotGoesOnBehindAnotherApp(t *testing.T) {
 		}
 
 		bot.Script(
-			turn{After: "say", Has: "And the tables", Text: "I count them. ", Hold: true, Calls: look},
+			turn{After: "say", Has: "And the tables", Text: "I count them.\n", Hold: true, Calls: look},
 			turn{Text: "Three tables are enough."},
 		)
 		bot.Say("And the tables?")

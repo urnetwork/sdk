@@ -55,7 +55,7 @@ func TestJourneyRunsOutOfMoneyAndGoesOn(t *testing.T) {
 		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(
-			turn{After: "say", Text: "I begin with the list. ", Hold: true, Calls: []call{{Name: "write", Arguments: map[string]any{"path": "guests.txt", "content": "Ada\nGrace\n"}}}},
+			turn{After: "say", Text: "I begin with the list.\n", Hold: true, Calls: []call{{Name: "write", Arguments: map[string]any{"path": "guests.txt", "content": "Ada\nGrace\n"}}}},
 			turn{After: "result", Text: "The list is written, and I was paid for."},
 		)
 		bot.Say("Write the guest list.")

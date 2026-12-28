@@ -35,7 +35,7 @@ func TestJourneyFollowsThePlan(t *testing.T) {
 		bot.Script(
 			turn{After: "say", Has: "the house", Calls: []call{paintingPlan("doing", "todo"), {Name: "work_items", Arguments: map[string]any{"step": "walls", "items": []map[string]any{
 				{"id": "north", "name": "The north wall", "state": "done"}, {"id": "south", "name": "The south wall", "state": "failed", "note": "It is wet"}}}}}},
-			turn{After: "result", Text: "I begin with the walls. ", Hold: true},
+			turn{After: "result", Text: "I begin with the walls.\n", Hold: true},
 		)
 		bot.Say("Paint the house blue.")
 		bot.AwaitReply("I begin with the walls.")
@@ -91,7 +91,7 @@ func TestJourneyOrdersThePlan(t *testing.T) {
 		bot := app.StartBot()
 		bot.Script(
 			turn{After: "say", Calls: []call{paintingPlan("doing", "todo")}},
-			turn{After: "result", Text: "I begin with the walls. ", Hold: true},
+			turn{After: "result", Text: "I begin with the walls.\n", Hold: true},
 		)
 		bot.Say("Paint the house blue.")
 		bot.AwaitReply("I begin with the walls.")

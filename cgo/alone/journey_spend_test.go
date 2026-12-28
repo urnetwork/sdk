@@ -118,11 +118,14 @@ func TestJourneyRaisesASpendingLimit(t *testing.T) {
 			bot.Script(turn{After: "say", Has: refusedByThem, Text: "You raise it, then."})
 		}
 		bot.Say("Take the money after all.")
-		if app.ApproveLasting("compute_budget_raise", "instead_budget", "ur compute budget raise", "7.50") {
+		if app.hasApprovalKey() {
+			app.Approve("compute_budget_raise", "7.50")
 			bot.AwaitReply("Then I read it today.")
 			bot.AwaitScriptEnd()
 			return
 		}
+		app.requireInstead("compute_budget_raise", "instead_budget", "ur compute budget raise")
+		app.RefuseLasting("compute_budget_raise", "7.50")
 		bot.AwaitReply("You raise it, then.")
 		bot.AwaitIdle()
 		if app.ur != nil {
