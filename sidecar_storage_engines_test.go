@@ -3,7 +3,8 @@
 package sdk
 
 // An app's own island (sidecar_storage_engines.go; owner decision 816; DESIGN §7.9's local row, §11.13.1): on Community
-// with no store indexer a phone enrolled as a device client's child signs its own store's Genesis, keeps its repos in
+// with no store indexer a phone enrolled as a device client's child, once its person starts the network there (owner
+// decision 1148), signs its own store's Genesis, keeps its repos in
 // its own container with its own evs and gkm, and reads them back after the app closes, reopens, and finds no api at
 // all. The api is in process and counts what an island must never send it: a config log call, a token exchange, an evs
 // or gkm request. Synthetic values only.
@@ -12,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -124,6 +126,7 @@ func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
 	}
 	// the files the app shows attach once the island the core just made is open, with no call of the app's
 	awaitTestIslandFiles(t, ctx, phone)
+	startTestIslandNetwork(t, ctx, core)
 	genesis := awaitTestIslandStanding(t, ctx, core)
 	identity := core.Identity()
 	if !bytes.Equal(genesis.GetOwnerSidecarId(), identity.SidecarId.Bytes()) || !bytes.Equal(genesis.GetNetworkId(), networkId.Bytes()) {
@@ -185,9 +188,8 @@ func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
 	}
 }
 
-// An app on its own island finds the note it just wrote, once its person turned on the store's second format in the
-// storage settings: the index's files are of that format, and a store a device holds takes format 1 until then
-// (§11.13.1's Format 2 table; HOME-9). Here on a phone.
+// An app on its own island finds the note it just wrote: the index's files are of the store's second format, which
+// every store writes from the start (§11.13.1's Format 2 table; HOME-9). Here on a phone.
 func TestSdkIslandFindsItsOwnNote(t *testing.T) {
 	testSdkIslandFindsItsOwnNote(t, SidecarHostClassIos)
 }
@@ -268,8 +270,35 @@ func newTestIslandApp(t *testing.T, ctx context.Context, hostClass string) *Side
 		t.Fatal(err)
 	}
 	awaitTestIslandFiles(t, ctx, app)
+	startTestIslandNetwork(t, ctx, app.Core())
 	awaitTestIslandStanding(t, ctx, app.Core())
 	return app
+}
+
+// Starts the network on this device as its person does once its own store is open (Sidecar.StartNetwork; owner decision
+// 1148): no sign-in alone makes a device sign a Genesis. The holder of the network's store starts it on the client it
+// has, so no other client is made.
+func startTestIslandNetwork(t *testing.T, ctx context.Context, core *sidecar.Sidecar) {
+	t.Helper()
+	for {
+		mode, open := core.NetworkStartStore()
+		if open && mode == sidecar.StorageModeIsland {
+			break
+		}
+		select {
+		case <-time.After(20 * time.Millisecond):
+		case <-ctx.Done():
+			t.Fatalf("the island never opened for its network's start: %q (%+v)", mode, core.StorageStatus())
+		}
+	}
+	if start := core.NetworkStart(); start != sidecar.SidecarNetworkStartNone && start != sidecar.SidecarNetworkStartAbsent {
+		t.Fatalf("the network's start is %q before anyone asked for it", start)
+	}
+	if err := core.StartNetwork(ctx, sidecar.SidecarActConfirmed, func(context.Context) (*sidecar.SidecarAuthClientResult, error) {
+		return nil, errors.New("the holder of the network's store needs no client of the account's")
+	}); err != nil {
+		t.Fatalf("the network's start: %v", err)
+	}
 }
 
 // A join closes the member replica and opens its replacement, with a client of its own. The app keeps the one
