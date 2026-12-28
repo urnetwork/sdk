@@ -25,6 +25,19 @@ type sidecarControlApprovalsMarkParams struct {
 	ApprovalId string `json:"approval_id"`
 }
 
+// The network that the check and a mark name, as the settings do: an app that is not paired asks nothing, since the daemon
+// takes a call that names none for the network it hosts.
+func sidecarAutoApprovalsPairedNetwork(remote sidecarBackend) (string, error) {
+	scope := sidecarAutoApprovalsRemoteScopeOf(remote)
+	if scope.closed {
+		return "", sidecar.ErrSidecarClosed
+	}
+	if scope.network == "" || scope.generation <= 0 {
+		return "", errSidecarAutoApprovalsUnpaired
+	}
+	return scope.network, nil
+}
+
 // Where the check stands once method, one of approvals.check*, is done: what it does is the same on the core.
 func (self *SidecarAutoApprovals) check(ctx context.Context, method string) (sidecarSafetyCheck, error) {
 	local, remote, err := self.backend()
@@ -32,8 +45,12 @@ func (self *SidecarAutoApprovals) check(ctx context.Context, method string) (sid
 		return sidecarSafetyCheck{}, err
 	}
 	if remote != nil {
+		network, err := sidecarAutoApprovalsPairedNetwork(remote)
+		if err != nil {
+			return sidecarSafetyCheck{}, err
+		}
 		check := &sidecar.SafetyCheck{}
-		if err := remote.call(ctx, method, &sidecarControlApprovalsParams{Network: sidecarSupportNetwork(remote)}, false, check); err != nil {
+		if err := remote.call(ctx, method, &sidecarControlApprovalsParams{Network: network}, false, check); err != nil {
 			return sidecarSafetyCheck{}, err
 		}
 		return sidecarSafetyCheckOf(check), nil
@@ -61,9 +78,13 @@ func (self *SidecarAutoApprovals) mark(ctx context.Context, approvalId string) e
 		return err
 	}
 	if remote != nil {
+		network, err := sidecarAutoApprovalsPairedNetwork(remote)
+		if err != nil {
+			return err
+		}
 		var result json.RawMessage
 		return remote.call(ctx, sidecarControlMethodApprovalsMark,
-			&sidecarControlApprovalsMarkParams{Network: sidecarSupportNetwork(remote), ApprovalId: approvalId}, true, &result)
+			&sidecarControlApprovalsMarkParams{Network: network, ApprovalId: approvalId}, true, &result)
 	}
 	id, err := sidecar.ParseId(approvalId)
 	if err != nil {
