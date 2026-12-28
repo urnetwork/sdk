@@ -447,7 +447,8 @@ func (self *SidecarSetUpViewController) begin(words *sidecarTeamSecret, codeOnly
 	}, words)
 }
 
-// The network's store refused the first record.
+// The network's store refused the first record, or the plan changed to one whose store is this device's own, which the
+// person was told nothing of when they asked.
 var errSidecarSetUpRefused = errors.New("the network's store takes no log from this device")
 
 // What the pass came to.
@@ -456,7 +457,8 @@ type sidecarSetUpEnd struct {
 	code    string
 	// before anything changed, so the page goes back to the words
 	refusal error
-	// the network's store took no log from this device, so the page asks again whether this person may start it
+	// the network's store takes no log from this device by that ask, so the page asks again whether this person may start it,
+	// and says what another plan's store means
 	refused bool
 	// why the code isn't on
 	codeRefusal error
@@ -682,8 +684,8 @@ type sidecarSetUpCore interface {
 	// the device that started the network, "" while that isn't known, and whether it is another one
 	starter() (sidecarId string, other bool)
 	startRefused() bool
-	// whether the device, which started the network on a client made for it, goes back to its app's own now
-	goesBack() bool
+	// where the device stands with the network's start, a SidecarNetworkStart* value
+	networkStart() string
 	bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error)
 	askLog()
 }
@@ -721,8 +723,8 @@ func (self *sidecarSetUpLocalCore) startRefused() bool {
 	return self.local.NetworkStartRefused()
 }
 
-func (self *sidecarSetUpLocalCore) goesBack() bool {
-	return self.local.NetworkStart() == sidecar.SidecarNetworkStartReturn
+func (self *sidecarSetUpLocalCore) networkStart() string {
+	return string(self.local.NetworkStart())
 }
 
 func (self *sidecarSetUpLocalCore) bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error) {
@@ -861,11 +863,14 @@ func sidecarSetUpCodeOf(core sidecarSetUpCore) (code string, counts bool) {
 }
 
 func (self *sidecarSetUpCoreSource) awaitStarted(ctx context.Context) (*sidecarSetUpStarted, error) {
-	started, refused := &sidecarSetUpStarted{}, false
+	started, asked, refused := &sidecarSetUpStarted{}, false, false
 	err := self.awaitThrough(ctx, func(core sidecarSetUpCore) bool {
 		sidecarId, other := core.starter()
 		if sidecarId == "" {
-			refused = core.startRefused()
+			start := core.networkStart()
+			asked = asked || start == SidecarNetworkStartAsked
+			// an ask that counted and counts for nothing now starts no log, however long the page waits
+			refused = core.startRefused() || asked && start == SidecarNetworkStartAbsent
 			return refused
 		}
 		started.starterId, started.other = sidecarId, other
@@ -915,7 +920,7 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 			glog.Infof("[set up]nothing is there to bind the code: %s", err)
 			return SidecarSetUpCodeOff, nil
 		}
-		if _, known := core.recoveryKey(); (core.goesBack() || !known) && time.Since(begun) < sidecarSetUpGoesBackWait && self.bindsLater(ctx, begun) {
+		if _, known := core.recoveryKey(); (core.networkStart() == SidecarNetworkStartReturn || !known) && time.Since(begun) < sidecarSetUpGoesBackWait && self.bindsLater(ctx, begun) {
 			continue
 		}
 		code, err := sidecar.ParseRecoveryCode(words)

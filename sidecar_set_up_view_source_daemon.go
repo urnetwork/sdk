@@ -229,8 +229,8 @@ func (self *sidecarSetUpDaemonCore) startRefused() bool {
 	return self.row.NetworkStartRefused
 }
 
-func (self *sidecarSetUpDaemonCore) goesBack() bool {
-	return self.row.NetworkStart == SidecarDaemonNetworkStartReturn
+func (self *sidecarSetUpDaemonCore) networkStart() string {
+	return self.row.NetworkStart
 }
 
 func (self *sidecarSetUpDaemonCore) bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error) {
