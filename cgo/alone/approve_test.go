@@ -102,6 +102,42 @@ func (self *App) Approve(action string, shows ...string) {
 	self.decide(action, yes, shows)
 }
 
+// Whether this device has a key that approves, once AddApprovalKey ran. The computers of the journeys have none: a person's own
+// needs a Mac's Secure Enclave, Windows Hello or a security key.
+func (self *App) hasApprovalKey() bool {
+	return slices.Contains([]string{"ios", "android", "android-play", "browser"}, self.Name)
+}
+
+// As Approve, for what an agent asks and lasts. A computer's unlock is no yes to it (owner decision 1472), so with no key the
+// request offers none and says instead what the person can do: instead is that note's name, and words are in its text. They refuse
+// it then, and approved is false.
+func (self *App) ApproveLasting(action string, instead string, words string, shows ...string) (approved bool) {
+	self.t.Helper()
+	if self.hasApprovalKey() {
+		self.Approve(action, shows...)
+		return true
+	}
+	self.AwaitRequests(action, 1)
+	id := self.requests(action)[0]
+	if self.ur != nil {
+		shown, err := self.ur.enter(self.t.Context(), []typed{{prompt: "[y/N] ", answer: "n"}}, "approve", id)
+		if err == nil || !strings.Contains(shown, words) || !strings.Contains(shown, "nothing was approved") {
+			self.t.Fatalf("ur approve %s doesn't say %q: %v: %s", id, words, err, shown)
+		}
+	} else {
+		page := self.Open("Approvals")
+		page.Await("the request in the list", func(page Snapshot) bool { return page.Row("rows", "key", id) != nil })
+		page.Act("Open", id)
+		detail := page.Await("what it asks", func(page Snapshot) bool { return page.Text("detail.key") == id })
+		page.Close()
+		if detail.Bool("detail.offers_approve") || detail.Text("detail.instead.id") != instead || !strings.Contains(detail.Text("detail.instead.text"), words) {
+			self.t.Fatalf("%s has no key for %s and should say %q instead: %s", self.Name, action, words, detail)
+		}
+	}
+	self.RefuseLasting(action, shows...)
+	return false
+}
+
 // As Approve, with a no: the act is not done, and asks no more.
 func (self *App) Refuse(action string, shows ...string) {
 	self.t.Helper()

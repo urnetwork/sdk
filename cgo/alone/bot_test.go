@@ -56,8 +56,14 @@ func (self *App) openBotScreen() *View {
 // A person with an account, credits and the page of the privacy tiers read and accepted, before their Bot.
 func (self *App) StartBot() *bot {
 	self.t.Helper()
+	return self.StartBotOn(Pro)
+}
+
+// As StartBot, on another plan. Only with Compute do we keep the network's storage and rules, and so take a raise of a budget.
+func (self *App) StartBotOn(plan Plan) *bot {
+	self.t.Helper()
 	self.SignUp()
-	self.Pay(Pro)
+	self.Pay(plan)
 	self.SetUp()
 	self.AwaitOnline()
 	self.world.credit(self.t, self.NetworkId, 5*usd)
