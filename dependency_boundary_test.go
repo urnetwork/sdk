@@ -1241,15 +1241,41 @@ var (
 		// each device proves its own outside mail (owner decision 1214), but for ur.io's page and the network extension
 		"sidecar_smtp_prover.go":      {sidecarImportModulePath + "/smtpproof", sidecarImportModulePath + "/zk/vole"},
 		"sidecar_smtp_prover_test.go": {sidecarImportModulePath + "/zk/vole"},
+		// the core changes files that aren't text with filedoc, which it doesn't import: whoever starts a Sidecar gives it
+		// the package (SidecarSettings.FileDocuments), as ur does
+		"sidecar.go": {sidecarImportModulePath + "/filedoc"},
+		// the sealed copy of the logins that Apple's AutoFill extension reads in a process of its own (DESIGN-UI.md B8,
+		// Q-UI-10, Q-UI-127)
+		"sidecar_app_host_fill.go":      {sidecarImportModulePath + "/fill"},
+		"sidecar_app_host_fill_test.go": {sidecarImportModulePath + "/fill"},
+		// a desktop app's program is the native host that a browser starts for URnetwork's extension where no ur is, and
+		// answers it itself (DESIGN.md §18.8)
+		"sidecar_native_host.go":  {sidecarImportModulePath + "/nativehost"},
+		"sidecar_browsers_app.go": {sidecarImportModulePath + "/nativehost"},
+		// Android's app without the Go compiler downloads it (DESIGN-COMPUTE.md 58.3)
+		"sidecar_go_app_download.go":      {sidecarImportModulePath + "/goapp"},
+		"sidecar_go_app_download_test.go": {sidecarImportModulePath + "/goapp"},
 	}
 	// The view controllers of tuning (sidecar DESIGN-COMPUTE.md section 55), beside the role's: its runs, and the comparison
 	// that says which of two models did better.
 	sidecarImportTuningPrefixes = []string{"sidecar_tuning_", "sidecar_model_tuning_"}
 	sidecarImportTuningAllowed  = []string{sidecarImportModulePath + "/tuning", sidecarImportModulePath + "/bench/paired"}
-	// Files outside of the root package, by path: a desktop app runs the services of ur in its own process, so its library
-	// links ur's command.
+	// Files that are neither a sidecar-role file nor a forwarding file, by path.
 	sidecarImportOtherFileAllowed = map[string][]string{
+		// a desktop app runs the services of ur in its own process, so its library links ur's command
 		"cgo/in_app_daemon.go": {sidecarImportModulePath + "/cli"},
+		// the file editor's pages, grids, pictures and forms, off js or for the page Worker alone
+		// (TestTheBrowserProgramLinksNoCore)
+		"file_document_actions.go":   {sidecarImportModulePath + "/filedoc"},
+		"file_document_elsewhere.go": {sidecarImportModulePath + "/filedoc"},
+		"file_document_held.go":      {sidecarImportModulePath + "/filedoc"},
+		"file_document_shown.go":     {sidecarImportModulePath + "/filedoc"},
+		"file_document_test.go":      {sidecarImportModulePath + "/filedoc"},
+		// what Apple's AutoFill extension runs, which has the rules of filling and nothing else of the sidecar module
+		// (DESIGN-UI.md B8, fillkit/imports_test.go)
+		"fillkit/controller.go":      {sidecarImportModulePath + "/fill"},
+		"fillkit/controller_test.go": {sidecarImportModulePath + "/fill"},
+		"fillkit/request.go":         {sidecarImportModulePath + "/fill"},
 	}
 	sidecarImportDeviceAllowed = []string{
 		sidecarImportModulePath,
