@@ -52,14 +52,14 @@ func TestDecideApprovesFilesOnceEachIsShown(t *testing.T) {
 	local.stateLock.Unlock()
 	approvals := local.GetApprovals()
 	newItem := func() *SidecarApprovalItem {
-		return &SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, Action: "support_send", Files: bound,
+		return &SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, Action: "support_send", RequestSha256: testShownSha256, Files: bound,
 			Decisions: newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny}), source: sidecarApprovalSourceRequest}
 	}
 	item, denied := newItem(), newItem()
 	backend.set(item, denied)
 	approve := func() *SidecarResult {
 		return awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
-			approvals.Decide(item.ApprovalId, SidecarDecisionApprove, callback)
+			approvals.DecideRequest(item.ApprovalId, item.RequestSha256, SidecarDecisionApprove, nil, callback)
 		})
 	}
 	if result := approve(); result.Ok || result.Code != SidecarCodeInvalidArgument || len(backend.shown) != 0 {
@@ -95,7 +95,7 @@ func TestDecideApprovesFilesOnceEachIsShown(t *testing.T) {
 		t.Fatalf("once each was shown: %+v, %v", result, backend.shown)
 	}
 	result := awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
-		approvals.Decide(denied.ApprovalId, SidecarDecisionDeny, callback)
+		approvals.DecideRequest(denied.ApprovalId, denied.RequestSha256, SidecarDecisionDeny, nil, callback)
 	})
 	if !result.Ok || len(backend.shown) != 2 || backend.shown[1] != nil {
 		t.Fatalf("a denial: %+v, %v", result, backend.shown)
