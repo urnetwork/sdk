@@ -51,8 +51,8 @@ func TestSidecarHarnessFollowsRemoteChildren(t *testing.T) {
 		}
 		return agents
 	}
-	// a daemon that doesn't answer for its agents leaves the view the ones it knows of
-	var silent atomic.Bool
+	// a daemon that is too old to list its agents leaves the view the ones it knows of
+	var old atomic.Bool
 	polled := make(chan string, 64)
 	backend := newSidecarRemoteBackend(ctx, func(context.Context) (sidecarControlChannel, error) {
 		return &tool1ControlProbe{invoke: func(callCtx context.Context, method string, params any, confirmed bool, result any) error {
@@ -61,8 +61,8 @@ func TestSidecarHarnessFollowsRemoteChildren(t *testing.T) {
 				*result.(*sidecarControlHarnessAgentReply) = sidecarControlHarnessAgentReply{Agent: lead.String(), Name: "lead", Model: "fixture-model"}
 				return nil
 			case sidecar.HarnessDaemonMethodAgents:
-				if silent.Load() {
-					return errors.New("the fixture lists no agents")
+				if old.Load() {
+					return &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "no such method"}
 				}
 				*result.(*sidecar.HarnessAgentsReply) = sidecar.HarnessAgentsReply{Agents: open()}
 				return nil
@@ -119,17 +119,17 @@ func TestSidecarHarnessFollowsRemoteChildren(t *testing.T) {
 		}
 		return names
 	}
-	silent.Store(true)
+	old.Store(true)
 	if names := followed(); names[child.String()] != "kept on fixture-model" || names[lead.String()] != "lead on fixture-backup" || names[away.String()] != "" {
 		t.Fatalf("the view follows %v", names)
 	}
-	silent.Store(false)
+	old.Store(false)
 	encoded, err := view.Agents()
 	states := []sidecarHarnessAgentState{}
 	if err != nil || json.Unmarshal([]byte(encoded), &states) != nil || len(states) != 2 || states[0].Agent != lead.String() || states[1].Agent != child.String() {
 		t.Fatalf("the agents are %s: %v", encoded, err)
 	}
-	silent.Store(true)
+	old.Store(true)
 	close(closeChild)
 	// the poll forgets a child as it ends, also one that the daemon listed since, which nothing outside it hears
 	for names := followed(); len(names) != 1 || names[lead.String()] == ""; names = followed() {
