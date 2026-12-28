@@ -9,6 +9,9 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"sync"
@@ -119,9 +122,18 @@ func TestLocalInferenceTwinBridgesTheListener(t *testing.T) {
 // without its memory.
 func TestSidecarLocalEngineOnlyWhereAnAppCarriesOne(t *testing.T) {
 	carried := runtime.GOOS == "darwin" || runtime.GOOS == "ios" || runtime.GOOS == "android"
-	engine, err := NewSidecarLocalEngine("/no/such/library", 8<<30)
+	// no library at all: were it opened here, that would fail
+	libraryPath := filepath.Join(t.TempDir(), "engine")
+	if err := os.WriteFile(libraryPath, []byte("not a library"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	engine, err := NewSidecarLocalEngine(libraryPath, 8<<30)
 	if carried != (err == nil) || carried != (engine != nil) {
 		t.Fatalf("on %s an app's engine is %v, %v", runtime.GOOS, engine, err)
+	}
+	// a library that the app's bundle lacks is said at once, so the app can say why the device has no local model
+	if _, err := NewSidecarLocalEngine(filepath.Join(t.TempDir(), "engine"), 8<<30); err == nil || carried != errors.Is(err, sidecar.ErrInferEngineMissing) {
+		t.Errorf("an engine whose library is missing: %v", err)
 	}
 	if _, err := NewSidecarLocalEngine("", 8<<30); err == nil {
 		t.Error("an engine of no library")
