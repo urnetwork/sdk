@@ -342,7 +342,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			if err := sidecarConfigSaveApart(self.ctx(), self.remote(), sidecarControlMethodHarnessAgent, params, reply); err != nil {
 				return "", err
 			}
-			if !self.addRemoteAgent(reply, publication) {
+			if !self.addRemoteAgent(reply, publication, false) {
 				return "", errSidecarHarnessAgent
 			}
 			return reply.Agent, nil
@@ -445,7 +445,7 @@ func (self *SidecarHarness) SetModel(agentId string, model string) error {
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return err
 			}
-			if !self.addRemoteAgent(reply, publication) {
+			if !self.addRemoteAgent(reply, publication, false) {
 				return errSidecarHarnessAgent
 			}
 			return nil
@@ -591,7 +591,7 @@ func (self *SidecarHarness) remoteAgentStates() ([]*sidecarHarnessAgentState, er
 			RunActivity: state.RunActivity, Task: state.Task, HarnessSettings: state.HarnessSettings, Agent: state.Agent,
 			Name: state.Name, Run: state.Run, Model: state.Model, Strength: state.Strength, Running: state.Running,
 		}
-		if self.addRemoteAgent(agent, publication) {
+		if self.addRemoteAgent(agent, publication, true) {
 			states = append(states, state)
 		}
 	}
@@ -1081,13 +1081,18 @@ func (self *SidecarHarness) endRemoteAgentPublication(publication *sidecarHarnes
 	delete(self.remoteAgentPublications, publication)
 }
 
-// Keeps a remote agent this view made or reached, unless Close already removed it while the call was in flight.
-func (self *SidecarHarness) addRemoteAgent(reply *sidecarControlHarnessAgentReply, publication *sidecarHarnessAgentPublication) bool {
+// Keeps a remote agent this view made or reached, unless Close already removed it while the call was in flight. listed
+// says that the daemon's list named it: the list doesn't say whether an agent of the view's launched it, so a child that
+// one did stays a child, which is forgotten as it closes.
+func (self *SidecarHarness) addRemoteAgent(reply *sidecarControlHarnessAgentReply, publication *sidecarHarnessAgentPublication, listed bool) bool {
 	accepted, listened := func() (bool, bool) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if publication.closedAgents[reply.Agent] {
 			return false, false
+		}
+		if known := self.remoteAgents[reply.Agent]; listed && known != nil {
+			reply.launched, reply.exited = known.launched, known.exited
 		}
 		self.remoteAgents[reply.Agent] = reply
 		return true, 0 < len(self.listeners)
