@@ -1536,7 +1536,14 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 	}
 	var callArgs []string
 	if class != "" {
-		callArgs = append(callArgs, "handle()")
+		receiver := "handle()"
+		for _, p := range sig.params {
+			if cppName(snake(p.name)) == "handle" {
+				// the parameter hides the method of its name
+				receiver = "this->handle()"
+			}
+		}
+		callArgs = append(callArgs, receiver)
 	}
 
 	var retainLines []string // emitted after a handle result is constructed
