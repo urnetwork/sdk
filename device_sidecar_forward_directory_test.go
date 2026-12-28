@@ -556,6 +556,8 @@ func TestForwardDirectoryJoinsAdmittedSetup(t *testing.T) {
 	})
 }
 
+// A device waits for a directory that another one holds: as it was before, holding no bridge, where no forwarding was
+// ever set up (device_sidecar_forward_plain.go), and pending where one was.
 func TestForwardDirectoryTimeoutRetriesAndCloseCancels(t *testing.T) {
 	forward := newTestingForwardDevice(t)
 	first := forward.device(t, nil)
@@ -564,11 +566,18 @@ func TestForwardDirectoryTimeoutRetriesAndCloseCancels(t *testing.T) {
 		settings.forwardingSettings = defaultDeviceForwardingSettings()
 		settings.forwardingSettings.StateDirCloseWait = time.Hour
 	})
+	if status := canceled.GetBridgeStatus(); status.State != "legacy" || canceled.sendRoute.Load().bridge != nil {
+		t.Fatalf("with no forwarding ever set up, the waiting device is %q", status.State)
+	}
 	testingJoinDeviceRole(t, canceled)
 	if _, err := canceled.forwardingKeys(networkId); !errors.Is(err, errDeviceBridgeClosed) {
 		t.Fatalf("the canceled waiting device returned %v", err)
 	}
 
+	if err := forward.setUp(t, first, forward.pending(), nil); err != nil {
+		t.Fatal(err)
+	}
+	testingForwardStarted(t, first, networkId)
 	second := forward.device(t, func(settings *DeviceLocalSettings) {
 		settings.forwardingSettings = defaultDeviceForwardingSettings()
 		settings.forwardingSettings.StateDirCloseWait = testingScaled(25 * time.Millisecond)
@@ -594,12 +603,13 @@ func TestForwardDirectoryKeepsMalformedInventoryPending(t *testing.T) {
 	forward := newTestingForwardDevice(t)
 	first := forward.device(t, nil)
 	networkId := forward.role.vectors.networkId()
-	secondStore := &testingCountingForwardKeyStore{store: forward.store}
-	second := forward.deviceWithKeyStore(t, forward.settingsWithNoKeyStore(), secondStore)
+	// there before the second device starts: a directory with nothing in it would keep that one from no route
 	inventory := filepath.Join(forward.stateDir, deviceForwardDirectoryName, deviceForwardNetworksFileName)
 	if err := os.WriteFile(inventory, []byte("malformed network id\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	secondStore := &testingCountingForwardKeyStore{store: forward.store}
+	second := forward.deviceWithKeyStore(t, forward.settingsWithNoKeyStore(), secondStore)
 	testingJoinDeviceRole(t, first)
 	testingForwardDirectoryUntil(t, "the malformed inventory failing takeover", func() bool {
 		host := second.forwardingHost()
