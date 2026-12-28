@@ -38,8 +38,7 @@ is the standalone read-only freshness preflight.
 
 All shared build, generation and publishing helpers are Go programs in this
 module. Run `go -C packaging test -race ./...` from the SDK root to test the
-release helpers. Python remains only for the Python SDK/setuptools backend and
-Conan's required recipe format. Each publisher skips when its credentials are
+release helpers. Python remains only for the Python SDK/setuptools backend. Each publisher skips when its credentials are
 absent and otherwise uploads the exact artifacts recorded by `check-package`.
 
 Registry names and first publications still require registry setup. Build

@@ -1,6 +1,10 @@
 use sha2::{Digest, Sha256};
 use std::{env, fs, io::Read, path::PathBuf};
 
+/// The repositories whose releases hold the runtimes: a nightly's own, and the
+/// one of the stable packages.
+const RELEASE_REPOSITORIES: [&str; 2] = ["urnetwork/build", "urnetwork/sdk"];
+
 /// Lower-case hex, as the manifest records digests.
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -35,7 +39,9 @@ fn main() {
         .find(|e| e["platform"] == platform).expect("target is absent from this release");
     let archive = entry["archive"].as_str().unwrap();
     let url = entry["url"].as_str().unwrap();
-    assert!(url.starts_with("https://github.com/urnetwork/build/releases/download/v"));
+    assert!(RELEASE_REPOSITORIES.iter().any(|repository|
+        url.starts_with(&format!("https://github.com/{repository}/releases/download/v"))),
+        "the runtime is not a file of a URnetwork release");
     let bytes = if let Some(cache) = env::var_os("SDK_RUST_NATIVE_CACHE") {
         fs::read(PathBuf::from(cache).join(archive)).expect("pinned runtime is missing from SDK_RUST_NATIVE_CACHE")
     } else {

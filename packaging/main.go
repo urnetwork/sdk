@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	pathpkg "path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -231,25 +232,46 @@ func zipTree(src, dst string) {
 	must(z.Close())
 	must(f.Close())
 }
+
+// The slash-separated relative path an archive entry name means, on every host.
+// PowerShell 5.1's Compress-Archive separates directories with backslashes, so
+// both separators are read as one. The check is made on that reading: a name
+// that is absolute, names a drive or a stream, or leaves the archive is refused.
+func archivePath(name string) string {
+	slashed := strings.ReplaceAll(name, `\`, "/")
+	require(filepath.IsLocal(filepath.FromSlash(slashed)) && !strings.HasPrefix(slashed, "/") && !strings.Contains(slashed, ":"), "unsafe archive path: %s", name)
+	return pathpkg.Clean(slashed)
+}
+func archiveDirectory(name string) bool {
+	return strings.HasSuffix(name, "/") || strings.HasSuffix(name, `\`)
+}
+
+// The regular files of an archive by archivePath. Links are refused, and so are
+// two entries for one path.
 func zipFiles(p string) map[string][]byte {
 	z, e := zip.OpenReader(p)
 	must(e)
 	defer z.Close()
 	out := map[string][]byte{}
 	for _, f := range z.File {
-		if f.FileInfo().IsDir() {
+		name := archivePath(f.Name)
+		require(f.Mode()&os.ModeSymlink == 0, "unsafe archive path: %s", f.Name)
+		if f.FileInfo().IsDir() || archiveDirectory(f.Name) {
 			continue
 		}
-		require(filepath.IsLocal(f.Name) && f.Mode()&os.ModeSymlink == 0, "unsafe archive path: %s", f.Name)
+		_, duplicate := out[name]
+		require(!duplicate, "duplicate archive path: %s", f.Name)
 		r, e := f.Open()
 		must(e)
 		b, e := io.ReadAll(r)
 		must(e)
 		must(r.Close())
-		out[f.Name] = b
+		out[name] = b
 	}
 	return out
 }
+
+// The regular files of a gzipped tar, with the rules of zipFiles.
 func tarFiles(p string) map[string][]byte {
 	f, e := os.Open(p)
 	must(e)
@@ -265,14 +287,16 @@ func tarFiles(p string) map[string][]byte {
 			break
 		}
 		must(e)
-		require(filepath.IsLocal(h.Name), "unsafe archive path: %s", h.Name)
+		name := archivePath(h.Name)
 		if h.Typeflag == tar.TypeDir {
 			continue
 		}
 		require(h.Typeflag == tar.TypeReg, "unexpected archive entry: %s", h.Name)
+		_, duplicate := out[name]
+		require(!duplicate, "duplicate archive path: %s", h.Name)
 		b, e := io.ReadAll(t)
 		must(e)
-		out[h.Name] = b
+		out[name] = b
 	}
 	return out
 }
@@ -317,7 +341,7 @@ func main() {
 			os.Exit(1)
 		}
 	}()
-	require(len(os.Args) >= 2, "usage: packaging generate/check-generated | native/package/check LANGUAGE | init/check-tools csharp | npm package/check | mobile android/swift | publish REGISTRY | release PHASE")
+	require(len(os.Args) >= 2, "usage: packaging generate/check-generated | native/package/check LANGUAGE | init/check-tools csharp | npm package/check/package-name TARBALL/check-name | mobile android/swift | publish REGISTRY | release PHASE")
 	action := os.Args[1]
 	arg := ""
 	if len(os.Args) > 2 {
@@ -355,11 +379,18 @@ func main() {
 	case "check":
 		checkPackage(arg, packageOut(arg))
 	case "npm":
-		if arg == "package" {
+		switch arg {
+		case "package":
 			packageNpm()
-		} else {
-			require(arg == "check", "unknown npm action")
+		case "check":
 			checkNpm()
+		case "package-name":
+			require(len(os.Args) == 4, "npm package-name needs the published tarball")
+			packageNpmName(os.Args[3])
+		case "check-name":
+			checkNpmPackage(npmNameOut(), packageName, "")
+		default:
+			panic("unknown npm action")
 		}
 	case "mobile":
 		packageMobile(arg)
@@ -372,7 +403,15 @@ func main() {
 		if arg == "npm" {
 			version = npmPackageVersion()
 		}
-		publishRegistry(arg, dir, version)
+		if arg == "npm" && dir == "" {
+			publishNpmNames(version)
+		} else if arg == "vcpkg-revision" {
+			require(hasCredential("vcpkg"), "SDK_VCPKG_GIT_TOKEN is not set")
+			publishVcpkgRevision(version)
+			fmt.Println("Published", arg, version)
+		} else {
+			publishRegistry(arg, dir, version)
+		}
 	case "release":
 		releaseStage(arg)
 	default:

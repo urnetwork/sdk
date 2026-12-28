@@ -1,5 +1,5 @@
 Gem::Specification.new do |spec|
-  spec.name = "urnetwork-sdk"
+  spec.name = "urnetwork"
   spec.version = "0.0.1.pre.dev.0"
   spec.summary = "URnetwork userspace networking SDK"
   spec.authors = ["URnetwork"]
