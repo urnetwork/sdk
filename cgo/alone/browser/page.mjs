@@ -15,6 +15,7 @@ import {existsSync, mkdirSync, mkdtempSync, readFileSync} from "node:fs";
 import {extname, join} from "node:path";
 import {createInterface} from "node:readline";
 import {left} from "./left.mjs";
+import {moves} from "./moves.mjs";
 import {rest} from "./rest.mjs";
 import {accountPages} from "./account.mjs";
 import {keyOriginSheets} from "./sheets.mjs";
@@ -385,6 +386,7 @@ const operations = {
     }
     // the Worker names a screen by a text of its own, the journeys by a number
     screens.push(view.id);
+    if (controller === "storageMove") storageMoves.open(view.id, screens.length);
     return screens.length;
   },
   read: async ({view}) => accountViews.has(view) ? account.read(view) : (await request("view_read", {view})).view.snapshot,
@@ -412,6 +414,7 @@ const operations = {
     }
     const action = controllers[controller]?.actions[camel(name)];
     if (!action) throw new Error(`${controller} has no ${name} in the page`);
+    if (controller === "storageMove") return storageMoves.act(view, camel(name), named(action.params, args, name));
     const reply = await request("view_act", {view, controller, action: camel(name), args: named(action.params, args, name)});
     if (controller === "connections") signsIn(view);
     return reply.value ?? null;
@@ -603,23 +606,6 @@ const operations = {
     }
     throw new Error("the browser's new key does not count after two minutes");
   },
-  // storage/Move.jsx: the first yes to a move loads the program that can move a storage, and the page starts anew with it as
-  // connection.js does, its views gone. Answers whether it did: with that program running already, the storage moves.
-  starts_anew: async ({view}) => {
-    for (const end = Date.now() + 180000; Date.now() < end; await page.waitForTimeout(100)) {
-      if (await page.evaluate(() => window.askedAnew)) {
-        await page.evaluate(() => { window.member?.close(); window.member = undefined; });
-        views.clear();
-        sheet = null;
-        await openMember();
-        return true;
-      }
-      const {move, act_id: acts} = await request("view_read", {view}).then((reply) => reply.view.snapshot, () => ({}));
-      if (!move || acts) continue;
-      if (!["new", "offer", "review", "ask"].includes(move.step_id) || !["", "program"].includes(move.blocked_id)) return false;
-    }
-    throw new Error("the page neither starts anew nor moves the storage");
-  },
   close: async ({view}) => {
     if (accountViews.delete(view)) return account.close(view);
     views.delete(view);
@@ -633,6 +619,16 @@ const operations = {
   },
 };
 
+const storageMoves = moves({page, request, screens,
+  // connection.js, restart: a new client, whose frame starts the program that was chosen
+  startAnew: async () => {
+    await page.evaluate(() => { window.member?.close(); window.member = undefined; });
+    views.clear();
+    sheet = null;
+    await openMember();
+  },
+  isReady: async () => (await operations.standing()).state === "ready",
+  addKey: () => operations.add_key()});
 Object.assign(operations, rest({page, api, apiUrl: config.api_url, signIn, open, request, overPage, confirmIn}),
   left({page, keyOrigin, signIn, request, overPage, pressIn, ask, signedOut}));
 
