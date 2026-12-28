@@ -133,7 +133,9 @@ type SidecarTakeoutViewController struct {
 	counting sidecarViewAsks
 	// Measure was called, and nothing has counted since
 	counts bool
-	sends  sidecarViewSends
+	// between Start and Stop
+	shown bool
+	sends sidecarViewSends
 }
 
 func newSidecarTakeoutViewController(
@@ -150,6 +152,7 @@ func newSidecarTakeoutViewController(
 		},
 		start: self.start,
 		stop: func() {
+			self.shown = false
 			self.standing.drop()
 			self.rooms.drop()
 			self.counting.drop()
@@ -180,6 +183,7 @@ func newSidecarTakeoutViewController(
 func (self *SidecarTakeoutViewController) start() {
 	ctx, cancel := context.WithCancel(self.ctx)
 	self.keep(newSub(cancel))
+	self.shown = true
 	self.standing.ask(false)
 	if self.counts {
 		self.count()
@@ -213,7 +217,7 @@ func (self *SidecarTakeoutViewController) Refresh() {
 func (self *SidecarTakeoutViewController) Measure() {
 	self.do(func() {
 		self.counts = true
-		if !self.stopped {
+		if self.shown {
 			self.count()
 		}
 	})
