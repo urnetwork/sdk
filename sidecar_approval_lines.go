@@ -233,15 +233,20 @@ const (
 	SidecarApprovalFieldSupportItem = "support_item"
 	SidecarApprovalFieldSupportKind = "support_kind"
 	SidecarApprovalFieldReadBy      = "read_by"
-	SidecarApprovalFieldLogEvents   = "log_events"
-	SidecarApprovalFieldLogFrom     = "log_from"
-	SidecarApprovalFieldLogTo       = "log_to"
-	SidecarApprovalFieldLogSize     = "log_size"
-	SidecarApprovalFieldFileType    = "file_type"
-	SidecarApprovalFieldFileSize    = "file_size"
+	// The stars that a review gives, and whether a fix that support names works.
+	SidecarApprovalFieldSupportRating = "support_rating"
+	SidecarApprovalFieldSupportWorked = "support_worked"
+	SidecarApprovalFieldLogEvents     = "log_events"
+	SidecarApprovalFieldLogFrom       = "log_from"
+	SidecarApprovalFieldLogTo         = "log_to"
+	SidecarApprovalFieldLogSize       = "log_size"
+	SidecarApprovalFieldFileType      = "file_type"
+	SidecarApprovalFieldFileSize      = "file_size"
 	// What a new enclave is for, and after how many minutes without work it stops.
 	SidecarApprovalFieldEnclaveFor = "enclave_for"
 	SidecarApprovalFieldIdleStop   = "idle_stop"
+	// How many minutes the setup of an import may take.
+	SidecarApprovalFieldSetupMinutes = "setup_minutes"
 	// Skills taken from the internet into an enclave: where they are from, which version, what they hold and under which
 	// licence, which parts are on, and the settings they get.
 	SidecarApprovalFieldImportSource  = "import_source"
@@ -463,6 +468,12 @@ const (
 	SidecarApprovalNoteDoesInternetNone   = "does_internet_none"
 	SidecarApprovalNoteDoesInternetChange = "does_internet_change"
 	SidecarApprovalNoteDoesInternetAfter  = "does_internet_after"
+	// What others of the network reach through a device from then on: the internet, address ranges, one port; and a device
+	// that receives the network's mail.
+	SidecarApprovalNoteDoesExposeInternet  = "does_expose_internet"
+	SidecarApprovalNoteDoesExposeAddresses = "does_expose_addresses"
+	SidecarApprovalNoteDoesExposePort      = "does_expose_port"
+	SidecarApprovalNoteDoesReceiveMail     = "does_receive_mail"
 	// Access between two networks, by which of them reaches the other, and to a device's agents.
 	SidecarApprovalNoteDoesShareOut     = "does_share_out"
 	SidecarApprovalNoteDoesShareIn      = "does_share_in"
