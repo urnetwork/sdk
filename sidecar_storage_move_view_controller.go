@@ -686,8 +686,9 @@ func sidecarMoveFromOf(migration *SidecarMigration) *SidecarStorageMovePlace {
 	return sidecarMovePlaceOf(migration.Source, nil, migration.SourceName)
 }
 
+// Where migration goes, nil while none of its places is chosen.
 func sidecarMoveToOf(migration *SidecarMigration) *SidecarStorageMovePlace {
-	if migration.Destination == "" {
+	if migration.Destination == "" || migration.DestinationId == nil && len(migration.places) != 0 {
 		return nil
 	}
 	return sidecarMovePlaceOf(migration.Destination, migration.DestinationId, migration.DestinationName)
