@@ -8,6 +8,7 @@ package alone
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -336,6 +337,31 @@ func (self *App) requireOnlyStoreSells() {
 	}
 }
 
+// A store's test build, whose store takes no real money, says that it can't sell the plans. It offers no credits either, no
+// sign-in to the account for a payment, and no page where one pays outside of the store.
+func (self *App) requireTestBuildSellsNothing() {
+	self.t.Helper()
+	asked := self.pagesAsked()
+	sheet := self.OpenPlans()
+	defer sheet.Close()
+	for _, wanted := range []string{"", "mini", "ultra"} {
+		shown := sheet.Choose(wanted, 10)
+		if shown.Text("sheet") != "tiers" || shown.Text("button.state") != "off" ||
+			wanted != "" && shown.Text("button.reason") != "beta_build" || shown.Bool("button.account_sign_in_first") {
+			self.t.Errorf("%s's test build offers %q: %s", self.Name, wanted, shown)
+		}
+		sheet.page.Act("Proceed", shown.Text("button.offer_id"))
+	}
+	time.Sleep(time.Second)
+	if after := sheet.page.Await("the sheet still", func(Snapshot) bool { return true }); after.Text("purchase.state") != "" ||
+		slices.ContainsFunc(after.List("handoffs"), func(handoff Snapshot) bool { return handoff.Text("kind") != "read_store" }) {
+		self.t.Errorf("%s's test build begins a purchase: %s", self.Name, after)
+	}
+	if self.pagesAsked() != asked {
+		self.t.Errorf("%s's test build asks for a page to pay", self.Name)
+	}
+}
+
 // On a network that keeps its files on its own devices our server can't tell a person's device from an agent's, so only the
 // person's own sign-in to the account buys there. Windows' and Linux's app and ur keep none after a restart: they ask for it
 // first and say why, and without it nothing is bought. The others still have it, and an App Store's plan needs none.
@@ -406,11 +432,11 @@ func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
 		app.requireCharged(1, 1000)
 		sheet.Close()
 
-		// the same app as its store has it
+		// the same app as its store gives it to people who test it
 		if app.Name == "android" || app.Name == "mac" {
 			app.AsTestBuild()
 			app.AwaitOnline()
-			app.requireOnlyStoreSells()
+			app.requireTestBuildSellsNothing()
 			app.requireCharged(1, 1000)
 		}
 	})

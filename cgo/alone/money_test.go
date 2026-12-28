@@ -596,7 +596,8 @@ func (self *plans) AwaitDone(what string) Snapshot {
 			asked = time.Now()
 			self.page.Act("Refresh")
 		}
-		return state == "done" || state == "failed" || state == "not_paid"
+		// of a purchase from before the app ended, the sheet says that nobody knows until the store's proof is answered for
+		return state == "done" || state == "failed" && page.Text("purchase.money_moved") != "unknown" || state == "not_paid"
 	})
 	if end.Text("purchase.state") != "done" {
 		self.app.t.Fatalf("%s doesn't take a paid purchase: %s", self.app.Name, end)
