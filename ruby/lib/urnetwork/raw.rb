@@ -3477,6 +3477,7 @@ module URnetwork
       attach_function :urnet_sidecar_harness_add_listener, [:uint64, :urnet_sidecar_harness_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_harness_agents, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_attach, [:uint64, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_harness_attach_for_member, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_change_deadline, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_close, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_compact, [:uint64, :string, :string, :pointer], :bool, blocking: true

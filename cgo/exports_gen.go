@@ -54185,6 +54185,21 @@ func urnet_sidecar_harness_attach(self C.uint64_t, harness *C.char, sessionId *C
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_harness_attach_for_member
+func urnet_sidecar_harness_attach_for_member(self C.uint64_t, expectedMemberId *C.char, harness *C.char, sessionId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_attach_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_attach_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.AttachForMember(goString(expectedMemberId), goString(harness), goString(sessionId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_change_deadline
 func urnet_sidecar_harness_change_deadline(self C.uint64_t, agentId *C.char, runId *C.char, changeJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_harness_change_deadline")

@@ -117991,6 +117991,7 @@ public:
 	Sub addListener(SidecarHarnessListener listener) const;
 	std::string agents() const;
 	std::string attach(const std::string& harness, const std::string& session_id) const;
+	std::string attachForMember(const std::string& expected_member_id, const std::string& harness, const std::string& session_id) const;
 	std::string changeDeadline(const std::string& agent_id, const std::string& run_id, const std::string& change_json) const;
 	void close(const std::string& agent_id) const;
 	void compact(const std::string& agent_id, const std::string& instructions) const;
@@ -152989,6 +152990,14 @@ URNETWORK_SDK_INLINE std::string SidecarHarness::agents() const {
 URNETWORK_SDK_INLINE std::string SidecarHarness::attach(const std::string& harness, const std::string& session_id) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_attach(handle(), harness.c_str(), session_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+URNETWORK_SDK_INLINE std::string SidecarHarness::attachForMember(const std::string& expected_member_id, const std::string& harness, const std::string& session_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_attach_for_member(handle(), expected_member_id.c_str(), harness.c_str(), session_id.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

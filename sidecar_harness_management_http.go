@@ -55,6 +55,11 @@ func (self *SidecarHarness) joinFor(ctx context.Context, member *sidecarHarnessM
 	return self.Join(harness, sessionId)
 }
 
+// See Attach.
+func (self *SidecarHarness) AttachForMember(expectedMemberId string, harness string, sessionId string) (string, error) {
+	return self.Attach(harness, sessionId)
+}
+
 // See Manage.
 func (self *SidecarHarness) ManageForMember(expectedMemberId string, harness string) error {
 	return self.Manage(harness)

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,6 +37,7 @@ type sidecarSshControl struct {
 	channel   sidecarControlChannel
 	lock      sync.Mutex
 	reference string
+	user      string
 	expiry    *time.Timer
 }
 
@@ -91,6 +93,15 @@ func (self *sidecarSshControl) current() bool {
 
 // Requests contain no origin, peer, network override or grant selector.
 func (self *sidecarSshControl) call(operation, view string, body any) (*sidecar.HarnessRemoteReply, error) {
+	timeout := time.Duration(0)
+	if self.paired != nil {
+		timeout = self.paired.backend.settings.CallTimeout
+	}
+	return self.callWithin(timeout, operation, view, body)
+}
+
+// call, of which a paired host's answer may take timeout.
+func (self *sidecarSshControl) callWithin(timeout time.Duration, operation, view string, body any) (*sidecar.HarnessRemoteReply, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	if !self.current() {
@@ -109,12 +120,12 @@ func (self *sidecarSshControl) call(operation, view string, body any) (*sidecar.
 		return self.local.Call(self.ctx, p)
 	}
 	p.Network = self.paired.network
-	ctx, cancel := context.WithTimeout(self.ctx, self.paired.backend.settings.CallTimeout)
+	ctx, cancel := context.WithTimeout(self.ctx, timeout)
 	defer cancel()
 	result := &sidecar.HarnessRemoteReply{}
 	if err := self.channel.call(ctx, sidecar.HarnessDaemonMethodRemote, p, true, result); err != nil || !self.current() {
 		self.stop()
-		return nil, sidecar.ErrSshCommandRefused
+		return nil, sidecarSshUnlockRefusal(err)
 	}
 	return result, nil
 }
@@ -153,9 +164,22 @@ func (self *sidecarSshControl) preview(host, user string, cols, rows int) (*side
 		r.Incarnation == 0 || r.Fingerprint == "" || r.Network == "" || self.paired != nil && r.Network != self.paired.network {
 		return nil, sidecar.ErrSshCommandRefused
 	}
-	self.reference = r.Reference
+	self.reference, self.user = r.Reference, r.User
 	self.expiry = time.AfterFunc(sidecar.DefaultSshSettings().CommandReviewTimeout, self.stop)
 	return r, nil
+}
+
+// What an app reads where ur daemon opened no login as root, since the
+// person at its computer didn't unlock it: a SidecarUnlock* id, as for a
+// link to another device. Nothing else of a paired host's is passed on.
+func sidecarSshUnlockRefusal(err error) error {
+	var refused *sidecarControlError
+	if errors.As(err, &refused) {
+		if refusal, ok := sidecar.HarnessLinkRefusalIn(refused.Message); ok && strings.HasPrefix(refusal.Reason, sidecar.HarnessLinkUnlockPrefix) {
+			return &sidecarReadError{id: sidecarHarnessLinkId(refusal.Reason)}
+		}
+	}
+	return sidecar.ErrSshCommandRefused
 }
 
 // What the app shows of a refused review. This device's own core words a
@@ -213,7 +237,9 @@ func (self *Sidecar) PreviewRootSsh(host string, cols int, rows int) (string, er
 	})
 }
 
-// Submit the user's decision on precisely the review still displayed.
+// Submit the user's decision on precisely the review still displayed. An
+// app attached to ur daemon waits here for the person to unlock the
+// computer, and reads a SidecarUnlock* id where they did not.
 func (self *Sidecar) OpenConfirmedRootSsh(reference string, confirmed bool, listener SidecarSshListener) (*SidecarSshSession, error) {
 	return traceWithReturnError(func() (*SidecarSshSession, error) {
 		owner := self.Enclaves()
@@ -235,9 +261,21 @@ func (self *sidecarSshControl) open(reference string, confirmed bool, listener S
 		self.stop()
 		return nil, sidecar.ErrSshCommandRefused
 	}
-	reply, err := self.call("ssh_open", "", sidecar.HarnessRemoteKeyConfirmation{Reference: reference, Confirmed: true})
+	confirmation := sidecar.HarnessRemoteKeyConfirmation{Reference: reference, Confirmed: true}
+	open := self.call
+	if self.user == "root" {
+		// ur daemon asks the person for its computer's unlock meanwhile
+		open = func(operation, view string, body any) (*sidecar.HarnessRemoteReply, error) {
+			return self.callWithin(sidecarHarnessPermitTimeout, operation, view, body)
+		}
+	}
+	reply, err := open("ssh_open", "", confirmation)
 	if err != nil || reply == nil || reply.View == "" {
 		self.stop()
+		var unlock *sidecarReadError
+		if errors.As(err, &unlock) {
+			return nil, unlock
+		}
 		return nil, sidecar.ErrSshCommandRefused
 	}
 	result := &SidecarSshSession{control: self, view: reply.View}

@@ -6374,6 +6374,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_agents.restype = c_void_p
     lib.urnet_sidecar_harness_attach.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_attach.restype = c_void_p
+    lib.urnet_sidecar_harness_attach_for_member.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_attach_for_member.restype = c_void_p
     lib.urnet_sidecar_harness_change_deadline.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_change_deadline.restype = c_void_p
     lib.urnet_sidecar_harness_close.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

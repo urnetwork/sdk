@@ -28,6 +28,8 @@ type testSdkSshChannel struct {
 	closed  atomic.Bool
 	lost    bool
 	replace bool
+	// why ur daemon opened no login as root, "" for one that it opened
+	refused string
 }
 
 // Check the scope of every message rather than trusting the listener.
@@ -60,6 +62,9 @@ func (self *testSdkSshChannel) call(ctx context.Context, method string, params a
 		}
 		if self.lost {
 			return io.ErrUnexpectedEOF
+		}
+		if self.refused != "" {
+			return &sidecarControlError{Message: (&sidecar.HarnessLinkRefusal{Reason: self.refused}).Error()}
 		}
 		out.View = "bound"
 	default:
@@ -168,6 +173,26 @@ func TestOpenSshRootNeedsAppConfirmation(t *testing.T) {
 		}
 		if (channel.opens.Load() == 1) != (mode == "ok" || mode == "lost") {
 			t.Fatal("unexpected command", mode)
+		}
+	}
+}
+
+// Where the person at ur's computer did not unlock it, the app reads
+// which it was, and nothing else that the computer says.
+func TestOpenSshRootSaysWhyItWasNotUnlocked(t *testing.T) {
+	for refused, want := range map[string]string{
+		sidecar.HarnessLinkUnlockPrefix + "declined": SidecarUnlockDeclined,
+		sidecar.HarnessLinkUnlockUnsupported:         SidecarUnlockUnsupported,
+		"a path on that computer":                    sidecar.ErrSshCommandRefused.Error(),
+	} {
+		client, _, channel := newTestSdkSsh(t, "root")
+		if _, err := client.PreviewRootSsh("guest", 90, 35); err != nil {
+			t.Fatal(err)
+		}
+		channel.refused = refused
+		session, err := client.OpenConfirmedRootSsh("one", true, make(testSdkSshListener, 4))
+		if session != nil || err == nil || err.Error() != want {
+			t.Errorf("%q reads as %v, want %q", refused, err, want)
 		}
 	}
 }
