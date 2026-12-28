@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_unique_exit_rotation.go -- what a rotation of the device's

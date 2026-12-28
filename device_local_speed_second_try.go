@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_speed_second_try.go -- a speed check pass that removes nothing

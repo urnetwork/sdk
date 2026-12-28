@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_speed_meter.go -- what the automatic run of Optimize

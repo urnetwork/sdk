@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_optimize.go -- Optimize: one tap, or a new window by itself, tests

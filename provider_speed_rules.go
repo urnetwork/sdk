@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // provider_speed_rules.go -- when a tested provider is slow or does not work,

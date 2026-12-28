@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_speed_memory.go -- the steps of a speed check pass beside a

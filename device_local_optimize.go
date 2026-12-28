@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_optimize.go -- runs Optimize (device_optimize.go) in the

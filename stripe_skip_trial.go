@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Paying for the year at once, without its free trial (owner, 2026-12-23): the
