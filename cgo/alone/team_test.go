@@ -59,8 +59,8 @@ func (self *App) BuyTeam() {
 // first, and its files stay on the device until the payment has come. Says whether it was one.
 func (self *App) moveSettingsForTeam() (moves bool) {
 	self.t.Helper()
-	if self.Name == "windows" || self.Name == "linux" {
-		// a desktop's person adds the computer themselves, after they have paid
+	if self.Name == "windows" || self.Name == "linux" || self.Name == "browser" {
+		// a desktop's or a browser's person adds it themselves, after they have paid
 		return false
 	}
 	// the app takes the device into the network by itself, and from then on its storage counts as the device's

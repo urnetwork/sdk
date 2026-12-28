@@ -204,7 +204,7 @@ func urWords(words []string) []typed {
 // ur storage restore of an export on a computer that isn't signed in yet, up to the wait.
 func (self *App) UrRestore(export *Export, words []string) {
 	self.t.Helper()
-	yes := typed{prompt: "Those above lose their access? [y/N] ", answer: "y"}
+	yes := typed{prompt: "Those above lose their access [y/N] ", answer: "y"}
 	shown := self.UrSigningIn(append([]typed{yes}, urWords(words)...), "storage", "restore", export.path)
 	if !strings.Contains(shown, "Devices in this export:") {
 		self.t.Fatalf("ur doesn't say what the export holds: %s", shown)
@@ -213,8 +213,8 @@ func (self *App) UrRestore(export *Export, words []string) {
 
 func urRestores(t *testing.T, back *App, export *Export, words []string) {
 	// the drive comes out while ur asks, and the restore goes on with it after a restart
-	pulls := typed{prompt: "Those above lose their access?", answer: "y", does: func(shown string) bool {
-		asks := strings.Contains(shown, "Those above lose their access? [y/N] ")
+	pulls := typed{prompt: "Those above lose their access", answer: "y", does: func(shown string) bool {
+		asks := strings.Contains(shown, "Those above lose their access [y/N] ")
 		if asks {
 			export.PullOut()
 		}
@@ -224,12 +224,12 @@ func urRestores(t *testing.T, back *App, export *Export, words []string) {
 	switch {
 	case err == nil:
 		t.Errorf("ur restores from a drive that is gone: %s", shown)
-	case !strings.Contains(shown, "Those above lose their access? [y/N] "):
+	case !strings.Contains(shown, "Those above lose their access [y/N] "):
 		t.Fatalf("ur storage restore never asks whether the others lose their access: %v: %s", err, shown)
 	}
 	export.Return()
 	back.Restart()
-	yes := typed{prompt: "Those above lose their access? [y/N] ", answer: "y"}
+	yes := typed{prompt: "Those above lose their access [y/N] ", answer: "y"}
 	if shown := back.UrAnswering(append([]typed{yes}, urWords(words)...), "storage", "restore", export.path); !strings.Contains(shown, "restored and waiting") {
 		t.Fatalf("ur doesn't go on with the restore: %s", shown)
 	}
