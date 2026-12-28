@@ -33,6 +33,42 @@ func testMoveWords(move *SidecarStorageMove) (lines []string, buttons []string) 
 	return
 }
 
+// A move of sam-phone's island to nas, with what change makes of it.
+func testMigration(state string, change func(migration *SidecarMigration)) *SidecarMigration {
+	migration := &SidecarMigration{
+		MigrationId: NewId(), Reason: "designated", State: state, Driver: true,
+		Source: SidecarStorageStoreIsland, SourceName: "sam-phone",
+		Destination: SidecarStorageStoreNetwork, DestinationId: NewId(), DestinationName: "nas",
+		Choices: NewSidecarDeviceList(), Repos: NewSidecarMigrationRepoList(), Clashes: NewSidecarMigrationClashList(), Readmit: NewSidecarDeviceList(),
+		RoomByteCount: -1,
+	}
+	if change != nil {
+		change(migration)
+	}
+	return migration
+}
+
+// The same move later, with what change makes of it.
+func testMigrationLater(migration *SidecarMigration, change func(migration *SidecarMigration)) *SidecarMigration {
+	later := *migration
+	later.Repos = NewSidecarMigrationRepoList()
+	for _, repo := range migration.Repos.getAll() {
+		next := *repo
+		later.Repos.Add(&next)
+	}
+	later.Clashes = NewSidecarMigrationClashList()
+	for _, clash := range migration.Clashes.getAll() {
+		next := *clash
+		later.Clashes.Add(&next)
+	}
+	change(&later)
+	return &later
+}
+
+func testMoveRepo(name string, step string, byteCount int64) *SidecarMigrationRepo {
+	return &SidecarMigrationRepo{RepoId: NewId(), Name: name, Kind: "REPO_KIND_GENERAL", Step: step, Admin: true, ByteCount: byteCount, ObjectCount: 1, Finished: step == "freed" || step == "skipped"}
+}
+
 // What one device alone means and when our copy goes stand before the yes, on every way to
 // a device; and a way that can't be taken offers no yes.
 func TestStorageMoveWordsBeforeTheYes(t *testing.T) {
