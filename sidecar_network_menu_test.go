@@ -98,7 +98,7 @@ func TestDesktopSidecarOpensAcrossATokenRenewal(t *testing.T) {
 	token := func(network, client, device, issued string) string {
 		t.Helper()
 		signed, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, gojwt.MapClaims{
-			"network_id": network, "client_id": client, "device_id": device, "jti": issued,
+			"network_id": network, "user_id": credentialTestUserId, "client_id": client, "device_id": device, "jti": issued,
 		}).SignedString([]byte("synthetic-network-menu-key"))
 		if err != nil {
 			t.Fatal(err)

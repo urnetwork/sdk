@@ -80,7 +80,7 @@ func TestSidecarAutoApprovalRows(t *testing.T) {
 	connect.AssertEqual(t, complete, true)
 	connect.AssertEqual(t, len(rows), 1)
 	connect.AssertEqual(t, *rows[0], SidecarAutoApprovalRow{
-		Key: approvalId.String(), ActionId: "shell", AtMillis: 5, DeviceId: deviceId.String(), DeviceName: "Laptop", ModelText: "Gemma 4",
+		Key: approvalId.String(), OutcomeId: SidecarAutoApprovalApproved, Reasons: NewSidecarApprovalNoteList(), CanMark: true, ActionId: "shell", AtMillis: 5, DeviceId: deviceId.String(), DeviceName: "Laptop", ModelText: "Gemma 4",
 		ScoreBasisPoints: 120, ThresholdBasisPoints: 5000, InputCount: 2, OpensCount: 1, ReviewText: "holds 1 of 2", VerdictHeld: true,
 	})
 }

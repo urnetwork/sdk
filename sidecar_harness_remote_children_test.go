@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -40,12 +41,30 @@ func TestSidecarHarnessFollowsRemoteChildren(t *testing.T) {
 	usage.SetField("providerMove", "the second answered: the first was busy")
 	childEvents := []json.RawMessage{stamped(child, 1, usage)}
 	closeChild := make(chan struct{})
+	// what the daemon lists: the agents open on this computer, so neither the one on an enclave nor the one that closed
+	open := func() []*sidecar.HarnessAgentState {
+		agents := []*sidecar.HarnessAgentState{{Agent: lead.String(), Name: "lead", Model: "fixture-backup"}}
+		select {
+		case <-closeChild:
+		default:
+			agents = append(agents, &sidecar.HarnessAgentState{Agent: child.String(), Name: "kept", Model: "fixture-model"})
+		}
+		return agents
+	}
+	// a daemon that is too old to list its agents leaves the view the ones it knows of
+	var old atomic.Bool
 	polled := make(chan string, 64)
 	backend := newSidecarRemoteBackend(ctx, func(context.Context) (sidecarControlChannel, error) {
 		return &tool1ControlProbe{invoke: func(callCtx context.Context, method string, params any, confirmed bool, result any) error {
 			switch method {
 			case sidecarControlMethodHarnessAgent:
 				*result.(*sidecarControlHarnessAgentReply) = sidecarControlHarnessAgentReply{Agent: lead.String(), Name: "lead", Model: "fixture-model"}
+				return nil
+			case sidecar.HarnessDaemonMethodAgents:
+				if old.Load() {
+					return &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "no such method"}
+				}
+				*result.(*sidecar.HarnessAgentsReply) = sidecar.HarnessAgentsReply{Agents: open()}
 				return nil
 			case sidecarControlMethodHarnessEvents:
 			default:
@@ -93,27 +112,30 @@ func TestSidecarHarnessFollowsRemoteChildren(t *testing.T) {
 		!last.Decode("providerMove", &move) || move == "" {
 		t.Fatalf("the listener heard %s of the child: %v", raws[len(raws)-1], err)
 	}
-	listed := func() map[string]string {
-		encoded, err := view.Agents()
-		states := []sidecarHarnessAgentState{}
-		if err != nil || json.Unmarshal([]byte(encoded), &states) != nil {
-			t.Fatalf("the agents are %s: %v", encoded, err)
-		}
+	followed := func() map[string]string {
 		names := map[string]string{}
-		for _, state := range states {
+		for _, state := range view.agentStates() {
 			names[state.Agent] = state.Name + " on " + state.Model
 		}
 		return names
 	}
-	if names := listed(); names[child.String()] != "kept on fixture-model" || names[lead.String()] != "lead on fixture-backup" || names[away.String()] != "" {
-		t.Fatalf("the view lists %v", names)
+	old.Store(true)
+	if names := followed(); names[child.String()] != "kept on fixture-model" || names[lead.String()] != "lead on fixture-backup" || names[away.String()] != "" {
+		t.Fatalf("the view follows %v", names)
 	}
+	old.Store(false)
+	encoded, err := view.Agents()
+	states := []sidecarHarnessAgentState{}
+	if err != nil || json.Unmarshal([]byte(encoded), &states) != nil || len(states) != 2 || states[0].Agent != lead.String() || states[1].Agent != child.String() {
+		t.Fatalf("the agents are %s: %v", encoded, err)
+	}
+	old.Store(true)
 	close(closeChild)
-	// the poll forgets a child as it ends, which nothing outside it hears
-	for names := listed(); len(names) != 1 || names[lead.String()] == ""; names = listed() {
+	// the poll forgets a child as it ends, also one that the daemon listed since, which nothing outside it hears
+	for names := followed(); len(names) != 1 || names[lead.String()] == ""; names = followed() {
 		select {
 		case <-ctx.Done():
-			t.Fatalf("the view still lists %v once its children closed", names)
+			t.Fatalf("the view still follows %v once its children closed", names)
 		case <-time.After(time.Millisecond):
 		}
 	}

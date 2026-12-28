@@ -188,6 +188,8 @@ func TestSidecarHumanInputTaintedReuse(t *testing.T) {
 			Fields: []sidecar.HumanInputField{{Kind: "password", Label: "Registry"}},
 		},
 	}}
+	// a view that started looks at the queue again only once its version rose, as at every change of it
+	source.version++
 	shown := view.GetSnapshot()
 	if shown.Fields.Len() != 1 || shown.Fields.Get(0).CanUseForRun || !shown.Fields.Get(0).CanSave || !shown.InEnclave {
 		t.Fatalf("the dialog offers %+v", shown.Fields.Get(0))
@@ -217,6 +219,7 @@ func TestSidecarHumanInputTakenName(t *testing.T) {
 			Fields: []sidecar.HumanInputField{{Kind: "token", Label: "taken"}, {Kind: "token", Label: "new"}}, SavedNames: []string{"taken"},
 		},
 	}}
+	source.version++
 	shown := view.GetSnapshot()
 	if shown.Fields.Len() != 2 || shown.Fields.Get(0).CanSave || !shown.Fields.Get(0).CanUseForRun || !shown.Fields.Get(1).CanSave {
 		t.Fatalf("the dialog offers %+v and %+v", shown.Fields.Get(0), shown.Fields.Get(1))

@@ -247,6 +247,9 @@ func testSetSyntheticEventField(field reflect.Value, name string) bool {
 		field.SetUint(7)
 	case field.Type() == reflect.TypeFor[time.Time]():
 		field.Set(reflect.ValueOf(time.UnixMilli(1_700_000_000_123)))
+	case field.Type() == reflect.TypeFor[*time.Time]():
+		at := time.UnixMilli(1_700_000_000_123)
+		field.Set(reflect.ValueOf(&at))
 	case field.Type() == reflect.TypeFor[sidecar.Id]():
 		field.Set(reflect.ValueOf(sidecar.NewId()))
 	case field.Type() == reflect.TypeFor[*sidecar.Id]():
@@ -264,8 +267,9 @@ func testSetSyntheticEventField(field reflect.Value, name string) bool {
 
 // Calls check once for each leaf of the core's event with an event whose only value is at that leaf, and the event
 // that leaf was set on: each field; each element of an array, such as Evidence; and for a pointer to a struct, such
-// as Erasure, the struct left zero and then each of its fields set on it. A field of a type with no synthetic value
-// fails the test, so a field of a new type is named here before anything passes over it.
+// as Erasure, the struct left zero and then each of its fields set on it. A pointer to a struct in that one, such as
+// Storage's PlanEnd, has a leaf for each of its own fields. A field of a type with no synthetic value fails the test,
+// so a field of a new type is named here before anything passes over it.
 func testEachCoreEventLeaf(t *testing.T, check func(leaf string, event *sidecar.SidecarEvent, base *sidecar.SidecarEvent)) {
 	t.Helper()
 	eventType := reflect.TypeFor[sidecar.SidecarEvent]()
@@ -294,12 +298,31 @@ func testEachCoreEventLeaf(t *testing.T, check func(leaf string, event *sidecar.
 					// what the core keeps for itself there, no package can read, and so no binding
 					continue
 				}
+				leaf := name + "." + structType.Field(j).Name
 				event := withZeroStruct()
 				inner := reflect.ValueOf(event).Elem().Field(i).Elem().Field(j)
-				if !testSetSyntheticEventField(inner, structType.Field(j).Name) {
-					t.Fatalf("SidecarEvent.%s.%s's type %s has no synthetic value", name, structType.Field(j).Name, inner.Type())
+				if testSetSyntheticEventField(inner, structType.Field(j).Name) {
+					check(leaf, event, withZeroStruct())
+					continue
 				}
-				check(name+"."+structType.Field(j).Name, event, withZeroStruct())
+				if inner.Kind() != reflect.Pointer || inner.Type().Elem().Kind() != reflect.Struct {
+					t.Fatalf("SidecarEvent.%s's type %s has no synthetic value", leaf, inner.Type())
+				}
+				partType := inner.Type().Elem()
+				withZeroPart := func() (*sidecar.SidecarEvent, reflect.Value) {
+					event := withZeroStruct()
+					part := reflect.ValueOf(event).Elem().Field(i).Elem().Field(j)
+					part.Set(reflect.New(partType))
+					return event, part.Elem()
+				}
+				for k := 0; k < partType.NumField(); k += 1 {
+					event, part := withZeroPart()
+					if !testSetSyntheticEventField(part.Field(k), partType.Field(k).Name) {
+						t.Fatalf("SidecarEvent.%s.%s's type %s has no synthetic value", leaf, partType.Field(k).Name, part.Field(k).Type())
+					}
+					base, _ := withZeroPart()
+					check(leaf+"."+partType.Field(k).Name, event, base)
+				}
 			}
 		default:
 			event := &sidecar.SidecarEvent{}
@@ -328,7 +351,7 @@ func TestEveryCoreEventFieldReachesTheBoundEvent(t *testing.T) {
 			t.Errorf("the core's event's %s reaches nothing of the bound event", leaf)
 		}
 	})
-	for _, leaf := range []string{"MailReceiverAlarm", "CtAlarm", "Evidence[1]", "Erasure.Finish", "Storage.HolderThis", "Storage.Migration"} {
+	for _, leaf := range []string{"MailReceiverAlarm", "CtAlarm", "Evidence[1]", "Erasure.Finish", "Storage.HolderThis", "Storage.Migration", "Storage.PlanEnd.DeleteTime"} {
 		if !slices.Contains(leaves, leaf) {
 			t.Errorf("CONTROL FAILED: no leaf %s among %v", leaf, leaves)
 		}

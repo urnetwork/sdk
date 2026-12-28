@@ -280,9 +280,15 @@ func (self *SidecarCloudMachinesViewController) AddListener(listener SidecarClou
 	return self.listen(listener.CloudMachinesViewChanged)
 }
 
-func (self *SidecarCloudMachinesViewController) refresh(asked bool) {
+// Reads which clouds this device can sign in to now: the browser may have come or
+// gone since the page last read it.
+func (self *SidecarCloudMachinesViewController) readSignInClouds() {
 	signInCloudIds := self.source.signInCloudIds()
 	self.change(func(state *sidecarCloudMachinesViewState) { state.signInCloudIds = signInCloudIds })
+}
+
+func (self *SidecarCloudMachinesViewController) refresh(asked bool) {
+	self.readSignInClouds()
 	self.reader.ask(asked)
 	self.readMachine(asked, 0)
 }
@@ -530,8 +536,7 @@ func (self *SidecarCloudMachinesViewController) actThen(key string, actId string
 // own for it.
 func (self *SidecarCloudMachinesViewController) SignInHere(key string) {
 	self.do(func() {
-		signInCloudIds := self.source.signInCloudIds()
-		self.change(func(state *sidecarCloudMachinesViewState) { state.signInCloudIds = signInCloudIds })
+		self.readSignInClouds()
 		if !self.current().canSignIn() {
 			self.change(func(state *sidecarCloudMachinesViewState) {
 				state.noticeId, state.noticeErrorId = SidecarCloudMachineNoticeRefused, SidecarCloudErrorNoBrowser
