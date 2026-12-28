@@ -688,7 +688,8 @@ func TestSidecarTeamAgentsAnswerGoesOutByThePersonsWordAlone(t *testing.T) {
 		if stale.Notice == nil || stale.Notice.ErrorId != SidecarTeamProjectErrorGone || stale.Page.Answers.Get(0).Text != "Done, and more" {
 			t.Fatalf("a press on the earlier text: %+v", stale.Notice)
 		}
-		screen.source.set(func(source *testTeamAgentsSource) { source.actDelay = 10 * time.Second })
+		// once it was sent, the page's next reading is without it
+		screen.source.set(func(source *testTeamAgentsSource) { source.actDelay, source.acted = 10*time.Second, answers() })
 		now := stale.Page.Answers.Get(0).Id
 		screen.SendAnswer(now)
 		screen.SendAnswer(now)
@@ -697,7 +698,6 @@ func TestSidecarTeamAgentsAnswerGoesOutByThePersonsWordAlone(t *testing.T) {
 		if sending := screen.GetSnapshot().Page.Answers.Get(0); !sending.IsSending || sending.CanSend {
 			t.Fatalf("while it is sent: %+v", sending)
 		}
-		screen.source.set(func(source *testTeamAgentsSource) { source.acted = answers() })
 		sent := screen.shows("answer 1 digest of Done, and more true", "")
 		if sent.Page.Answers.Len() != 0 || sent.Notice.ActId != SidecarTeamAgentActAnswerSend || sent.Notice.ErrorId != "" || sent.Notice.PersonName != "Ana" {
 			t.Fatalf("it was sent: %+v", sent.Notice)
