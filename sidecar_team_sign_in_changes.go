@@ -65,6 +65,9 @@ type SidecarTeamSignInChange struct {
 	// and once it is done what it did, nil until that is known and in a repair
 	// (TeamRepairSnapshot), which can't read it
 	Effect *SidecarTeamProviderEffect `json:"effect"`
+	// remove: it is asked about with no Effect, so the page says before the yes
+	// that who keeps their access isn't known
+	EffectUnknown bool `json:"effect_unknown"`
 	// readmit: whom, and once it is done how many of them were let in
 	People     *SidecarTeamLatePersonList `json:"people"`
 	LetInCount int64                      `json:"let_in_count"`
@@ -164,7 +167,7 @@ func (self *sidecarTeamSignInChange) snapshot(settings *sidecarTeamSignInSetting
 	change := &SidecarTeamSignInChange{
 		Id: self.id, ActId: self.act, StateId: self.step, ProviderId: self.providerId, Issuer: self.issuer,
 		NeedsSecret: self.act == SidecarTeamSignInRenew, HasSecret: 0 < self.secretByteCount, EndsRequired: self.endsRequired,
-		Effect: self.effect.snapshot(),
+		Effect: self.effect.snapshot(), EffectUnknown: self.act == SidecarTeamSignInRemove && self.step == SidecarTeamStepConfirm && self.effect == nil,
 		People: sidecarTeamLatePersonListOf(self.people), LetInCount: int64(self.letInCount), CanSend: notNow == "" && self.whole(settings),
 		KeyFresh: self.keyFresh,
 	}
