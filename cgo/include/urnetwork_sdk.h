@@ -152,12 +152,21 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_ACCOUNT_SIGN_IN_NOT_STORED "not_stored"
 #define URNET_ACCOUNT_SIGN_IN_NOT_USABLE "not_usable"
 #define URNET_ACCOUNT_SIGN_IN_OTHER_ACCOUNT "other_account"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_CHANGED "changed"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_CHANGING "changing"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_FAILED "failed"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_NONE ""
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_NOT_CONNECTED "not_connected"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_NO_SUPPLY "no_supply"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_RATE_LIMITED "rate_limited"
+#define URNET_ADVANCED_NEW_ADDRESS_NOTE_UNCONFIRMED "unconfirmed"
 #define URNET_ADVANCED_ROW_REASON_FIXED_IP_OFF "fixed_ip_off"
 #define URNET_ADVANCED_ROW_REASON_NONE ""
 #define URNET_ADVANCED_ROW_REASON_UNIQUE_IP "unique_ip"
 #define URNET_ADVANCED_SUMMARY_KIND_CARRIER "carrier"
 #define URNET_ADVANCED_SUMMARY_KIND_EXCLUDED_LOCATIONS "excluded_locations"
 #define URNET_ADVANCED_SUMMARY_KIND_FIXED_IP_BACKUP "fixed_ip_backup"
+#define URNET_ADVANCED_SUMMARY_KIND_POST_QUANTUM_OFF "post_quantum_off"
 #define URNET_ADVANCED_SUMMARY_KIND_PROVIDERS "providers"
 #define URNET_ADVANCED_SUMMARY_KIND_RESIDENTIAL_ONLY "residential_only"
 #define URNET_ADVANCED_SUMMARY_KIND_UNIQUE_IP "unique_ip"
@@ -980,6 +989,14 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_ONBOARDING_OFFER_STATE_REDEEMED "redeemed"
 #define URNET_OPEN_VPN_TRANSPORT_TCP "tcp"
 #define URNET_OPEN_VPN_TRANSPORT_UDP "udp"
+#define URNET_OPTIMIZE_RESULT_FAILED "failed"
+#define URNET_OPTIMIZE_RESULT_NONE "none"
+#define URNET_OPTIMIZE_RESULT_REMOVED "removed"
+#define URNET_OPTIMIZE_STATE_DONE "done"
+#define URNET_OPTIMIZE_STATE_HIDDEN "hidden"
+#define URNET_OPTIMIZE_STATE_READY "ready"
+#define URNET_OPTIMIZE_STATE_RUNNING "running"
+#define URNET_OPTIMIZE_STATE_WAITING "waiting"
 #define URNET_OTHER_PLAN_ACTION_CANCEL "other_plan_cancel"
 #define URNET_OTHER_PLAN_CARD_MESSAGE_RENEWAL_OFF "other_plan_card_renewal_off"
 #define URNET_OTHER_PLAN_CARD_MESSAGE_RENEWS_APPLE "other_plan_card_renews_apple"
@@ -1182,12 +1199,16 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_PURCHASE_CONFIRMATION_STATE_IDLE "idle"
 #define URNET_PURCHASE_CONFIRMATION_STATE_WAITING_FOR_CONFIRMATION "waiting_for_confirmation"
 #define URNET_PURCHASE_ERROR_CLASS_ABANDONED "abandoned"
+#define URNET_PURCHASE_ERROR_CODE_ALREADY_SUBSCRIBED "already_subscribed"
 #define URNET_PURCHASE_ERROR_CODE_ASSET_UNAVAILABLE "asset_unavailable"
 #define URNET_PURCHASE_ERROR_CODE_CARD_DECLINED "card_declined"
 #define URNET_PURCHASE_ERROR_CODE_GUEST_SIGN_IN_REQUIRED "guest_sign_in_required"
 #define URNET_PURCHASE_ERROR_CODE_INCORRECT_CVC "incorrect_cvc"
+#define URNET_PURCHASE_ERROR_CODE_PAYMENT_UNKNOWN "payment_unknown"
 #define URNET_PURCHASE_ERROR_CODE_QUOTE_EXPIRED "quote_expired"
 #define URNET_PURCHASE_ERROR_CODE_SANDBOX_PURCHASE "sandbox_purchase"
+#define URNET_PURCHASE_ERROR_CODE_TRIAL_NEEDS_CARD "trial_needs_card"
+#define URNET_PURCHASE_ERROR_CODE_TRIAL_USED "trial_used"
 #define URNET_PURCHASE_ERROR_CODE_UNDERPAID "underpaid"
 #define URNET_PURCHASE_REPORT_GENERATION 2
 #define URNET_PURCHASE_REPORT_OUTCOME_CREDITED "credited"
@@ -1432,6 +1453,13 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_FIELD_APPLIES_TO "applies_to"
 #define URNET_SIDECAR_APPROVAL_FIELD_APPROVED_BEFORE "approved_before"
 #define URNET_SIDECAR_APPROVAL_FIELD_APP_MODE "app_mode"
+#define URNET_SIDECAR_APPROVAL_FIELD_ASSISTANT "assistant"
+#define URNET_SIDECAR_APPROVAL_FIELD_ASSISTANT_ADDRESS "assistant_address"
+#define URNET_SIDECAR_APPROVAL_FIELD_ASSISTANT_CHANGES "assistant_changes"
+#define URNET_SIDECAR_APPROVAL_FIELD_ASSISTANT_CODE "assistant_code"
+#define URNET_SIDECAR_APPROVAL_FIELD_ASSISTANT_DAYS "assistant_days"
+#define URNET_SIDECAR_APPROVAL_FIELD_ASSISTANT_READS "assistant_reads"
+#define URNET_SIDECAR_APPROVAL_FIELD_ASSISTANT_SITE "assistant_site"
 #define URNET_SIDECAR_APPROVAL_FIELD_ATTENDEES "attendees"
 #define URNET_SIDECAR_APPROVAL_FIELD_AUDIENCE "audience"
 #define URNET_SIDECAR_APPROVAL_FIELD_BRANCH "branch"
@@ -1565,6 +1593,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_FIELD_PUBLIC_NAME "public_name"
 #define URNET_SIDECAR_APPROVAL_FIELD_PUBLIC_NAME_ALSO "public_name_also"
 #define URNET_SIDECAR_APPROVAL_FIELD_QUERY "query"
+#define URNET_SIDECAR_APPROVAL_FIELD_RATING "rating"
 #define URNET_SIDECAR_APPROVAL_FIELD_REACHES "reaches"
 #define URNET_SIDECAR_APPROVAL_FIELD_READ_BY "read_by"
 #define URNET_SIDECAR_APPROVAL_FIELD_READ_ONLY "read_only"
@@ -1600,6 +1629,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_FIELD_SERVICE "service"
 #define URNET_SIDECAR_APPROVAL_FIELD_SESSION "session"
 #define URNET_SIDECAR_APPROVAL_FIELD_SETTING "setting"
+#define URNET_SIDECAR_APPROVAL_FIELD_SETUP_MINUTES "setup_minutes"
 #define URNET_SIDECAR_APPROVAL_FIELD_SETUP_SITES "setup_sites"
 #define URNET_SIDECAR_APPROVAL_FIELD_SEVERITY "severity"
 #define URNET_SIDECAR_APPROVAL_FIELD_SHARES "shares"
@@ -1608,6 +1638,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_FIELD_SNIPPET "snippet"
 #define URNET_SIDECAR_APPROVAL_FIELD_SOCKET_NAME "socket_name"
 #define URNET_SIDECAR_APPROVAL_FIELD_SOURCE "source"
+#define URNET_SIDECAR_APPROVAL_FIELD_SPEND_LIMIT "spend_limit"
 #define URNET_SIDECAR_APPROVAL_FIELD_START "start"
 #define URNET_SIDECAR_APPROVAL_FIELD_STRANGERS "strangers"
 #define URNET_SIDECAR_APPROVAL_FIELD_SUBJECT "subject"
@@ -1645,6 +1676,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_FIELD_WHEN_BUSY "when_busy"
 #define URNET_SIDECAR_APPROVAL_FIELD_WHY "why"
 #define URNET_SIDECAR_APPROVAL_FIELD_WIDENS "widens"
+#define URNET_SIDECAR_APPROVAL_FIELD_WORKED "worked"
 #define URNET_SIDECAR_APPROVAL_FIELD_ZONE "zone"
 #define URNET_SIDECAR_APPROVAL_KIND_ACCESS_REQUEST "access_request"
 #define URNET_SIDECAR_APPROVAL_KIND_ADMISSION "admission"
@@ -1701,6 +1733,11 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_NOTE_DISCLOSURE_MISSING "disclosure_missing"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_ADMIT_BROWSER "does_admit_browser"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_ADMIT_DEVICE "does_admit_device"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_ASSISTANTS_OPEN "does_assistants_open"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_ASSISTANTS_WHO "does_assistants_provider"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_ASSISTANT_CHANGE "does_assistant_change"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_ASSISTANT_CODE "does_assistant_code"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_ASSISTANT_READ "does_assistant_read"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_ATTACHED_TASK "does_attached_task"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_CALL_SERVICE "does_call_service"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_CREATE_ADDRESS "does_create_address"
@@ -1708,6 +1745,9 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_DELETE_ENCLAVE "does_delete_enclave"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_DELETE_RECORD "does_delete_record"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_DELETE_REF "does_delete_ref"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_EXPOSE "does_expose"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_EXPOSE_INTERNET "does_expose_internet"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_EXPOSE_UNNAMED "does_expose_unnamed"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_FINISH_WORK "does_finish_work"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_GIT_AWAY "does_git_away"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_GIT_CLOUD "does_git_cloud"
@@ -1732,6 +1772,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_OPEN_ADDRESS "does_open_address"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_OWN_CLOUD "does_own_cloud"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_PRICE_UNKNOWN "does_price_unknown"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_PROMPT_AGENT "does_prompt_agent"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_PUSH "does_push"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_PUSH_AGAIN "does_push_again"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_RAISE_BUDGET "does_raise_budget"
@@ -1746,6 +1787,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_REPLACE_COMMITS "does_replace_commits"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SCHEDULE "does_schedule"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SCHEDULED "does_scheduled"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_SEE_AGENT "does_see_agent"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SEND_DEVICE "does_send_device"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SEND_ENCLAVE "does_send_enclave"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_SEND_MAIL "does_send_mail"
@@ -1805,6 +1847,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_NOTE_SIGNS_OUT_THEIR_BROWSER "signs_out_their_browser"
 #define URNET_SIDECAR_APPROVAL_NOTE_SIGNS_OUT_THEIR_BROWSERS "signs_out_their_browsers"
 #define URNET_SIDECAR_APPROVAL_NOTE_SUPPORT_FILES "support_files"
+#define URNET_SIDECAR_APPROVAL_NOTE_SUPPORT_IMAGE "support_image"
 #define URNET_SIDECAR_APPROVAL_NOTE_SUPPORT_READERS "support_readers"
 #define URNET_SIDECAR_APPROVAL_NOTE_SUPPORT_READERS_OWN "support_readers_own"
 #define URNET_SIDECAR_APPROVAL_NOTE_SUPPORT_READERS_PERSON "support_readers_person"
@@ -1832,6 +1875,12 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_WORD_ANY_ACCOUNT "any_account"
 #define URNET_SIDECAR_APPROVAL_WORD_ANY_CONNECTION "any_connection"
 #define URNET_SIDECAR_APPROVAL_WORD_ASKS_LATER "asks_later"
+#define URNET_SIDECAR_APPROVAL_WORD_ASSISTANT_CHANGES "assistant_also_changes"
+#define URNET_SIDECAR_APPROVAL_WORD_ASSISTANT_FILES "assistant_files"
+#define URNET_SIDECAR_APPROVAL_WORD_ASSISTANT_MAIL "assistant_mail"
+#define URNET_SIDECAR_APPROVAL_WORD_ASSISTANT_NETWORK "assistant_network"
+#define URNET_SIDECAR_APPROVAL_WORD_ASSISTANT_READS_ONLY "assistant_reads_only"
+#define URNET_SIDECAR_APPROVAL_WORD_ASSISTANT_SESSIONS "assistant_sessions"
 #define URNET_SIDECAR_APPROVAL_WORD_BLOCKER "blocker"
 #define URNET_SIDECAR_APPROVAL_WORD_BUG "bug"
 #define URNET_SIDECAR_APPROVAL_WORD_CALENDAR_VIEWERS "calendar_viewers"
@@ -1843,6 +1892,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_WORD_EVERYONE "everyone"
 #define URNET_SIDECAR_APPROVAL_WORD_EVERY_DAY "every_day"
 #define URNET_SIDECAR_APPROVAL_WORD_FEATURE "feature"
+#define URNET_SIDECAR_APPROVAL_WORD_FIX_CHECK "fix_check"
 #define URNET_SIDECAR_APPROVAL_WORD_FRIDAY "friday"
 #define URNET_SIDECAR_APPROVAL_WORD_FROM_ASSISTANT "from_assistant"
 #define URNET_SIDECAR_APPROVAL_WORD_FROM_CONTAINER "from_container"
@@ -1862,9 +1912,11 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_WORD_MAJOR "major"
 #define URNET_SIDECAR_APPROVAL_WORD_MAY_ANSWER "may_answer"
 #define URNET_SIDECAR_APPROVAL_WORD_MAY_CONNECT "may_connect"
+#define URNET_SIDECAR_APPROVAL_WORD_MAY_PROMPT_AGENT "may_prompt_agent"
 #define URNET_SIDECAR_APPROVAL_WORD_MAY_PUBLISH "may_publish"
 #define URNET_SIDECAR_APPROVAL_WORD_MAY_ROUTE "may_route"
 #define URNET_SIDECAR_APPROVAL_WORD_MAY_RUN_HERE "may_run_agents"
+#define URNET_SIDECAR_APPROVAL_WORD_MAY_SEE_AGENT "may_see_agent"
 #define URNET_SIDECAR_APPROVAL_WORD_MERGE_PUSH "merge_push"
 #define URNET_SIDECAR_APPROVAL_WORD_MONDAY "monday"
 #define URNET_SIDECAR_APPROVAL_WORD_NETWORK_MEMBERS "network_members"
@@ -1909,6 +1961,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_WORD_REF_MOVES "ref_moves"
 #define URNET_SIDECAR_APPROVAL_WORD_REF_NEW "ref_new"
 #define URNET_SIDECAR_APPROVAL_WORD_REF_REPLACES "ref_replaces"
+#define URNET_SIDECAR_APPROVAL_WORD_REVIEW "review"
 #define URNET_SIDECAR_APPROVAL_WORD_RUNS_AGENTS "runs_agents"
 #define URNET_SIDECAR_APPROVAL_WORD_RUNS_SEARCH "runs_search"
 #define URNET_SIDECAR_APPROVAL_WORD_SAME_FAMILY "same_family"
@@ -4971,6 +5024,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_SHELL_TAP_POP_TO_ROOT "pop_to_root"
 #define URNET_SIDECAR_SHELL_WARNING_NONE ""
 #define URNET_SIDECAR_SHELL_WARNING_ONLY_DEVICE "only_device"
+#define URNET_SIDECAR_SHELL_WARNING_ONLY_ENCLAVE "only_enclave"
 #define URNET_SIDECAR_SHELL_WARNING_ONLY_STORE "only_store"
 #define URNET_SIDECAR_SIGN_IN_PAGE_NONE ""
 #define URNET_SIDECAR_SIGN_IN_PAGE_NOT_OPENED "not_opened"
@@ -5103,7 +5157,9 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_STORAGE_ACTION_KEEP_DEVICE "keep_device"
 #define URNET_SIDECAR_STORAGE_ACTION_LEAVE "leave"
 #define URNET_SIDECAR_STORAGE_ACTION_MOBILE_DATA "mobile_data"
+#define URNET_SIDECAR_STORAGE_ACTION_OPEN_COPIES "open_copies"
 #define URNET_SIDECAR_STORAGE_ACTION_OPEN_CREDIT "open_credit"
+#define URNET_SIDECAR_STORAGE_ACTION_OPEN_DEVICES "open_devices"
 #define URNET_SIDECAR_STORAGE_ACTION_OPEN_EXPORT "open_export"
 #define URNET_SIDECAR_STORAGE_ACTION_OPEN_HOME "open_home"
 #define URNET_SIDECAR_STORAGE_ACTION_OPEN_PAYMENT "open_payment"
@@ -5116,6 +5172,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_STORAGE_ACTION_REMOVE_DEVICE "remove_device"
 #define URNET_SIDECAR_STORAGE_ACTION_RESUME "resume"
 #define URNET_SIDECAR_STORAGE_ACTION_START "start"
+#define URNET_SIDECAR_STORAGE_ACTION_UNLOCK_ENCLAVE "unlock_enclave"
 #define URNET_SIDECAR_STORAGE_ACT_BACKUP "backup"
 #define URNET_SIDECAR_STORAGE_ACT_CAP "cap"
 #define URNET_SIDECAR_STORAGE_ACT_NONE ""
@@ -5230,7 +5287,9 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_STORAGE_COPY_GROUP_COPIES "copies"
 #define URNET_SIDECAR_STORAGE_COPY_GROUP_OTHER "other"
 #define URNET_SIDECAR_STORAGE_COPY_LEAVING "leaving"
+#define URNET_SIDECAR_STORAGE_COPY_LEFT "left"
 #define URNET_SIDECAR_STORAGE_COPY_NONE ""
+#define URNET_SIDECAR_STORAGE_ENCLAVE_ENDED "ended"
 #define URNET_SIDECAR_STORAGE_ENCLAVE_ENDING "ending"
 #define URNET_SIDECAR_STORAGE_ENCLAVE_ERROR_DONE "enclave_store_done"
 #define URNET_SIDECAR_STORAGE_ENCLAVE_ERROR_LATE "enclave_store_late"
@@ -5353,6 +5412,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_STORAGE_MOVE_WAITS_FOR_CONNECTION "connection"
 #define URNET_SIDECAR_STORAGE_MOVE_WAITS_FOR_CREDIT "credit"
 #define URNET_SIDECAR_STORAGE_MOVE_WAITS_FOR_DEVICE "device"
+#define URNET_SIDECAR_STORAGE_MOVE_WAITS_FOR_ENCLAVE "enclave_restart"
 #define URNET_SIDECAR_STORAGE_MOVE_WAITS_FOR_NONE ""
 #define URNET_SIDECAR_STORAGE_MOVE_WAITS_FOR_PAYMENT "payment"
 #define URNET_SIDECAR_STORAGE_MOVE_WAITS_FOR_REMOVED_DEVICE "removed_device"
@@ -5645,6 +5705,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_ATTENTION_CHANGES "changes"
 #define URNET_SIDECAR_TEAM_ATTENTION_REMOVALS "removals"
 #define URNET_SIDECAR_TEAM_ATTENTION_WAITING "waiting"
+#define URNET_SIDECAR_TEAM_AUDIT_ACCESS_SUSPENDED "access_suspended"
 #define URNET_SIDECAR_TEAM_AUDIT_ACTOR_API_KEY "api_key"
 #define URNET_SIDECAR_TEAM_AUDIT_ACTOR_CLIENT "client"
 #define URNET_SIDECAR_TEAM_AUDIT_ACTOR_DIRECTORY "scim"
@@ -5663,6 +5724,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_AUDIT_CHANGE_SIGNED "change_signed"
 #define URNET_SIDECAR_TEAM_AUDIT_CHARGES_OFF "charges_off"
 #define URNET_SIDECAR_TEAM_AUDIT_CHARGES_ON "charges_on"
+#define URNET_SIDECAR_TEAM_AUDIT_CHECKOUT_OPENED "checkout_opened"
 #define URNET_SIDECAR_TEAM_AUDIT_DEVICE_ACCESS_ENDED "device_access_ended"
 #define URNET_SIDECAR_TEAM_AUDIT_DEVICE_OWNER_CHANGED "device_owner_changed"
 #define URNET_SIDECAR_TEAM_AUDIT_DEVICE_REFUSED "device_refused"
@@ -5671,6 +5733,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_AUDIT_DOMAIN_REMOVED "domain_removed"
 #define URNET_SIDECAR_TEAM_AUDIT_DOMAIN_VERIFIED "domain_verified"
 #define URNET_SIDECAR_TEAM_AUDIT_GROUP_CHANGED "group_changed"
+#define URNET_SIDECAR_TEAM_AUDIT_INDEXER_RESTARTED "indexer_restarted"
 #define URNET_SIDECAR_TEAM_AUDIT_INVITE_REVOKED "invite_revoked"
 #define URNET_SIDECAR_TEAM_AUDIT_MAIL_OFF "mail_off"
 #define URNET_SIDECAR_TEAM_AUDIT_MAIL_ON "mail_on"
@@ -5678,6 +5741,12 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_AUDIT_MAIL_RECORDS_CHANGED "mail_records_changed"
 #define URNET_SIDECAR_TEAM_AUDIT_MAIL_RECORDS_FAULT "mail_records_fault"
 #define URNET_SIDECAR_TEAM_AUDIT_MAIL_RECORDS_FIXED "mail_records_fixed"
+#define URNET_SIDECAR_TEAM_AUDIT_NAME_CASE_ANSWERED "name_case_answered"
+#define URNET_SIDECAR_TEAM_AUDIT_NAME_CASE_APPEALED "name_case_appealed"
+#define URNET_SIDECAR_TEAM_AUDIT_NAME_CLAIMED "name_claimed"
+#define URNET_SIDECAR_TEAM_AUDIT_NAME_CLAIM_OBJECTED "name_claim_objected"
+#define URNET_SIDECAR_TEAM_AUDIT_NAME_CLAIM_WITHDRAWN "name_claim_withdrawn"
+#define URNET_SIDECAR_TEAM_AUDIT_NAME_MOVED "name_moved"
 #define URNET_SIDECAR_TEAM_AUDIT_NETWORK_ALIAS_CHANGED "network_alias_changed"
 #define URNET_SIDECAR_TEAM_AUDIT_NETWORK_NAME_RETURNED "network_name_returned"
 #define URNET_SIDECAR_TEAM_AUDIT_NETWORK_RENAMED "network_renamed"
@@ -5687,6 +5756,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_AUDIT_PERSON_ADDED "person_added"
 #define URNET_SIDECAR_TEAM_AUDIT_PERSON_APPROVED "person_approved"
 #define URNET_SIDECAR_TEAM_AUDIT_PERSON_ASKED "person_asked"
+#define URNET_SIDECAR_TEAM_AUDIT_PERSON_DEADLINE_CLEARED "person_deadline_cleared"
 #define URNET_SIDECAR_TEAM_AUDIT_PERSON_INVITED "person_invited"
 #define URNET_SIDECAR_TEAM_AUDIT_PERSON_LEFT "person_left"
 #define URNET_SIDECAR_TEAM_AUDIT_PERSON_LET_BACK_IN "person_let_back_in"
@@ -5695,6 +5765,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_AUDIT_PERSON_SUSPENDED "person_suspended"
 #define URNET_SIDECAR_TEAM_AUDIT_PERSON_WITHDRAWN "person_withdrawn"
 #define URNET_SIDECAR_TEAM_AUDIT_PREAPPROVAL_ADDED "preapproval_added"
+#define URNET_SIDECAR_TEAM_AUDIT_PREAPPROVAL_REMOVED "preapproval_removed"
 #define URNET_SIDECAR_TEAM_AUDIT_PROJECT_NOT_RESTORED "project_not_restored"
 #define URNET_SIDECAR_TEAM_AUDIT_PROJECT_PARTLY_RESTORED "project_partly_restored"
 #define URNET_SIDECAR_TEAM_AUDIT_PROVIDER_ADDED "provider_added"
@@ -5712,6 +5783,8 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_TEAM_AUDIT_ROLES_CHANGED "roles_changed"
 #define URNET_SIDECAR_TEAM_AUDIT_ROLE_FOLLOW "role_follow"
 #define URNET_SIDECAR_TEAM_AUDIT_ROLE_LEAVE "role_leave"
+#define URNET_SIDECAR_TEAM_AUDIT_SEATS_ADDED "seats_added"
+#define URNET_SIDECAR_TEAM_AUDIT_SEATS_REMOVED "seats_removed"
 #define URNET_SIDECAR_TEAM_AUDIT_SIGN_IN_NOT_REQUIRED "sign_in_not_required"
 #define URNET_SIDECAR_TEAM_AUDIT_SIGN_IN_REPAIRED "sign_in_repaired"
 #define URNET_SIDECAR_TEAM_AUDIT_SIGN_IN_REQUIRED "sign_in_required"
@@ -6730,6 +6803,15 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_STRIPE_ITEM_PRO_MONTHLY "pro_monthly"
 #define URNET_STRIPE_ITEM_PRO_YEARLY "pro_yearly"
 #define URNET_STRIPE_REDIRECT_ON_COMPLETION_NEVER "never"
+#define URNET_STRIPE_SKIP_TRIAL_BUTTON_NONE ""
+#define URNET_STRIPE_SKIP_TRIAL_BUTTON_ROOM "room"
+#define URNET_STRIPE_SKIP_TRIAL_BUTTON_SHOWN "shown"
+#define URNET_STRIPE_TRIAL_ANSWER_STATUS_CLOSED "closed"
+#define URNET_STRIPE_TRIAL_ANSWER_STATUS_CONFIRM "confirm"
+#define URNET_STRIPE_TRIAL_ANSWER_STATUS_SUBSCRIBED "subscribed"
+#define URNET_STRIPE_TRIAL_QUESTION_REASON_ACCOUNT "account"
+#define URNET_STRIPE_TRIAL_QUESTION_REASON_CARD "card"
+#define URNET_STRIPE_TRIAL_QUESTION_REASON_NO_CARD "no_card"
 #define URNET_STRIPE_UI_MODE_EMBEDDED "embedded"
 #define URNET_STRIPE_UI_MODE_HOSTED "hosted"
 #define URNET_SUBPROTOCOL_RESERVED_LIMIT 1024
@@ -6796,6 +6878,14 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_TRANSPORT_TYPE_H3 "h3"
 #define URNET_TRANSPORT_TYPE_P2P "p2p"
 #define URNET_TRANSPORT_TYPE_UNKNOWN "unknown"
+#define URNET_TRIAL_QUESTION_PHASE_ANSWERING "answering"
+#define URNET_TRIAL_QUESTION_PHASE_ASKING "asking"
+#define URNET_TRIAL_QUESTION_PHASE_CHECKOUT "checkout"
+#define URNET_TRIAL_QUESTION_PHASE_CLOSED "closed"
+#define URNET_TRIAL_QUESTION_PHASE_CONFIRM "confirm"
+#define URNET_TRIAL_QUESTION_PHASE_NONE "none"
+#define URNET_TRIAL_QUESTION_PHASE_OTHER_PLAN "other_plan"
+#define URNET_TRIAL_QUESTION_PHASE_SUBSCRIBED "subscribed"
 #define URNET_TRIAL_REMINDER_ACTION_CANCEL "cancel"
 #define URNET_TRIAL_REMINDER_ACTION_NONE "none"
 #define URNET_TRIAL_REMINDER_ACTION_SCHEDULE "schedule"
@@ -6809,6 +6899,15 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_TRIAL_STATUS_MESSAGE_THEN_MONTHLY "trial_status_then_monthly"
 #define URNET_TRIAL_STATUS_MESSAGE_THEN_YEARLY "trial_status_then_yearly"
 #define URNET_TUNNEL_LOCAL_PREFIX_LENGTH_IPV6 64
+#define URNET_UNIQUE_IP_ROTATION_STATE_CHANGED "changed"
+#define URNET_UNIQUE_IP_ROTATION_STATE_CHANGING "changing"
+#define URNET_UNIQUE_IP_ROTATION_STATE_FAILED "failed"
+#define URNET_UNIQUE_IP_ROTATION_STATE_NO_SUPPLY "no_supply"
+#define URNET_UNIQUE_IP_ROTATION_STATE_RATE_LIMITED "rate_limited"
+#define URNET_UNIQUE_IP_ROTATION_STATE_READY "ready"
+#define URNET_UNIQUE_IP_ROTATION_STATE_UNAVAILABLE ""
+#define URNET_UNIQUE_IP_ROTATION_STATE_UNCONFIRMED "unconfirmed"
+#define URNET_UNIQUE_IP_ROTATION_STATE_WAITING "waiting"
 #define URNET_UPSELL_OFFER_DATA "data"
 #define URNET_UPSELL_OFFER_TRIAL "trial"
 #define URNET_UPSELL_OFFER_WELCOME "welcome"
@@ -7202,6 +7301,10 @@ typedef void (*urnet_onboarding_click_cb)(void* user_data, const char* result_js
 typedef void (*urnet_onboarding_feedback_token_cb)(void* user_data, const char* result_json, const char* err_param);
 /* OnboardingOfferIssueCallback */
 typedef void (*urnet_onboarding_offer_issue_cb)(void* user_data, const char* result_json, const char* err_param);
+/* OptimizeListener */
+typedef void (*urnet_optimize_cb)(void* user_data, const char* snapshot_json);
+/* OptimizeStatusChangeListener */
+typedef void (*urnet_optimize_status_change_cb)(void* user_data, const char* status_json);
 /* PacketStatsChangeListener */
 typedef void (*urnet_packet_stats_change_cb)(void* user_data, const char* packet_stats_json);
 /* ParseByJwtCallback */
@@ -7812,6 +7915,8 @@ typedef void (*urnet_sidecar_waiting_view_cb)(void* user_data);
 typedef int64_t (*urnet_sidecar_windows_passkey_chooser_cb)(void* user_data, const char* rp_id, const char* accounts_json);
 /* SidecarWindowsPasskeysListener */
 typedef void (*urnet_sidecar_windows_passkeys_cb)(void* user_data);
+/* SignInMethodsListener */
+typedef void (*urnet_sign_in_methods_cb)(void* user_data, const char* snapshot_json);
 /* SnClaimCallback */
 typedef void (*urnet_sn_claim_confirmed_cb)(void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao);
 typedef void (*urnet_sn_claim_done_cb)(void* user_data);
@@ -7901,6 +8006,8 @@ typedef void (*urnet_stripe_payment_intent_cb)(void* user_data, const char* resu
 typedef void (*urnet_stripe_payment_sheet_cb)(void* user_data, const char* result_json, const char* err_param);
 /* StripePricesCallback */
 typedef void (*urnet_stripe_prices_cb)(void* user_data, const char* result_json, const char* err_param);
+/* StripeTrialAnswerCallback */
+typedef void (*urnet_stripe_trial_answer_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SubprotocolListener */
 typedef void (*urnet_subprotocol_cb)(void* user_data, int64_t subprotocol_id, const char* source_client_id, const uint8_t* message_bytes, int32_t message_bytes_len);
 /* SubprotocolsQueryCallback */
@@ -7939,8 +8046,12 @@ typedef void (*urnet_transport_delay_change_cb)(void* user_data, const char* del
 typedef void (*urnet_transport_settings_change_cb)(void* user_data, const char* transport_settings_json);
 /* TransportStatusChangeListener */
 typedef void (*urnet_transport_status_change_cb)(void* user_data, const char* transport_status_json);
+/* TrialQuestionListener */
+typedef void (*urnet_trial_question_cb)(void* user_data);
 /* TunnelChangeListener */
 typedef void (*urnet_tunnel_change_cb)(void* user_data, bool tunnel_started);
+/* UniqueIpRotationStateChangeListener */
+typedef void (*urnet_unique_ip_rotation_state_change_cb)(void* user_data, const char* unique_ip_rotation_state);
 /* UnlinkReferralNetworkCallback */
 typedef void (*urnet_unlink_referral_network_cb)(void* user_data, const char* result_json, const char* err_param);
 /* UnpaidByteCountListener */
@@ -8033,12 +8144,14 @@ char* urnet_advanced_settings_view_controller_get_snapshot(uint64_t self);
 void urnet_advanced_settings_view_controller_reload_carriers(uint64_t self);
 void urnet_advanced_settings_view_controller_remove_provider(uint64_t self, const char* client_id);
 void urnet_advanced_settings_view_controller_remove_slow_providers(uint64_t self);
+void urnet_advanced_settings_view_controller_request_new_address(uint64_t self);
 void urnet_advanced_settings_view_controller_reset_to_defaults(uint64_t self);
 void urnet_advanced_settings_view_controller_set_carrier(uint64_t self, const char* carrier_id, const char* carrier_name);
 void urnet_advanced_settings_view_controller_set_carriers_wanted(uint64_t self, bool wanted);
 void urnet_advanced_settings_view_controller_set_fixed_ip_backup(uint64_t self, const char* location_json);
 void urnet_advanced_settings_view_controller_set_max_providers(uint64_t self, int64_t max_providers);
 void urnet_advanced_settings_view_controller_set_min_providers(uint64_t self, int64_t min_providers);
+void urnet_advanced_settings_view_controller_set_post_quantum_encryption(uint64_t self, bool post_quantum_encryption);
 void urnet_advanced_settings_view_controller_set_residential_only(uint64_t self, bool residential_only);
 void urnet_advanced_settings_view_controller_set_unique_ip(uint64_t self, bool unique_ip);
 void urnet_advanced_settings_view_controller_start(uint64_t self);
@@ -8175,6 +8288,7 @@ void urnet_api_onboarding_offer_issue(uint64_t self, const char* args_json, urne
 uint64_t urnet_api_open_account_deletion_view_controller(uint64_t self);
 uint64_t urnet_api_open_account_points_view_controller(uint64_t self);
 uint64_t urnet_api_open_account_preferences_view_controller(uint64_t self);
+uint64_t urnet_api_open_advanced_settings_view_controller(uint64_t self, uint64_t local_state);
 uint64_t urnet_api_open_blocked_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
 uint64_t urnet_api_open_crash_report_view_controller(uint64_t self, uint64_t store);
@@ -8262,6 +8376,7 @@ void urnet_api_start_jwt_refresh(uint64_t self);
 void urnet_api_stripe_create_customer_portal(uint64_t self, const char* args_json, urnet_stripe_create_customer_portal_cb callback_result, void* callback_user_data);
 void urnet_api_stripe_payment_sheet(uint64_t self, const char* args_json, urnet_stripe_payment_sheet_cb callback_result, void* callback_user_data);
 void urnet_api_stripe_prices(uint64_t self, const char* storefront_country, urnet_stripe_prices_cb callback_result, void* callback_user_data);
+void urnet_api_stripe_trial_answer(uint64_t self, const char* args_json, urnet_stripe_trial_answer_cb callback_result, void* callback_user_data);
 void urnet_api_subscription_balance(uint64_t self, urnet_subscription_balance_cb callback_result, void* callback_user_data);
 void urnet_api_subscription_balance_for_storefront(uint64_t self, const char* storefront_country, urnet_subscription_balance_cb callback_result, void* callback_user_data);
 void urnet_api_subscription_create_payment_id(uint64_t self, const char* create_payment_id_json, urnet_subscription_create_payment_id_cb callback_result, void* callback_user_data);
@@ -8610,6 +8725,11 @@ void urnet_contract_view_controller_set_window_duration_seconds(uint64_t self, i
 void urnet_contract_view_controller_start(uint64_t self);
 void urnet_contract_view_controller_stop(uint64_t self);
 
+/* ----- CrashReportStore ----- */
+
+int64_t urnet_crash_report_store_add_native_crash(uint64_t self, int64_t time_millis, int64_t signal);
+int64_t urnet_crash_report_store_take_crash_files(uint64_t self, const char* log_dir, const char* facts_json);
+
 /* ----- CrashReportViewController ----- */
 
 uint64_t urnet_crash_report_view_controller_add_crash_report_listener(uint64_t self, urnet_crash_report_cb listener_crash_report_changed, void* listener_user_data);
@@ -8681,6 +8801,7 @@ uint64_t urnet_device_add_ingress_contract_stats_change_listener(uint64_t self, 
 uint64_t urnet_device_add_jwt_refresh_listener(uint64_t self, urnet_jwt_refresh_cb listener_jwt_refreshed, void* listener_user_data);
 uint64_t urnet_device_add_network_peers_change_listener(uint64_t self, urnet_network_peers_change_cb listener_network_peers_changed, void* listener_user_data);
 uint64_t urnet_device_add_offline_change_listener(uint64_t self, urnet_offline_change_cb listener_offline_changed, void* listener_user_data);
+uint64_t urnet_device_add_optimize_status_change_listener(uint64_t self, urnet_optimize_status_change_cb listener_optimize_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_packet_stats_change_listener(uint64_t self, urnet_packet_stats_change_cb listener_packet_stats_changed, void* listener_user_data);
 uint64_t urnet_device_add_performance_profile_change_listener(uint64_t self, urnet_performance_profile_change_cb listener_performance_profile_changed, void* listener_user_data);
 uint64_t urnet_device_add_post_quantum_unavailable_change_listener(uint64_t self, urnet_post_quantum_unavailable_change_cb listener_post_quantum_unavailable_changed, void* listener_user_data);
@@ -8704,6 +8825,7 @@ uint64_t urnet_device_add_transport_delay_change_listener(uint64_t self, urnet_t
 uint64_t urnet_device_add_transport_settings_change_listener(uint64_t self, urnet_transport_settings_change_cb listener_transport_settings_changed, void* listener_user_data);
 uint64_t urnet_device_add_transport_status_change_listener(uint64_t self, urnet_transport_status_change_cb listener_transport_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_tunnel_change_listener(uint64_t self, urnet_tunnel_change_cb listener_tunnel_changed, void* listener_user_data);
+uint64_t urnet_device_add_unique_ip_rotation_state_change_listener(uint64_t self, urnet_unique_ip_rotation_state_change_cb listener_unique_ip_rotation_state_changed, void* listener_user_data);
 uint64_t urnet_device_add_vpn_interface_while_offline_change_listener(uint64_t self, urnet_vpn_interface_while_offline_change_cb listener_vpn_interface_while_offline_changed, void* listener_user_data);
 uint64_t urnet_device_add_window_status_change_listener(uint64_t self, urnet_window_status_change_cb listener_window_status_changed, void* listener_user_data);
 void urnet_device_allow_hotspot_proxy_device(uint64_t self, const char* device_id);
@@ -8716,6 +8838,7 @@ bool urnet_device_get_allow_foreground(uint64_t self);
 bool urnet_device_get_always_use_extenders(uint64_t self);
 uint64_t urnet_device_get_api(uint64_t self);
 char* urnet_device_get_auth_logout_cause(uint64_t self);
+bool urnet_device_get_automatic_optimize(uint64_t self);
 char* urnet_device_get_block_action_overrides(uint64_t self);
 char* urnet_device_get_block_actions(uint64_t self);
 char* urnet_device_get_block_stats(uint64_t self);
@@ -8756,6 +8879,7 @@ bool urnet_device_get_measurements_enabled(uint64_t self);
 char* urnet_device_get_network_peers(uint64_t self);
 uint64_t urnet_device_get_network_space(uint64_t self);
 bool urnet_device_get_offline(uint64_t self);
+char* urnet_device_get_optimize_status(uint64_t self);
 char* urnet_device_get_packet_stats(uint64_t self);
 char* urnet_device_get_performance_profile(uint64_t self);
 char* urnet_device_get_post_quantum_unavailable(uint64_t self);
@@ -8786,11 +8910,13 @@ char* urnet_device_get_transport_delay(uint64_t self);
 char* urnet_device_get_transport_settings(uint64_t self);
 char* urnet_device_get_transport_status(uint64_t self);
 bool urnet_device_get_tunnel_started(uint64_t self);
+char* urnet_device_get_unique_ip_rotation_state(uint64_t self);
 bool urnet_device_get_vpn_interface_while_offline(uint64_t self);
 char* urnet_device_get_window_status(uint64_t self);
 void urnet_device_init_provide_secret_keys(uint64_t self);
 void urnet_device_load_provide_secret_keys(uint64_t self, const char* provide_secret_key_list_json);
 uint64_t urnet_device_open_socket(uint64_t self, const char* network, const char* address, int64_t timeout_millis, const char* tls_options_json, char** out_error);
+void urnet_device_optimize(uint64_t self);
 void urnet_device_reconnect(uint64_t self, const char* location_json);
 bool urnet_device_refresh_token(uint64_t self, int64_t attempt, char** out_error);
 void urnet_device_regenerate_hotspot_proxy_credentials(uint64_t self);
@@ -8803,6 +8929,7 @@ bool urnet_device_retry_client_limit_after_change(uint64_t self);
 bool urnet_device_rotate_unique_ip(uint64_t self);
 void urnet_device_set_allow_foreground(uint64_t self, bool allow_foreground);
 void urnet_device_set_always_use_extenders(uint64_t self, bool always_use_extenders);
+void urnet_device_set_automatic_optimize(uint64_t self, bool automatic_optimize);
 void urnet_device_set_block_action_overrides(uint64_t self, const char* overrides_json);
 void urnet_device_set_blocker_enabled(uint64_t self, bool blocker_enabled);
 void urnet_device_set_can_prompt_intro_funnel(uint64_t self, bool can_prompt);
@@ -8873,6 +9000,7 @@ void urnet_device_local_close_provider_status_view_controller(uint64_t self, uin
 void urnet_device_local_close_proxy_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_referral_code_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_rpc_server(uint64_t self);
+void urnet_device_local_close_trial_question_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_view_controller(uint64_t self, urnet_view_controller_close_cb vc_close, urnet_view_controller_start_cb vc_start, urnet_view_controller_stop_cb vc_stop, void* vc_user_data);
 void urnet_device_local_connect_sn_wallet(uint64_t self, const char* coldkey_ss58, const char* signature, const char* message, urnet_sn_connect_wallet_cb callback_result, void* callback_user_data);
 void urnet_device_local_disable_subprotocol(uint64_t self, int64_t subprotocol_id);
@@ -8905,6 +9033,7 @@ char* urnet_device_local_get_sn_wallet(uint64_t self);
 bool urnet_device_local_get_tunnel_dns_claimed(uint64_t self);
 bool urnet_device_local_get_tunnel_dns_interceptor_active(uint64_t self);
 uint64_t urnet_device_local_load(uint64_t self, char** out_error);
+bool urnet_device_local_load_performance_profile(uint64_t self, char** out_error);
 char* urnet_device_local_memory_used(uint64_t self);
 int64_t urnet_device_local_migrate_exit(uint64_t self, const char* client_id);
 void urnet_device_local_network_changed(uint64_t self);
@@ -8931,6 +9060,7 @@ uint64_t urnet_device_local_open_file_editor_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_locations_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_network_user_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_optimize_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_peer_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_plan_change_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_points_leaderboard_view_controller(uint64_t self);
@@ -8948,6 +9078,7 @@ uint64_t urnet_device_local_open_sn_top_standing_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_split_rules_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_split_tunnel_enforcement(uint64_t self);
 uint64_t urnet_device_local_open_subscription_balance_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_trial_question_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_wallet_view_controller(uint64_t self);
 int64_t urnet_device_local_probe_all_exits(uint64_t self);
 bool urnet_device_local_probe_suite_running(uint64_t self);
@@ -9069,6 +9200,7 @@ void urnet_device_remote_close_provider_locations_view_controller(uint64_t self,
 void urnet_device_remote_close_provider_status_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_proxy_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_referral_code_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_remote_close_trial_question_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_view_controller(uint64_t self, urnet_view_controller_close_cb vc_close, urnet_view_controller_start_cb vc_start, urnet_view_controller_stop_cb vc_stop, void* vc_user_data);
 void urnet_device_remote_connect_sn_wallet(uint64_t self, const char* coldkey_ss58, const char* signature, const char* message, urnet_sn_connect_wallet_cb callback_result, void* callback_user_data);
 bool urnet_device_remote_drop_exit(uint64_t self, const char* exit_client_id);
@@ -9108,6 +9240,7 @@ uint64_t urnet_device_remote_open_file_editor_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_locations_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_network_user_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_optimize_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_peer_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_plan_change_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_points_leaderboard_view_controller(uint64_t self);
@@ -9125,6 +9258,7 @@ uint64_t urnet_device_remote_open_sn_top_standing_view_controller(uint64_t self)
 uint64_t urnet_device_remote_open_split_rules_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_split_tunnel_enforcement(uint64_t self);
 uint64_t urnet_device_remote_open_subscription_balance_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_trial_question_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_wallet_view_controller(uint64_t self);
 int64_t urnet_device_remote_probe_all_exits(uint64_t self);
 bool urnet_device_remote_probe_suite_running(uint64_t self);
@@ -9377,6 +9511,7 @@ int64_t urnet_local_state_get_min_providers(uint64_t self);
 int64_t urnet_local_state_get_min_providers_lower_bound(uint64_t self);
 int64_t urnet_local_state_get_min_providers_upper_bound(uint64_t self);
 char* urnet_local_state_get_performance_profile(uint64_t self);
+bool urnet_local_state_get_post_quantum_encryption(uint64_t self);
 char* urnet_local_state_get_provide_control_mode(uint64_t self);
 bool urnet_local_state_get_provide_extender(uint64_t self);
 bool urnet_local_state_get_provide_extender_port_mapping(uint64_t self);
@@ -9409,6 +9544,7 @@ uint64_t urnet_local_state_read_device_local_key_material(uint64_t self, char** 
 bool urnet_local_state_remove_excluded_exit_location(uint64_t self, const char* location_json, char** out_error);
 bool urnet_local_state_remove_favorite_location(uint64_t self, const char* location_json, char** out_error);
 bool urnet_local_state_reset_advanced_to_defaults(uint64_t self, char** out_error);
+char* urnet_local_state_save_connect_options_performance_profile(uint64_t self, const char* window_type, bool fixed_ip, bool allow_direct, char** out_error);
 char* urnet_local_state_select_client_jwt_for_instance(uint64_t self, const char* by_client_jwt, const char* instance_id, char** out_error);
 bool urnet_local_state_set_allow_foreground(uint64_t self, bool allow_foreground, char** out_error);
 bool urnet_local_state_set_always_use_extenders(uint64_t self, bool always_use_extenders, char** out_error);
@@ -9438,6 +9574,7 @@ bool urnet_local_state_set_max_providers(uint64_t self, int64_t max_providers, c
 bool urnet_local_state_set_measurements_enabled(uint64_t self, bool measurements_enabled, char** out_error);
 bool urnet_local_state_set_min_providers(uint64_t self, int64_t min_providers, char** out_error);
 bool urnet_local_state_set_performance_profile(uint64_t self, const char* profile_json, char** out_error);
+bool urnet_local_state_set_post_quantum_encryption(uint64_t self, bool post_quantum_encryption, char** out_error);
 bool urnet_local_state_set_provide_control_mode(uint64_t self, const char* mode, char** out_error);
 bool urnet_local_state_set_provide_extender(uint64_t self, bool provide_extender, char** out_error);
 bool urnet_local_state_set_provide_extender_port_mapping(uint64_t self, bool port_mapping, char** out_error);
@@ -9627,6 +9764,7 @@ char* urnet_network_space_import_extender_seed(uint64_t self, const char* text);
 char* urnet_network_space_import_extender_seed_data(uint64_t self, const uint8_t* data, int32_t data_len);
 char* urnet_network_space_import_extender_seed_file(uint64_t self, const char* path);
 char* urnet_network_space_keep_account_sign_in(uint64_t self, const char* by_jwt);
+uint64_t urnet_network_space_open_sign_in_methods_view_controller(uint64_t self, const char* build_methods_json);
 char* urnet_network_space_reset_extenders(uint64_t self);
 uint64_t urnet_network_space_reset_local_state_if_current(uint64_t self, uint64_t snapshot, char** out_error);
 void urnet_network_space_restore_api_authorization(uint64_t self);
@@ -9670,6 +9808,15 @@ char* urnet_network_user_view_controller_get_network_user(uint64_t self);
 void urnet_network_user_view_controller_start(uint64_t self);
 void urnet_network_user_view_controller_stop(uint64_t self);
 void urnet_network_user_view_controller_update_network_user(uint64_t self, const char* network_name);
+
+/* ----- OptimizeViewController ----- */
+
+uint64_t urnet_optimize_view_controller_add_listener(uint64_t self, urnet_optimize_cb listener_optimize_changed, void* listener_user_data);
+void urnet_optimize_view_controller_close(uint64_t self);
+char* urnet_optimize_view_controller_get_snapshot(uint64_t self);
+void urnet_optimize_view_controller_optimize(uint64_t self);
+void urnet_optimize_view_controller_start(uint64_t self);
+void urnet_optimize_view_controller_stop(uint64_t self);
 
 /* ----- PacketBatch ----- */
 
@@ -14081,6 +14228,14 @@ char* urnet_sidecar_windows_passkeys_changes(uint64_t self, const char* held_jso
 uint64_t urnet_sidecar_windows_passkeys_create(uint64_t self, uint64_t request, const char* operation);
 uint64_t urnet_sidecar_windows_passkeys_sign_in(uint64_t self, uint64_t request, const char* operation, urnet_sidecar_windows_passkey_chooser_cb chooser_choose_account, void* chooser_user_data);
 
+/* ----- SignInMethodsViewController ----- */
+
+uint64_t urnet_sign_in_methods_view_controller_add_sign_in_methods_listener(uint64_t self, urnet_sign_in_methods_cb listener_sign_in_methods_changed, void* listener_user_data);
+void urnet_sign_in_methods_view_controller_close(uint64_t self);
+char* urnet_sign_in_methods_view_controller_get_snapshot(uint64_t self);
+void urnet_sign_in_methods_view_controller_start(uint64_t self);
+void urnet_sign_in_methods_view_controller_stop(uint64_t self);
+
 /* ----- SnFleetClaim ----- */
 
 void urnet_sn_fleet_claim_advance(uint64_t self, urnet_sn_fleet_claim_cb callback_result, void* callback_user_data);
@@ -14276,6 +14431,18 @@ void urnet_team_repair_view_controller_refresh(uint64_t self);
 void urnet_team_repair_view_controller_set_new_secret(uint64_t self, int64_t id, const char* client_secret);
 void urnet_team_repair_view_controller_start(uint64_t self);
 void urnet_team_repair_view_controller_stop(uint64_t self);
+
+/* ----- TrialQuestionViewController ----- */
+
+uint64_t urnet_trial_question_view_controller_add_trial_question_listener(uint64_t self, urnet_trial_question_cb listener_trial_question_changed, void* listener_user_data);
+void urnet_trial_question_view_controller_close(uint64_t self);
+char* urnet_trial_question_view_controller_get_state(uint64_t self);
+void urnet_trial_question_view_controller_not_now(uint64_t self);
+bool urnet_trial_question_view_controller_open(uint64_t self, const char* report_json);
+void urnet_trial_question_view_controller_start(uint64_t self);
+void urnet_trial_question_view_controller_stop(uint64_t self);
+void urnet_trial_question_view_controller_subscribe(uint64_t self);
+void urnet_trial_question_view_controller_take_other_way(uint64_t self);
 
 /* ----- Tunnel ----- */
 
@@ -14646,6 +14813,7 @@ uint64_t urnet_new_subscription_pro_tracker(void);
 uint64_t urnet_new_subscription_state_tracker(uint64_t api, bool crypto_pay_supported);
 int64_t urnet_new_time_unix_milli(int64_t unix_milli);
 char* urnet_new_transfer_path(const char* source_id, const char* destination_id, const char* stream_id);
+uint64_t urnet_new_trial_question_view_controller(uint64_t api);
 uint64_t urnet_new_tunnel(void);
 uint64_t urnet_new_tunnel_start_backoff(const char* settings_json);
 uint64_t urnet_new_tunnel_start_backoff_with_defaults(void);
@@ -14793,6 +14961,9 @@ bool urnet_split_tunnel_app_outside(const char* plan_json, const char* app_id);
 bool urnet_split_tunnel_app_resolves_natively(const char* plan_json, const char* app_id);
 char* urnet_split_tunnel_default_bypass_apps(const char* app_id_kind);
 char* urnet_store_paywall_for(bool billing_unavailable, bool product_unavailable, const char* billing_country);
+char* urnet_stripe_skip_trial_button(const char* prices_json, const char* plan, bool pay_by_card);
+char* urnet_stripe_trial_note_key(const char* prices_json);
+char* urnet_stripe_trial_refusal_key(const char* report_json);
 int64_t urnet_stripe_yearly_trial_days(const char* prices_json);
 char* urnet_subscription_state_for(const char* balance_json, const char* details_json, bool crypto_pay_supported, int64_t now_millis);
 char* urnet_suggest_emoji_tag(int64_t count);
@@ -15064,6 +15235,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   MaxProvidersUpperBound: number
  *   ResidentialOnly: boolean
  *   UniqueIp: boolean
+ *   NewAddressEnabled: boolean
+ *   NewAddressNote: string
  *   Chips: AdvancedSummaryItemList | null
  *   CarrierId: string
  *   CarrierName: string
@@ -15076,6 +15249,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   FixedIpBackupAvailable: boolean
  *   FixedIpBackupEnabled: boolean
  *   FixedIpBackupReason: string
+ *   PostQuantumEncryption: boolean
+ *   PostQuantumEncryptionAvailable: boolean
  *   ExitFilterStatus: string
  *   SpeedConnected: boolean
  *   SpeedRunning: boolean
@@ -15093,6 +15268,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   LatencyMillis: number
  *   HasSpeed: boolean
  *   SpeedMbps: number
+ *   SpeedAtLeast: boolean
  *   Slow: boolean
  *   Legacy: boolean
  *   Removable: boolean
@@ -16128,6 +16304,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = CountryMultiplier | null[]
  */
 
+/* CrashReportFacts (json):
+ *   AppVersion: string
+ *   AppBuild: string
+ *   OsVersion: string
+ *   DeviceType: string
+ */
+
 /* CrashReportSnapshot (json):
  *   ShowPrompt: boolean
  *   ReportCount: number
@@ -16813,6 +16996,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   TestLatencyMillis: number
  *   TestJitterMillis: number
  *   TestSpeedBytesPerSecond: number
+ *   TestSpeedAtLeast: boolean
  *   TestState: string
  *   TestStartedMillis: number
  *   TestLatencyProgress: number
@@ -18511,6 +18695,29 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = OpenVpnProfile | null[]
  */
 
+/* OptimizeSnapshot (json):
+ *   Version: number
+ *   Shown: boolean
+ *   State: string
+ *   CanTap: boolean
+ *   Progress: number
+ *   Automatic: boolean
+ *   Result: string
+ *   RemovedCount: number
+ *   TextKey: string
+ */
+
+/* OptimizeStatus (json):
+ *   Supported: boolean
+ *   State: string
+ *   CanTap: boolean
+ *   Progress: number
+ *   Automatic: boolean
+ *   Result: string
+ *   RemovedCount: number
+ *   TestRunId: number
+ */
+
 /* OtherPlanNotice (json):
  *   Id: string
  *   Store: string
@@ -18940,6 +19147,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   LatencyMillis: number
  *   HasSpeed: boolean
  *   SpeedBytesPerSecond: number
+ *   SpeedAtLeast: boolean
  *   Slow: boolean
  *   LatencyProgress: number
  *   SpeedProgress: number
@@ -30039,6 +30247,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   holder_this: boolean
  *   away_since_millis: number
  *   holder_removed: boolean
+ *   holder_locked: boolean
  *   rows: SidecarStorageCopyRowList | null
  *   copy_count: number
  *   take_over_question: SidecarStorageTakeOverQuestion | null
@@ -30086,6 +30295,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   needs_sign_in: boolean
  *   sign_in_page_id: string
  *   ends_at_millis: number
+ *   also_move_out: boolean
  *   error_id: string
  *   error_text: string
  */
@@ -30270,6 +30480,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   joins_admins: boolean
  *   blocked_id: string
  *   heard_at_millis: number
+ *   ends_at_millis: number
  */
 
 /* SidecarStorageMovePlaceList (json):
@@ -33765,8 +33976,23 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   current_network_name: string
  */
 
+/* SignInMethodRow (json):
+ *   Method: string
+ *   Off: boolean
+ */
+
+/* SignInMethodRowList (json):
+ *   = SignInMethodRow | null[]
+ */
+
 /* SignInMethodsResult (json):
  *   methods: StringList | null
+ *   off?: StringList | null
+ */
+
+/* SignInMethodsSnapshot (json):
+ *   Version: number
+ *   Rows: SignInMethodRowList | null
  */
 
 /* SignUpResumeSettings (json):
@@ -34707,6 +34933,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ui_mode?: string
  *   redirect_on_completion?: string
  *   storefront_country?: string
+ *   skip_trial?: boolean
  */
 
 /* StripeCreateCheckoutSessionError (json):
@@ -34766,6 +34993,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   plan: string
  *   storefront_country?: string
  *   stripe_version?: string
+ *   skip_trial?: boolean
  */
 
 /* StripePaymentSheetResult (json):
@@ -34796,9 +35024,32 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   monthly_usd: number
  *   publishable_key: string
  *   yearly_trial_days: number
+ *   yearly_trial_used: boolean
+ *   yearly_skip_trial: boolean
  *   onboarding_coupon_id?: string
  *   offer_eligible: boolean
  *   error?: OnboardingError | null
+ */
+
+/* StripeTrialAnswerArgs (json):
+ *   subscription_id: string
+ *   subscribe: boolean
+ *   amount_due?: SubscriptionPrice | null
+ */
+
+/* StripeTrialAnswerResult (json):
+ *   status?: string
+ *   confirm_url?: string
+ *   error?: OnboardingError | null
+ */
+
+/* StripeTrialQuestion (json):
+ *   subscription_id: string
+ *   reason: string
+ *   plan: string
+ *   amount_due: SubscriptionPrice | null
+ *   renew_price: SubscriptionPrice | null
+ *   answer_before: string
  */
 
 /* SubprotocolStats (json):
@@ -35096,6 +35347,18 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   auto_constraint: string
  */
 
+/* TrialQuestionState (json):
+ *   phase: string
+ *   title_key: string
+ *   text_key: string
+ *   terms_key: string
+ *   amount_due: SubscriptionPrice | null
+ *   renew_price: SubscriptionPrice | null
+ *   other_way_key: string
+ *   confirm_url: string
+ *   skip_trial: boolean
+ */
+
 /* TrialReminder (json):
  *   Id: string
  *   FireTimeMillis: number
@@ -35268,6 +35531,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   status: string
  *   expiry_time?: string (rfc3339) | null
  *   error?: OnboardingError | null
+ *   trial_question?: StripeTrialQuestion | null
  *   invoice_id?: string
  *   held?: boolean
  */
@@ -35410,6 +35674,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   LimitedWindowSize: number
  *   StallReason: string
  *   Failed: boolean
+ *   Filled: boolean
+ *   FormGeneration: number
  *   DeviceClockWrong: boolean
  *   DeviceClockSkewMillis: number
  */
