@@ -540,7 +540,13 @@ func (self *SidecarAssistantsViewController) renew(key string) {
 
 // The page as it is now, never nil.
 func (self *SidecarAssistantsViewController) GetSnapshot() *SidecarAssistantsSnapshot {
-	state, version, _ := self.since(0)
+	return self.GetSnapshotSince(0)
+}
+
+// The page as it is now, never nil. Its rows come whole whatever version the app holds, and each row's own Version says
+// which changed.
+func (self *SidecarAssistantsViewController) GetSnapshotSince(heldVersion int64) *SidecarAssistantsSnapshot {
+	state, version, _ := self.since(heldVersion)
 	here := state.reading.here
 	busy := state.actId != "" || state.read.hidden != ""
 	here.CanTurnOn, here.CanTurnOff, here.CanConnect = here.CanTurnOn && !busy, here.CanTurnOff && !busy, here.CanConnect && !busy

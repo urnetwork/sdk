@@ -124,7 +124,7 @@ func sidecarTakeoutRefusalOf(err error) error {
 	if refused.Problem == sidecar.TakeoutProblemWord {
 		return errSidecarTakeoutAsksWord
 	}
-	return &sidecarTakeoutRefusal{id: sidecarTakeoutErrorOfProblem(refused.Problem)}
+	return &sidecarTakeoutRefusal{id: sidecarTakeoutErrorOfProblem(refused.Problem), cause: err}
 }
 
 func (self *sidecarTakeoutCoreSource) measure(ctx context.Context) error {

@@ -32,6 +32,23 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		return nil, sidecar.ErrRemoteHarnessUnavailable
 	}}
 	keeping := map[string]func(err error) error{
+		"sidecarAppUnlockRefusalOf":     sidecarAppUnlockRefusalOf,
+		"sidecarCalendarOfferErrorOf":   sidecarCalendarOfferErrorOf,
+		"sidecarComputeErrorOf":         sidecarComputeErrorOf,
+		"sidecarDirectLinksReadError":   sidecarDirectLinksReadError,
+		"sidecarLettingInErrOf":         sidecarLettingInErrOf,
+		"sidecarProgramRunError":        func(err error) error { return sidecarProgramRunError(err, false) },
+		"sidecarRecordEraseRemoteError": sidecarRecordEraseRemoteError,
+		"sidecarRepositoryFoldersActError": func(err error) error {
+			return sidecarRepositoryFoldersActError(err, false)
+		},
+		"sidecarSessionEndedErr":             func(err error) error { return sidecarSessionEndedErr(nil, err) },
+		"sidecarTakeoutReadErrorOf":          sidecarTakeoutReadErrorOf,
+		"sidecarTakeoutRefusalOf":            sidecarTakeoutRefusalOf,
+		"sidecarTeamAgentActError":           func(err error) error { return sidecarTeamAgentActError(err, true) },
+		"sidecarTeamGroupsError":             sidecarTeamGroupsError,
+		"sidecarTeamGroupsSignError":         sidecarTeamGroupsSignError,
+		"sidecarTeamRemoteMemberErr":         sidecarTeamRemoteMemberErr,
 		"sidecarAgentInstructionsCoreError":  sidecarAgentInstructionsCoreError,
 		"sidecarAgentInstructionsWriteError": func(err error) error { return sidecarAgentInstructionsWriteError(err, true) },
 		"sidecarAgentSettingsReadError":      sidecarAgentSettingsReadError,
@@ -101,6 +118,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarTeamRoleError":                sidecarTeamRoleError,
 		"sidecarTeamRolesOnError":             sidecarTeamRolesOnError,
 		"sidecarTeamRulesError":               sidecarTeamRulesError,
+		"sidecarTeamKeyUnlockErr":             sidecarTeamKeyUnlockErr,
 		"sidecarTeamRulesSaveError":           sidecarTeamRulesSaveError,
 		"sidecarTeamSignError":                sidecarTeamSignError,
 		"sidecarThreadLocalError":             func(err error) error { return sidecarThreadLocalError(core, err) },
@@ -132,6 +150,9 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarComputeTierRefusal":    "nil for any error but the two refusals of a tier, and what asked goes on with its own",
 		"linuxServiceRootError":        "the system's installer failed, and no store of the person's",
 		"sidecarAppUnlockErrOf":        "the system's own prompt failed, and no store of the person's",
+		"sidecarComputeRoomRefusal":    "nil for any error but the two refusals of a start's room, and what asked goes on with its own",
+		"sidecarSshRefusal":            "a refused review says no more than that it was refused, and nothing of a paired host's is passed on",
+		"sidecarTeamRemoteApprovalErr": "given the refusal it is, not an error that came: the words beside it are the daemon's own",
 	}
 
 	fileSet, files := testSidecarSources(t)

@@ -1176,15 +1176,37 @@ var (
 		// each device proves its own outside mail (owner decision 1214), but for ur.io's page and the network extension
 		"sidecar_smtp_prover.go":      {sidecarImportModulePath + "/smtpproof", sidecarImportModulePath + "/zk/vole"},
 		"sidecar_smtp_prover_test.go": {sidecarImportModulePath + "/zk/vole"},
+		// a Sidecar that an app holds gets the tools that change documents, which stand on the standard library alone
+		"sidecar.go": {sidecarImportModulePath + "/filedoc"},
+		// an app keeps the places that its system's AutoFill fills from
+		"sidecar_app_host_fill.go":      {sidecarImportModulePath + "/fill"},
+		"sidecar_app_host_fill_test.go": {sidecarImportModulePath + "/fill"},
+		// a desktop app serves the browsers of its computer itself, as there may be no ur beside it
+		"sidecar_browsers_app.go": {sidecarImportModulePath + "/nativehost"},
+		"sidecar_native_host.go":  {sidecarImportModulePath + "/nativehost"},
+		// a phone whose store lets it downloads the Go compiler, and takes the one version the core builds with
+		"sidecar_go_app_download.go":      {sidecarImportModulePath + "/goapp"},
+		"sidecar_go_app_download_test.go": {sidecarImportModulePath + "/goapp"},
 	}
 	// The view controllers of tuning (sidecar DESIGN-COMPUTE.md section 55), beside the role's: its runs, and the comparison
 	// that says which of two models did better.
 	sidecarImportTuningPrefixes = []string{"sidecar_tuning_", "sidecar_model_tuning_"}
 	sidecarImportTuningAllowed  = []string{sidecarImportModulePath + "/tuning", sidecarImportModulePath + "/bench/paired"}
-	// Files outside of the root package, by path: a desktop app runs the services of ur in its own process, so its library
+	// Files that are not of the role, by path: a desktop app runs the services of ur in its own process, so its library
 	// links ur's command.
 	sidecarImportOtherFileAllowed = map[string][]string{
 		"cgo/in_app_daemon.go": {sidecarImportModulePath + "/cli"},
+		// the file editor, which every app's Sidecar shows, reads and changes documents with a package that knows nothing
+		// of the core's stores or agents
+		"file_document_actions.go":   {sidecarImportModulePath + "/filedoc"},
+		"file_document_elsewhere.go": {sidecarImportModulePath + "/filedoc"},
+		"file_document_held.go":      {sidecarImportModulePath + "/filedoc"},
+		"file_document_shown.go":     {sidecarImportModulePath + "/filedoc"},
+		"file_document_test.go":      {sidecarImportModulePath + "/filedoc"},
+		// Apple's AutoFill extension reads the sealed copy of the logins, and links nothing else of the core
+		"fillkit/controller.go":      {sidecarImportModulePath + "/fill"},
+		"fillkit/controller_test.go": {sidecarImportModulePath + "/fill"},
+		"fillkit/request.go":         {sidecarImportModulePath + "/fill"},
 	}
 	sidecarImportDeviceAllowed = []string{
 		sidecarImportModulePath,

@@ -104,16 +104,35 @@ func TestMobileDeviceBindingTagCoversAllTargets(t *testing.T) {
 	makefileBytes, err := os.ReadFile("../../Makefile")
 	testingBuildNoError(t, err)
 	calls := strings.Split(string(makefileBytes), "gomobile bind \\\n")[1:]
-	if len(calls) != 3 {
-		t.Fatalf("found %d gomobile binds, want Android, Apple, and Apple extension", len(calls))
+	if len(calls) != 4 {
+		t.Fatalf("found %d gomobile binds, want Android, Apple, Apple extension, and Apple AutoFill extension", len(calls))
 	}
-	for index, remainder := range calls {
+	for index, remainder := range calls[:3] {
 		call := strings.SplitN(remainder, `"github.com/urnetwork/sdk"`, 2)[0]
 		if !strings.Contains(call, "-tags sdk_mobile_bind") {
 			t.Errorf("gomobile bind %d does not select the portable Device view", index+1)
 		}
 		if index == 2 && !strings.Contains(call, "-tags sdk_mobile_bind,ios_extension") {
 			t.Error("Apple extension bind must retain ios_extension alongside the binding tag")
+		}
+	}
+	// the AutoFill extension's bind needs no Device view, as long as it binds fillkit alone and fillkit links no sdk
+	fillCall, _, _ := strings.Cut(calls[3], "test -d ")
+	if !strings.Contains(fillCall, `"github.com/urnetwork/sdk/fillkit";`) || strings.Count(fillCall, `"github.com/`) != 1 {
+		t.Error("Apple AutoFill extension bind must bind fillkit alone")
+	}
+	paths, err := filepath.Glob("../../../fillkit/*.go")
+	testingBuildNoError(t, err)
+	if len(paths) == 0 {
+		t.Fatal("no file of fillkit")
+	}
+	for _, path := range paths {
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+		testingBuildNoError(t, err)
+		for _, spec := range file.Imports {
+			if spec.Path.Value == `"github.com/urnetwork/sdk"` && !strings.HasSuffix(path, "_test.go") {
+				t.Errorf("%s imports the sdk root, which the AutoFill extension does not link", path)
+			}
 		}
 	}
 }
