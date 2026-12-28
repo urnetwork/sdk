@@ -231,6 +231,7 @@ func (self *testAlonePhone) open() {
 					// what the broker and the zone service take a token of
 					&settings.AuthUrl:                 self.coreUrl,
 					&settings.PlatformUrl:             "wss://127.0.0.1:1",
+					&settings.SocketsUrl:              "https://127.0.0.1:1",
 					&settings.DnsUrl:                  self.zone.server.URL,
 					&settings.Infer.ComputeServiceUrl: self.broker.server.URL,
 				} {
