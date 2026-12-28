@@ -77,7 +77,7 @@ func (self *program) Export(name string) (path string) {
 	self.app.t.Helper()
 	path = filepath.Join(self.app.directory, name)
 	if self.app.ur != nil {
-		self.app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}, {prompt: "[y/N] ", answer: "y"}}, "program", "export", self.id, "-o", path)
+		self.app.UrAnswering([]typed{{prompt: "? [y/N] ", answer: "y"}}, "program", "export", self.id, "-o", path)
 	} else {
 		page := self.app.Open("ProgramExport", self.id)
 		defer page.Close()
@@ -258,11 +258,9 @@ func (self *program) Schedule(at time.Time) *schedule {
 	made := &schedule{program: self}
 	if self.app.ur != nil {
 		made.terminal = self.app.Terminal("program", "schedule", self.id, "once "+at.Format("2006-01-02 15:04"), "--zone=UTC", "--run-nano-usd="+fmt.Sprint(usd), "--month-nano-usd="+fmt.Sprint(2*usd))
-		for _, question := range []string{"Review a schedule for program", "Submit this schedule for approval on your devices?"} {
-			made.terminal.Await(question)
-			made.terminal.Await("[y/N] ")
-			made.terminal.Type("y")
-		}
+		made.terminal.Await("Submit this schedule for approval on your devices?")
+		made.terminal.Await("[y/N] ")
+		made.terminal.Type("y")
 		return made
 	}
 	page := self.app.Open("ProgramSchedule", self.id)
