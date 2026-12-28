@@ -561,6 +561,7 @@ func (self *App) openPerson(page *View, key string, member *App) {
 		page.Act("OpenNamedPerson", key, member.Address)
 		return
 	}
+	page.Await("the person's row", func(page Snapshot) bool { return page.Row("rows", "key", key) != nil })
 	page.Act("OpenPerson", key)
 }
 

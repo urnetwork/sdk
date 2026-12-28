@@ -25,12 +25,14 @@ func TestJourneyReadsWhatADeletionLosesOnPro(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) { journeyDeletionPage(t, app, Pro, "own_devices") })
 }
 
+// Signed in to a Team, the page says that the account's own network is another one than the app shows, and tells nothing of the
+// Team's storage as lost: the Team remains.
 func TestJourneyReadsWhatADeletionLosesInATeam(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.StartTeam()
-		app.requireDeletionPage("hosted")
+		app.requireDeletionPage("another_network")
 	})
 }
 
@@ -48,14 +50,20 @@ func journeyDeletionPage(t *testing.T, app *App, plan Plan, storage string) {
 func (self *App) requireDeletionPage(storage string) {
 	self.t.Helper()
 	if self.Name == "ur" {
-		words := map[string]string{"own_devices": "are on your own devices", "hosted": "on URnetwork are deleted for good"}[storage]
+		words := map[string]string{"own_devices": "are on your own devices", "another_network": "your personal network if you have one. The Teams will remain."}[storage]
 		if shown := self.urDeleteAccount(false); !strings.Contains(shown, words) {
 			self.t.Errorf("ur says %q where the storage is %s", shown, storage)
 		}
 	} else {
 		page := self.Open("AccountDeletion")
 		shown := page.Await("what is lost", func(page Snapshot) bool { return !page.Bool("checking") })
-		if shown.Bool("check_failed") || shown.Text("storage") != storage {
+		switch elsewhere := shown.Bool("other_network"); {
+		case storage == "another_network":
+			// what is stored with us, and the subscriptions, are read once the person is in their own network
+			if !elsewhere || shown.Bool("show_warning") || shown.Text("storage") != "either" {
+				self.t.Errorf("%s says %s in a Team", self.Name, shown)
+			}
+		case elsewhere || shown.Bool("check_failed") || shown.Text("storage") != storage:
 			self.t.Errorf("%s says %s where the storage is %s", self.Name, shown, storage)
 		}
 		page.Close()

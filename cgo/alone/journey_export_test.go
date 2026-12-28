@@ -221,8 +221,11 @@ func urRestores(t *testing.T, back *App, export *Export, words []string) {
 		return asks
 	}}
 	shown, err := back.UrTrySigningIn(append([]typed{pulls}, urWords(words)...), "storage", "restore", export.path)
-	if err == nil {
+	switch {
+	case err == nil:
 		t.Errorf("ur restores from a drive that is gone: %s", shown)
+	case !strings.Contains(shown, "Those above lose their access? [y/N] "):
+		t.Fatalf("ur storage restore never asks whether the others lose their access: %v: %s", err, shown)
 	}
 	export.Return()
 	back.Restart()
