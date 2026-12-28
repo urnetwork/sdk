@@ -98,6 +98,8 @@ func TestJourneyAStorePurchaseStaysItsNetworks(t *testing.T) {
 		order := sheet.Press(sheet.Choose("mini", 0))
 		payment := app.PayInAppStore(sheet.payer, order.productId, order.account, true).Id
 		app.Crash()
+		// its keys open some moments after its page does
+		app.awaitSetUpDue()
 		buyer := &App{NetworkId: app.NetworkId, Address: app.Address, password: app.password}
 		app.SignOut(false)
 
