@@ -563,12 +563,14 @@ func (self *SidecarStorageRestoreViewController) forgetCode() {
 	}
 }
 
-// After an act that ended with err: asks about the device that our servers refused by, or lets the question and the words go.
+// After an act that ended with err: asks about the device that our servers refused by, or lets the question and the words go. A
+// yes that got no answer leaves the question open. One that our servers refused closes it, so that the page's line is seen, which
+// sends the person to ur.io.
 func (self *SidecarStorageRestoreViewController) askOtherHolder(actId string, err error) {
 	if actId != SidecarStorageRestoreActGoOn {
 		return
 	}
-	if stays := (*sidecarStorageHolderStaysError)(nil); errors.As(err, &stays) && self.goOnCode != nil {
+	if stays := (*sidecarStorageHolderStaysError)(nil); errors.As(err, &stays) && self.goOnCode != nil && self.source.errorId(err) != SidecarStorageRestoreErrorSignedIn {
 		return
 	}
 	self.change(func(state *sidecarStorageRestoreViewState) { state.otherHolder = SidecarStorageOtherHolder{} })

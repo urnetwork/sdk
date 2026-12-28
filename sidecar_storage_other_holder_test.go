@@ -64,8 +64,8 @@ func TestSidecarStorageCopiesAskAboutAnUnknownHolder(t *testing.T) {
 	})
 }
 
-// The end of a restore asks the same and goes on with the words that were entered. Where the device wasn't signed out the
-// question stays; a no, and a page that was hidden, let the words go.
+// The end of a restore asks the same and goes on with the words that were entered. Where nobody knows whether the device was
+// signed out the question stays; a refusal, a no, and a page that was hidden, let the words go.
 func TestSidecarStorageRestoreAsksAboutAnUnknownHolder(t *testing.T) {
 	other := SidecarStorageOtherHolder{Key: "o1", Name: "studio", ShortId: "o1"}
 	for _, one := range []struct {
@@ -87,6 +87,10 @@ func TestSidecarStorageRestoreAsksAboutAnUnknownHolder(t *testing.T) {
 			page.source.set(func() { page.source.lostErr = nil })
 			page.ConfirmHolderLost("o1")
 		}, acts: []string{"go on", "lost o1", "lost o1", "go on"}},
+		{name: "a yes that our servers refuse", answer: func(page *testStorageRestorePage) {
+			page.source.set(func() { page.source.lostErr = errors.New(SidecarStorageRestoreErrorSignedIn) })
+			page.ConfirmHolderLost("o1")
+		}, acts: []string{"go on", "lost o1"}, error: SidecarStorageRestoreErrorSignedIn},
 		{name: "a no", answer: func(page *testStorageRestorePage) {
 			page.CancelHolderLost()
 			page.settled()
