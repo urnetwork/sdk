@@ -23,6 +23,8 @@ type pagePort struct {
 	port     js.Value
 	receive  js.Func
 	messages *pageQueue
+	// the far end is closed once, whoever asks: a mail's end and the program's may both
+	closing sync.Once
 }
 
 // Asks worker.js's global function for a far end. It takes argument and a function for the far end's messages, each an
@@ -72,10 +74,12 @@ func (self *pagePort) next() ([]byte, string) {
 
 // Ends the far end. next then answers what had come before, and pagePortClosed.
 func (self *pagePort) close() {
-	if self.port.Type() == js.TypeObject {
-		self.port.Call("close")
-	}
-	self.messages.end(pagePortClosed)
+	self.closing.Do(func() {
+		if self.port.Type() == js.TypeObject {
+			self.port.Call("close")
+		}
+		self.messages.end(pagePortClosed)
+	})
 }
 
 // Messages from this Worker's one thread to a goroutine that may take its time. Each far end bounds what it sends without

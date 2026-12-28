@@ -857,9 +857,6 @@ var pageControllerTable = []pageControllerOpener{
 		params:  pageControllerParams{{"locale", pageControllerArgText}},
 		actions: pageControllerActions{},
 		frame: pageControllerActions{
-			{"cancelGetCheck", nil},
-			{"getCheck", nil},
-			{"markShouldHaveAsked", pageControllerParams{{"row_key", pageControllerArgText}}},
 			{"refresh", nil},
 			{"setMode", pageControllerParams{{"mode_id", pageControllerArgText}}},
 			{"turnOn", pageControllerParams{{"review_version", pageControllerArgInteger}}},
@@ -882,12 +879,6 @@ var pageControllerTable = []pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
-					case "cancelGetCheck":
-						controller.CancelGetCheck()
-					case "getCheck":
-						controller.GetCheck()
-					case "markShouldHaveAsked":
-						controller.MarkShouldHaveAsked(args.text("row_key"))
 					case "refresh":
 						controller.Refresh()
 					case "setMode":

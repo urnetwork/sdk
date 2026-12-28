@@ -2230,20 +2230,6 @@
     ],
     "actions": {},
     "frame": {
-      "cancelGetCheck": {
-        "params": []
-      },
-      "getCheck": {
-        "params": []
-      },
-      "markShouldHaveAsked": {
-        "params": [
-          {
-            "name": "row_key",
-            "kind": "text"
-          }
-        ]
-      },
       "refresh": {
         "params": []
       },
@@ -23119,6 +23105,7 @@
       "holder_this",
       "away_since_millis",
       "holder_removed",
+      "holder_locked",
       "rows",
       "rows.key",
       "rows.group_id",
@@ -23426,6 +23413,7 @@
       "moves.from.joins_admins",
       "moves.from.blocked_id",
       "moves.from.heard_at_millis",
+      "moves.from.ends_at_millis",
       "moves.to",
       "moves.to.key",
       "moves.to.store_id",
@@ -23437,6 +23425,7 @@
       "moves.to.joins_admins",
       "moves.to.blocked_id",
       "moves.to.heard_at_millis",
+      "moves.to.ends_at_millis",
       "moves.byte_count",
       "move",
       "move.key",
@@ -23454,6 +23443,7 @@
       "move.from.joins_admins",
       "move.from.blocked_id",
       "move.from.heard_at_millis",
+      "move.from.ends_at_millis",
       "move.to",
       "move.to.key",
       "move.to.store_id",
@@ -23465,6 +23455,7 @@
       "move.to.joins_admins",
       "move.to.blocked_id",
       "move.to.heard_at_millis",
+      "move.to.ends_at_millis",
       "move.places",
       "move.places.key",
       "move.places.store_id",
@@ -23476,6 +23467,7 @@
       "move.places.joins_admins",
       "move.places.blocked_id",
       "move.places.heard_at_millis",
+      "move.places.ends_at_millis",
       "move.plan_version",
       "move.repo_count",
       "move.byte_count",
