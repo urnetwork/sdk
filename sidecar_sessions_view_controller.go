@@ -6,7 +6,9 @@ package sdk
 // device ran (T10), and one that another device runs now, joined to watch it and prompt it.
 //
 //   - Every session, newest first, read when the page shows and when the person asks, never by a timer: the read syncs
-//     the history and checks its storage limits (QD-1799). The rows are sidecar_sessions_rows.go's.
+//     the history and checks its storage limits (QD-1799). The rows are sidecar_sessions_rows.go's. Where a read couldn't
+//     say of any session who holds it, as for a moment after the app's start, no row offers anything: it is read again a
+//     few times then (HolderReadCount).
 //   - A search over what was said and the files named, in the same rows with the same actions. It runs as the person
 //     types, and at once on Enter.
 //   - Choose does what the row showed, or nothing: it takes the row's version, so a row that changed under the finger
@@ -95,6 +97,10 @@ type sidecarSessionsSettings struct {
 	ContextWarnPercent int
 	// How long the words rest before a search runs. 300ms is past the gap between two keys and short of a wait.
 	SearchDelay time.Duration
+	// After a read that couldn't say who holds any session: how long until the next, and how many of them until the page shows
+	// again or the person asks. 3s, five times, is past the link to the store coming up after the app's start.
+	HolderReadDelay time.Duration
+	HolderReadCount int
 	// The most messages of a joined session kept. 400 is several hours of a conversation.
 	JoinMessageCount int
 	// The most characters of one joined message shown, its end kept. 65,536 as in the bot's own run.
@@ -113,6 +119,8 @@ func defaultSidecarSessionsSettings() *sidecarSessionsSettings {
 		FilterRowCount:       101,
 		ContextWarnPercent:   90,
 		SearchDelay:          300 * time.Millisecond,
+		HolderReadDelay:      3 * time.Second,
+		HolderReadCount:      5,
 		JoinMessageCount:     400,
 		JoinMessageCharCount: 65536,
 		JoinByteCount:        4 * 1024 * 1024,
@@ -563,7 +571,10 @@ type SidecarSessionsViewController struct {
 	agentReads     sidecarViewAsks
 	elsewhereReads sidecarViewAsks
 	answeredAt     time.Time
-	scope          sidecarSessionsScope
+	// the reads for the holders since the page showed or the person asked, and of all of them the one that waits
+	holderReads int
+	holderWait  int64
+	scope       sidecarSessionsScope
 	// the runs of the last read, nil before one, and those of the device chosen
 	runs      *sidecarSessionRuns
 	shownRuns *sidecarSessionRuns
@@ -724,6 +735,7 @@ func (self *SidecarSessionsViewController) GetSnapshotSince(version int64) *Side
 // Reads the sessions again, and searches again when words are set.
 func (self *SidecarSessionsViewController) Retry() {
 	self.do(func() {
+		self.holderReads = 0
 		self.readSessions(true)
 		if self.searching() {
 			self.runSearch(0)
@@ -973,6 +985,7 @@ func (self *SidecarSessionsViewController) SetAtNewestJoined(atNewest bool) {
 
 // The screen shows: the sessions are read, and what a Stop cut short is asked again.
 func (self *SidecarSessionsViewController) shown() {
+	self.holderReads = 0
 	self.readSessions(false)
 	state := self.current()
 	if state.search == SidecarSessionSearchRunning {
@@ -1034,8 +1047,31 @@ func (self *SidecarSessionsViewController) readSessions(asked bool) {
 		self.place(read.sidecarSessionsRead, err)
 		if err == nil {
 			self.readElsewhere()
+			self.readHoldersLater()
 		}
 	})
+}
+
+// Reads the sessions again soon where the last read says of none who holds it: the store didn't answer yet, and nothing tells
+// when it does.
+func (self *SidecarSessionsViewController) readHoldersLater() {
+	self.holderWait += 1
+	if len(self.runs.runs) == 0 || self.settings.HolderReadCount <= self.holderReads ||
+		slices.ContainsFunc(self.runs.runs, func(run sidecarSessionRun) bool { return run.claimKnown }) {
+		return
+	}
+	self.holderReads += 1
+	wait := self.holderWait
+	go func() {
+		if sidecarViewWait(self.ctx, self.settings.HolderReadDelay) != nil {
+			return
+		}
+		self.do(func() {
+			if !self.stopped && wait == self.holderWait {
+				self.readSessions(false)
+			}
+		})
+	}()
 }
 
 // Asks the member's other harnesses for the sessions open there. The rows are shown before they answer, and stay as the
