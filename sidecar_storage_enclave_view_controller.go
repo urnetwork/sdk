@@ -55,6 +55,9 @@ const (
 	SidecarStorageEnclaveErrorSigner = "enclave_store_signer"
 	// enclave_reopen_error_moved: the storage is on another computer now
 	SidecarStorageEnclaveErrorMoved = "enclave_store_moved"
+	// URnetwork's servers know another device as the one with the storage. OtherHolder asks about it, and once the person said
+	// that they still have it: storage_other_holder_kept
+	SidecarStorageEnclaveErrorOtherHolder = "CLOUD_OTHER_HOLDER"
 	// enclave_reopen_error_again, both: Unlock once more
 	SidecarStorageEnclaveErrorDone = "enclave_store_done"
 	SidecarStorageEnclaveErrorLate = "enclave_store_late"
@@ -92,10 +95,15 @@ type SidecarStorageEnclaveSnapshot struct {
 	// was said with it
 	ErrorId   string `json:"error_id"`
 	ErrorText string `json:"error_text"`
+	// open after an Unlock that URnetwork's servers refused, nil for none (sidecar_storage_other_holder.go)
+	OtherHolder *SidecarStorageOtherHolder `json:"other_holder"`
 }
 
 // What a backend says of it.
 type sidecarStorageEnclaveReading struct {
+	// with SidecarStorageEnclaveErrorOtherHolder, the zero value where it isn't known
+	otherHolder SidecarStorageOtherHolder
+
 	held, locked, silent, opens, running, renews, endsSoon, ended bool
 	pending, cloudId, key, errorId, errorText                     string
 	endsAtMillis                                                  int64
@@ -106,6 +114,8 @@ type sidecarStorageEnclaveViewSource interface {
 	storageEnclave(ctx context.Context) (*sidecarStorageEnclaveReading, error)
 	// the person's yes that opens it, from the press on: it answers once the steps go on by themselves
 	unlockStorageEnclave(ctx context.Context, key string) error
+	// signs the device of key out that our servers refused the yes by
+	holderLost(ctx context.Context, key string) error
 	// see sidecarCloudMachinesViewSource
 	signInTo(ctx context.Context, key string, paged func(open func() bool, opened bool)) error
 }
@@ -117,6 +127,8 @@ type sidecarStorageEnclaveViewState struct {
 	signInPageId string
 	// this device signed in since: what the reading still says of a sign-in is from before, until the next press
 	signedIn bool
+	// the device of the reading's otherHolder that the person still has, "" for none, until the next press
+	kept string
 	// the last press's refusal, over the reading's
 	errorId, errorText string
 }
@@ -180,19 +192,45 @@ func (self *SidecarStorageEnclaveViewController) Unlock() {
 		if !sidecarStorageEnclaveCanUnlock(state) {
 			return
 		}
-		key := state.reading.key
+		self.unlock(func(ctx context.Context) error { return nil })
+	})
+}
+
+// The person's word that OtherHolder's device is lost too: it is signed out for good, and the storage opens as with Unlock.
+// Nothing happens where the page asks about another device by now.
+func (self *SidecarStorageEnclaveViewController) ConfirmHolderLost(key string) {
+	self.do(func() {
+		if state := self.current(); key == "" || state.reading.otherHolder.Key != key || state.kept == key || !sidecarStorageEnclaveCanUnlock(state) {
+			return
+		}
+		self.unlock(func(ctx context.Context) error { return self.source.holderLost(ctx, key) })
+	})
+}
+
+// The person still has OtherHolder's device: nothing changes.
+func (self *SidecarStorageEnclaveViewController) CancelHolderLost() {
+	self.do(func() {
+		self.change(func(state *sidecarStorageEnclaveViewState) { state.kept = state.reading.otherHolder.Key })
+	})
+}
+
+// Opens the storage, after before did what it does.
+func (self *SidecarStorageEnclaveViewController) unlock(before func(ctx context.Context) error) {
+	key := self.current().reading.key
+	self.change(func(state *sidecarStorageEnclaveViewState) {
+		state.unlocking, state.signedIn, state.kept, state.errorId, state.errorText = true, false, "", "", ""
+	})
+	sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
+		if err := before(ctx); err != nil {
+			return true, err
+		}
+		return true, self.source.unlockStorageEnclave(ctx, key)
+	}, func(_ bool, err error) {
 		self.change(func(state *sidecarStorageEnclaveViewState) {
-			state.unlocking, state.signedIn, state.errorId, state.errorText = true, false, "", ""
+			state.unlocking = false
+			state.refuse(err)
 		})
-		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
-			return true, self.source.unlockStorageEnclave(ctx, key)
-		}, func(_ bool, err error) {
-			self.change(func(state *sidecarStorageEnclaveViewState) {
-				state.unlocking = false
-				state.refuse(err)
-			})
-			self.read(0)
-		})
+		self.read(0)
 	})
 }
 
@@ -345,6 +383,9 @@ func sidecarStorageEnclaveSnapshotOf(state *sidecarStorageEnclaveViewState, vers
 	if snapshot.StateId != SidecarStorageEnclaveOpening && snapshot.StateId != SidecarStorageEnclaveEnded {
 		snapshot.ErrorId, snapshot.ErrorText = state.errorOf()
 		snapshot.NeedsSignIn = state.reading.opens && state.reading.key != "" && sidecarCloudAsksSignIn(snapshot.ErrorId)
+		if snapshot.CanUnlock {
+			snapshot.OtherHolder = state.reading.otherHolder.shown(state.kept)
+		}
 	}
 	return snapshot
 }

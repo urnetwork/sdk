@@ -37,6 +37,9 @@ type testStorageRestoreSource struct {
 	stop context.CancelFunc
 	// the export stays while the page is hidden, and a restore goes on when it closes, as in an app
 	goesOn bool
+	// a device that our servers refuse the end by until it is signed out, the zero value for none, and why that fails
+	other   SidecarStorageOtherHolder
+	lostErr error
 	// how long a reading takes
 	readWait time.Duration
 }
@@ -98,7 +101,31 @@ func (self *testStorageRestoreSource) restore(ctx context.Context, code *sidecar
 
 func (self *testStorageRestoreSource) goOn(ctx context.Context, code *sidecar.RecoveryCode) error {
 	defer code.Erase()
-	return self.act(ctx, "go on")
+	if _, err := code.Words(); err != nil {
+		return err
+	}
+	if err := self.act(ctx, "go on"); err != nil {
+		return err
+	}
+	if other, _ := self.otherHolder(ctx); other.Key != "" {
+		return errors.New(SidecarStorageRestoreErrorOtherHolder)
+	}
+	return nil
+}
+
+func (self *testStorageRestoreSource) otherHolder(ctx context.Context) (other SidecarStorageOtherHolder, err error) {
+	self.set(func() { other = self.other })
+	return
+}
+
+func (self *testStorageRestoreSource) holderLost(ctx context.Context, key string) (err error) {
+	self.set(func() {
+		self.acts = append(self.acts, "lost "+key)
+		if err = self.lostErr; err == nil {
+			self.other = SidecarStorageOtherHolder{}
+		}
+	})
+	return
 }
 
 // What runs in reading ends after a second, and answers as an act does.

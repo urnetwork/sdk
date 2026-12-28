@@ -65,6 +65,7 @@ func sidecarStorageReadingOf(view *sidecarStorageView) *sidecarStorageReading {
 			ByteCount:        export.ByteCount,
 			WrittenByteCount: export.WrittenByteCount,
 			KeptByteCount:    export.KeptByteCount,
+			LeftOutCount:     export.LeftOutCount,
 			ErrorId:          export.Code,
 			ErrorText:        sidecarShownText(export.Message),
 		}

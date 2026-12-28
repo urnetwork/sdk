@@ -142,13 +142,19 @@ func (self *sidecarControlStorageReply) answer() (*SidecarStorageStatus, error) 
 
 // An export job as storage.export answers it.
 type sidecarControlStorageExportJob struct {
-	State            string                        `json:"state"`
-	ObjectCount      int64                         `json:"object_count"`
-	ByteCount        int64                         `json:"byte_count"`
-	WrittenByteCount int64                         `json:"written_byte_count"`
-	KeptByteCount    int64                         `json:"kept_byte_count,omitempty"`
-	Refusal          *sidecarControlStorageRefusal `json:"refusal,omitempty"`
-	Error            string                        `json:"error,omitempty"`
+	State            string                          `json:"state"`
+	ObjectCount      int64                           `json:"object_count"`
+	ByteCount        int64                           `json:"byte_count"`
+	WrittenByteCount int64                           `json:"written_byte_count"`
+	KeptByteCount    int64                           `json:"kept_byte_count,omitempty"`
+	LeftOut          []*sidecarControlStorageLeftOut `json:"left_out,omitempty"`
+	Refusal          *sidecarControlStorageRefusal   `json:"refusal,omitempty"`
+	Error            string                          `json:"error,omitempty"`
+}
+
+// How much of one kind the storage's disk didn't give.
+type sidecarControlStorageLeftOut struct {
+	Count int64 `json:"count"`
 }
 
 // storage.export's reply.
@@ -311,6 +317,7 @@ func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, 
 		}
 		if manifest := result.Manifest; manifest != nil {
 			ended.ObjectCount = int64(min(manifest.GetObjectCount(), uint64(1)<<62))
+			ended.LeftOutCount = int64(min(manifest.GetLeftOutCount(), uint64(1)<<62))
 		}
 		return nil
 	})
@@ -477,6 +484,11 @@ func (self *sidecarStorageRemoteBackend) export(ctx context.Context, dir string,
 		step := &sidecarStorageExport{
 			State: job.State, ObjectCount: job.ObjectCount, ByteCount: job.ByteCount, WrittenByteCount: job.WrittenByteCount,
 			KeptByteCount: job.KeptByteCount,
+		}
+		for _, leftOut := range job.LeftOut {
+			if leftOut != nil {
+				step.LeftOutCount += leftOut.Count
+			}
 		}
 		switch job.State {
 		case sidecarStorageExportDone:

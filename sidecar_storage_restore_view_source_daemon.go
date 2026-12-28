@@ -220,6 +220,14 @@ func (self *sidecarStorageRestoreDaemonSource) awaitEnd(ctx context.Context) (*s
 	}
 }
 
+func (self *sidecarStorageRestoreDaemonSource) otherHolder(ctx context.Context) (SidecarStorageOtherHolder, error) {
+	return self.owner.storageOtherHolder(ctx)
+}
+
+func (self *sidecarStorageRestoreDaemonSource) holderLost(ctx context.Context, key string) error {
+	return self.owner.storageHolderLost(ctx, key)
+}
+
 func (self *sidecarStorageRestoreDaemonSource) giveUp(ctx context.Context) error {
 	_, err := self.call(ctx, sidecar.DaemonMethodStorageRestoreGiveUp, true, sidecarStorageRestoreDaemonParams)
 	return err

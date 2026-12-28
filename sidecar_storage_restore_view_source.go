@@ -195,6 +195,14 @@ func (self *sidecarStorageRestoreCoreSource) goOn(ctx context.Context, code *sid
 	return err
 }
 
+func (self *sidecarStorageRestoreCoreSource) otherHolder(ctx context.Context) (SidecarStorageOtherHolder, error) {
+	return self.owner.storageOtherHolder(ctx)
+}
+
+func (self *sidecarStorageRestoreCoreSource) holderLost(ctx context.Context, key string) error {
+	return self.owner.storageHolderLost(ctx, key)
+}
+
 func (self *sidecarStorageRestoreCoreSource) giveUp(ctx context.Context) error {
 	_, run := self.run()
 	if run == nil {
