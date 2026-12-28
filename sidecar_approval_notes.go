@@ -125,6 +125,8 @@ const (
 	SidecarApprovalNoteLinkUnknown = "link_unknown"
 	// a support message's files can't be shown here
 	SidecarApprovalNoteSupportFiles = "support_files"
+	// a file of it is an image, whose hidden parts go too
+	SidecarApprovalNoteSupportImage = "support_image"
 	// the calendar link it names can't be read here, is gone, or leads to
 	// another calendar now
 	SidecarApprovalNoteCalendarLinkUnread  = "calendar_link_unread"
@@ -224,6 +226,9 @@ const (
 	SidecarApprovalValueSize = "size"
 	// Number, in unix milliseconds
 	SidecarApprovalValueTime = "time"
+	// Number, in unix milliseconds of which only the day is shown; Text says it in
+	// English
+	SidecarApprovalValueDay = "day"
 	// Number, in billionths of the currency Text names: USD
 	SidecarApprovalValueAmount = "amount"
 	// Text, the name of a device of the person's own, on one line, cut, and
