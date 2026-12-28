@@ -583,12 +583,16 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 	// what else the frame's sheets alone ask of a controller that the page has open
 	framed := map[string][]string{
 		"calendars": {"enter"},
-		"fileLinks": {"getMadeLink", "openLink"},
+		// the yes to losing what may be the last copy
+		"deletedNetwork": {"erase"},
+		"fileLinks":      {"getMadeLink", "openLink"},
 		// what the person types for an agent
 		"humanInput": {"decline", "enter"},
 		// an invite's code (decision 1434)
 		"networkShares": {"inviteCode", "look"},
 		"publishName":   {"getNameLink"},
+		// the 12 words that open a storage
+		"storageBringBack": {"open"},
 	}
 	for name, opener := range pageControllerOpeners {
 		frame := names(opener.frame)
