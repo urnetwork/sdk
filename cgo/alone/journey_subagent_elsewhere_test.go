@@ -24,11 +24,14 @@ func TestJourneyAnAgentStartsWorkOnAnotherDevice(t *testing.T) {
 		app.world.credit(t, app.NetworkId, 5*usd)
 		app.AcceptTiers()
 		app.world.openWeb(t)
-		_, tool := app.computerWithUr()
+		computer, tool := app.computerWithUr()
 		other := app.Beside("ur")
 		other.SignIn(app)
 		app.LetIn(other, other.AwaitWaiting())
 		other.AwaitOnline()
+		// one of them starts agents on the other with a key of its own, which its person has stand in the network
+		computer.registerHarnessKey()
+		other.registerHarnessKey()
 
 		talk, answer := newTalk(), "The tests pass on that computer."
 		app.world.script(t, talk, turn{After: "say", Text: answer})

@@ -111,6 +111,72 @@ func (self *App) Approve(action string, shows ...string) {
 	self.decide(action, yes, shows)
 }
 
+// Whether this device's key approves what an agent asks and lasts, once AddApprovalKey ran. The journeys' Windows and Linux computers
+// have none: a person's own is Windows Hello's or a security key's. A Mac's own is good there only for what its lists show with a way
+// to take it back.
+func (self *App) hasApprovalKey() bool {
+	return slices.Contains([]string{"ios", "android", "android-play", "browser"}, self.Name)
+}
+
+// Whether this device holds a presence key of its person's, as its page says. ur asks for none, and ur.io's page has one once it is let
+// in.
+func (self *App) holdsKey() bool {
+	self.t.Helper()
+	if self.Name == "ur" || self.Name == "browser" {
+		return self.Name == "browser"
+	}
+	page := self.Open("PresenceKey")
+	defer page.Close()
+	return page.Await("where the key stands", func(page Snapshot) bool { return page.Text("state_id") != "" }).Text("state_id") == "ok"
+}
+
+// A computer's unlock is no yes to what an agent asks and lasts (owner decision 1472). Here, where no key is, the request offers none
+// and says instead what the person can do: instead is that note's name, and words are in its text.
+func (self *App) requireInstead(action string, instead string, words string) {
+	self.t.Helper()
+	ids := []string{}
+	self.Until("asked to "+action, func() bool {
+		ids = self.requests(action)
+		return len(ids) != 0
+	})
+	id := ids[0]
+	if self.ur != nil {
+		shown, err := self.ur.enter(self.t.Context(), []typed{{prompt: "[y/N] ", answer: "n"}}, "approve", id)
+		if err == nil || !strings.Contains(shown, words) || !strings.Contains(shown, "nothing was approved") {
+			self.t.Fatalf("ur approve %s doesn't say %q: %v: %s", id, words, err, shown)
+		}
+		return
+	}
+	page := self.Open("Approvals")
+	defer page.Close()
+	page.Await("the request in the list", func(page Snapshot) bool { return page.Row("rows", "key", id) != nil })
+	page.Act("Open", id)
+	detail := page.Await("what it asks", func(page Snapshot) bool { return page.Text("detail.key") == id })
+	if detail.Bool("detail.offers_approve") || detail.Text("detail.instead.id") != instead || !strings.Contains(detail.Text("detail.instead.text"), words) {
+		self.t.Fatalf("%s has no key for %s and should say %q instead: %s", self.Name, action, words, detail)
+	}
+}
+
+// The person's device that can say yes to what an agent asks and lasts: this one, and beside a computer without a key their phone.
+func (self *App) Approver() *App {
+	self.t.Helper()
+	if self.hasApprovalKey() {
+		return self
+	}
+	return self.PhoneWithKey()
+}
+
+// The person's phone, let in by this device, with a key that approves.
+func (self *App) PhoneWithKey() *App {
+	self.t.Helper()
+	phone := self.Beside("android")
+	phone.SignIn(self)
+	self.LetIn(phone, phone.AwaitWaiting())
+	phone.AwaitOnline()
+	phone.AddApprovalKey()
+	return phone
+}
+
 // As Approve, with a no: the act is not done, and asks no more.
 func (self *App) Refuse(action string, shows ...string) {
 	self.t.Helper()

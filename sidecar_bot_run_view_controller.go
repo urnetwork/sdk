@@ -427,7 +427,6 @@ type sidecarBotRunActivity struct {
 	wait       bool
 }
 
-// What a new session starts with.
 // As much of a session's first message as its name is made from.
 const sidecarBotFirstWordsRunes = 200
 
@@ -442,6 +441,7 @@ func sidecarBotFirstWords(text string) string {
 	return text
 }
 
+// What a new session starts with.
 type sidecarBotRunSpec struct {
 	model         string
 	task          string

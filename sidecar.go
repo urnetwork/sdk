@@ -152,6 +152,9 @@ type Sidecar struct {
 	instance *sidecar.SidecarInstance
 	// the remote backend (sidecar_backend.go, sidecar_remote.go); nil on the local one
 	remote sidecarBackend
+	// the private dialog of what waits in the daemon, made as a page first opens it (sidecar_human_input_remote.go); nil on
+	// the local one, whose host has its own
+	remoteInputs *sidecarInputDialogs
 	// where a remote backend's app keeps the invites its person accepted; nil for none (sidecar_team_join.go)
 	remoteTeamJoins *sidecarTeamJoins
 	// ends the core's event callback
@@ -375,7 +378,7 @@ func newSidecarLocal(
 	supportLog.startWhenOpen(cancelCtx, instance)
 	// one network a Sidecar until several networks land (CORE-M6-01), or the one that started over (sidecar_start_over.go)
 	networkId := sidecarHostNetworkId(instance)
-	host := &sdkSidecarHost{human: newSidecarInputDialogs(cancelCtx, presenceSigner), store: instance.Store(networkId), keyStore: keyStoreAdapter}
+	host := &sdkSidecarHost{human: newSidecarInputDialogs(cancelCtx, presenceSigner, !hostClass.foregroundOnly), store: instance.Store(networkId), keyStore: keyStoreAdapter}
 	lifecycleHost := &sdkSidecarLifecycleHost{sdkSidecarHost: host, foreground: hostClass.foregroundSettings(settings)}
 	var coreHost sidecar.SidecarHost = lifecycleHost
 	if options.hostCredentialStores != nil {

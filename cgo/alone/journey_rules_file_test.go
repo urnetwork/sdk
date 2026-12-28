@@ -32,6 +32,15 @@ func (self *App) startRulesOn(plan Plan) (agent *bot, repoId string) {
 	return agent, self.RepositoryId("house")
 }
 
+// The person's yes to a change of the rules, on the device of theirs that has a key. A computer without one says what else they can do.
+func (self *App) approveRules(action string, approver *App) {
+	self.t.Helper()
+	if approver != self {
+		self.requireInstead(action, "instead_rules_file", "change the file yourself")
+	}
+	approver.Approve(action, rulesFile)
+}
+
 func (self *bot) requireRules(repoId string, has string) (version int) {
 	self.app.t.Helper()
 	text, version := self.ReadRepository(repoId, rulesFile)
@@ -76,6 +85,7 @@ func TestJourneyAllowsNewRules(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent, repoId := app.startRules()
+		approver := app.Approver()
 		change := func(asks string, calls []call, refused bool) {
 			t.Helper()
 			end := turn{After: "say", Has: approvedAndRan, Text: "It is done: " + asks}
@@ -89,7 +99,7 @@ func TestJourneyAllowsNewRules(t *testing.T) {
 			case refused:
 				app.RefuseLasting(action, rulesFile)
 			default:
-				app.Approve(action, rulesFile)
+				app.approveRules(action, approver)
 			}
 			agent.AwaitReply(end.Text)
 			agent.AwaitIdle()
@@ -167,7 +177,7 @@ func TestJourneyAnotherDeviceAnswersFirst(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent, repoId := app.startRulesOn(Compute)
-		second := app.Second()
+		second := app.PhoneWithKey()
 		agent.Script(
 			turn{After: "say", Has: "Write down your rules", Calls: evsWrite(repoId, rulesFile, "Always be brief.\n", 0)},
 			waitsForYes(),
@@ -175,7 +185,7 @@ func TestJourneyAnotherDeviceAnswersFirst(t *testing.T) {
 		)
 		agent.Say("Write down your rules.")
 		shown := app.LookAt(rulesWrite, rulesFile)
-		second.ApproveOther(rulesWrite, rulesFile)
+		second.Approve(rulesWrite, rulesFile)
 		shown.RequireOver()
 		agent.AwaitReply("They are written.")
 		agent.requireRules(repoId, "Always be brief.")
@@ -191,6 +201,7 @@ func TestJourneyAsksAgainForAChangedRequest(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent, repoId := app.startRules()
+		approver := app.Approver()
 		agent.Script(
 			turn{After: "say", Has: "Suggest two rules", Calls: append(evsWrite(repoId, rulesFile, "Always be brief.\n", 0),
 				evsWrite(repoId, rulesFile, "Always be kind.\n", 0)...)},
@@ -199,7 +210,7 @@ func TestJourneyAsksAgainForAChangedRequest(t *testing.T) {
 		)
 		agent.Say("Suggest two rules.")
 		app.AwaitRequests(rulesWrite, 2)
-		app.Approve(rulesWrite, rulesFile)
+		app.approveRules(rulesWrite, approver)
 		agent.AwaitReply("One of them is written.")
 		agent.AwaitIdle()
 		written, version := agent.ReadRepository(repoId, rulesFile)
@@ -211,7 +222,7 @@ func TestJourneyAsksAgainForAChangedRequest(t *testing.T) {
 			turn{After: "say", Has: "changed what it would do since the person saw it", Text: "The other one waits again."},
 			turn{After: "say", Has: refusedByThem, Text: "The first one stays."},
 		)
-		app.Approve(rulesWrite, rulesFile)
+		app.approveRules(rulesWrite, approver)
 		agent.AwaitReply("The other one waits again.")
 		app.AwaitRequests(rulesWrite, 1)
 		if now, at := agent.ReadRepository(repoId, rulesFile); at != version {
@@ -233,6 +244,7 @@ func TestJourneyANewRuleWaitsThroughARestart(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent, repoId := app.startRules()
+		approver := app.Approver()
 		rules := evsWrite(repoId, rulesFile, "Always be brief.\n", 0)
 		agent.Script(turn{After: "say", Has: "Write down your rules", Calls: rules}, waitsForYes())
 		agent.Say("Write down your rules.")
@@ -240,7 +252,7 @@ func TestJourneyANewRuleWaitsThroughARestart(t *testing.T) {
 		agent.AwaitIdle()
 		app.Restart()
 		app.AwaitOnline()
-		app.Approve(rulesWrite, rulesFile)
+		app.approveRules(rulesWrite, approver)
 
 		agent.Reopen()
 		agent.requireRules(repoId, nothingThere)

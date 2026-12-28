@@ -55,8 +55,8 @@ var legs = map[string]*leg{
 		on:  phoneOn + `|^sidecar/settings_leg_ios\.go$` + checkOn + engineOn + keysOn,
 		off: phoneOff + checkOff + engineOff + keysOff},
 	"mac": {goos: "darwin", tags: []string{"sdk_mobile_bind", "macos"},
-		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_names_here_mac|sidecar_storage_engines_app)\.go$` + checkOn + engineOn + keysOn,
-		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_(approvals_unlock|names_here)_other\.go$|^sdk/cgo/in_app_daemon\.go$` + checkOff + engineOff + keysOff},
+		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_human_input_unlock_mac|sidecar_names_here_mac|sidecar_storage_engines_app)\.go$` + checkOn + engineOn + keysOn,
+		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_(approvals_unlock|human_input_unlock|names_here)_other\.go$|^sdk/cgo/in_app_daemon\.go$` + checkOff + engineOff + keysOff},
 }
 
 // Files of the app's build whose question this computer answers by a call of its own: the text that stands in their place.

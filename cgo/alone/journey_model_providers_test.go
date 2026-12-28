@@ -167,10 +167,12 @@ func TestJourneyDecidesOnAProviderThatChargedMore(t *testing.T) {
 		app.CallModelsDirectly()
 
 		bot := app.NewBot(app.directModelName())
+		// by the company's own count a dear answer reached its limit, so the harness asks for the rest of it
+		rest := turn{After: "say", Has: "Your answer was cut at the output token limit.", Text: "That was all."}
 		bot.Script(
-			turn{After: "say", Text: "The first answer was dear."},
-			turn{After: "say", Text: "You took me back."},
-			turn{After: "say", Text: "You kept me."},
+			turn{After: "say", Has: "What do you cost?", Text: "The first answer was dear."}, rest,
+			turn{After: "say", Has: "what do you cost now?", Text: "You took me back."}, rest,
+			turn{After: "say", Has: "Are you still here?", Text: "You kept me."}, rest,
 		)
 		app.world.overcharge(t, bot.talk)
 		bot.Say("What do you cost?")
@@ -202,8 +204,8 @@ func TestJourneyDecidesOnAProviderThatChargedMore(t *testing.T) {
 		bot.Say("Are you still here?")
 		bot.AwaitReply("You kept me.")
 		bot.AwaitIdle()
-		if asks := bot.AwaitScriptEnd().Asks; len(asks) != asked+2 {
-			t.Errorf("%s asked the company %d times, not %d: %+v", app.Name, len(asks), asked+2, asks)
+		if asks := bot.AwaitScriptEnd().Asks; len(asks) != asked+4 {
+			t.Errorf("%s asked the company %d times, not %d: %+v", app.Name, len(asks), asked+4, asks)
 		}
 		app.Restart()
 		app.AwaitOnline()

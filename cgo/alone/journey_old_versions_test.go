@@ -49,7 +49,8 @@ func TestJourneyDeletesOldVersions(t *testing.T) {
 		app.AwaitOnline()
 		bread = app.OpenOldVersions(repoId, "bread.txt", false)
 		bread.Stop()
-		bread.AwaitCount(2)
+		// a deletion writes the file that stands once more, which a stop doesn't undo
+		bread.AwaitCount(3)
 		bread.Close()
 
 		menus := app.OpenOldVersions(repoId, "menus", true)
@@ -67,7 +68,7 @@ func TestJourneyDeletesOldVersions(t *testing.T) {
 		}
 		bread = app.OpenOldVersions(repoId, "bread.txt", false)
 		defer bread.Close()
-		bread.AwaitCount(2)
+		bread.AwaitCount(3)
 	})
 }
 
@@ -95,9 +96,10 @@ func TestJourneyStopsADeletionFromAnotherDevice(t *testing.T) {
 		here := app.OpenOldVersions(repoId, "bread.txt", false)
 		defer here.Close()
 		here.Stop()
-		here.AwaitCount(1)
+		// the one from before, and the file that stood as the deletion wrote it again
+		here.AwaitCount(2)
 		there.AwaitDeletion("stopped")
-		there.AwaitCount(1)
+		there.AwaitCount(2)
 	})
 }
 

@@ -21,7 +21,7 @@ func TestJourneyIsToldWhenAProgramEnds(t *testing.T) {
 		program := bot.Program()
 
 		// stopped by the person, who hasn't asked to hear of it
-		bot.Script(turn{After: "say", Text: "Nobody hears of this. ", Hold: true})
+		bot.Script(turn{After: "say", Text: "Nobody hears of this.\n", Hold: true})
 		program.Run("Nobody hears of this.")
 		program.Stop()
 
@@ -33,7 +33,7 @@ func TestJourneyIsToldWhenAProgramEnds(t *testing.T) {
 			for i, end := range []string{"stopped", "failed"} {
 				program.TellMe(true)
 				if end == "stopped" {
-					bot.Script(turn{After: "say", Text: "Letter by letter. ", Hold: true})
+					bot.Script(turn{After: "say", Text: "Letter by letter.\n", Hold: true})
 					program.Run("Letter by letter.")
 					program.Stop()
 				} else {
@@ -50,7 +50,7 @@ func TestJourneyIsToldWhenAProgramEnds(t *testing.T) {
 			return
 		}
 		program.TellMe(true)
-		bot.Script(turn{After: "say", Text: "Letter by letter. ", Hold: true})
+		bot.Script(turn{After: "say", Text: "Letter by letter.\n", Hold: true})
 		program.Run("Letter by letter.")
 		program.Stop()
 		stopped := app.AwaitNotice(program)

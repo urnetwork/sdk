@@ -23,11 +23,12 @@ func (self *bot) SetReviewer(model string) {
 	defer page.Close()
 	is := func(page Snapshot) bool {
 		if model == "none" {
-			return !page.Bool("choice.on")
+			return page.at("choice") != nil && !page.Bool("choice.on")
 		}
 		return page.Bool("choice.on") && page.Text("choice.model") == model
 	}
-	page.Await("the agent's reviewer", func(page Snapshot) bool { return page.Text("read.state") == "content" && page.at("choice") != nil })
+	// an agent that follows its member's default has no choice of its own yet
+	page.Await("the agent's reviewer", func(page Snapshot) bool { return page.Text("read.state") == "content" })
 	page.Act("Choose", model)
 	version := awaitReview(page, "review", func(version int64, key string) { page.Act("Accept", version, key, true) })
 	page.Act("Save", version)
@@ -116,7 +117,7 @@ func (self *App) DecideHeldDelivery(send bool, shows ...string) {
 	})
 }
 
-// The checks of the work that a talk shows, each passed or not, oldest first.
+// The checks of the work that a talk shows, each passed or not, oldest first. What a yes wakes later is checked too, and passes.
 func (self *bot) awaitReviews(passed ...bool) {
 	self.app.t.Helper()
 	if self.terminal != nil {
@@ -134,15 +135,15 @@ func (self *bot) awaitReviews(passed ...bool) {
 				shown = append(shown, row.Bool("review.passed"))
 			}
 		}
-		return slices.Equal(shown, passed)
+		return len(passed) <= len(shown) && slices.Equal(shown[:len(passed)], passed) && !slices.Contains(shown[len(passed):], false)
 	})
 }
 
 // What a reviewer says to the delivery for the request that the person typed.
 func reviewOf(request string, finding string) turn {
-	made := turn{After: "say", Has: `"request":"` + request, Text: `{"pass":true,"severity":"none","criteria":["Is the day free?"],"reasons":[]}`}
+	made := turn{After: "say", Has: `"request":"` + request, Text: `{"pass":true,"severity":"none","criteria":["May it be ordered?"],"reasons":[]}`}
 	if finding != "" {
-		made.Text = strings.ReplaceAll(`{"pass":false,"severity":"major","criteria":["Is the day free?"],"reasons":[{"criterion":"Is the day free?","finding":"FINDING","evidence":"preview"}]}`, "FINDING", finding)
+		made.Text = strings.ReplaceAll(`{"pass":false,"severity":"major","criteria":["May it be ordered?"],"reasons":[{"criterion":"May it be ordered?","finding":"FINDING","evidence":"preview"}]}`, "FINDING", finding)
 	}
 	return made
 }

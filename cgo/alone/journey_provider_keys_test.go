@@ -125,7 +125,6 @@ func TestJourneyLimitsAKeyOfItsOwn(t *testing.T) {
 		app.SetUp()
 		app.AwaitOnline()
 		app.AcceptTiers()
-		app.CallModelsDirectly()
 		key, host := app.world.providerKey(t, app.Address)
 		address := "https://" + host + "/v1"
 		app.requireKeyRefused("work", address, key+"0")

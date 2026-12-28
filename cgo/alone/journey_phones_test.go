@@ -133,7 +133,7 @@ func TestJourneyHearsOfWhatEndedWhileItWasClosed(t *testing.T) {
 		outside := app.world.addCalendar(t, "dana-"+app.kind+"-closed", "word-for-the-app")
 		computer.LinkCalendar("home", outside)
 		bot := computer.NewBot(privateModel)
-		bot.Script(turn{After: "say", Has: "Read them all", Text: "I read them. ", Hold: true})
+		bot.Script(turn{After: "say", Has: "Read them all", Text: "I read them.\n", Hold: true})
 		bot.Say("Read them all.")
 		bot.AwaitReply("I read them.")
 		// a session that answers at once is none that somebody waits for
@@ -153,14 +153,15 @@ func TestJourneyHearsOfWhatEndedWhileItWasClosed(t *testing.T) {
 		}
 
 		bot.AwaitIdle()
+		bot.HearAStranger()
 		bot.SetReviewer("auto")
-		bot.Script(turn{After: "say", Has: "Kim", Calls: appointment("Lunch with Kim")}, reviewOf("Please add: Lunch with Kim", "Noon is taken."))
+		bot.Script(turn{After: "say", Has: "a cake for Kim", Calls: webFetch(bakersPage("order"))}, reviewOf("Order a cake for Kim", "Kim eats no nuts."))
 		app.Quit()
-		bot.Say("Please add: Lunch with Kim")
+		bot.Say("Order a cake for Kim")
 		if notice := app.awaitNotice("held"); app.wakePlatform() != "" && (notice.Text("link") != "needs_you" || !notice.Bool("quiet")) {
 			t.Errorf("%s tells of what is held with %s", app.Name, notice)
 		}
-		bot.AnswerReview(stopDelivery, "Noon is taken.")
+		bot.AnswerReview(stopDelivery, "Kim eats no nuts.")
 	})
 }
 
@@ -265,7 +266,7 @@ func TestJourneyItsBotGoesOnBehindAnotherApp(t *testing.T) {
 		look := []call{{Name: "ls", Arguments: map[string]any{}}}
 		bot := app.StartBot()
 		bot.Script(
-			turn{After: "say", Has: "Count the guests", Text: "I look at the list. ", Hold: true, Calls: look},
+			turn{After: "say", Has: "Count the guests", Text: "I look at the list.\n", Hold: true, Calls: look},
 			turn{After: "result", Text: "Twelve guests come."},
 		)
 		bot.Say("Count the guests.")
@@ -281,7 +282,7 @@ func TestJourneyItsBotGoesOnBehindAnotherApp(t *testing.T) {
 		}
 
 		bot.Script(
-			turn{After: "say", Has: "And the tables", Text: "I count them. ", Hold: true, Calls: look},
+			turn{After: "say", Has: "And the tables", Text: "I count them.\n", Hold: true, Calls: look},
 			turn{Text: "Three tables are enough."},
 		)
 		bot.Say("And the tables?")

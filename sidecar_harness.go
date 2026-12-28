@@ -1351,6 +1351,7 @@ type sidecarControlHarnessPromptParams struct {
 type sidecarControlHarnessEventsParams struct {
 	Network string `json:"network,omitempty"`
 	Agent   string `json:"agent"`
+	Run     string `json:"run,omitempty"`
 	After   uint64 `json:"after,omitempty"`
 	WaitMs  int64  `json:"wait_ms,omitempty"`
 	Thread  bool   `json:"thread,omitempty"`
