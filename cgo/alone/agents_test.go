@@ -287,7 +287,8 @@ func (self *leftOpen) urId(title string) string {
 	id := ""
 	self.app.awaitShown("the open item "+title, func(shown string) bool {
 		for _, line := range strings.Split(shown, "\n") {
-			if before, _, found := strings.Cut(line, "  "+title); found {
+			// a problem says that it is one
+			if before, _, found := strings.Cut(strings.Replace(line, "  Problem: ", "  ", 1), "  "+title); found {
 				id = strings.TrimSpace(before)
 				return id != ""
 			}
