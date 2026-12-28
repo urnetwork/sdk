@@ -132,6 +132,7 @@ type fileViewEditor struct {
 	resolving    bool
 	pending      bool
 	checking     bool
+	checkAgain   bool // a checkpoint was asked for while one was on its way
 	editEpoch    uint64
 	historyBytes int
 	undo         []fileViewDelta
