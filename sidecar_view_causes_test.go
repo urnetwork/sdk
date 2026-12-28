@@ -118,6 +118,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarTeamRoleError":                sidecarTeamRoleError,
 		"sidecarTeamRolesOnError":             sidecarTeamRolesOnError,
 		"sidecarTeamRulesError":               sidecarTeamRulesError,
+		"sidecarTeamKeyUnlockErr":             sidecarTeamKeyUnlockErr,
 		"sidecarTeamRulesSaveError":           sidecarTeamRulesSaveError,
 		"sidecarTeamSignError":                sidecarTeamSignError,
 		"sidecarThreadLocalError":             func(err error) error { return sidecarThreadLocalError(core, err) },
