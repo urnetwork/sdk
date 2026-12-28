@@ -39,6 +39,13 @@ var errSidecarTakeoutAsksWord = errors.New("takeout: this device has no unlock t
 // Why nothing was done, by a SidecarTakeoutError* or SidecarUnlock* value.
 type sidecarTakeoutRefusal struct {
 	id string
+	// the core's error it was made of, nil for none
+	cause error
+}
+
+// The core's error, so that a storage that is moving is still found in it.
+func (self *sidecarTakeoutRefusal) Unwrap() error {
+	return self.cause
 }
 
 func (self *sidecarTakeoutRefusal) Error() string {
