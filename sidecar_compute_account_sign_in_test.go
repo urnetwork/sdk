@@ -87,6 +87,11 @@ func TestSidecarComputeAccountSignInIsThePersonsOwn(t *testing.T) {
 func TestSidecarComputeApiBuysWithTheAccountsSignIn(t *testing.T) {
 	service, api, _ := newTestComputeDeviceApi(t)
 	source := newSidecarComputePlansApiSource(t.Context(), api)
+	// until a Sidecar is set up here, the plans show only with that sign-in
+	service.set("GET /compute/tiers", http.StatusForbidden, `{"code":"credential_refused","owner_sign_in":true}`)
+	_, err := source.tiers(t.Context())
+	errorId, _ := sidecarComputeActErrorOf(err)
+	connect.AssertEqual(t, errorId, SidecarComputeErrorSignInAgain)
 	service.set("GET /compute/tiers", 0, "{"+fmt.Sprintf(testComputeApiPlans, int64(14_990_000_000))+
 		`,"network_plan":"community","sales_open":true,"credit_open":true,"may_buy":false,"buys_signed_in":true,`+testComputeApiPaygo+"}")
 	service.set("POST /compute/checkout", 0, testComputeApiPage)
@@ -251,6 +256,40 @@ func TestSidecarComputeAccountSignInComesFirst(t *testing.T) {
 			holder.take(SidecarComputeHandoffOpenUrl)
 			connect.AssertEqual(t, []any{sheet, source.counted(bought), holder.vc.GetSnapshot().Button.AccountSignInFirst}, []any{sheet, 1, false})
 		}
+	})
+}
+
+// A computer without a Sidecar can't read the plans by its own token. The sheet asks for the sign-in, by a press alone, and
+// shows them after it. A payment that waits keeps its page meanwhile.
+func TestSidecarComputePlansShowAfterTheAccountsSignIn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := testComputeGuestSource()
+		source.noAccountSignIn, source.tiersErr = true, &sidecarReadError{id: SidecarComputeErrorSignInAgain}
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionLinux, source)
+		holder.vc.Open(SidecarComputeSheetPlans, "")
+		snapshot := holder.ready(SidecarComputeActAccountSignIn)
+		connect.AssertEqual(t, []any{snapshot.Read.ErrorId, snapshot.Handoffs.Len(), snapshot.Purchase.State},
+			[]any{SidecarComputeErrorSignInAgain, 0, SidecarComputePurchaseNone})
+		holder.vc.Proceed(snapshot.Button.OfferId)
+		handoff := holder.take(SidecarComputeHandoffAccountSignIn)
+		holder.vc.HandoffDone(handoff.HandoffId, handoff.Kind, SidecarComputeOutcomeCancelled)
+		holder.settle()
+		snapshot = holder.ready(SidecarComputeActAccountSignIn)
+		connect.AssertEqual(t, snapshot.Handoffs.Len(), 0)
+
+		holder.vc.Proceed(snapshot.Button.OfferId)
+		handoff = holder.take(SidecarComputeHandoffAccountSignIn)
+		source.set(func(source *testComputePlansSource) { source.noAccountSignIn, source.tiersErr = false, nil })
+		holder.vc.HandoffDone(handoff.HandoffId, handoff.Kind, SidecarComputeOutcomeDone)
+		holder.ready(SidecarComputeActPlan)
+		connect.AssertEqual(t, source.counted("subscribe"), 0)
+
+		// a store's build and ur.io have it, and try again
+		source = testComputeGuestSource()
+		source.tiersErr = &sidecarReadError{id: SidecarComputeErrorSignInAgain}
+		holder = openTestComputePlans(ownerCtx, t, ClientDistributionPlay, source)
+		holder.vc.Open(SidecarComputeSheetPlans, "")
+		holder.ready(SidecarComputeActRetry)
 	})
 }
 

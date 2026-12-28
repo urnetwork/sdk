@@ -230,6 +230,11 @@ type sidecarComputeTiersAnswer struct {
 func (self *sidecarComputePlansApiSource) tiers(ctx context.Context) (*sidecarComputeCatalog, error) {
 	answer := &sidecarComputeTiersAnswer{}
 	if err := self.get(ctx, "/compute/tiers", answer); err != nil {
+		var refusal *ComputeApiError
+		if errors.As(err, &refusal) && refusal.ownerSignIn && !self.holdsAccountSignIn() {
+			// a computer without a Sidecar, whose token names nobody there
+			return nil, &sidecarReadError{id: SidecarComputeErrorSignInAgain}
+		}
 		return nil, sidecarComputeApiReadError(err)
 	}
 	if answer.SalesOpen == nil || answer.MayBuy == nil || answer.NetworkPlan == "" || len(answer.Plans) == 0 {
