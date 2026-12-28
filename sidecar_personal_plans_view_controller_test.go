@@ -817,6 +817,10 @@ func TestSidecarPersonalPlansErrors(t *testing.T) {
 	}
 	connect.AssertEqual(t, sidecarPlanControlError(errSidecarRemoteOffline), errSidecarRemoteOffline)
 	connect.AssertEqual(t, sidecarPersonalPlanErrorOf(sidecarPersonalPlanActError(errSidecarRemoteOffline)), SidecarPersonalPlanErrorOffline)
+	// a refusal under way, by the signed list and by the company
+	for code, id := range map[sidecar.PlanRefusalCode]string{sidecar.PlanCodeOff: SidecarPersonalPlanErrorOff, sidecar.PlanCodeNotAllowed: SidecarPersonalPlanErrorNotEligible} {
+		connect.AssertEqual(t, sidecarPersonalPlanErrorOf(sidecarPersonalPlanActError(&sidecar.PlanRefusal{Code: code})), id)
+	}
 	connect.AssertEqual(t, sidecarPersonalPlanErrorOf(errors.New("a word of the company's")), SidecarPersonalPlanErrorFailed)
 	connect.AssertEqual(t, sidecarPersonalPlanErrorOf(context.Canceled), "")
 	connect.AssertEqual(t, sidecarPlanControlError(&sidecarControlError{Message: "anything else"}), sidecar.ErrPlanSigninRefused)
