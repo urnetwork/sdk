@@ -45,6 +45,9 @@ const (
 	SidecarStorageCopyAhead = "ahead"
 	// "Being deleted on desk"
 	SidecarStorageCopyLeaving = "leaving"
+	// "Has your storage from before it moved": no copy. It takes the holder's place by the same question where the storage
+	// was moving and its new place is lost
+	SidecarStorageCopyLeft = "left"
 )
 
 // The groups of the rows, in their order (SidecarStorageCopyRow.GroupId).
@@ -147,6 +150,9 @@ type SidecarStorageCopiesSnapshot struct {
 	// "nas hasn't been online since Monday", 0 while it is, or "nas was removed from your network"
 	AwaySinceMillis int64 `json:"away_since_millis"`
 	HolderRemoved   bool  `json:"holder_removed"`
+	// "vault may only be locked, with everything on it.", under it: no row can take its place until the person said that it
+	// is gone
+	HolderLocked bool `json:"holder_locked"`
 
 	Rows *SidecarStorageCopyRowList `json:"rows"`
 	// the copies that hold everything as of some time. 0: "Your files are on one device only."
@@ -206,7 +212,7 @@ func sidecarStorageCopiesLooksAfter(reading *sidecar.StorageCopies) time.Duratio
 		return sidecarStorageAskedRunningInterval
 	}
 	for _, copy := range reading.Copies {
-		if copy != nil && copy.State != sidecar.StorageCopyNone && copy.State != sidecar.StorageCopyCurrent {
+		if copy != nil && copy.State != sidecar.StorageCopyNone && copy.State != sidecar.StorageCopyCurrent && copy.State != sidecar.StorageCopyLeft {
 			return sidecarStorageAskedWaitingInterval
 		}
 	}
@@ -373,6 +379,7 @@ func (self *SidecarStorageCopiesViewController) GetSnapshotSince(version int64) 
 		HolderThis:      reading.HolderThis,
 		AwaySinceMillis: reading.AwaySinceMs,
 		HolderRemoved:   reading.HolderRemoved,
+		HolderLocked:    reading.HolderLocked,
 		Rows:            NewSidecarStorageCopyRowList(),
 		TakeOverId:      reading.TakeOver,
 		TakeOverOldName: sidecarShownName(reading.TakeOverOldName),
@@ -420,7 +427,7 @@ func (self *SidecarStorageCopiesViewController) GetSnapshotSince(version int64) 
 		case copy.CanRemove:
 			row.ActionId = SidecarStorageCopyActionRemove
 		}
-		if copy.CurrentAtMs != 0 && copy.State != sidecar.StorageCopyLeaving && copy.State != sidecar.StorageCopyAhead {
+		if copy.CurrentAtMs != 0 && copy.State != sidecar.StorageCopyLeaving && copy.State != sidecar.StorageCopyAhead && copy.State != sidecar.StorageCopyLeft {
 			snapshot.CopyCount += 1
 		}
 		if reading.TakeOverId != nil && *reading.TakeOverId == copy.SidecarId {

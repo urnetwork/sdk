@@ -130,6 +130,34 @@ func TestSidecarStorageCopiesTakeOverNamesWhatIsLost(t *testing.T) {
 	})
 }
 
+// The storage from before a move is no full copy, and it takes the lost place by the same question.
+func TestSidecarStorageCopiesTheOldDeviceGoesOn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		copy := sidecar.StorageCopy{SidecarId: sidecar.NewId(), Name: "attic", State: sidecar.StorageCopyLeft, CurrentAtMs: 1000}
+		source := &testCopiesSource{}
+		source.show(copy)
+		page := newSidecarStorageCopiesViewController(ownerCtx, &testShownMember{}, source, defaultSidecarViewSettings())
+		page.Start()
+		sidecarViewSettle()
+		shown := page.GetSnapshot()
+		connect.AssertEqual(t, shown.CopyCount, int64(0))
+		connect.AssertEqual(t, shown.Rows.Get(0).StateId, SidecarStorageCopyLeft)
+		connect.AssertEqual(t, shown.Rows.Get(0).ActionId, SidecarStorageCopyActionNone)
+
+		copy.CanTakeOver, copy.MissingKnown, copy.MissingMark = true, true, "a"
+		source.show(copy)
+		sidecarViewSettle()
+		connect.AssertEqual(t, page.GetSnapshot().Rows.Get(0).ActionId, SidecarStorageCopyActionTakeOver)
+		page.AskTakeOver(copy.SidecarId.String())
+		sidecarViewSettle()
+		question := page.GetSnapshot().TakeOverQuestion
+		connect.AssertEqual(t, question.CanConfirm, true)
+		page.ConfirmTakeOver(question.QuestionVersion)
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.marks, []string{"a"})
+	})
+}
+
 // A copy that has what the storage doesn't is deleted by an action of its own, and "Remove copy" never does it.
 func TestSidecarStorageCopiesDeleteIsItsOwnAction(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

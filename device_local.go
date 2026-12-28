@@ -1475,6 +1475,15 @@ type DeviceLocalSettings struct {
 	//
 	//gomobile:noexport Go-only host hook.
 	HostedSmtpAttempt func() `json:"-"`
+	// SpeedCheckGate, when set, is asked before each test of the connected
+	// providers: an Optimize run, once for all of its passes, or the Advanced
+	// editor's test. allowed false starts none. release gives an allowed one
+	// back when it has ended, and may be nil. A host of many devices bounds
+	// here how often a device tests, and how many test at once. It must not
+	// block. nil allows every one.
+	//
+	//gomobile:noexport Go-only host hook.
+	SpeedCheckGate func() (release func(), allowed bool) `json:"-"`
 	// FixedConnectLocation, when set on a hosted device, is the location the
 	// device keeps: a remote can disconnect it and connect it again, and
 	// change nothing else of its destination (device_local_fixed_location.go).
@@ -2137,6 +2146,10 @@ type DeviceLocal struct {
 	// what the server said about the profile's exit filter, with its listeners
 	// (device_local_advanced.go). Always set by the constructor
 	exitFilterStatus *deviceLocalExitFilterStatus
+	// whether the unique exit can be rotated and what the last rotation came
+	// to, with its listeners (device_local_unique_exit_rotation.go). Always set
+	// by the constructor
+	uniqueIpRotationState *deviceLocalUniqueIpRotationState
 	// the providers the user removed, left out of the connected provider
 	// locations until the window reports them gone (device_provider_locations.go).
 	// Always set by the constructor
@@ -2150,6 +2163,9 @@ type DeviceLocal struct {
 	// the speed check's passes and the last one's results
 	// (device_local_speed_check.go). Always set by the constructor
 	speedCheck *deviceSpeedCheck
+	// tests the exits of each new window and replaces the slow ones
+	// (device_optimize.go). Always set by the constructor
+	optimize *deviceOptimizeNotes
 	// Unique IP's requests, pin and status (device_local_unique_exit.go). nil
 	// on a hosted device
 	uniqueExit *deviceUniqueExit
@@ -2975,6 +2991,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		extenderProvideMonitor:                   connect.NewMonitor(),
 		clientLimitStatusChangeListeners:         connect.NewCallbackList[ClientLimitStatusChangeListener](),
 		exitFilterStatus:                         newDeviceLocalExitFilterStatus(),
+		uniqueIpRotationState:                    newDeviceLocalUniqueIpRotationState(),
 		hotspotProxy:                             newDeviceLocalHotspotProxy(),
 		clientLimitPlanValue:                     connect.NewMonitorValue(clientLimitPlanClaims(byJwt)),
 		transportDelayChangeListeners:            connect.NewCallbackList[TransportDelayChangeListener](),
@@ -3045,6 +3062,7 @@ func newDeviceLocalWithOverridesForPlatform(
 			uniqueExitHeldStore,
 			deviceLocal.reapplyUniqueExitPin,
 			deviceLocal.uniqueExitStatusChanged,
+			deviceLocal.uniqueExitRotationStateChanged,
 		)
 	}
 	deviceLocal.postQuantumNotice = newDeviceLocalPostQuantumNotice(
@@ -3246,6 +3264,14 @@ func newDeviceLocalWithOverridesForPlatform(
 		defer deviceLocal.lifecycleWorkers.Done()
 		deviceLocal.networkRetry.Run(deviceLocal.ctx)
 	})
+
+	// Optimize follows the window from its first change, on a hosted device from
+	// its first listener
+	deviceLocal.optimize = newDeviceOptimizeNotes(deviceLocal)
+	deviceLocal.speedCheck.changed = deviceLocal.optimize.wake
+	if !deviceLocal.settings.HostedIncompatible {
+		deviceLocal.optimize.need().start()
+	}
 
 	// the provider extender status, coalesced to one callback per second (F3).
 	// The wake is armed here, before the goroutine exists, so a provide or
@@ -4104,6 +4130,12 @@ func (self *DeviceLocal) hostedSafePerformanceProfile(performanceProfile *Perfor
 	limited.AllowDirect = false
 	limited.PostQuantumEncryption = false
 	return &limited
+}
+
+// Whether post-quantum encryption is a choice on this device: not on a hosted
+// one, which always runs without it (hostedSafePerformanceProfile).
+func (self *DeviceLocal) postQuantumEncryptionAvailable() bool {
+	return !self.settings.HostedIncompatible
 }
 
 // The profile the device stores for one a caller sets, never the caller's
@@ -5861,6 +5893,9 @@ func (self *DeviceLocal) tunnelChanged(tunnelStarted bool) {
 
 func (self *DeviceLocal) windowStatusChanged(windowStatus *WindowStatus) {
 	// self.assertNotLockOwner()
+	if self.optimize != nil {
+		self.optimize.noteWindow(windowStatus)
+	}
 	for _, listener := range self.windowStatusChangeListeners.Get() {
 		connect.HandleError(func() {
 			listener.WindowStatusChanged(windowStatus)
@@ -7398,6 +7433,8 @@ func (self *DeviceLocal) readWindowStatus() *WindowStatus {
 			// legacy, which reads as v4-only and dualproto
 			ProviderV4OnlyCount: n,
 			UdpAvailable:        0 < n,
+			// and there is nothing more to come
+			Filled: true,
 		}
 	case *connect.RemoteUserNatMultiClient:
 		windowStatus = toWindowStatus(v.Monitor())
@@ -7419,6 +7456,9 @@ func toWindowStatus(monitor connect.MultiClientMonitor) *WindowStatus {
 		Failed:        windowExpandEvent.Failed,
 		Ipv6Available: windowExpandEvent.Ipv6Available,
 		UdpAvailable:  windowExpandEvent.UdpAvailable,
+		Filled:        windowExpandEvent.Filled,
+		// gomobile has no unsigned integers
+		FormGeneration: int64(windowExpandEvent.FormGeneration),
 	}
 	for _, providerEvent := range providerEvents {
 		switch providerEvent.State {
@@ -8688,6 +8728,9 @@ func (self *DeviceLocal) remoteUserNatProviderSourceLifecycleSaturated(
 	self.remoteUserNatProviderRotationGeneration = generation
 
 	self.startLifecycleWorkerWithLock(func() {
+		if self.log != nil {
+			self.log.Infof("[device]provider part replaced: too many gone clients not cleaned up yet\n")
+		}
 		if self.beforeRemoteUserNatProviderRotationJoinForTest != nil {
 			self.beforeRemoteUserNatProviderRotationJoinForTest()
 		}

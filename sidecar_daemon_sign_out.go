@@ -34,9 +34,6 @@ const (
 	sidecarControlMethodLogoutReview  = "logout.review"
 )
 
-// status's word for the only device that can open what the person has in the network.
-const sidecarControlOnlyDeviceAccess = string(sidecar.SidecarOnlyDeviceAccess)
-
 // The bound of the sign-out itself, which ends the sessions here and erases the storage before it answers.
 const sidecarDaemonSignOutBound = 5 * time.Minute
 
@@ -182,7 +179,7 @@ func (self *sidecarDaemonSignOutSource) read(ctx context.Context) (*sidecarSignO
 	if err != nil {
 		return nil, err
 	}
-	read.lastDevice = hold.onlyDevice == sidecarControlOnlyDeviceAccess
+	read.lastDevice = sidecar.SidecarOnlyDevice(hold.onlyDevice).LastWayIn()
 	if status, err := (&sidecarStorageRemoteBackend{remote: hold.backend}).status(ctx); err == nil {
 		read.where = sidecarStorageWhereOf(status)
 	}

@@ -90,6 +90,8 @@ func sidecarStorageLocalErrLeft(err error) error {
 type sidecarStorageMigrateArgs struct {
 	migrationId   *Id
 	destinationId *Id
+	// the destination's last day as the person confirmed it, 0 for one without
+	endsMillis int64
 	// the plan's hosted store, one of several choices
 	hosted  bool
 	clashId *Id

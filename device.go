@@ -308,14 +308,17 @@ type BlockAction struct {
 	// host values: the safety rules blocked the action, its reason is one a
 	// route-local rule is offered for (RouteLocalOverridable), no override
 	// decided it or matched any of its hosts, and it has a host value for the
-	// rule. With the kill switch off, the default, the same traffic is routed
-	// locally already, so it is not offered.
+	// rule. What the rules route locally already (with the kill switch off, the
+	// default: a program's own protocol such as ssh, and an unrecognized
+	// encrypted one) is not offered.
 	OffersRouteLocal bool
 }
 
 // BlockAction reasons. The security reasons mean the URnetwork safety rules kept
-// the traffic off the providers: blocked with the kill switch on, routed from the
-// device's own address with it off.
+// the traffic off the providers. With the kill switch on it is blocked. With it
+// off, a program's own protocol on its tcp port (ssh, ftp), smtp's port 25 and
+// unrecognized encrypted traffic take the device's own route, and what else the
+// port and address rules refuse is blocked (connect ip_security_local_route.go).
 const (
 	// looked fully encrypted and matched no recognized protocol
 	BlockActionReasonSecurityEncrypted = connect.BlockActionReasonSecurityEncrypted
@@ -353,8 +356,9 @@ func (self *BlockAction) IsSecurity() bool {
 // RouteLocalOverridable reports whether the apps offer a route-local override
 // (a host or app rule) for the reason: an unrecognized encrypted protocol, or
 // a port that is not allowed. The safety rules drop that traffic rather than
-// refuse it outright: it never goes to a provider, and it is routed from the
-// device's own address with the kill switch off and blocked with it on.
+// refuse it outright: it never goes to a provider, it is blocked with the kill
+// switch on, and with it off some of it takes the device's own route (the
+// reasons above).
 // BitTorrent and non-public destinations are refused whatever an override
 // says, and the other security reasons are not offered.
 func (self *BlockAction) RouteLocalOverridable() bool {
@@ -510,6 +514,15 @@ type WindowStatus struct {
 	// connect view controller mirrors it as the CONNECT_FAILED connection
 	// status while the retries continue underneath.
 	Failed bool
+	// Filled is true while the window holds every exit it means to for now
+	// (connect WindowExpandEvent.Filled): MinSatisfied and TargetSize do not
+	// say so. False when the source predates the field.
+	Filled bool
+	// FormGeneration changes when the windows of one connection start over, as
+	// for another mode or after an outage that took every exit. Single exits
+	// replaced leave it. With ConnectionGeneration it tells one window from
+	// the next. 0 when the source predates the field.
+	FormGeneration int64
 	// DeviceClockWrong is true while the device's clock is measured more than
 	// 5 minutes off URnetwork's (device_clock.go). The app shows the device
 	// clock message: the clock is wrong, and how to set it right. URnetwork
@@ -1000,9 +1013,20 @@ type Device interface {
 	// RotateUniqueIp moves the device's unique exit to a new one in its
 	// destination, once a minute and 60 times a day
 	// (device_local_unique_exit.go). The new exit arrives as a new connection,
-	// a refusal as the exit filter status. Returns false, doing nothing, while
-	// Unique IP is not on.
+	// and GetUniqueIpRotationState says what the rotation came to. Returns
+	// false, doing nothing, while there is no exit to move.
 	RotateUniqueIp() bool
+
+	// GetUniqueIpRotationState is whether the unique exit can be rotated now,
+	// and what the last rotation came to: one of the UniqueIpRotationState
+	// values (device_local_unique_exit_rotation.go). A remote device reads
+	// through to the device process, with the last value it answered or pushed
+	// while it cannot be reached, and UniqueIpRotationStateUnavailable from a
+	// device process too old to have it.
+	GetUniqueIpRotationState() string
+
+	// fires on every change of the rotation state, with the new value
+	AddUniqueIpRotationStateChangeListener(listener UniqueIpRotationStateChangeListener) Sub
 
 	// StopTestingConnectedProviders stops the running speed check pass at
 	// once (device_local_speed_check.go): its pings and downloads cancel, a
@@ -1010,6 +1034,62 @@ type Device interface {
 	// waits again with what it had measured. Returns whether a pass was
 	// running.
 	StopTestingConnectedProviders() bool
+
+	// Optimize improves the connection's providers in one run: it measures the
+	// latency and the download speed of each connected provider, replaces those
+	// that do not work, or are slow beside the others and not fast by themselves
+	// (within 100 ms, at least 10 Mbit/s), and tests the replacements once. A
+	// provider that answers no speed test is judged by its latency. It needs no
+	// view controller. It returns without waiting for the run, on a remote device
+	// once the device process has the call. The run takes up to 2 minutes, and
+	// GetOptimizeStatus and its listener tell how it goes and how it ends
+	// (OptimizeStatus).
+	//
+	// It downloads up to 4 MiB through each provider, the replacements too,
+	// which counts as the account's data. It removes no provider when what it
+	// measured does not prove one bad, as over a slow or broken link of the
+	// device's own, and never goes below the connection's fewest providers. A
+	// provider it removes goes at once, with the connections open over it, and
+	// stays out for the day. So does one that an automatic run removed and that
+	// has connections still; it counts in RemovedCount again.
+	//
+	// In an iOS packet tunnel short of memory it tests one provider at a time
+	// with less data, waits while memory is too short even for that, and ends
+	// with what it measured until then.
+	//
+	// Nothing happens unless OptimizeStatus.CanTap: while a run or a speed test
+	// goes on, while disconnected, with one provider, or with a location that is
+	// one chosen provider. On a remote device, nothing either while the device
+	// process cannot be reached.
+	Optimize()
+
+	// GetOptimizeStatus is what Optimize does now, never nil. A remote device
+	// answers what its device process last said, and OptimizeStateHidden while it
+	// cannot be reached; a process too old to have Optimize is not Supported.
+	GetOptimizeStatus() *OptimizeStatus
+
+	// fires on every change of GetOptimizeStatus, with the new status, a few
+	// times a second while a run goes on
+	AddOptimizeStatusChangeListener(listener OptimizeStatusChangeListener) Sub
+
+	// SetAutomaticOptimize turns the runs that start by themselves on or off.
+	// On until it is set. On, each new connection, and each time its providers
+	// all start over, gets one run once its providers are in. Such a run
+	// downloads 512 KiB through each provider, at most 10 MiB in all and 50 MiB
+	// in a day, 12 runs a day and 10 minutes apart for the same location. It
+	// cuts no connection: a provider it removes gets no new ones, and leaves
+	// once those open over it have ended or gone quiet, as an aged provider
+	// does. It stays out for this connection only. A hosted device starts a run
+	// only while somebody listens to its status.
+	//
+	// Off ends an automatic run that goes on, and leaves Optimize as it is. The
+	// device keeps the setting for its life and stores it nowhere: set it again
+	// for each device. A remote device sets it again whenever its device process
+	// comes back.
+	SetAutomaticOptimize(automaticOptimize bool)
+
+	// GetAutomaticOptimize is whether runs start by themselves
+	GetAutomaticOptimize() bool
 
 	// RetryClientLimit ends the device's client limit hold so its platform
 	// connection dials again at once, for an app whose user acted on the

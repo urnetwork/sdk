@@ -149,6 +149,9 @@ const (
 	SidecarShellWarningOnlyDevice = "only_device"
 	// their mail and sessions are on this device alone (the free plan), and nothing brings them back
 	SidecarShellWarningOnlyStore = "only_store"
+	// an enclave has the storage, and this is the last device that can unlock it after a restart, recovery code or not:
+	// they are told to add a second one
+	SidecarShellWarningOnlyEnclave = "only_enclave"
 )
 
 // The migration bar's action (ST1).

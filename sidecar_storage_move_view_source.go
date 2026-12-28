@@ -55,7 +55,7 @@ func (self *sidecarStorageMoveSource) start(ctx context.Context, migration *Side
 		if err != nil {
 			return nil, err
 		}
-		args.destinationId = destinationId
+		args.destinationId, args.endsMillis = destinationId, migration.placeEndsMillis(placeKey)
 	}
 	return self.act(ctx, func(storage *SidecarStorage, callback SidecarResultCallback) {
 		storage.Migrations().start(args, callback)

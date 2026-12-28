@@ -72,6 +72,24 @@ type speedDownloadSettings struct {
 	ConnectTimeoutRttFactor float64
 	// The fewest body bytes that make a measurement. Fewer measure nothing.
 	MinByteCount int64
+	// Measures the speed another way, for a download that has to say a lot
+	// with few bytes (device_local_speed_meter.go). nil measures the body over
+	// its time.
+	Meter *speedMeterSettings
+	// What the downloads may cost together (speedByteBudget). nil: any amount.
+	Budget *speedByteBudget
+	// the round trip of the exit the download goes through, 0 unknown
+	roundTrip time.Duration
+}
+
+// The settings for the download through the measured exit.
+func (self *speedDownloadSettings) forExit(measurement *connect.ExitMeasurement) *speedDownloadSettings {
+	settings := *self
+	settings.roundTrip = 0
+	if 0 < measurement.SampleCount {
+		settings.roundTrip = time.Duration(measurement.LatencyMillis * float64(time.Millisecond))
+	}
+	return &settings
 }
 
 func defaultSpeedDownloadSettings() *speedDownloadSettings {
@@ -84,6 +102,17 @@ func defaultSpeedDownloadSettings() *speedDownloadSettings {
 		ConnectTimeoutRttFactor: 3,
 		MinByteCount:            64 * 1024,
 	}
+}
+
+// The download of a run that nobody asked for, and of a small step
+// (device_local_speed_memory.go). It ends once it says enough.
+func defaultSmallSpeedDownloadSettings() *speedDownloadSettings {
+	settings := defaultSpeedDownloadSettings()
+	settings.ByteCount = optimizeAutomaticExitByteCount
+	settings.ReadDuration = 1500 * time.Millisecond
+	settings.Timeout = 6 * time.Second
+	settings.Meter = defaultSpeedMeterSettings()
+	return settings
 }
 
 // The synthetic speed address of the exit at index: 198.18.1.1 and on, one
@@ -108,6 +137,13 @@ func measureSpeedDownload(
 ) (bytesPerSecond float64, byteCount int64, err error) {
 	if settings.ByteCount <= 0 {
 		return 0, 0, errors.New("nothing to download")
+	}
+	if !settings.Budget.take(settings.ByteCount) {
+		return 0, 0, errSpeedDownloadBudget
+	}
+	var meter *speedMeter
+	if settings.Meter != nil {
+		meter = newSpeedMeter(settings.Meter, settings.roundTrip)
 	}
 	request := fmt.Sprintf(
 		"GET /download/%d HTTP/1.1\r\nHost: speed\r\nConnection: close\r\n\r\n",
@@ -166,6 +202,11 @@ func measureSpeedDownload(
 				onRead(bodyByteCount, firstTime)
 			}
 			if !readEnd.IsZero() && !readTime.Before(readEnd) {
+				meter.read(readTime, int64(n))
+				break
+			}
+			if meter.read(readTime, int64(n)) && settings.MinByteCount <= byteCount {
+				// more bytes would say the same
 				break
 			}
 		}
@@ -183,8 +224,24 @@ func measureSpeedDownload(
 	if byteCount < max(1, settings.MinByteCount) || elapsed <= 0 {
 		return 0, byteCount, errSpeedDownloadTooLittle
 	}
-	return float64(byteCount) / elapsed.Seconds(), byteCount, nil
+	bytesPerSecond = float64(byteCount) / elapsed.Seconds()
+	if meter != nil {
+		if settings.Meter.EndsEarly {
+			bytesPerSecond = meter.bytesPerSecond()
+		}
+		if meter.paused(bytesPerSecond) {
+			return bytesPerSecond, byteCount, errSpeedDownloadPaused
+		}
+	}
+	return bytesPerSecond, byteCount, nil
 }
+
+// A download that the budget does not cover: nothing was asked for.
+var errSpeedDownloadBudget = errors.New("no data left for the download")
+
+// A download that delivered with a pause in it, and slowly: the link may have
+// paused rather than the provider. Its speed comes with the error.
+var errSpeedDownloadPaused = errors.New("paused")
 
 // A download whose body brought fewer than MinByteCount bytes, or no time
 // between its first byte and its last.
@@ -225,18 +282,9 @@ func speedDownload(
 		ctx, cancel = context.WithTimeout(ctx, settings.Timeout)
 		defer cancel()
 	}
-	conn, err := func() (net.Conn, error) {
-		dialCtx := ctx
-		if 0 < connectTimeout {
-			// a dialed connection outlives its dial's context
-			var cancelDial context.CancelFunc
-			dialCtx, cancelDial = context.WithTimeout(ctx, connectTimeout)
-			defer cancelDial()
-		}
-		return dial(dialCtx, net.JoinHostPort(address.String(), strconv.Itoa(settings.Port)))
-	}()
+	conn, err := speedDownloadDial(ctx, dial, address, settings, connectTimeout)
 	if err != nil {
-		return 0, &speedDownloadDialError{err: err}
+		return 0, err
 	}
 	defer conn.Close()
 	if deadline, ok := ctx.Deadline(); ok {
@@ -244,6 +292,27 @@ func speedDownload(
 	}
 	bytesPerSecond, _, err := measureSpeedDownload(conn, settings, now, onRead)
 	return bytesPerSecond, err
+}
+
+// Connects a download within connectTimeout (non-positive: ctx's own bound
+// only). The connection outlives ctx. Its error is a speedDownloadDialError.
+func speedDownloadDial(
+	ctx context.Context,
+	dial func(ctx context.Context, address string) (net.Conn, error),
+	address netip.Addr,
+	settings *speedDownloadSettings,
+	connectTimeout time.Duration,
+) (net.Conn, error) {
+	if 0 < connectTimeout {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, connectTimeout)
+		defer cancel()
+	}
+	conn, err := dial(ctx, net.JoinHostPort(address.String(), strconv.Itoa(settings.Port)))
+	if err != nil {
+		return nil, &speedDownloadDialError{err: err}
+	}
+	return conn, nil
 }
 
 // The pass's own private TUN, sending through the remote route alone like the

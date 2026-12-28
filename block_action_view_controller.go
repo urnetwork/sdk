@@ -176,10 +176,11 @@ func (self *BlockActionViewController) setBlockActionWindow(blockActionWindow *B
 
 // The split rules activity row for a device's action: a copy, since the
 // device's action is shared, with the row's reading set. The offer is for
-// traffic the safety rules blocked (the kill switch on); with the kill switch
-// off the same traffic is routed locally already. An action an override
-// decided, or whose hosts an override matched, edits that rule from its row
-// instead, and an action with no host value has nothing to put in a rule.
+// traffic the safety rules blocked: everything they keep off the providers with
+// the kill switch on, and most refused ports with it off; the rest is routed
+// locally already. An action an override decided, or whose hosts an override
+// matched, edits that rule from its row instead, and an action with no host
+// value has nothing to put in a rule.
 func blockActionRow(blockAction *BlockAction) *BlockAction {
 	row := *blockAction
 	row.SafetyRule = blockAction.IsSecurity()

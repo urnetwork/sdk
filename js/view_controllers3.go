@@ -596,6 +596,68 @@ func (self *jsPlanChangeListener) PlanChangeChanged() {
 	self.cb.Invoke(jsJson(self.vc.GetState()))
 }
 
+// ── TrialQuestionViewController ──────────────────────────────────────────────
+
+func jsTrialQuestionViewController(
+	vc *sdk.TrialQuestionViewController,
+	closeController func(),
+) js.Value {
+	if vc == nil {
+		return js.Null()
+	}
+	m := map[string]any{}
+	lifecycle(m, vc.Start, vc.Stop, closeController)
+
+	// What the screen draws, through its json tags: phase, title_key, text_key,
+	// terms_key, amount_due, renew_price, other_way_key, confirm_url, skip_trial.
+	m["getState"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return jsJson(vc.GetState())
+	})
+	m["addTrialQuestionListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(vc.AddTrialQuestionListener(&jsTrialQuestionListener{vc: vc, cb: cb}))
+	})
+	// open(report): the answer of /subscription/verify-stripe-checkout; false
+	// when it has no question to ask
+	m["open"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		if len(args) == 0 || args[0].Type() != js.TypeObject {
+			return js.ValueOf(false)
+		}
+		report := &sdk.VerifyStorePurchaseResult{}
+		if err := json.Unmarshal([]byte(js.Global().Get("JSON").Call("stringify", args[0]).String()), report); err != nil {
+			return js.ValueOf(false)
+		}
+		return js.ValueOf(vc.Open(report))
+	})
+	// charges the amount shown, once however often it is called
+	m["subscribe"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.Subscribe()
+		return js.Null()
+	})
+	// leaves the question for a new checkout: the phase "checkout"
+	m["takeOtherWay"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.TakeOtherWay()
+		return js.Null()
+	})
+	m["notNow"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.NotNow()
+		return js.Null()
+	})
+	return js.ValueOf(m)
+}
+
+type jsTrialQuestionListener struct {
+	vc *sdk.TrialQuestionViewController
+	cb js.Value
+}
+
+func (self *jsTrialQuestionListener) TrialQuestionChanged() {
+	self.cb.Invoke(jsJson(self.vc.GetState()))
+}
+
 // ── SubscriptionBalanceViewController ────────────────────────────────────────
 
 func jsSubscriptionList(list *sdk.SubscriptionList) js.Value {

@@ -338,13 +338,13 @@ func newSyntheticMemoryEnvironment(
 	// independent provider-qualification sweep also sends crafted probes to
 	// public health hosts and resolvers (for example 8.8.4.4:53), which are
 	// legitimate production traffic but violate that fixture invariant. Keep
-	// every shipped reliability default except that out-of-band sweep, and set
-	// the override before the destination window is constructed.
+	// every shipped reliability default except that out-of-band sweep. The
+	// remote sets the override, before the destination window is constructed:
+	// a new remote clears one that it did not set.
 	reliabilitySettings := reliabilitySettingsFromConnect(
 		connect.ReliabilitySettingsFrom(connect.DefaultMultiClientSettings()),
 	)
 	reliabilitySettings.ProviderProbe = false
-	device.SetReliabilitySettings(reliabilitySettings)
 	// the memory profile, not post-quantum: the synthetic exit runs no
 	// end-to-end sessions, so the profile turns the default post-quantum
 	// encryption off
@@ -403,6 +403,7 @@ func newSyntheticMemoryEnvironment(
 	)
 	// These calls intentionally go through DeviceRemote: the test covers the
 	// same app-to-extension state synchronization as an iOS process launch.
+	remote.SetReliabilitySettings(reliabilitySettings)
 	remote.SetOffline(false)
 	remote.SetTunnelStarted(true)
 	remote.SetRouteLocal(false)
