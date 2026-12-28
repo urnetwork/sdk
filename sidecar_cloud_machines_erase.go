@@ -85,7 +85,11 @@ func (self *SidecarCloudMachinesViewController) FinishDelete(key string) {
 			return
 		}
 		signsIn := state.machine.CloudId == SidecarCloudGoogle
-		if signsIn && !state.canSignIn() {
+		if signsIn {
+			signInCloudIds := self.source.signInCloudIds()
+			self.change(func(state *sidecarCloudMachinesViewState) { state.signInCloudIds = signInCloudIds })
+		}
+		if signsIn && !self.current().canSignIn() {
 			self.change(func(state *sidecarCloudMachinesViewState) {
 				state.dropNotice()
 				state.noticeId, state.noticeErrorId = SidecarCloudMachineNoticeRefused, SidecarCloudErrorNoBrowser
