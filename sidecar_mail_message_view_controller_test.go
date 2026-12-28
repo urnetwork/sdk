@@ -331,7 +331,9 @@ func TestMailMessageActs(t *testing.T) {
 		{sidecarDeskMail{archived: true}, true, "reply forward to_inbox trash", "flag unread spam"},
 		// a copy of what was sent is in no inbox
 		{sidecarDeskMail{sent: true}, true, "reply forward trash", "flag unread"},
-		{sidecarDeskMail{spam: true}, true, "not_spam trash", "flag unread"},
+		// any message in Spam can be reported, whoever put it there, but no category's (DESIGN 15.9, mail tool 3)
+		{sidecarDeskMail{spam: true}, true, "not_spam trash", "flag unread report"},
+		{sidecarDeskMail{spam: true, categoryLabel: "shop"}, false, "not_spam trash", "flag unread"},
 		{sidecarDeskMail{spam: true, verdict: sidecarDeskVerdictSpam}, true, "to_inbox trash", "flag unread report"},
 		{sidecarDeskMail{spam: true, verdict: sidecarDeskVerdictSpam, spamReported: true}, true, "to_inbox trash", "flag unread"},
 		{sidecarDeskMail{trash: true, spam: true, archived: true}, true, "put_back", "flag unread"},
