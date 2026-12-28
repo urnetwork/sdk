@@ -127,7 +127,8 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"Sidecar", "ModelEgresses", "() string", "PLAN-M12-16"},
 	{"SidecarPlans", "List", "() (string,error)", "PLAN-M12-16"},
 	{"SidecarPlans", "Connect", "(id string, host string) error", "PLAN-M12-16"},
-	{"SidecarPlans", "Replace", "(id string) error", "PLAN-M12-16"},
+	// another account takes a plan's place after the person agreed to it (§30.5; owner decision 1594)
+	{"SidecarPlans", "ConnectAnother", "(id string) error", "PLAN-M12-16"},
 	{"SidecarPlans", "Disconnect", "(id string) error", "PLAN-M12-16"},
 	{"SidecarPlans", "SetGateway", "(id string, harness string, on bool) error", "PLAN-M12-16"},
 	{"SidecarPlans", "AddListener", "(listener listener) Sub", "PLAN-M12-16"},
@@ -243,9 +244,13 @@ var sdkComputeMethodUnbuilt = []string{
 }
 
 // Declared signatures §15.3 does not write yet, as receiver.name to the declared kinds, each with the answer that keeps
-// it. None is left: StorePurchase's, the one there was, left when the compute amendments fold wrote §15.3's line as
-// BAL-M12-19 built it (QD-1442, 2026-12-15).
-var sdkComputeMethodDiffers = map[string]string{}
+// it. StorePurchase's left when the compute amendments fold wrote §15.3's line as BAL-M12-19 built it (QD-1442,
+// 2026-12-15).
+var sdkComputeMethodDiffers = map[string]string{
+	// a plan signs in on the device that will use it, through the host that Sidecar.SetConnectHost installed there
+	// (§30.5, §30.6; owner decision 1594): §15.3 still writes a host beside the plan's id
+	"SidecarPlans.Connect": "(string) (error)",
+}
 
 // The kinds §15.3's gomobile rule allows: strings, int64, int, bool and error, beside this package's interfaces and
 // its own structs by pointer.
@@ -512,7 +517,7 @@ func TestComputeSdkMethodsAreDeclaredOrUnbuilt(t *testing.T) {
 		}
 	}
 	for key, recorded := range sdkComputeMethodDiffers {
-		t.Logf("%s is declared %s, which §15.3 writes once its fold lands (QD-1442)", key, recorded)
+		t.Logf("%s is declared %s, which §15.3 doesn't write yet", key, recorded)
 	}
 	// what the sdk's compute types declare beyond §15.3's listing, for the review phase to weigh, each still bound by
 	// gomobile, so held to §15.3's rule: Sidecar's own methods are mostly no compute surface's, so only its accessors
