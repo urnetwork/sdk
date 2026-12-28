@@ -107,11 +107,9 @@ func (self *program) Share() *share {
 	made := &share{program: self}
 	if self.app.ur != nil {
 		made.terminal = self.app.Terminal("program", "share", self.id, "--audience=anyone")
-		for _, question := range []string{"for a share? ", "Share this program?"} {
-			made.terminal.Await(question)
-			made.terminal.Await("[y/N] ")
-			made.terminal.Type("y")
-		}
+		made.terminal.Await("Share this program?")
+		made.terminal.Await("[y/N] ")
+		made.terminal.Type("y")
 		return made
 	}
 	made.page = self.app.Open("ProgramShare", self.id)
