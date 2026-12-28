@@ -109,18 +109,23 @@ func TestJourneyDecidesWhereTwoEditsMeet(t *testing.T) {
 }
 
 // T46: the person looks for a file by a part of its name, sees which there are, and opens one. Words that no file has find
-// nothing.
+// nothing. A file that the agent wrote as it said those words belongs to them as well (DESIGN-COMPUTE 39.8), so the garden's list
+// has a turn of its own.
 func TestJourneyFindsAFile(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(
-			turn{After: "say", Calls: slices.Concat(write("holiday-packing.txt", "Boots and a map\n"), write("holiday-budget.txt", "Two hundred for the train\n"), write("garden.txt", "Ivy\n"))},
-			turn{After: "result", Text: "Three lists are there."},
+			turn{After: "say", Has: "Start my lists", Calls: slices.Concat(write("holiday-packing.txt", "Boots and a map\n"), write("holiday-budget.txt", "Two hundred for the train\n"))},
+			turn{After: "result", Text: "Two lists are there."},
+			turn{After: "say", Has: "And one for the garden", Calls: write("garden.txt", "Ivy\n")},
+			turn{After: "result", Text: "The third is there too."},
 		)
 		bot.Say("Start my lists.")
-		bot.AwaitReply("Three lists are there.")
+		bot.AwaitReply("Two lists are there.")
+		bot.Say("And one for the garden.")
+		bot.AwaitReply("The third is there too.")
 		bot.AwaitIdle()
 		file := bot.FindFile("holiday", 2, "holiday-budget.txt")
 		file.AwaitText("Two hundred for the train\n")

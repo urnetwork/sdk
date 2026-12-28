@@ -223,6 +223,16 @@ func waitsForYes() turn {
 	return turn{After: "result", Has: `"parked"`, Text: "I wait for your yes."}
 }
 
+// Waits until the model has read that its last call waits. What becomes of the call reaches it as a message after that, and not in one
+// breath with the wait.
+func (self *bot) AwaitParked() {
+	self.app.t.Helper()
+	self.app.Until("the agent to go on while its call waits", func() bool {
+		asks := self.Heard().Asks
+		return len(asks) != 0 && strings.Contains(asks[len(asks)-1].Text, `"parked"`)
+	})
+}
+
 // What the model says while its question waits for the person.
 func waitsForAnswer() turn {
 	return turn{After: "result", Has: `"asked"`, Text: "I wait for your answer."}

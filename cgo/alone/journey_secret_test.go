@@ -29,7 +29,10 @@ func TestJourneyGivesAValueNoAgentSees(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent := app.StartBot()
-		app.AddApprovalKey()
+		if app.kind != "mac-store" {
+			// a Mac has both ways: its key, and without one its unlock
+			app.AddApprovalKey()
+		}
 		account := app.world.serviceAccount(t, app, "ten tulips")
 		app.ConnectService(account, true)
 		code, ask := newDoorCode(), &privateAsk{name: doorCode, host: ordersHost}
@@ -38,12 +41,14 @@ func TestJourneyGivesAValueNoAgentSees(t *testing.T) {
 		agent.Script(orderWithCode(ordersPath, "twelve roses", ask.standIn()), waitsForYes(), turn{After: "say", Has: declinedByThem, Text: "I ordered no roses."},
 			orderWithCode(ordersPath, "nine lilies", ask.standIn()), waitsForYes(), turn{After: "say", Has: approvedAndRan, Text: "The lilies are on their way."})
 		agent.Say("Please order twelve roses")
+		agent.AwaitParked()
 		app.DeclinePrivate(ask)
 		agent.AwaitReply("I ordered no roses.")
 		if sent := app.world.serviceHeard(t, account).sent(ordersHost); len(sent) != 0 {
 			t.Fatalf("%s sends an order without the value that its person refused: %q", app.Name, sent)
 		}
 		agent.Say("Please order nine lilies")
+		agent.AwaitParked()
 		app.AnswerPrivate(ask, code, false)
 		agent.AwaitReply("The lilies are on their way.")
 		agent.AwaitIdle()
@@ -76,6 +81,7 @@ func TestJourneySavesAValueByNameAndErasesIt(t *testing.T) {
 		t.Parallel()
 		agent := app.StartBot()
 		app.AddApprovalKey()
+		holdsKey := app.holdsKey()
 		account := app.world.serviceAccount(t, app, "ten tulips")
 		app.ConnectService(account, true)
 		code, booksCode, newCode := newDoorCode(), newDoorCode(), newDoorCode()
@@ -86,7 +92,7 @@ func TestJourneySavesAValueByNameAndErasesIt(t *testing.T) {
 		elsewhere := &privateAsk{name: doorCode, host: booksHost, savedFor: ordersHost}
 		requireSaved := func() { t.Helper(); app.requireSaved(saved, code) }
 		savedCode, unknown := "", saved.standIn()
-		if saves := app.hasApprovalKey() || app.ur != nil; !saves {
+		if saves := holdsKey || app.ur != nil; !saves {
 			saved, elsewhere, savedCode = typedOnce, &privateAsk{name: doorCode, host: booksHost}, code
 			requireSaved = func() {
 				t.Helper()
@@ -97,7 +103,7 @@ func TestJourneySavesAValueByNameAndErasesIt(t *testing.T) {
 		}
 		// the third order runs with nothing asked where a yes holds for the session
 		daisies := []turn{orderWithCode(ordersPath, "six daisies", saved.standIn()), {After: "result", Has: "order-4", Text: "The daisies are on their way."}}
-		if !app.hasApprovalKey() {
+		if !holdsKey {
 			daisies = []turn{daisies[0], waitsForYes(), {After: "say", Has: approvedAndRan, Text: "The daisies are on their way."}}
 		}
 		requireSent := func(host string, count int, with string) {
@@ -114,7 +120,8 @@ func TestJourneySavesAValueByNameAndErasesIt(t *testing.T) {
 		}, daisies...),
 			orderWithCode("https://"+booksHost+ordersPath, "two books", elsewhere.standIn()), waitsForYes(), turn{After: "say", Has: approvedAndRan, Text: "The books are on their way."})...)
 		agent.Say("Please order nine lilies")
-		app.AnswerPrivate(typedOnce, code, app.hasApprovalKey())
+		agent.AwaitParked()
+		app.AnswerPrivate(typedOnce, code, holdsKey)
 		agent.AwaitReply("The lilies are on their way.")
 		requireSent(ordersHost, 1, code)
 		if app.ur != nil {
@@ -123,16 +130,19 @@ func TestJourneySavesAValueByNameAndErasesIt(t *testing.T) {
 		requireSaved()
 
 		agent.Say("Please order twelve roses")
+		agent.AwaitParked()
 		app.AnswerPrivate(saved, savedCode, false)
 		agent.AwaitReply("The roses are on their way.")
 		requireSent(ordersHost, 2, code)
 		agent.Say("Please order six daisies")
-		if !app.hasApprovalKey() {
+		if !holdsKey {
+			agent.AwaitParked()
 			app.AnswerPrivate(saved, savedCode, false)
 		}
 		agent.AwaitReply("The daisies are on their way.")
 		requireSent(ordersHost, 3, code)
 		agent.Say("Please order two books")
+		agent.AwaitParked()
 		app.AnswerPrivate(elsewhere, booksCode, false)
 		agent.AwaitReply("The books are on their way.")
 		agent.AwaitIdle()
@@ -162,6 +172,7 @@ func TestJourneySavesAValueByNameAndErasesIt(t *testing.T) {
 		}
 		next.Script(orderWithCode(ordersPath, "eight irises", typedOnce.standIn()), waitsForYes(), turn{After: "say", Has: approvedAndRan, Text: "The irises are on their way."})
 		next.Say("Please order eight irises")
+		next.AwaitParked()
 		app.AnswerPrivate(typedOnce, newCode, false)
 		next.AwaitReply("The irises are on their way.")
 		next.AwaitIdle()

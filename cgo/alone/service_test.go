@@ -275,11 +275,12 @@ func (self *privateAsk) standIn() string {
 // The dialog for what an agent asks, with where the value goes and the call as the agent wrote it.
 func (self *App) awaitPrivateAsk(ask *privateAsk) (page *View, version int64) {
 	self.t.Helper()
+	saves := !ask.saved && ask.savedFor == "" && self.holdsKey()
 	page = self.Open("HumanInput")
 	shown := page.Await("what the agent asks for", func(page Snapshot) bool { return page.Text("request_id") != "" })
 	fields := shown.List("fields")
 	if len(fields) != 1 || fields[0].Text("label") != ask.name || fields[0].Bool("saved") != ask.saved ||
-		fields[0].Bool("can_save") != (!ask.saved && ask.savedFor == "" && self.hasApprovalKey()) {
+		fields[0].Bool("can_save") != saves {
 		self.t.Fatalf("%s asks its person for something else than %s: %s", self.Name, ask.name, shown)
 	}
 	if shown.Text("destination") != ask.destination() || !strings.Contains(shown.Text("call"), ask.standIn()) || !shown.Bool("can_submit") {
@@ -318,15 +319,9 @@ func (self *App) urAnswerPrivate(ask *privateAsk, answers []typed, says string, 
 func (self *App) AnswerPrivate(ask *privateAsk, value string, saves bool) {
 	self.t.Helper()
 	if self.ur != nil {
-		use, answers := "once", []typed{{prompt: "[y/N] ", answer: "y"}}
-		if saves {
-			use = "save"
-		}
+		answers := []typed{{prompt: "[y/N] ", answer: "y"}, self.unlocking(true)}
 		if !ask.saved {
-			answers = []typed{{prompt: "answer later: ", answer: value}, {prompt: "[once/run", answer: use}}
-		}
-		if !self.hasApprovalKey() {
-			answers = append(answers[:1], self.unlocking(true))
+			answers[0] = typed{prompt: "answer later: ", answer: value}
 		}
 		self.urAnswerPrivate(ask, answers, "Submitted.")
 		return

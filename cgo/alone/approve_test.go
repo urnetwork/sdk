@@ -102,10 +102,23 @@ func (self *App) Approve(action string, shows ...string) {
 	self.decide(action, yes, shows)
 }
 
-// Whether this device has a key that approves, once AddApprovalKey ran. The computers of the journeys have none: a person's own
-// needs a Mac's Secure Enclave, Windows Hello or a security key.
+// Whether this device's key approves what an agent asks and lasts, once AddApprovalKey ran. The journeys' Windows and Linux computers
+// have none: a person's own is Windows Hello's or a security key's. A Mac's own is good there only for what its lists show with a way
+// to take it back.
 func (self *App) hasApprovalKey() bool {
 	return slices.Contains([]string{"ios", "android", "android-play", "browser"}, self.Name)
+}
+
+// Whether this device holds a presence key of its person's, as its page says. ur asks for none, and ur.io's page has one once it is let
+// in.
+func (self *App) holdsKey() bool {
+	self.t.Helper()
+	if self.Name == "ur" || self.Name == "browser" {
+		return self.Name == "browser"
+	}
+	page := self.Open("PresenceKey")
+	defer page.Close()
+	return page.Await("where the key stands", func(page Snapshot) bool { return page.Text("state_id") != "" }).Text("state_id") == "ok"
 }
 
 // A computer's unlock is no yes to what an agent asks and lasts (owner decision 1472). Here, where no key is, the request offers none
