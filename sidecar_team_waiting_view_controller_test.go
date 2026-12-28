@@ -199,13 +199,14 @@ func (self *testTeamWaitingView) shown() string {
 	return strings.Join(rows, " ")
 }
 
-// Opens the request of the i-th device.
+// Opens the request of the i-th device. A sentence that has to be read first holds the yes back.
 func (self *testTeamWaitingView) request(i int) *SidecarTeamWaitingRequest {
 	self.t.Helper()
 	self.OpenRequest(testTeamAdmission(i).id)
 	sidecarViewSettle()
 	request := self.GetSnapshot().Request
-	if request == nil || request.Row.Key != testTeamAdmission(i).id || request.CanApprove != (request.Row.ReasonId == "" && request.BrowserNoteId == "") || request.StateId != SidecarTeamStepConfirm {
+	if request == nil || request.Row.Key != testTeamAdmission(i).id || request.StateId != SidecarTeamStepConfirm ||
+		request.CanApprove != (request.Row.ReasonId == "" && request.BrowserNoteId == "" && request.SignsOutNoteId == "") {
 		self.t.Fatalf("the request of %d opened as %s", i, sidecarTestJson(self.t, request))
 	}
 	return request
