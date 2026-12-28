@@ -7,6 +7,7 @@ package alone
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -264,14 +265,64 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 			refund := []typed{urYes, app.signingIn("compute")}
 			app.UrAnswering(refund, "compute", "refund", lot[1], "--device")
 			bar.Await("the balance without the money that came back", func(now Snapshot) bool { return now.Number("available_nano_usd") == 0 })
-			if shown, err := app.ur.enter(t.Context(), refund, "compute", "refund", lot[1], "--device"); err == nil {
-				t.Errorf("ur gives the same money back twice: %s", shown)
+			// asked again, as after an answer that was lost, it says the same, and the money goes back once
+			if shown := app.UrAnswering(refund, "compute", "refund", lot[1], "--device"); !strings.Contains(shown, "$10.00 of lot "+lot[1]) {
+				t.Errorf("ur says something else of a refund that was made: %s", shown)
 			}
-			if taken := app.Charged(); taken.Count != 1 || taken.Refunded != 1000 {
-				t.Errorf("%s's person was given back %+v", app.Name, taken)
-			}
-		default:
+			app.requireGivenBack(1000)
+		case app.Name == "browser":
 			t.Fatalf("%s has no way to give unspent credits back", app.Name)
+		default:
+			app.BuyCompute("", 10)
+			bar.requireStays(10 * usd)
+			page := app.OpenSpend()
+			defer page.Close()
+			credit := Snapshot(nil)
+			awaitCredit := func(what string, is func(row Snapshot) bool) {
+				t.Helper()
+				page.Await(what, func(shown Snapshot) bool {
+					for _, row := range shown.List("credit_rows") {
+						if row.Text("kind") == "bought" && is(row) {
+							credit = row
+							return true
+						}
+					}
+					page.Pull()
+					return false
+				})
+			}
+			awaitCredit("the credits that its card can have back", func(row Snapshot) bool {
+				return row.Text("refund_by") == "card" && row.Number("refundable_nano_usd") == float64(10*usd)
+			})
+			ask := func() (revision string) {
+				t.Helper()
+				page.Act("OpenRefund", credit.Text("key"))
+				asked := page.Await("the question", func(shown Snapshot) bool { return shown.Text("refund.revision") != "" })
+				if asked.Number("refund.amount_nano_usd") != float64(10*usd) || asked.Number("refund.stays_nano_usd") != 0 {
+					t.Errorf("%s asks to give something else back: %s", app.Name, asked)
+				}
+				return asked.Text("refund.revision")
+			}
+			// the person keeps them, and then gives them back
+			ask()
+			page.Act("CloseRefund")
+			page.Await("no question any more", func(shown Snapshot) bool { return !shown.Bool("refund.open") })
+			app.requireCharged(1, 1000)
+			revision := ask()
+			page.Act("SendRefund", revision)
+			if end := page.Await("what came of it", func(shown Snapshot) bool {
+				return slices.Contains([]string{"done", "failed", "unknown"}, shown.Text("refund.state"))
+			}); end.Text("refund.state") != "done" || end.Number("refund.amount_nano_usd") != float64(10*usd) {
+				t.Fatalf("%s doesn't give the credits back: %s", app.Name, end)
+			}
+			bar.Await("the balance without the money that came back", func(now Snapshot) bool { return now.Number("available_nano_usd") == 0 })
+			page.Act("CloseRefund")
+			awaitCredit("the credits as given back", func(row Snapshot) bool {
+				return row.Text("state") == "refunded" && row.Number("refunded_nano_usd") == float64(10*usd) && row.Number("refundable_nano_usd") == 0
+			})
+			page.Act("OpenRefund", credit.Text("key"))
+			page.Act("SendRefund", revision)
+			app.requireGivenBack(1000)
 		}
 	})
 }
@@ -291,5 +342,19 @@ func (self *App) requireCharged(count int, cents int) {
 	self.t.Helper()
 	if taken := self.Charged(); taken.Count != count || taken.Cents != cents || taken.Refunded != 0 {
 		self.t.Errorf("%s's person was charged %s, not %d for %d cents", self.Name, fmt.Sprintf("%+v", taken), count, cents)
+	}
+}
+
+// The one payment went back to the card, cents of it, and not a second time.
+func (self *App) requireGivenBack(cents int) {
+	self.t.Helper()
+	is := func() bool {
+		taken := self.Charged()
+		return taken.Count == 1 && taken.Refunded == cents
+	}
+	self.Until("given back what was paid", is)
+	time.Sleep(3 * time.Second)
+	if !is() {
+		self.t.Errorf("%s's person was given back %+v, not %d cents once", self.Name, self.Charged(), cents)
 	}
 }
