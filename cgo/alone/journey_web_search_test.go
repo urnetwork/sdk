@@ -18,7 +18,13 @@ import (
 func (self *App) TakeSearchTerms() {
 	self.t.Helper()
 	if self.ur != nil {
-		shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "compute", "terms", "accept")
+		// a network that keeps its files itself then has its owner allow it, as the server knows nobody by a device there
+		allowing := self.signingIn("compute")
+		allowing.optional = true
+		shown, err := self.ur.enter(self.t.Context(), []typed{urYes, allowing}, "compute", "terms", "accept", "--device")
+		if err != nil {
+			self.t.Fatalf("ur compute terms accept: %v: %s", err, shown)
+		}
 		if !strings.Contains(shown, "web search clause, version 1") {
 			self.t.Fatalf("ur takes the person's yes to a text that it doesn't show: %s", shown)
 		}

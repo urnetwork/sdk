@@ -8,7 +8,9 @@
 //	                     published now with its whole text (none while unpublished, when no search runs), every clause
 //	                     the network accepted with the member who accepted it and when, whether this person may accept,
 //	                     and whether the network accepted the clause, and the version published now; remote:
-//	                     compute.terms
+//	                     compute.terms. On a network that keeps its own storage api knows no person by a device, so
+//	                     it is asked once more there with the person's own sign-in, which says whether they may
+//	                     (SetApi)
 //	AcceptTerms(version) the web search clause accepted at version, the decimal form of the version Terms answered
 //	                     (CSURF's signature for §15.3's AcceptTerms(version)), an Owner's or Admin's act in the app's
 //	                     compute settings after the app showed the clause's whole text (§15.4); remote: the Confirm
@@ -25,6 +27,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 
@@ -62,13 +65,26 @@ func (self *SidecarCompute) terms(ctx context.Context) (string, error) {
 	} else {
 		word, err = sidecarComputeJson(client.Terms(ctx))
 	}
-	refusal := sidecarComputeRemoteRefusal(word)
-	if err != nil || refusal == nil {
+	if err != nil {
 		return word, err
+	}
+	refusal := sidecarComputeRemoteRefusal(word)
+	read := refusal == nil
+	if read {
+		terms := &sidecar.ComputeTerms{}
+		if err := json.Unmarshal([]byte(word), terms); err != nil || terms.MayAccept || terms.WebSearchClause == nil {
+			return word, err
+		}
+		// api doesn't take an acceptance from the device: from its person, where it knows nobody by one
+		refusal = &sidecarComputeRefusal{Code: sidecar.ComputeRefusalRoleRequired}
 	}
 	// the terms name no id the core would label, so api's answer to the person's sign-in is read here
 	command, body, err := self.viewSignedIn(ctx, refusal, sidecar.ComputeTermsCommand)
 	if err != nil {
+		if read && sidecarComputeRefusalOf(err) != nil {
+			// api doesn't take this sign-in, and what it told the device stands
+			return word, nil
+		}
 		return sidecarComputeJson(nil, err)
 	}
 	if command == nil {
