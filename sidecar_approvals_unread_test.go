@@ -32,6 +32,8 @@ func TestPendingSaysThatItsRequestsAreUnread(t *testing.T) {
 	}
 	admission := item(SidecarApprovalKindAdmission, sidecarApprovalSourceAuthority)
 	first, second := item(SidecarApprovalKindRequest, sidecarApprovalSourceRequest), item(SidecarApprovalKindRequest, sidecarApprovalSourceRequest)
+	// what a decision on each names as shown
+	first.RequestSha256, second.RequestSha256 = testShownSha256, testShownSha256
 	access := item(SidecarApprovalKindAccessRequest, sidecarApprovalSourceAccess)
 	unread := func(sources ...sidecarApprovalSource) {
 		backend.stateLock.Lock()
