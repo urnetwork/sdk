@@ -199,8 +199,9 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 	case self.Name == "browser":
 		page := self.Open("Approvals")
 		defer page.Close()
-		rows := page.Await("the device that waits", func(page Snapshot) bool { return len(page.List("rows")) != 0 }).List("rows")
-		page.Act("Open", rows[0].Text("key"))
+		// a request of the person's own agent or computer may stand there too
+		waits := page.Await("the device that waits", func(page Snapshot) bool { return page.Row("rows", "kind_id", "admission") != nil })
+		page.Act("Open", waits.Row("rows", "kind_id", "admission").Text("key"))
 		detail := page.Await("its number", func(page Snapshot) bool { return page.Text("detail.safety_number") != "" })
 		compare(detail.Text("detail.safety_number"))
 		decision, more := "deny", map[string]any{}
@@ -438,11 +439,40 @@ func hasRepository(page Snapshot, name string) bool {
 	})
 }
 
-// The person's other device by its id, as ur names it.
+// The person's other device by its id, as ur names it: one that waits, one that is in, and one that was in as it quit.
 func (self *App) sidecarId() string {
 	self.t.Helper()
-	command := self.urCommand()
-	return command[len(command)-1]
+	switch {
+	case self.isOff():
+		if self.lastSidecarId == "" {
+			self.t.Fatalf("%s quit before anybody asked for its id", self.Name)
+		}
+	case self.ur != nil:
+		command := self.urCommand()
+		self.lastSidecarId = command[len(command)-1]
+	default:
+		if err := json.Unmarshal(self.must(&request{Op: "device_id"}), &self.lastSidecarId); err != nil || self.lastSidecarId == "" {
+			self.t.Fatalf("%s says nothing of its own device (%v)", self.Name, err)
+		}
+	}
+	return self.lastSidecarId
+}
+
+// Whether the app was started, and has ended.
+func (self *App) isOff() bool {
+	ended := make(<-chan struct{})
+	switch {
+	case self.ur != nil:
+		ended = self.ur.ended
+	case self.running != nil:
+		ended = self.running.ended
+	}
+	select {
+	case <-ended:
+		return true
+	default:
+		return false
+	}
 }
 
 // Waits until the app says that another device took this one away.

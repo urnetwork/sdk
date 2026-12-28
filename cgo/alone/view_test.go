@@ -72,8 +72,12 @@ func (self *View) Pull() {
 	self.Act("Refresh")
 }
 
+// One that ended with its app, which the person quit or started again, is closed already: its number may be another one's by now.
 func (self *View) Close() {
 	self.app.t.Helper()
+	if !slices.Contains(self.app.views, self) {
+		return
+	}
 	self.app.must(&request{Op: "close", View: self.id})
 	self.app.views = slices.DeleteFunc(self.app.views, func(open *View) bool { return open == self })
 }

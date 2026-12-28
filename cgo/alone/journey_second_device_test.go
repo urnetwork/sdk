@@ -52,7 +52,7 @@ func TestJourneyLetsNobodyInWithoutTheComputersUnlock(t *testing.T) {
 			return
 		}
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		second := app.Beside(app.next())
 		second.SignIn(app)

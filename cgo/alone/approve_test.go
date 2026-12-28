@@ -66,6 +66,15 @@ func (self *App) unlocking(unlocks bool) typed {
 	return typed{prompt: "Password: ", answer: password}
 }
 
+// ur.io keeps what agents follow only once this browser's passkey confirmed it (sdk sidecar_harness_save.go), so a person there makes
+// one before such a choice. The other apps confirm it themselves.
+func (self *App) addPageKey() {
+	self.t.Helper()
+	if self.Name == "browser" {
+		self.AddApprovalKey()
+	}
+}
+
 // Settings > Approval key: the person makes this device's key and confirms it, and the app shows that it stands. On Windows and Linux
 // such a key is Windows Hello's or a security key's, which the journeys' computer hasn't, like many a person's: the page says so, and there, as in
 // ur, the computer's unlock is the yes.

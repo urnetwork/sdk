@@ -247,6 +247,7 @@ func (self *sidecarBotRunHarnessSource) start(ctx context.Context, spec *sidecar
 	}
 	specJson, err := json.Marshal(&sidecarHarnessAgentSpec{
 		Task:          spec.task,
+		FirstWords:    sidecarBotFirstWords(text),
 		SingleAttempt: spec.singleAttempt,
 		Fallback:      strings.TrimSpace(spec.fallback),
 		Model:         spec.model,

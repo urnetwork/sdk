@@ -263,6 +263,22 @@ func (self *app) do(request *Request) (any, error) {
 		return self.renameNetwork(request.Args)
 	case "standing":
 		return self.waitChange(request, func() (any, error) { return self.standing(), nil })
+	case "device_id":
+		target, err := self.target(&Request{On: "sidecar"})
+		if err != nil {
+			return nil, err
+		}
+		return target.Interface().(*sdk.Sidecar).GetSidecarId(), nil
+	case "sign_in_ended":
+		// why the server ended the sign-in, which the sign-in page then says; "" while it stands. android SignInNotice.kt,
+		// apple SignedOutNotice.swift
+		self.stateLock.Lock()
+		device := self.device
+		self.stateLock.Unlock()
+		if device == nil {
+			return nil, errors.New("nobody is signed in")
+		}
+		return device.GetAuthLogoutCause(), nil
 	case "open":
 		return self.openView(request)
 	case "read":
