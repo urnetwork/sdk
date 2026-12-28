@@ -7,7 +7,6 @@ package alone
 // the person sees who that was. (Addresses that an agent opens: journey_search_test.go.)
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -102,13 +101,7 @@ func (self *App) searchCharges(is func(charges []string) bool) {
 	if self.ur != nil {
 		self.awaitUrSpend("the charges for the searches as they were", func(shown string) bool {
 			charges = []string{}
-			view := Snapshot{}
-			// behind the sign-in, on the same screen
-			_, listed, _ := strings.Cut(shown, "\n{")
-			if err := json.NewDecoder(strings.NewReader("{" + listed)).Decode(&view); err != nil {
-				self.t.Fatalf("ur compute charges: %v: %s", err, shown)
-			}
-			for _, row := range view.List("charges") {
+			for _, row := range self.urCharges(shown) {
 				if count := row.Number("charge.units.searches"); count != 0 {
 					add(row.Text("names.provider.text"), count, row.Number("charge.amount_nano_usd"))
 				}

@@ -19,7 +19,7 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(turn{After: "say", Text: "That was a short one."})
-		bar := app.OpenBalance()
+		bar := app.OpenSpentBalance()
 		defer bar.Close()
 		before := bar.Await("the credits", func(now Snapshot) bool {
 			return now.Bool("shown") && now.Number("available_nano_usd") == float64(5*usd)

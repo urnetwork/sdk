@@ -20,6 +20,12 @@ type balance struct {
 	app *App
 	// nil for ur
 	page *View
+	// what was used counts for this journey
+	spending bool
+	// what ur's person read last among the charges, and how the balance stood then
+	used           float64
+	usedAt         time.Time
+	usedForBalance float64
 }
 
 func (self *App) OpenBalance() *balance {
@@ -35,15 +41,62 @@ func (self *App) OpenBalance() *balance {
 	return made
 }
 
-// ur's figures under the names of the bar's. It has no widths.
+// A balance of which the journey needs what was used, too.
+func (self *App) OpenSpentBalance() *balance {
+	self.t.Helper()
+	made := self.OpenBalance()
+	made.spending = true
+	return made
+}
+
+// ur's figures under the names of the bar's. It has no widths. The period is in ur's own answer where the server knows whose device
+// it is. On a network that keeps its files itself, what is set aside is what is held, and what was used is the person's to
+// read among the charges.
 func (self *balance) ofUr() Snapshot {
 	self.app.t.Helper()
 	status, shown := Snapshot{}, self.app.Ur("compute", "status", "--json")
 	if err := json.Unmarshal([]byte(shown), &status); err != nil {
 		self.app.t.Fatalf("ur compute status: %v: %s", err, shown)
 	}
-	status["used_nano_usd"], status["shown"] = status.Number("period.used_nano_usd"), true
+	status["shown"] = true
+	status["storage_shown"] = 0 < status.Number("storage.included_byte_count")
+	status["storage_included_byte_count"] = status.Number("storage.included_byte_count")
+	status["storage_used_byte_count"] = status.Number("storage.held_byte_count")
+	if status.at("period") != nil {
+		status["used_nano_usd"], status["set_aside_nano_usd"] = status.Number("period.used_nano_usd"), status.Number("period.set_aside_nano_usd")
+		return status
+	}
+	status["set_aside_nano_usd"] = status.Number("held_nano_usd")
+	if self.spending {
+		status["used_nano_usd"] = self.usedOfUr(status.Number("balance_nano_usd"))
+	}
 	return status
+}
+
+// The sum of the network's charges, as ur's person reads them. The server takes a few sign-ins a minute, so they are read again
+// where the balance moved since, or a while later, and 20 seconds apart at least.
+func (self *balance) usedOfUr(balance float64) float64 {
+	self.app.t.Helper()
+	if since := time.Since(self.usedAt); !self.usedAt.IsZero() && (since < 20*time.Second || since < time.Minute && balance == self.usedForBalance) {
+		return self.used
+	}
+	self.used = 0
+	for _, row := range self.app.urCharges(self.app.urReadsSpend("compute", "charges", "--json")) {
+		self.used += row.Number("charge.amount_nano_usd")
+	}
+	self.usedAt, self.usedForBalance = time.Now(), balance
+	return self.used
+}
+
+// The rows of `ur compute charges --json`, which stand behind the sign-in on the same screen.
+func (self *App) urCharges(shown string) []Snapshot {
+	self.t.Helper()
+	view := Snapshot{}
+	_, listed, _ := strings.Cut("\n"+shown, "\n{")
+	if err := json.NewDecoder(strings.NewReader("{" + listed)).Decode(&view); err != nil {
+		self.t.Fatalf("ur compute charges: %v: %s", err, shown)
+	}
+	return view.List("charges")
 }
 
 // Reads the balance again until it is as is says, as a person pulls the page down.
