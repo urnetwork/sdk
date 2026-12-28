@@ -19456,6 +19456,7 @@ struct SidecarMentorSnapshot {
 	int64_t revision{};
 	std::string mentor{};
 	std::string default_{};
+	std::string mentor_note{};
 	std::optional<SidecarMentorSuggestion> suggestion;
 	std::optional<SidecarMentorTerms> terms;
 	std::optional<SidecarReview> review;
@@ -76793,6 +76794,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMentorSnapshot
 	j["revision"] = v.revision;
 	j["mentor"] = v.mentor;
 	j["default"] = v.default_;
+	j["mentor_note"] = v.mentor_note;
 	if (v.suggestion) {
 		j["suggestion"] = *v.suggestion;
 	}
@@ -76829,6 +76831,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMentorSnapsh
 	}
 	if (auto it = j.find("default"); it != j.end() && !it->is_null()) {
 		it->get_to(v.default_);
+	}
+	if (auto it = j.find("mentor_note"); it != j.end() && !it->is_null()) {
+		it->get_to(v.mentor_note);
 	}
 	if (auto it = j.find("suggestion"); it != j.end() && !it->is_null()) {
 		SidecarMentorSuggestion tmp{};

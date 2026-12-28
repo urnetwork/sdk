@@ -443,7 +443,8 @@ type SidecarThreadStatusView struct {
 	// later change of the company's tier or of the switches leaves it as it was. ""
 	// where nothing says one, as for an answer of an older version
 	TierId string `json:"tier_id"`
-	// who ran the model, and who holds the machine, as far as anyone vouches
+	// who ran the model, and who holds the machine, as far as anyone vouches, with
+	// what its check couldn't show of the GPUs
 	ProviderName string `json:"provider_name"`
 	HolderText   string `json:"holder_text"`
 	// this answer's calls, and the run up to it

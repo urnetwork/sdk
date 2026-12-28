@@ -38,7 +38,7 @@ const (
 	SidecarMailSpamKindFilter = "filter"
 	// this device: nothing leaves it
 	SidecarMailSpamKindDevice = "device"
-	// a sealed machine: nobody else can read it
+	// a sealed machine whose whole code the device checked: nobody else can read it
 	SidecarMailSpamKindSealed = "sealed"
 	// ProviderName can read it
 	SidecarMailSpamKindProvider = "provider"

@@ -86,7 +86,10 @@ func sidecarDeskMailSpamOf(reply *sidecar.MailSpamResult, reports *sidecar.MailS
 		}
 		switch entry.Kind {
 		case sidecar.InferCatalogKindTee:
-			model.kindId = SidecarMailSpamKindSealed
+			// only of these does the device's check cover all the code that reads the mail; at the others the provider can still read it
+			if entry.Tier == sidecar.ModelTierEnterprise {
+				model.kindId = SidecarMailSpamKindSealed
+			}
 		case sidecar.InferCatalogKindKey:
 			model.kindId = SidecarMailSpamKindKey
 		}
