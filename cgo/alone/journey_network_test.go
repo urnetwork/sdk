@@ -48,7 +48,10 @@ func TestJourneyShowsAPort(t *testing.T) {
 		app.Pay(Compute)
 		app.SetUp()
 		if app.ur != nil {
-			shown := app.UrAnswering(app.signs(), "bridge", "expose", "192.168.77.0/24")
+			// ur asks only where a rule of the network wants the person's yes, which their own network has none of
+			answers := app.signs()
+			answers[0].optional = true
+			shown := app.UrAnswering(answers, "bridge", "expose", "192.168.77.0/24")
 			id := exposedPattern.FindStringSubmatch(shown)
 			if id == nil || !strings.Contains(app.Ur("bridge"), "192.168.77.0/24") {
 				t.Fatalf("ur opens nothing: %s", shown)

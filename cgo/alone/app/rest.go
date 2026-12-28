@@ -8,9 +8,9 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -148,15 +148,14 @@ func (self *app) deleteAccount() (any, error) {
 	case <-time.After(callTimeout):
 		return nil, errors.New("the erase has not answered")
 	}
-	api.SetByJwt("")
-	if err := self.space.GetAsyncLocalState().GetLocalState().Logout(); err != nil {
-		return nil, err
+	// the app and its host go on without this person, as after any sign-out. Our server's own answer to it says nothing: the
+	// account is gone
+	self.signInLock.Lock()
+	defer self.signInLock.Unlock()
+	if err := self.endSignIn(); err != nil {
+		fmt.Fprintln(os.Stderr, "the sign-out after the deletion:", err)
 	}
-	err = self.quit()
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.device, self.running, self.views = nil, nil, map[int64]reflect.Value{}
-	return result, err
+	return result, nil
 }
 
 // Every app's part of the row "This device's logs" on its page Support: the lines that an app's other process still holds are

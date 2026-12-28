@@ -18,7 +18,6 @@
 package sdk
 
 import (
-	"context"
 	"errors"
 	"time"
 
@@ -190,7 +189,7 @@ func (self *Sidecar) TurnOnAuthFeature(name string) (*SidecarAuthFeature, error)
 		var status *sidecar.AuthFeatureStatus
 		switch {
 		case args.local != nil:
-			ctx, cancel := context.WithTimeout(args.ctx, defaultSidecarAuthFeaturesSettings().TurnOnTimeout)
+			ctx, cancel := sidecar.WithRequestTimeout(args.ctx, nil, defaultSidecarAuthFeaturesSettings().TurnOnTimeout)
 			defer cancel()
 			// the person confirmed it in the app's prompt; an app has no harness ancestor
 			status, err = args.local.TurnOnAuthFeature(ctx, &sidecar.AuthFeatureTurnOnArgs{Feature: feature, Confirmed: true})

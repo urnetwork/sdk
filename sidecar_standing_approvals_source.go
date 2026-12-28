@@ -135,7 +135,7 @@ func (self *sidecarStandingApprovalsCoreSource) readError(err error) error {
 
 // See sidecarStandingApprovalsSource.
 func (self *sidecarStandingApprovalsCoreSource) takeBack(ctx context.Context, key string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.TakeBackTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.TakeBackTimeout)
 	defer cancel()
 	refused, untold, asks := "", false, false
 	var err error

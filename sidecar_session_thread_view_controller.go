@@ -592,7 +592,7 @@ func (self *SidecarSessionThreadViewController) open() {
 			return opened, nil
 		case opened.goesOn:
 			opened.events, err = self.source.events(ctx, start.agentId, after, false)
-			if err == nil && !opened.events.gap {
+			if err == nil && !opened.events.gap && !opened.events.redacts() {
 				self.nameDevices(ctx, opened.events.events)
 				return opened, nil
 			}
@@ -729,6 +729,9 @@ func (self *SidecarSessionThreadViewController) goOn(agentId string, applied *si
 		self.failures = 0
 		if 0 < len(events.events) {
 			self.toldAt = time.Now()
+		}
+		if events.redacts() {
+			events.gap = true
 		}
 		if !events.gap {
 			self.after = events.next

@@ -475,6 +475,12 @@ func (self *app) openView(request *Request) (any, error) {
 				support.SetDeviceLogsDevice(device)
 			}
 		}
+		if rows, ok := out[0].Interface().(*sdk.SidecarAccountRowsViewController); ok {
+			// android AccountRowValues.kt, apple SidecarAccountList.swift, windows and linux AccountList.cpp
+			if owner, err := self.target(&Request{On: "sidecar"}); err == nil {
+				rows.AttachSidecar(owner.Interface().(*sdk.Sidecar))
+			}
+		}
 		if plan, ok := out[0].Interface().(*sdk.SidecarTeamPlanViewController); ok {
 			// android TeamPlanUi.kt, apple TeamPlanController.swift, windows and linux TeamPlanScreen.cpp
 			plan.SetBuild(self.start.distribution, self.start.testChannel)

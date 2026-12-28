@@ -97,6 +97,37 @@ func (self *App) ConfirmModelsInEurope() {
 	}
 }
 
+// What the removed device had set was kept, so the limit it set waits for nobody. What waits is what every removal of the device
+// that wrote last puts back at its strict value, also where nobody had changed it, and the person says yes to those.
+func (self *App) ConfirmWhatTheRemovalReset() {
+	self.t.Helper()
+	const reset, kept = "approvals", "models.residency"
+	if self.ur != nil {
+		self.Until("having only the strict values to confirm", func() bool {
+			shown := self.Ur("settings")
+			return strings.Contains(shown, reset) && !strings.Contains(shown, kept)
+		})
+		self.UrAnswering(self.signs(), "settings", "confirm")
+		return
+	}
+	page := self.Open("SettingsToConfirm")
+	defer page.Close()
+	waits := page.Await("only the strict values to confirm", func(page Snapshot) bool {
+		return isRead(page) && page.Bool("can_confirm") && page.Row("settings", "setting.key", reset) != nil && page.Row("settings", "setting.key", kept) == nil
+	})
+	for _, row := range waits.List("settings") {
+		if row.Text("setting.reason") != "reset" || row.Text("choice") != "keep" {
+			self.t.Errorf("%s asks about a setting that was kept: %s", self.Name, row)
+		}
+	}
+	page.Act("Confirm", waits.Text("revision"))
+	if end := page.Await("that they are the person's", func(page Snapshot) bool {
+		return page.Text("failed_reason") != "" || !page.Bool("is_saving") && len(page.List("settings")) == 0
+	}); end.Text("failed_reason") != "" {
+		self.t.Fatalf("%s doesn't confirm a setting: %s", self.Name, end)
+	}
+}
+
 // No setting waits for the person.
 func (self *App) AwaitNothingToConfirm() {
 	self.t.Helper()

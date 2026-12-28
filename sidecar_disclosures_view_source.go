@@ -37,28 +37,26 @@ func (self *sidecarDisclosuresCoreSource) follow(ctx context.Context, changed fu
 	context.AfterFunc(ctx, self.owner.AddDisclosuresListener(sidecarDisclosuresHears(changed)).Close)
 }
 
-// Waits out a sign-in that is being renewed, which the core's reviews refuse as
-// they refuse another person's.
-func (self *sidecarDisclosuresCoreSource) signedIn(ctx context.Context) error {
-	const askCount = 5
-	const askInterval = 50 * time.Millisecond
-	for range askCount {
-		local, _ := self.owner.backends()
-		if captureSidecarDisclosureSignIn(self.owner, local, self.api, self.who.networkId, self.who.memberId) != nil {
-			return nil
+// See sidecarDisclosuresViewSource. Waits out a sign-in, or this device's place in the network, that is being renewed while
+// a review is made: at each of its steps the core refuses that as it refuses another person's, and it passes in moments.
+func (self *sidecarDisclosuresCoreSource) read(ctx context.Context, groupId string) (read *sidecarDisclosureRead, err error) {
+	const askInterval = 100 * time.Millisecond
+	const askTimeout = 3 * time.Second
+	for end := time.Now().Add(askTimeout); ; {
+		read, err = self.readNow(ctx, groupId)
+		isRenewed := errors.Is(err, errSidecarDisclosureSignInChanged) || errors.Is(err, sidecar.ErrMemberTeamScopeRefused) ||
+			errors.Is(err, sidecar.ErrMemberReviewChanged)
+		if !isRenewed || !time.Now().Before(end) {
+			return read, err
 		}
 		if err := sidecarViewWait(ctx, askInterval); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return errSidecarDisclosureSignInChanged
 }
 
-// See sidecarDisclosuresViewSource.
-func (self *sidecarDisclosuresCoreSource) read(ctx context.Context, groupId string) (*sidecarDisclosureRead, error) {
-	if err := self.signedIn(ctx); err != nil {
-		return nil, err
-	}
+// A read made at once.
+func (self *sidecarDisclosuresCoreSource) readNow(ctx context.Context, groupId string) (*sidecarDisclosureRead, error) {
 	enrollment, ok := sidecarViewEnrollmentOf(self.owner)
 	if !ok {
 		return nil, &sidecarReadError{state: SidecarReadUnavailable}

@@ -156,7 +156,7 @@ func (self *App) TurnMailOffHere() {
 func (self *App) TurnMailOnHere() {
 	self.t.Helper()
 	if self.ur != nil {
-		self.Ur("mail", "enable")
+		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "mail", "enable")
 	} else {
 		page := self.Open("MailRecords")
 		defer page.Close()

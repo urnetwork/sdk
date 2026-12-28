@@ -184,7 +184,7 @@ func (self *App) urConnectService(visit *browserVisit) {
 func (self *App) hasService() bool {
 	self.t.Helper()
 	if self.ur != nil {
-		return strings.Contains(self.Ur("connections"), connectionLine)
+		return strings.Contains(self.Ur("connections", "ls"), connectionLine)
 	}
 	page := self.Open("Connections")
 	defer page.Close()

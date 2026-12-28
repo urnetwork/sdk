@@ -6,6 +6,8 @@ package alone
 // change the same words, they look for a file, and they save what a run left on this device alone.
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -131,7 +133,23 @@ func TestJourneyFindsAFile(t *testing.T) {
 		file.AwaitText("Two hundred for the train\n")
 		file.Close()
 		if app.ur != nil {
-			if shown := app.Ur("find", "garden*"); !strings.Contains(shown, "garden.txt") || strings.Contains(shown, "holiday") {
+			// a shell finds what is in the folders that the person added
+			folder := filepath.Join(app.directory, "lists")
+			if err := os.MkdirAll(folder, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"garden-own.txt", "holiday-own.txt"} {
+				if err := os.WriteFile(filepath.Join(folder, name), []byte("Ivy\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "threads", "add", folder)
+			shown := ""
+			app.Until("finding the garden's list", func() bool {
+				shown = app.Ur("find", "garden*")
+				return strings.Contains(shown, "garden-own.txt")
+			})
+			if strings.Contains(shown, "holiday") {
 				t.Fatalf("ur finds something else for garden*: %s", shown)
 			}
 			return

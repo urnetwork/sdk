@@ -23,7 +23,7 @@ func TestJourneyLoginsPassword(t *testing.T) {
 		app.SetUp()
 		app.AddApprovalKey()
 		app.MakeAddress("dana")
-		label, address := app.MakeCategory("shop.example")
+		label, address := app.MakeLogin("shop.example")
 		password := app.NewLoginPassword(label)
 
 		app.says(false)

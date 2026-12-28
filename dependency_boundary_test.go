@@ -132,6 +132,10 @@ var messagingBoundaryLegs = []messagingBoundaryLeg{
 // The legs whose library holds ur's daemon (cgo/in_app_daemon.go).
 var sidecarDaemonLegNames = []string{"cgo linux/amd64", "cgo windows/amd64"}
 
+// The legs of the Mac app's library, direct and from the App Store: it serves outside assistants itself, with mcp and
+// without cli (sidecar_assistants_mac.go; owner decision 1648).
+var sidecarMcpLegNames = []string{"gomobile macos/arm64 binding step", "gomobile macos/arm64 compile", "gomobile macos/amd64 binding step", "gomobile macos/amd64 compile"}
+
 // The file holding the gomobile binds the gomobile rows answer to, from the repository root.
 const messagingBoundaryMakefilePath = "build/Makefile"
 

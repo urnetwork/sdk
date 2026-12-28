@@ -468,7 +468,7 @@ func (self *SidecarStorage) read() *sidecarViewStart {
 // Reads every part: the status first, since the others' refusals depend on its mode. Answers what puts it in the state,
 // and what failed. A part's own refusal is no failure, and one whose read panics is unavailable, as one whose read fails.
 func (self *SidecarStorage) readParts(ctx context.Context) (apply func(), failure error) {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.CallTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.CallTimeout)
 	defer cancel()
 	unavailable := []*sidecarStorageUnavailable{}
 	status, err := traceWithReturnError(func() (*SidecarStorageStatus, error) { return self.backend.status(ctx) })

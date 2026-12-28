@@ -5,10 +5,11 @@ package alone
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
-// The person's agent changes their calendar only with their yes, each time (gate.txt row 25, 15-MAIL.md §23.6 to §23.9): after a
-// no nothing is there, after a yes the event is, and a removal asks again.
+// The person's agent, which has read their calendar, changes it only with their yes, each time (gate.txt row 25, 15-MAIL.md §23.6 to
+// §23.9): after a no nothing is there, after a yes the event is, and a removal asks again.
 func TestJourneyAnAgentChangesTheCalendar(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
@@ -18,6 +19,11 @@ func TestJourneyAnAgentChangesTheCalendar(t *testing.T) {
 		outside, day := app.world.addCalendar(t, "dana-"+app.kind+"-agent", "word-for-the-app"), soonDay()
 		kept := app.world.addEvent(t, outside, "Dentist", day+"T09:00:00Z")
 		app.LinkCalendar("home", outside)
+
+		// an event may be anybody's words: who has read one writes no calendar without the person (D-MAILCAL-6)
+		if heard := agent.Hears([]call{{Name: "calendar_list", Arguments: map[string]any{"start": day, "end": calendarDay(app, day).AddDate(0, 0, 1).Format(time.DateOnly)}}}); !strings.Contains(heard, "Dentist") {
+			t.Fatalf("%s's agent doesn't read the calendar: %s", app.Name, heard)
+		}
 
 		titles := func() string { return strings.Join(app.world.events(t, outside), "\n") }
 		add := func(title string) turn {

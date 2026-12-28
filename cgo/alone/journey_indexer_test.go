@@ -47,20 +47,20 @@ func TestJourneyOtherComputerTakesTheMailWhileTheAppIsClosed(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		address := app.startHostedMail()
+		app.AllowReceiving()
 		computer := app.Beside("ur")
 		computer.SignIn(app)
 		app.LetIn(computer, computer.AwaitWaiting())
 		computer.AwaitOnline()
-		unlock := computer.unlocking(true)
-		unlock.optional = true
 		// the network's other device first gives it the key of the mail
 		app.Until("having its other computer take mail", func() bool {
-			_, err := computer.ur.enter(t.Context(), []typed{unlock}, "mail", "enable")
+			_, err := computer.ur.enter(t.Context(), []typed{{prompt: "[y/N] ", answer: "y"}}, "mail", "enable")
 			return err == nil
 		})
+		computer.Approve("listen")
 		if app.ur == nil {
-			page := app.Open("MailIndexer")
-			page.Await("the computer that takes the mail", func(page Snapshot) bool { return page.Text("receiver") != "" && page.Bool("receiver_online") })
+			page := app.Open("MailRecords")
+			page.Await("that another device takes mail", func(page Snapshot) bool { return page.Text("others") == "some" })
 			page.Close()
 		}
 		dates := &letter{From: "news", To: address, Subject: "Our spring dates", Text: "We open again in March."}

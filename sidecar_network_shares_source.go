@@ -350,7 +350,7 @@ func sidecarNetworkShareCandidatesOf(offered []*sidecar.BridgeShareCandidate, an
 
 // See sidecarNetworkSharesSource.
 func (self *sidecarNetworkSharesCoreSource) invite(ctx context.Context, picked []*sidecarNetworkShareCandidate) (*sidecarNetworkShareInvited, error) {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.ActTimeout)
 	defer cancel()
 	named := make([]*sidecarNetworkShareNamed, 0, len(picked))
 	for _, candidate := range picked {
@@ -433,7 +433,7 @@ func (self *sidecarNetworkSharesCoreSource) look(ctx context.Context, code strin
 
 // See sidecarNetworkSharesSource.
 func (self *sidecarNetworkSharesCoreSource) accept(ctx context.Context, code string, digest string) error {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.ActTimeout)
 	defer cancel()
 	switch core, daemon := self.backends(); {
 	case core != nil:
@@ -490,7 +490,7 @@ func sidecarNetworkShareLifetimeOf(lifetimeId string) time.Duration {
 
 // See sidecarNetworkSharesSource. It sends back what was shown, and the core refuses a share that isn't that any more.
 func (self *sidecarNetworkSharesCoreSource) turnOn(ctx context.Context, key string, preview *sidecarNetworkSharePreview, lifetimeId string) error {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.ActTimeout)
 	defer cancel()
 	lifetime := sidecarNetworkShareLifetimeOf(lifetimeId)
 	shareId, err := sidecar.ParseId(key)
@@ -513,7 +513,7 @@ func (self *sidecarNetworkSharesCoreSource) turnOn(ctx context.Context, key stri
 
 // See sidecarNetworkSharesSource.
 func (self *sidecarNetworkSharesCoreSource) use(ctx context.Context, key string) error {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.ActTimeout)
 	defer cancel()
 	shareId, err := sidecar.ParseId(key)
 	if err != nil {
@@ -530,7 +530,7 @@ func (self *sidecarNetworkSharesCoreSource) use(ctx context.Context, key string)
 
 // See sidecarNetworkSharesSource.
 func (self *sidecarNetworkSharesCoreSource) end(ctx context.Context, key string) error {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.ActTimeout)
 	defer cancel()
 	shareId, err := sidecar.ParseId(key)
 	if err != nil {

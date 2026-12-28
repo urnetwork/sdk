@@ -7,6 +7,7 @@ package sdk
 // once, however the person scrolls and whatever is missed.
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"slices"
@@ -220,6 +221,45 @@ func TestSidecarThreadMissedEventsAreReadFromTheRecord(t *testing.T) {
 		}
 		lines, _ := app.scrollBack(t)
 		checkSidecarTestLines(t, "the whole thread", lines, thread.texts)
+		app.Close()
+	})
+}
+
+// The person redacts words that stand in the thread's older text and in its events: both are drawn again without them, and the talk
+// goes on.
+func TestSidecarThreadDrawsAgainWhatIsRedacted(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		thread := newSidecarTestThread(t)
+		thread.say("the old gate opens to velvet")
+		thread.start.leafItemId, thread.start.after = thread.leafId, uint64(len(thread.events))
+		app := newSidecarTestThreadApp(t, ownerCtx, thread, smallSidecarThread)
+		app.Start()
+		thread.say("the new gate opens to velvet")
+		sidecarViewSettle()
+		if shown := strings.Join(app.messages(), "\n"); strings.Count(shown, "velvet") != 2 {
+			t.Fatalf("before the redaction: %s", shown)
+		}
+		thread.set(func(thread *sidecarTestThread) {
+			mask := func(text []byte) []byte { return bytes.ReplaceAll(text, []byte("velvet"), []byte("[redacted]")) }
+			for i, event := range thread.events {
+				thread.events[i] = mask(event)
+			}
+			for i, node := range thread.runNodes[sidecarTestThreadRunId] {
+				masked := *node
+				masked.item = mask(node.item)
+				thread.runNodes[sidecarTestThreadRunId][i] = &masked
+			}
+		})
+		thread.emit(sidecarTestJsonObject{"type": "redaction", "state": "redacted"})
+		sidecarViewSettle()
+		checkSidecarTestLines(t, "after it", app.messages(), []string{"user the old gate opens to [redacted]", "user the new gate opens to [redacted]"})
+		opens := thread.openCount
+		thread.say("thanks")
+		sidecarViewSettle()
+		checkSidecarTestLines(t, "later", app.messages(), []string{"user the old gate opens to [redacted]", "user the new gate opens to [redacted]", "user thanks"})
+		if thread.openCount != opens {
+			t.Error("the thread was drawn once more for a redaction that it had")
+		}
 		app.Close()
 	})
 }

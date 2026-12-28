@@ -229,6 +229,10 @@ func (self *sidecarSetUpDaemonCore) startRefused() bool {
 	return self.row.NetworkStartRefused
 }
 
+func (self *sidecarSetUpDaemonCore) goesBack() bool {
+	return self.row.NetworkStart == SidecarDaemonNetworkStartReturn
+}
+
 func (self *sidecarSetUpDaemonCore) bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error) {
 	host := self.host
 	scope, err := sidecarRecoveryScopeOf(host.remote, host.owner.signedInMember)

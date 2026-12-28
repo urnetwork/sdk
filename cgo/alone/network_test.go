@@ -145,17 +145,48 @@ func (self *App) changePort(port int, act func(page *View, key string)) {
 		return key != ""
 	})
 	if unconfirmed {
-		page.Act("ConfirmDevice")
-		page.Await("that the others are told", func(now Snapshot) bool {
-			if now.Text("change.act_id") == "confirm_device" && now.Text("change.state_id") == "confirm" {
-				// the page shows the ports that the others will see, and asks
-				page.Act("ConfirmChange", now.Number("change.id"))
-				return false
-			}
-			return !now.Bool("local.unconfirmed")
-		})
+		page.confirmsDevice()
 	}
 	act(page, key)
+}
+
+// On Bridge, where this computer's own ports stand open: the person lets their other devices see them.
+func (self *View) confirmsDevice() {
+	self.app.t.Helper()
+	again := float64(0)
+	self.Act("ConfirmDevice")
+	self.Await("that the others are told", func(now Snapshot) bool {
+		id := now.Number("change.id")
+		switch asks := now.Text("change.act_id") == "confirm_device"; {
+		case asks && now.Text("change.state_id") == "confirm":
+			// the page shows the ports that the others will see, and asks
+			self.Act("ConfirmChange", id)
+			return false
+		case asks && now.Text("change.state_id") == "changed" && id != again:
+			// a program opened or closed a port meanwhile, so the page has another list to say yes to
+			again = id
+			self.Act("ConfirmDevice")
+			return false
+		}
+		return !now.Bool("local.unconfirmed")
+	})
+}
+
+// The person lets their other devices see what this computer has, at the computer itself: before that it is one of theirs
+// with no name and no port in Bridge.
+func (self *App) TellTheOthers() {
+	self.t.Helper()
+	if self.ur != nil {
+		self.urListener("this_device", 0)
+		return
+	}
+	page := self.openBridge()
+	defer page.Close()
+	here := page.Await("this computer", func(page Snapshot) bool { return page.Row("device_rows", "whose_id", "this_device") != nil })
+	page.Act("OpenDevice", here.Row("device_rows", "whose_id", "this_device").Text("key"))
+	if page.Await("its own ports", func(page Snapshot) bool { return page.at("local") != nil }).Bool("local.unconfirmed") {
+		page.confirmsDevice()
+	}
 }
 
 func (self *App) LabelPort(port int, label string) {

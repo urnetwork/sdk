@@ -772,6 +772,9 @@ func sidecarDeskBookOf(state *sidecarMailBookState) *sidecarDeskBook {
 		}
 	}
 	book := &sidecarDeskBook{coverage: state.Coverage}
+	if inbox := state.AdminInbox; inbox != nil {
+		book.adminAddress = inbox.Address
+	}
 	if place := state.Place; place != nil {
 		book.place = &sidecarDeskPlace{
 			mode: place.Mode, receiver: place.Receiver, receiverClientId: idText(place.ReceiverClientId),

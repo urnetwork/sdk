@@ -340,7 +340,7 @@ func (self *sidecarWaitingDevicesAppSource) open(ctx context.Context, sidecarId 
 	if approvals == nil || err != nil {
 		return "", errSidecarApprovalsUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, approvals.settings.CallTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, approvals.settings.CallTimeout)
 	defer cancel()
 	approvalId, err := approvals.openAdmission(ctx, id, self.person.memberId)
 	if err != nil {

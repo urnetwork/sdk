@@ -223,6 +223,19 @@ func (self *bot) Hears(calls []call) (text string) {
 	return ""
 }
 
+// The address by which an agent clones the network's repository, as its tool gives it.
+func (self *bot) addressOf(repoId string) (address string) {
+	self.app.t.Helper()
+	text, listed := self.Hears(evsRepos()), Snapshot{}
+	if err := json.NewDecoder(strings.NewReader(text)).Decode(&listed); err != nil {
+		self.app.t.Fatalf("%s's agent lists no repositories: %v: %s", self.app.Name, err, text)
+	}
+	if address = listed.Row("data.repos", "repo_id", repoId).Text("url"); address == "" {
+		self.app.t.Fatalf("%s's agent has no address of %s: %s", self.app.Name, repoId, text)
+	}
+	return address
+}
+
 // What an agent reads where nothing is.
 const nothingThere = "nothing stands at that path"
 

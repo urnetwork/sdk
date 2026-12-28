@@ -49,7 +49,7 @@ func (self *sidecarOtherDevicesCoreSource) preview(ctx context.Context, device *
 	if approvals == nil {
 		return sidecarRevokeRefusalOf(errSidecarApprovalsUnavailable)
 	}
-	ctx, cancel := context.WithTimeout(ctx, approvals.settings.CallTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, approvals.settings.CallTimeout)
 	defer cancel()
 	if ask.alarmId != nil {
 		return approvals.previewAlarm(ctx, sidecar.Id(ask.alarmId.id))
@@ -63,7 +63,7 @@ func (self *sidecarOtherDevicesCoreSource) keep(ctx context.Context, plan *Sidec
 	if approvals == nil {
 		return nil, errSidecarApprovalsUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, approvals.settings.CallTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, approvals.settings.CallTimeout)
 	defer cancel()
 	return approvals.revokeKeep(ctx, sidecar.Id(plan.PlanId.id))
 }
@@ -79,7 +79,7 @@ func (self *sidecarOtherDevicesCoreSource) revoke(ctx context.Context, plan *Sid
 	if approvals == nil {
 		return sidecarApprovalsResultOf("", errSidecarApprovalsUnavailable), nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, approvals.settings.CallTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, approvals.settings.CallTimeout)
 	defer cancel()
 	return approvals.revoke(ctx, sidecar.Id(plan.PlanId.id), choice)
 }

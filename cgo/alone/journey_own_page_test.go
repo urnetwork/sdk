@@ -23,6 +23,7 @@ func TestJourneyServesAPageAtTheirOwnDomain(t *testing.T) {
 		app.SignUp()
 		app.SetUpWithCode()
 		computer := app.computerAtHome()
+		app.manages(computer)
 		app.AddApprovalKey()
 		stranger := app.Beside(app.colleague())
 		port, domain := computer.StartServer(), "garden-"+app.kind+".example"
