@@ -179,7 +179,7 @@ func (self *App) startNew(confirms bool) {
 			self.t.Fatalf("ur's start over says %s", shown)
 		}
 		if confirms {
-			self.connectUr(self.siteSignIn())
+			self.connectUr(self.NetworkId)
 		}
 		return
 	}
