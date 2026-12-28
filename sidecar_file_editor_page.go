@@ -13,6 +13,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io"
 	"sync"
 
@@ -30,6 +31,9 @@ type fileEditorPageSnapshot struct {
 	// a copy that the page shares or downloads now, nil for none
 	Copy *fileEditorPageCopy `json:"copy"`
 }
+
+// What the page says of a copy that it couldn't take.
+const fileEditorPageCopyFailed = "failed"
 
 // A copy of the saved file, which waits for the page to say what became of it.
 type fileEditorPageCopy struct {
@@ -59,8 +63,9 @@ func (self *FileEditorViewController) pageSnapshotSince(version int64) *fileEdit
 	return snapshot
 }
 
-// The page did with the copy of file what kind says: share or download, and "" for
-// neither. The record says of a copy what the page did, so nothing is assumed of it.
+// The page did with the copy of file what kind says: share or download, "" where the
+// person closed the browser's sheet, and failed where the page couldn't take the copy.
+// The record says of a copy what the page did, so nothing is assumed of it.
 func (self *FileEditorViewController) pageCopied(file string, kind string) {
 	self.stateLock.Lock()
 	source, ok := self.source.(*fileViewPage)
@@ -81,8 +86,13 @@ func (self *fileViewPage) valid() bool {
 	return self.owner.ctx.Err() == nil && self.member.current()
 }
 
+// The screen shows no failure for a sheet that the person closed, as in the apps.
 func (self *fileViewPage) Export(id string, action string) (string, error) {
-	return self.exportWithHost(id, action, self.host)
+	reply, err := self.exportWithHost(id, action, self.host)
+	if errors.Is(err, errFilePickerClosed) {
+		return "", nil
+	}
+	return reply, err
 }
 
 // A browser has no folder that a page writes to.
@@ -138,7 +148,10 @@ func (self *fileEditorPageHost) give(fileJson string, share bool) (string, error
 	case <-self.ctx.Done():
 		return "", sidecar.ErrFileExportCanceled
 	case kind := <-answer:
-		if kind == "" {
+		switch kind {
+		case "":
+			return "", nil
+		case fileEditorPageCopyFailed:
 			return "", sidecar.ErrFileExportCanceled
 		}
 		data, err := json.Marshal(&sidecar.FileDestination{Kind: kind})
@@ -164,7 +177,7 @@ func (self *fileEditorPageHost) current() *fileEditorPageCopy {
 func (self *fileEditorPageHost) copied(file string, kind string) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.copy == nil || self.copy.File != file || kind != "" && kind != "share" && kind != "download" {
+	if self.copy == nil || self.copy.File != file || kind != "" && kind != "share" && kind != "download" && kind != fileEditorPageCopyFailed {
 		return
 	}
 	select {
