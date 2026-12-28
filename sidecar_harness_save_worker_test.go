@@ -10,12 +10,13 @@ import (
 )
 
 // Whatever the core may ask the browser's key for is named by the page's Worker: a save that it doesn't name is refused with
-// nobody asked, so that the act could never be done on ur.io.
+// nobody asked, so that the act could never be done on ur.io. A run's prompt, which its record keeps, is the core's own:
+// it asks for no key.
 func TestPageWorkerNamesEverySaveOfTheCore(t *testing.T) {
 	worker := testSidecarDeclarations(t, filepath.Join("js", "cmd", "sidecarwasm", "page_controller_presence_js.go"))["pagePresenceNames"]
 	saveCount := 0
 	for name, declared := range testSidecarDeclarations(t, filepath.Join("..", "sidecar", "harness_save.go")) {
-		if !strings.HasPrefix(declared, name+" HarnessSave = ") {
+		if !strings.HasPrefix(declared, name+" HarnessSave = ") || name == "harnessSaveRunPrompt" {
 			continue
 		}
 		saveCount += 1
