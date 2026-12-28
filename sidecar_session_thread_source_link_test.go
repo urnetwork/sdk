@@ -331,7 +331,7 @@ func TestSidecarLinkThreadIsLive(t *testing.T) {
 			if snapshot.Follow != SidecarThreadLive || snapshot.LinkErrorId != "" || snapshot.Incomplete || !snapshot.Running {
 				t.Errorf("%s: %s %q, incomplete %t, running %t", harnessId, snapshot.Follow, snapshot.LinkErrorId, snapshot.Incomplete, snapshot.Running)
 			}
-			if can := *snapshot.Can; can != (SidecarThreadCan{Prompt: true, Steer: !joined, Stop: !joined, Answer: !joined}) {
+			if can := *snapshot.Can; can != (SidecarThreadCan{Prompt: true, Steer: !joined, Stop: !joined, Answer: !joined, StopJob: !joined, TakeBack: !joined}) {
 				t.Errorf("%s can %+v", harnessId, can)
 			}
 			thread.turn()

@@ -706,7 +706,7 @@ func TestPageControllersHarnessThread(t *testing.T) {
 		}
 	}
 	snapshot := wait("the dialog", func(snapshot *sdk.SidecarThreadSnapshot) bool { return snapshot.Waiting.Len() == 1 })
-	if snapshot.Follow != sdk.SidecarThreadLive || !snapshot.Running || *snapshot.Can != (sdk.SidecarThreadCan{Prompt: true, Steer: true, Stop: true, Answer: true}) {
+	if snapshot.Follow != sdk.SidecarThreadLive || !snapshot.Running || *snapshot.Can != (sdk.SidecarThreadCan{Prompt: true, Steer: true, Stop: true, Answer: true, StopJob: true, TakeBack: true}) {
 		t.Fatalf("the thread is %s, running %t, and can %+v", snapshot.Follow, snapshot.Running, *snapshot.Can)
 	}
 	act := func(action string, args pageControllerArgs) {
