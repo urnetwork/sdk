@@ -6,6 +6,7 @@ package alone
 // what they say to each other, and what a run left open.
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -103,12 +104,33 @@ func (self *runCard) SetDue(due time.Time) {
 	})
 }
 
+// A step of a run's plan as ur harness plan shows it: its number, and its title without what follows it.
+var planStepPattern = regexp.MustCompile(`(?m)^ +(\d+)  \[[^\]]+\] (.+?)(?: · .*)?\r?$`)
+
 // The person moves the later step called title before another.
 func (self *runCard) MoveStep(title string, before string) {
 	app := self.bot.app
 	app.t.Helper()
 	if self.page == nil {
-		app.t.Fatal("ur has no command that moves a step of a run's plan")
+		// each step by the number in front of it, in the plan's order
+		numbers := func(shown string) (numbers map[string]string, titles []string) {
+			numbers = map[string]string{}
+			for _, row := range planStepPattern.FindAllStringSubmatch(shown, -1) {
+				numbers[row[2]], titles = row[1], append(titles, row[2])
+			}
+			return numbers, titles
+		}
+		shown := app.Ur("harness", "plan", self.bot.name)
+		steps, _ := numbers(shown)
+		if steps[title] == "" || steps[before] == "" {
+			app.t.Fatalf("ur's plan has no step %q or %q: %s", title, before, shown)
+		}
+		app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "harness", "plan", self.bot.name, "move", steps[title], "--before="+steps[before])
+		shown = app.Ur("harness", "plan", self.bot.name)
+		if _, titles := numbers(shown); slices.Index(titles, title) < 0 || slices.Index(titles, title)+1 != slices.Index(titles, before) {
+			app.t.Fatalf("ur didn't move %q before %q: %s", title, before, shown)
+		}
+		return
 	}
 	ids := map[string]string{}
 	order := func(card Snapshot) (titles []string) {
