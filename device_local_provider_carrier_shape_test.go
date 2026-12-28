@@ -348,8 +348,8 @@ func TestDeviceLocalProviderCarrierRebuildRetriesUntilTheGroupConnects(t *testin
 // pinned carriers claimed is withheld from the budget, so the carriers can
 // claim no more than the windows' and the one carrier's: at 32/32 the windows
 // keep 9 carriers (quality 5, speed 1, limited 2 and a candidate) and the
-// budget withholds 2 h1 claims and 2 slots (1,386,968 bytes at the phone's
-// claim of 693,484). A tier's freed claims follow its memory target alone.
+// budget withholds 2 h1 claims and 2 slots (1,321,168 bytes at the phone's
+// claim of 660,584). A tier's freed claims follow its memory target alone.
 func TestDeviceWindowCarriersKeepTheirShareWithOneProviderCarrier(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	for _, c := range []struct {
@@ -358,7 +358,7 @@ func TestDeviceWindowCarriersKeepTheirShareWithOneProviderCarrier(t *testing.T) 
 		mobile  bool
 		windows int
 	}{
-		{"desktop", 20 * 1024 * 1024, false, 4},
+		{"desktop", 20 * 1024 * 1024, false, 6},
 		{"macOS", 128 * 1024 * 1024, false, 13},
 		{"iOS and low 32 MiB", 32 * 1024 * 1024, true, 9},
 		{"Android", 64 * 1024 * 1024, true, 13},
