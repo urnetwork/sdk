@@ -36,6 +36,7 @@ var pageComponentPlaces = map[string]pageComponentPlace{
 	"sidecar.HarnessComponent":             {file: "harness_js.go", words: "local.Harness()"},
 	"sidecar.PageConnect":                  {file: "connect_js.go", words: "NewPageConnect("},
 	"sidecar.SocketComponent":              {file: "sockets_js.go", words: "NewSocketComponent("},
+	"sidecar.directoryRolesComponent":      {file: "directory_roles_js.go", words: "NewDirectoryRolesComponent("},
 
 	// the core attaches these itself, on every host
 	"sidecar.SidecarConfigFollower": {core: "the member replica's follower"},
@@ -45,6 +46,8 @@ var pageComponentPlaces = map[string]pageComponentPlace{
 	"sidecar.directoryComponent":    {core: "with the directory's first use"},
 	"sidecar.computeHintComponent":  {core: "with the compute client"},
 	"sidecar.supportHintComponent":  {core: "with the support client"},
+	"sidecar.pageStoreHints":        {core: "beside the member replica's follower, for a store that the network's devices hold"},
+	"sidecar.gitHostDeviceServer":   {core: "with the compute components, on every device that has its person's SSH keys for agents"},
 
 	// the page has none of these
 	"sidecar.nativeStoreHeadCheck":     {none: "PageConnect holds the page's witness"},
@@ -61,6 +64,7 @@ var pageComponentPlaces = map[string]pageComponentPlace{
 	"sidecar.EnclaveEvidenceServer":    {none: "it runs in a cloud computer"},
 	"sidecar.EnclaveSettingsServer":    {none: "it runs in a cloud computer"},
 	"sidecar.daemonEnclaveKeeper":      {none: "it runs in a cloud computer"},
+	"sidecar.EnclaveStoreOpener":       {none: "it runs in a cloud computer"},
 	"sidecar.AssistantServer":          {none: "a computer that stays on serves other companies' assistants; ur.io only lets them in"},
 	"sidecar.SidecarScimSigner":        {none: "a Team's indexer signs, which is always on and so never an app (§7.6)"},
 	"sidecar.ProgramShareServer":       {none: "ur.io serves no share (DESIGN-COMPUTE §29.10); ur daemon serves them"},
