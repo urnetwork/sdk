@@ -1,3 +1,5 @@
+//go:build !ios_extension && !js
+
 package sdk
 
 import (
@@ -56,8 +58,13 @@ func newTestMailSentOn(t *testing.T, ctx context.Context) (*testMailSentOnFiles,
 	return files, newTestMailComposeFrom(t, ctx, files, files.testMailPost, newSidecarMailDesk(ctx, files, defaultSidecarMailDeskSettings()), outbox)
 }
 
+// The person types the address once the form shows, which waits for the message.
 func (self *testMailCompose) sendOn() *SidecarMailComposeSnapshot {
-	return self.act(self.Start, func() { self.Forward(testMailId(2)) }, func() { self.SetQuoteLine("Forwarded") }, self.typeIn(sidecarMailFieldTo, "someone@plain.example"))
+	self.t.Helper()
+	if now := self.act(self.Start, func() { self.Forward(testMailId(2)) }, func() { self.SetQuoteLine("Forwarded") }); now.State != SidecarMailComposeStateForm {
+		self.t.Fatalf("the message sent on opens as %q", now.State)
+	}
+	return self.act(self.typeIn(sidecarMailFieldTo, "someone@plain.example"))
 }
 
 // Every file of the message is a row at once, holds Send until it is copied, and goes along, those that no list names
