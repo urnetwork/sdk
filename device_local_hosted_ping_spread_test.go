@@ -58,8 +58,9 @@ func (self *testingPingSpreadPeerConn) Read(b []byte) (int, error) {
 // The transports share the device's dial ledger, which has room for a few
 // dials at once. A dial that finds no room once its connection is up closes it
 // unused, and the next one waits for the room first. So a transport may leave
-// one connection unused, never more, and connect a moment later than others:
-// its first ping is due within two ping intervals of its own connection.
+// one connection unused, never more, and connect a moment later than others.
+// It keeps the one it uses, and its first ping is due within two ping
+// intervals of its own connection.
 func testingWindowTransportFirstPingPhases(t *testing.T, device *DeviceLocal) (pingTimeout time.Duration, phases []time.Duration) {
 	t.Helper()
 	// the message pool is lazy and process wide: prime it outside the bubble
@@ -194,8 +195,8 @@ func testingWindowTransportFirstPingPhases(t *testing.T, device *DeviceLocal) (p
 			stateLock.Lock()
 			defer stateLock.Unlock()
 			for i := range testingPingSpreadTransportCount {
-				if 2 < dialCounts[i] || 1 < unusedConnCounts[i] {
-					t.Errorf("window transport %d dialed %d times and left %d connections unused, want at most 2 and 1", i, dialCounts[i], unusedConnCounts[i])
+				if 1 < unusedConnCounts[i] || dialCounts[i] != unusedConnCounts[i]+1 {
+					t.Errorf("window transport %d dialed %d times and left %d connections unused, want one connection used and at most one unused", i, dialCounts[i], unusedConnCounts[i])
 				}
 				firstPing, ok := firstPings[i]
 				if !ok {
