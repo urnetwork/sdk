@@ -39,18 +39,21 @@ func password(t testing.TB) string {
 	return password
 }
 
-// The computer asks for its unlock, now or in a moment. It asks at most six times in a minute (sidecar's PersonUnlockSettings), which
-// a journey can be too quick for: its person takes that long over the sixth.
+// The computer asks for its unlock, now or in a moment: at most a quarter of a minute from here, where a command does something else
+// first. It asks at most six times in a minute (sidecar's PersonUnlockSettings), which a journey can be too quick for: its person takes
+// that long over the sixth.
 func (self *App) unlockShows() {
-	const count, window = 6, 61 * time.Second
+	const count, window = 6, time.Minute + 15*time.Second
 	wait := func() time.Duration {
 		self.callsLock.Lock()
 		defer self.callsLock.Unlock()
-		self.unlockTimes = append(slices.DeleteFunc(self.unlockTimes, func(at time.Time) bool { return window <= time.Since(at) }), time.Now())
-		if len(self.unlockTimes) < count {
-			return 0
+		self.unlockTimes = slices.DeleteFunc(self.unlockTimes, func(at time.Time) bool { return window <= time.Since(at) })
+		wait := time.Duration(0)
+		if count <= len(self.unlockTimes)+1 {
+			wait = max(0, time.Until(self.unlockTimes[len(self.unlockTimes)+1-count].Add(window)))
 		}
-		return time.Until(self.unlockTimes[0].Add(window))
+		self.unlockTimes = append(self.unlockTimes, time.Now().Add(wait))
+		return wait
 	}()
 	time.Sleep(wait)
 }
