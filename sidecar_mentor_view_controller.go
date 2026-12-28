@@ -68,7 +68,8 @@ type SidecarMentorSuggestion struct {
 	// projected beside it until it was measured
 	Tag       string `json:"tag"`
 	Projected bool   `json:"projected"`
-	// why, and the pair's figures where it was measured, in the core's words
+	// why, and what no check shows of the machines the model runs on; and the
+	// pair's figures where it was measured. All in the core's words
 	Reason string `json:"reason"`
 	Tests  string `json:"tests"`
 	Price  string `json:"price"`
@@ -107,6 +108,9 @@ type SidecarMentorSnapshot struct {
 	Mentor string `json:"mentor"`
 	// the member's default, "none" for none
 	DefaultMentor string `json:"default"`
+	// what no check shows of the machines that the mentor in force runs on, the
+	// default where the agent follows it, for a line under its name. "" for none
+	MentorNote string `json:"mentor_note"`
 	// nil for no suggestion, and where it is the mentor already
 	Suggestion *SidecarMentorSuggestion `json:"suggestion"`
 	// the choice that waits to be accepted, nil for none
@@ -214,6 +218,7 @@ func (self *SidecarMentorViewController) GetSnapshot() *SidecarMentorSnapshot {
 		}
 		snapshot.DefaultMentor = held.defaultMentor()
 		snapshot.Mentor = held.mentor()
+		snapshot.MentorNote = held.mentorNote()
 		snapshot.Suggestion = held.suggestion()
 	}
 	return snapshot
@@ -361,6 +366,23 @@ func (self *sidecarMentorRead) candidate(model string) *sidecar.InferPickerRow {
 	return row
 }
 
+// What no check shows of the machines that the mentor in force runs on.
+func (self *sidecarMentorRead) mentorNote() string {
+	model := self.mentor()
+	if model == "" {
+		model = self.defaultMentor()
+	}
+	return sidecarShownText(sidecarMentorRowNote(self.row(model)))
+}
+
+// The same of a row's machines, "" for none and for no row.
+func sidecarMentorRowNote(row *sidecar.InferPickerRow) string {
+	if row == nil {
+		return ""
+	}
+	return sidecar.AttestGpuNotesText(row.GpuNotes())
+}
+
 // The pair the signed picker suggests for the agent's model. A combination whose
 // second model is no mentor, or that isn't listed as a pair of the two, is none.
 func (self *sidecarMentorRead) suggestion() *SidecarMentorSuggestion {
@@ -381,7 +403,7 @@ func (self *sidecarMentorRead) suggestion() *SidecarMentorSuggestion {
 	}
 	suggestion := &SidecarMentorSuggestion{
 		Model: mentor.Worker.Name, Tag: sidecarShownText(strings.TrimSuffix(pair.Tag.Display, " · projected")), Projected: pair.Tag.Projected,
-		Reason: sidecarShownText(worker.SuggestedMentor.Reason), Price: sidecarShownText(mentor.Price),
+		Reason: sidecarShownText(sidecarModelFacts(worker.SuggestedMentor.Reason, sidecarMentorRowNote(mentor))), Price: sidecarShownText(mentor.Price),
 		TierId: sidecarModelTierIdOf(mentor.Tier),
 	}
 	if !pair.Tag.Projected && pair.Tag.Measured != "" && !worker.Tag.Projected && worker.Tag.Measured != "" && worker.Tag.Source == pair.Tag.Source {
@@ -403,7 +425,7 @@ func sidecarMentorRowSame(row *sidecar.InferPickerRow, other *sidecar.InferPicke
 		return row == other
 	}
 	return row.Price == other.Price && row.Tier == other.Tier && row.Worker.Name == other.Worker.Name && row.Worker.Label == other.Worker.Label &&
-		row.Worker.DisclosureId == other.Worker.DisclosureId && sidecarEncodedSame(row.Worker.Remote, other.Worker.Remote)
+		row.Worker.DisclosureId == other.Worker.DisclosureId && sidecarMentorRowNote(row) == sidecarMentorRowNote(other) && sidecarEncodedSame(row.Worker.Remote, other.Worker.Remote)
 }
 
 func sidecarEncodedSame(value any, other any) bool {

@@ -25696,6 +25696,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   revision: number
  *   mentor: string
  *   default: string
+ *   mentor_note: string
  *   suggestion: SidecarMentorSuggestion | null
  *   terms: SidecarMentorTerms | null
  *   review: SidecarReview | null
