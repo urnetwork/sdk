@@ -116,7 +116,7 @@ type SidecarLeftOpenReview struct {
 
 	// a SidecarLeftOpenNeed* value, and why it cannot be confirmed as it is, the core's name for it with what it is about:
 	// the name of a device, which can be "", for open_harness, returning and other_device, an enclave's for enclave, a
-	// folder for needs_branch, a branch for practice and other_first
+	// folder for needs_branch and agent_folder, a branch for practice and other_first
 	NeedId      string `json:"need_id"`
 	BlockedId   string `json:"blocked_id"`
 	BlockedText string `json:"blocked_text"`
