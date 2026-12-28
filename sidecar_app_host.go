@@ -228,6 +228,9 @@ type SidecarAppHostSnapshot struct {
 	CoreStateId  string `json:"core_state_id"`
 	CoreReasonId string `json:"core_reason_id"`
 	SidecarId    string `json:"sidecar_id"`
+	// this device was removed from the network, or our servers refuse it, and it still keeps the network's storage. Show a row to Account > Storage, which
+	// the session's Sidecar then opens for the export alone (Sidecar.OpenStorageViewController)
+	SignedOutStorage bool `json:"signed_out_storage"`
 	// the person's sessions at work here, and whether they go on while the app isn't in front; never nil
 	Work *SidecarAppWork `json:"work"`
 }
@@ -282,6 +285,8 @@ type sidecarAppCore struct {
 	// it is locked because nobody used it for a while, and the next use opens it
 	idle      bool
 	sidecarId string
+	// it is out of its network and still keeps the network's storage
+	signedOutStorage bool
 	// a sidecar is recorded here, whether or not it can be opened
 	enrolled bool
 	// the device client it is enrolled under, "" while the core doesn't know
@@ -1911,6 +1916,7 @@ func (self *SidecarAppHost) snapshotWithLock() *SidecarAppHostSnapshot {
 			snapshot.CoreReasonId = session.core.reasonId
 			if session.shown {
 				snapshot.SidecarId, snapshot.SendingMail = session.core.sidecarId, session.core.sendingMail
+				snapshot.SignedOutStorage = session.core.signedOutStorage
 			}
 		}
 	}

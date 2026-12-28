@@ -64,8 +64,8 @@ func TestSidecarStorageCopiesAskAboutAnUnknownHolder(t *testing.T) {
 	})
 }
 
-// The end of a restore asks the same and goes on with the words that were entered. Where the device wasn't signed out the
-// question stays; a no, and a page that was hidden, let the words go.
+// The end of a restore asks the same and goes on with the words that were entered. Where nobody knows whether the device was
+// signed out the question stays; a refusal, a no, and a page that was hidden, let the words go.
 func TestSidecarStorageRestoreAsksAboutAnUnknownHolder(t *testing.T) {
 	other := SidecarStorageOtherHolder{Key: "o1", Name: "studio", ShortId: "o1"}
 	for _, one := range []struct {
@@ -87,6 +87,10 @@ func TestSidecarStorageRestoreAsksAboutAnUnknownHolder(t *testing.T) {
 			page.source.set(func() { page.source.lostErr = nil })
 			page.ConfirmHolderLost("o1")
 		}, acts: []string{"go on", "lost o1", "lost o1", "go on"}},
+		{name: "a yes that our servers refuse", answer: func(page *testStorageRestorePage) {
+			page.source.set(func() { page.source.lostErr = errors.New(SidecarStorageRestoreErrorSignedIn) })
+			page.ConfirmHolderLost("o1")
+		}, acts: []string{"go on", "lost o1"}, error: SidecarStorageRestoreErrorSignedIn},
 		{name: "a no", answer: func(page *testStorageRestorePage) {
 			page.CancelHolderLost()
 			page.settled()
@@ -147,5 +151,92 @@ func TestStorageEnclaveAsksAboutAnUnknownHolder(t *testing.T) {
 		}
 		connect.AssertEqual(t, page.source.called("lost"), []string{"lost o1"})
 		connect.AssertEqual(t, page.source.called("unlock"), []string{"unlock s1", "unlock s1"})
+	})
+}
+
+// A page that is behind sends the yes to a question that isn't open any more. It signs nobody out, on each of the three pages:
+// neither the device that it names nor the one that the page asks about by now, and nobody once no question is open.
+func TestAYesOfAPageThatIsBehindSignsNobodyOut(t *testing.T) {
+	first, second := SidecarStorageOtherHolder{Key: "o1", ShortId: "o1"}, SidecarStorageOtherHolder{Key: "o2", ShortId: "o2"}
+
+	testStorageRestoreShown(t, SidecarStorageRestoreAdmitted, func(t *testing.T, page *testStorageRestorePage) {
+		for _, other := range []SidecarStorageOtherHolder{first, second} {
+			page.CancelHolderLost()
+			page.source.set(func() { page.source.other = other })
+			page.GoOn(testStorageRestoreWords)
+			if now := page.settled(); now.OtherHolder == nil || *now.OtherHolder != other {
+				t.Fatalf("the restore asks %+v", now.OtherHolder)
+			}
+		}
+		page.ConfirmHolderLost(first.Key)
+		if now := page.settled(); now.OtherHolder == nil || *now.OtherHolder != second {
+			t.Errorf("the restore, after a yes to the question before: %+v", now.OtherHolder)
+		}
+		page.CancelHolderLost()
+		page.ConfirmHolderLost(second.Key)
+		page.settled()
+		connect.AssertEqual(t, page.asked(), []string{"go on", "go on"})
+	})
+
+	told := testStorageEnclaveLocked()
+	told.errorId, told.otherHolder = SidecarStorageEnclaveErrorOtherHolder, first
+	testStorageEnclaveShown(t, told, func(t *testing.T, page *testStorageEnclavePage) {
+		page.settled()
+		page.source.set(func() { page.source.told.otherHolder = second })
+		page.Refresh()
+		if now := page.settled(); now.OtherHolder == nil || *now.OtherHolder != second {
+			t.Fatalf("the cloud computer's line asks %+v", now.OtherHolder)
+		}
+		page.ConfirmHolderLost(first.Key)
+		page.settled()
+		page.source.set(func() { page.source.told.errorId, page.source.told.otherHolder = "", SidecarStorageOtherHolder{} })
+		page.Refresh()
+		page.settled()
+		page.ConfirmHolderLost(second.Key)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.called("lost"))+len(page.source.called("unlock")), 0)
+	})
+
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		copy, firstId, secondId := sidecar.StorageCopy{
+			SidecarId: sidecar.NewId(), State: sidecar.StorageCopyCurrent, CurrentAtMs: 1000, CanTakeOver: true, MissingKnown: true, MissingMark: "a",
+		}, sidecar.NewId(), sidecar.NewId()
+		source := &testCopiesSource{other: &firstId}
+		source.show(copy)
+		page := newSidecarStorageCopiesViewController(ownerCtx, &testShownMember{}, source, defaultSidecarViewSettings())
+		page.Start()
+		settled := func() *SidecarStorageCopiesSnapshot {
+			sidecarViewSettle()
+			return page.GetSnapshot()
+		}
+		settled()
+		page.AskTakeOver(copy.SidecarId.String())
+		page.ConfirmTakeOver(settled().TakeOverQuestion.QuestionVersion)
+		if now := settled(); now.OtherHolder == nil || now.OtherHolder.Key != firstId.String() {
+			t.Fatalf("the copies ask %+v", now.OtherHolder)
+		}
+		names := func(otherId *sidecar.Id) *SidecarStorageOtherHolder {
+			func() {
+				source.stateLock.Lock()
+				defer source.stateLock.Unlock()
+				value := *source.value
+				value.OtherHolderId, source.value, source.other = otherId, &value, otherId
+			}()
+			page.Refresh()
+			return settled().OtherHolder
+		}
+		if other := names(&secondId); other == nil || other.Key != secondId.String() {
+			t.Fatalf("the copies ask %+v", other)
+		}
+		page.ConfirmHolderLost(firstId.String())
+		if now := settled(); now.OtherHolder == nil || now.OtherHolder.Key != secondId.String() {
+			t.Errorf("the copies, after a yes to the question before: %+v", now.OtherHolder)
+		}
+		if other := names(nil); other != nil {
+			t.Fatalf("the copies still ask %+v", other)
+		}
+		page.ConfirmHolderLost(secondId.String())
+		settled()
+		connect.AssertEqual(t, []int{len(source.marks), len(source.lost)}, []int{1, 0})
 	})
 }

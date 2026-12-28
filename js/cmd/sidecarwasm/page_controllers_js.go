@@ -19,7 +19,9 @@
 //     arguments. Nothing it sends names a network, a member, a device or an approval.
 //   - Only a full member device has them. The signed admission is read again before each open, act, read and push, and
 //     a view opened for another enrollment ends with every other one. A few controllers are what a browser needs to get
-//     there (page_views.json's before_admission): they open on the enrollment alone, and nothing else does.
+//     there (page_views.json's before_admission): they open on the enrollment alone, and nothing else does. One that a
+//     browser still has which was removed and keeps the network's storage (after_removal) opens there too, and the sdk
+//     then gives it that storage alone.
 //   - What must not reach the page is an action of the frame (page_views.json's frame): the frame draws the answer
 //     itself, after a person's tap in it, and its loader takes view_frame from no page.
 //   - A controller of the frame's own sheet (page_views.json's frame_only) opens by view_frame_open alone, and the loader
@@ -190,6 +192,8 @@ type pageControllerOpener struct {
 	beforeAdmission bool
 	// it opens in a browser whose network was deleted, and in no other
 	afterDeletion bool
+	// it opens also in a browser that was removed from the network and still keeps its storage
+	afterRemoval bool
 	// ctx ends as the page closes the view, before the controller does
 	open func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls
 }
@@ -275,10 +279,11 @@ type pageControllers struct {
 	post     func(change []byte)
 
 	stateLock sync.Mutex
-	// the enrolled full member's views, those of a browser that is enrolled, whether or not it is admitted, and those of
-	// one whose network was deleted; and the enrolled full member's in the frame's own sheets
-	admitted, enrolled, deleted, framed *pageControllerScope
-	views                               map[string]*pageControllerView
+	// the enrolled full member's views, those of a browser that is enrolled, whether or not it is admitted, those of one
+	// whose network was deleted, and those of one that was removed and keeps the storage; and the enrolled full member's in
+	// the frame's own sheets
+	admitted, enrolled, deleted, removed, framed *pageControllerScope
+	views                                        map[string]*pageControllerView
 
 	// what the page asks the network's API for with its own sign-in
 	networkAsks *pageNetworkAsks
@@ -300,7 +305,7 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 	// one for the core, which every owner of a scope shares
 	goAppEngines := sync.Once{}
 	var controllers *pageControllers
-	controllers = newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, network.enrolledMember, network.deletedMember, func(ctx context.Context, framed bool) *sdk.Sidecar {
+	controllers = newPageControllers(network.ctx, pageControllerOpeners, network.currentMember, network.enrolledMember, network.deletedMember, network.removedMember, func(ctx context.Context, framed bool) *sdk.Sidecar {
 		if framed {
 			owner := sdk.NewSidecarOfPageFrame(ctx, network.local)
 			owner.SetPagePresence(&pageControllerPresence{approvals: approvals, post: postPageController, framed: true})
@@ -335,6 +340,7 @@ func newPageControllers(
 	admitted func(ctx context.Context) (pageRunIdentity, bool),
 	enrolled func(ctx context.Context) (pageRunIdentity, bool),
 	deleted func(ctx context.Context) (pageRunIdentity, bool),
+	removed func(ctx context.Context) (pageRunIdentity, bool),
 	newOwner func(ctx context.Context, framed bool) *sdk.Sidecar,
 	post func(change []byte),
 ) *pageControllers {
@@ -346,6 +352,7 @@ func newPageControllers(
 		admitted: &pageControllerScope{current: func() (pageRunIdentity, bool) { return admitted(cancelCtx) }},
 		enrolled: &pageControllerScope{current: func() (pageRunIdentity, bool) { return enrolled(cancelCtx) }},
 		deleted:  &pageControllerScope{current: func() (pageRunIdentity, bool) { return deleted(cancelCtx) }},
+		removed:  &pageControllerScope{current: func() (pageRunIdentity, bool) { return removed(cancelCtx) }},
 		framed:   &pageControllerScope{current: func() (pageRunIdentity, bool) { return admitted(cancelCtx) }},
 		newOwner: newOwner,
 		post:     post,
@@ -376,6 +383,7 @@ func (self *pageControllers) endAll() {
 	self.end(self.admitted)
 	self.end(self.enrolled)
 	self.end(self.deleted)
+	self.end(self.removed)
 	self.end(self.framed)
 }
 
@@ -434,7 +442,8 @@ func (self *pageControllers) ownerOf(scope *pageControllerScope, identity pageRu
 	return scope.owner, true
 }
 
-// Whose view request is about: the admitted member's, but for what opens before the admission or after a deletion.
+// Whose view request is about: the admitted member's, but for what opens before the admission, after a deletion or in a
+// browser that was removed.
 func (self *pageControllers) scopeOf(request *pageControllerRequest) *pageControllerScope {
 	if request.Operation == "view_frame_open" {
 		return self.framed
@@ -444,9 +453,18 @@ func (self *pageControllers) scopeOf(request *pageControllerRequest) *pageContro
 			return self.deleted
 		case opener != nil && opener.beforeAdmission:
 			return self.enrolled
+		case opener != nil && opener.afterRemoval:
+			if _, removed := self.standing(self.removed); removed {
+				return self.removed
+			}
 		}
 	} else if view := self.view(request.View); view != nil {
 		return view.scope
+	} else if request.Operation == pageNetworkAnswerOperation {
+		// what a removed browser's page asked for with its own sign-in, as its devices' names
+		if _, removed := self.standing(self.removed); removed {
+			return self.removed
+		}
 	}
 	return self.admitted
 }

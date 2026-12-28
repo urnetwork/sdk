@@ -100,6 +100,27 @@ func (self *pageNetwork) enrolledMember(ctx context.Context) (pageRunIdentity, b
 	return pageRunIdentity{network: identity.NetworkId, member: self.memberId, device: identity.SidecarId, generation: identity.Generation}, true
 }
 
+// Whose browser this was until it was out of the network, while it still keeps the network's storage: for the page
+// that exports that storage alone (sdk's sidecar_storage_signed_out.go).
+func (self *pageNetwork) removedMember(ctx context.Context) (pageRunIdentity, bool) {
+	if ctx.Err() != nil || self.Ready(ctx) != nil || !self.keepsSignedOutStorage() {
+		return pageRunIdentity{}, false
+	}
+	identity := self.local.Identity()
+	if identity == nil || identity.NetworkId != self.networkId {
+		return pageRunIdentity{}, false
+	}
+	return pageRunIdentity{network: identity.NetworkId, member: self.memberId, device: identity.SidecarId, generation: identity.Generation}, true
+}
+
+// Who may export the storage that this browser keeps: the admitted member, and the one it was removed from.
+func (self *pageNetwork) exportingMember(ctx context.Context) (pageRunIdentity, bool) {
+	if identity, admitted := self.currentMember(ctx); admitted {
+		return identity, true
+	}
+	return self.removedMember(ctx)
+}
+
 // Whose browser this is once the server told its core that the network was deleted, and until the Worker ends: the erase
 // takes the core's own word of it away. Nothing of the network is read by it.
 func (self *pageNetwork) deletedMember(ctx context.Context) (pageRunIdentity, bool) {

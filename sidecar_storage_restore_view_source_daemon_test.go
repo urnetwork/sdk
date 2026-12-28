@@ -186,6 +186,11 @@ func TestAStorageRestoreOverTheAppsOwnServicesThatFails(t *testing.T) {
 			t.Errorf("a give-up refused with %s says %q", refusal, got)
 		}
 	}
+	// what a computer hears that came by ur login, after the yes about the device with the newer storage
+	stands := &sidecar.DaemonStoragePageReply{Refusal: &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalOtherHolderStands, Message: "synthetic"}}
+	if got := newTestRestoreUr(t, ready).source.errorId(stands.Err()); got != SidecarStorageRestoreErrorSignedIn {
+		t.Errorf("a yes that our servers refuse says %q", got)
+	}
 	ur := newTestRestoreUr(t, ready, &sidecar.DaemonStorageRestoreStatus{
 		Phase: sidecar.StorageRestoreAloneReady, Reason: sidecar.StorageRestoreAloneReasonFiles, ReasonAct: sidecar.StorageRestoreAloneActCheck,
 	})

@@ -87,7 +87,7 @@ const (
 	// nothing was removed, since our servers haven't said that the export's devices are signed out: again, or the person
 	// removes them at ur.io first
 	SidecarStorageRestoreErrorSignedIn = "signed_in"
-	// another device, which the export doesn't know, has the storage at URnetwork's servers. OtherHolder asks about it, and
+	// another device than the export says has the storage at URnetwork's servers. OtherHolder asks about it, and
 	// once the person said that they still have it: storage_other_holder_kept
 	SidecarStorageRestoreErrorOtherHolder = "other_holder"
 	// this device is in the export already
@@ -563,12 +563,14 @@ func (self *SidecarStorageRestoreViewController) forgetCode() {
 	}
 }
 
-// After an act that ended with err: asks about the device that our servers refused by, or lets the question and the words go.
+// After an act that ended with err: asks about the device that our servers refused by, or lets the question and the words go. A
+// yes that got no answer leaves the question open. One that our servers refused closes it, so that the page's line is seen, which
+// sends the person to ur.io.
 func (self *SidecarStorageRestoreViewController) askOtherHolder(actId string, err error) {
 	if actId != SidecarStorageRestoreActGoOn {
 		return
 	}
-	if stays := (*sidecarStorageHolderStaysError)(nil); errors.As(err, &stays) && self.goOnCode != nil {
+	if stays := (*sidecarStorageHolderStaysError)(nil); errors.As(err, &stays) && self.goOnCode != nil && self.source.errorId(err) != SidecarStorageRestoreErrorSignedIn {
 		return
 	}
 	self.change(func(state *sidecarStorageRestoreViewState) { state.otherHolder = SidecarStorageOtherHolder{} })

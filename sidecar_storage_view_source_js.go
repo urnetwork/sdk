@@ -24,14 +24,17 @@ type sidecarStoragePageSource struct {
 	sidecarStorageKeptCoreSource
 }
 
-// Opens Account > Storage.
+// Opens Account > Storage. In a browser that is out of the network and
+// still keeps its storage it shows that alone, to export it
+// (sidecar_storage_signed_out.go).
 func (self *Sidecar) OpenStorageViewController(api *Api) *SidecarStorageViewController {
 	source := &sidecarStoragePageSource{
 		owner: self, sidecarStorageRepositoriesSource: sidecarStorageRepositoriesSource{owner: self},
 		sidecarStorageKeptCoreSource: sidecarStorageKeptCoreSource{owner: self},
 	}
 	source.thisName.readFrom(api)
-	return newSidecarStorageViewController(self.ctx, newSidecarViewMember(self, api), source, defaultSidecarViewSettings())
+	member, shown := self.storageViewOf(api, source)
+	return newSidecarStorageViewController(self.ctx, member, shown, defaultSidecarViewSettings())
 }
 
 func (self *sidecarStoragePageSource) follow(ctx context.Context, changed func()) {

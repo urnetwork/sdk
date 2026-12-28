@@ -3,14 +3,14 @@
 package sdk
 
 // sidecar_storage_other_holder.go -- the question about a device that URnetwork's servers have as the one with the network's
-// storage, and that this device never heard of (sidecar's storage_holder_other.go; owner decision 1661). It comes after the
+// storage, which this device didn't know (sidecar's storage_holder_other.go; owner decision 1661). It comes after the
 // person's first yes, on three pages: a full copy that was to take the lost device's place (SidecarStorageCopiesSnapshot), a
 // restore that was to end (SidecarStorageRestoreSnapshot), and a cloud computer that was to open the storage
 // (SidecarStorageEnclaveSnapshot). Each shows OtherHolder while the question is open, in one and the same dialog:
 //
 //	title   "Do you still have {name}?" (storage_other_holder_title)
 //	text    "URnetwork's servers know another device as the one with your network's storage: {name}, in your network since
-//	        {date}. This device hasn't heard of it yet, so your storage probably moved there later."
+//	        {date}. This device didn't know that, so your storage probably moved there later."
 //	        (storage_other_holder_body), and
 //	        "If you still have it, use it instead: your storage is there, with everything newer. If it's lost, or you don't
 //	        know it, you can sign it out for good and go on here. What was saved only there stays on it."

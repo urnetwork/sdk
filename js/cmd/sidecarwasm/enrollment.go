@@ -130,6 +130,11 @@ func (self *pageNetwork) joinStore() func(number string, decision string) (*side
 	}
 }
 
+// Whether this browser is out of the network and still keeps its storage.
+func (self *pageNetwork) keepsSignedOutStorage() bool {
+	return self.memberDevice && !self.ephemeral && self.local.StorageStatus().Apart == sidecar.StorageApartSignedOut
+}
+
 func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 	status := self.local.Status()
 	view := &sidecarworker.AdmissionView{State: "unenrolled"}
@@ -144,10 +149,12 @@ func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 		return view
 	case status.State == sidecar.SidecarStateRevoked, status.State == sidecar.SidecarStateLocked:
 		view.State = string(status.State)
+		view.SignedOutStorage = self.keepsSignedOutStorage()
 		return view
 	case self.local.NetworkId() == nil, status.State == sidecar.SidecarStateUnenrolled && status.Reason != "":
 		// the browser still holds what it had, where the network ended here while it was away
 		view.Expired = self.local.NetworkId() != nil && status.Reason == sidecar.SidecarReasonExpired
+		view.SignedOutStorage = self.keepsSignedOutStorage()
 		return view
 	}
 	view.State = "waiting"

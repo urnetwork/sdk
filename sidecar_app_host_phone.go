@@ -325,6 +325,9 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		status := local.Status()
 		core.stateId, core.reasonId, core.idle = string(status.State), string(status.Reason), status.IdleLocked
 		core.closed = local.Closed()
+		if status.State == sidecar.SidecarStateRevoked || status.State == sidecar.SidecarStateUnenrolled {
+			core.signedOutStorage = local.StorageStatus().Apart == sidecar.StorageApartSignedOut
+		}
 		if harness, err := local.Harness(); err == nil {
 			core.sessions, _ = harness.SessionsAtWork()
 		}

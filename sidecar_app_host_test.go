@@ -3038,3 +3038,20 @@ func TestSidecarAppHostKeepsWhichClientEnrolled(t *testing.T) {
 	connect.AssertEqual(t, phone.enrolledUnder(testAppOtherInstance), "")
 	connect.AssertEqual(t, phone.account(nil) == nil, true)
 }
+
+// The row to a removed phone's storage stands while the storage does, and shows nobody anything after the sign-out.
+func TestSidecarAppHostTellsOfASignedOutStorage(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		connect.AssertEqual(t, host.GetSnapshot().SignedOutStorage, false)
+		removed := newTestAppCore(testAppMemberId, "revoked", "signed")
+		removed.signedOutStorage = true
+		role.saysAll(removed)
+		snapshot := host.GetSnapshot()
+		connect.AssertEqual(t, snapshot.StateId, SidecarAppHostRevoked)
+		connect.AssertEqual(t, snapshot.SignedOutStorage && snapshot.SessionId != 0, true)
+		connect.AssertEqual(t, host.GetSidecar(snapshot.SessionId) == role.owner, true)
+		host.SetDevice(nil)
+		connect.AssertEqual(t, host.GetSnapshot().SignedOutStorage, false)
+	})
+}
