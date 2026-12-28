@@ -25,7 +25,7 @@ func TestJourneyChangesThePlanFromTheNextMonth(t *testing.T) {
 		payment := app.BuyCompute("pro", 0)
 		bar := app.OpenBalance()
 		defer func() { bar.Close() }()
-		bar.requireStays(15 * usd)
+		bar.requireStays(planMonths("pro"))
 		if app.ur != nil {
 			app.urChangesPlan(t, []string{"Pro stays until ", "From then on it is Mini at $14.99 a month", "Nothing is charged now"}, "Mini starts on ", "mini")
 			app.requireCharged(1, 2999)
@@ -36,7 +36,7 @@ func TestJourneyChangesThePlanFromTheNextMonth(t *testing.T) {
 			}
 			app.renewCompute(payment)
 			app.awaitUrPlan("mini")
-			bar.requireStays(20 * usd)
+			bar.requireStays(planMonths("pro", "mini"))
 			app.requireCharged(2, 2999+1499)
 			return
 		}
@@ -63,10 +63,10 @@ func TestJourneyChangesThePlanFromTheNextMonth(t *testing.T) {
 		defer func() { sheet.Close() }()
 		sheet.OpenChange()
 		sheet.AwaitNext("pro", "mini")
-		bar.requireStays(15 * usd)
+		bar.requireStays(planMonths("pro"))
 		app.renewCompute(payment)
 		sheet.AwaitNext("mini", "")
-		bar.requireStays(20 * usd)
+		bar.requireStays(planMonths("pro", "mini"))
 		if !inStore {
 			app.requireCharged(2, 2999+1499)
 		}
@@ -93,7 +93,7 @@ func TestJourneyTakesThePlansChangeBack(t *testing.T) {
 			app.urChangesPlan(t, []string{"Mini stays, at $14.99 a month", "The change to Pro is taken back"}, "Mini stays and renews on ", "--keep")
 			app.requireCharged(1, 1499)
 			app.renewCompute(payment)
-			bar.requireStays(10 * usd)
+			bar.requireStays(planMonths("mini", "mini"))
 			app.awaitUrPlan("mini")
 			app.requireCharged(2, 2*1499)
 			return
@@ -113,7 +113,7 @@ func TestJourneyTakesThePlansChangeBack(t *testing.T) {
 			sheet.ChooseInAppleSubscriptions(payment, "pro")
 			sheet.AwaitNext("pro", "")
 			app.renewCompute(payment)
-			bar.requireStays(30 * usd)
+			bar.requireStays(planMonths("pro", "pro"))
 			sheet.AwaitNext("pro", "")
 			return
 		}
@@ -127,7 +127,7 @@ func TestJourneyTakesThePlansChangeBack(t *testing.T) {
 			app.requireCharged(1, 1499)
 		}
 		app.renewCompute(payment)
-		bar.requireStays(10 * usd)
+		bar.requireStays(planMonths("mini", "mini"))
 		sheet.AwaitNext("mini", "")
 		if !sheet.sellsInStore() {
 			app.requireCharged(2, 2*1499)

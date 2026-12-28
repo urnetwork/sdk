@@ -18,6 +18,17 @@ import (
 	"time"
 )
 
+// What the months of these compute plans bring to spend: each its credits, and with them the month of the smallest computer at the
+// price of the sheet, which pays for whatever the person likes while no computer takes the network's mail (DESIGN-COMPUTE 48.5;
+// sidecar controller/compute_tier_grant.go).
+func planMonths(plans ...string) (nanoUsd int64) {
+	const computerMonth = 730 * (usd * 6 / 1000)
+	for _, plan := range plans {
+		nanoUsd += map[string]int64{"mini": 5, "pro": 15, "ultra": 70}[plan]*usd + computerMonth
+	}
+	return nanoUsd
+}
+
 // What the card company took for a network, in cents.
 type charged struct {
 	Count    int `json:"count"`

@@ -117,7 +117,7 @@ func TestJourneyBuysAComputePlan(t *testing.T) {
 			bar.requireStays(0)
 			app.PayPage(page, false)
 			app.awaitUrPlan("mini")
-			bar.requireStays(5 * usd)
+			bar.requireStays(planMonths("mini"))
 			if again, err := app.ur.enter(t.Context(), app.urSells(urYes), "compute", "plan", "mini"); err == nil || checkoutPattern.MatchString(again) {
 				t.Errorf("ur sells the plan that the network has: %s", again)
 			}
@@ -134,6 +134,9 @@ func TestJourneyBuysAComputePlan(t *testing.T) {
 			}
 		} else if offer.Number("button.nano_usd") != 14_990_000_000 {
 			t.Errorf("%s doesn't show what the plan costs: %s", app.Name, offer)
+		}
+		if mini := offer.Row("choices", "plan", "mini"); int64(mini.Number("compute_credits"))*usd+int64(offer.Number("enclave_month_nano_usd")) != planMonths("mini") {
+			t.Errorf("%s doesn't show what a month of the plan brings: %s", app.Name, offer)
 		}
 		order := sheet.Press(offer)
 		if order.page != "" {
@@ -152,7 +155,7 @@ func TestJourneyBuysAComputePlan(t *testing.T) {
 		if bought.Text("current_plan") != "mini" || bought.Text("button.state") == "ready" {
 			t.Errorf("%s sells the plan that the network has: %s", app.Name, bought)
 		}
-		bar.requireStays(5 * usd)
+		bar.requireStays(planMonths("mini"))
 		if order.page != "" {
 			app.requireCharged(1, 1499)
 		} else if app.isUnfinished(payment) {
@@ -161,7 +164,7 @@ func TestJourneyBuysAComputePlan(t *testing.T) {
 
 		// the next month brings its credits once
 		app.renewCompute(payment)
-		bar.requireStays(10 * usd)
+		bar.requireStays(planMonths("mini", "mini"))
 	})
 }
 
@@ -238,7 +241,7 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 		switch {
 		case app.sellsInStore():
 			payment := app.BuyCompute("mini", 0)
-			bar.requireStays(5 * usd)
+			bar.requireStays(planMonths("mini"))
 			app.Refund(payment)
 			bar.Await("the balance without the money that came back", func(now Snapshot) bool { return now.Number("available_nano_usd") == 0 })
 			sheet := app.OpenPlans()

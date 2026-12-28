@@ -380,7 +380,7 @@ func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
 			defer sheet.Close()
 			sheet.Pay(sheet.Press(sheet.Choose("mini", 0)))
 			sheet.AwaitDone("that the plan is paid")
-			app.requireBalance(5 * usd)
+			app.requireBalance(planMonths("mini"))
 			// by the store, and not by card
 			app.requireCharged(0, 0)
 			return
