@@ -44,6 +44,13 @@ func (self *Sidecar) startNetwork(ctx context.Context, deviceApi *Api) error {
 	if !sidecarAccountSignInOf(byJwt, deviceApi.GetByJwt()) {
 		return &sidecarChildMintRefusal{code: SidecarCodeNetworkStartSignIn, message: "this sign-in can't start the network"}
 	}
+	if mode, _ := local.NetworkStartStore(); mode == sidecar.StorageModeIsland {
+		// its own store takes the log on the client it has, so nothing is minted, and the session that refreshes that
+		// client's token stays the host's. A plan that turned hosted meanwhile is refused, and the person asks again
+		return local.StartNetwork(ctx, sidecar.SidecarActConfirmed, func(context.Context) (*sidecar.SidecarAuthClientResult, error) {
+			return nil, sidecar.ErrSidecarEnrolled
+		})
+	}
 	description := sidecarDeviceNameOf(ctx, deviceApi)
 	return self.bindOnSession(local, deviceApi, func(session *sidecarApiSession) error {
 		return local.StartNetwork(ctx, sidecar.SidecarActConfirmed, func(ctx context.Context) (*sidecar.SidecarAuthClientResult, error) {
