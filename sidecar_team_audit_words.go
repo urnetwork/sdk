@@ -36,6 +36,17 @@ const (
 	SidecarTeamAuditNetworkNameReturned = "network_name_returned"
 	// another name of the network was claimed, released or ended
 	SidecarTeamAuditNetworkAliasChanged = "network_alias_changed"
+	// a name was claimed for the network, such a claim was taken back, and one of
+	// another network was objected to
+	SidecarTeamAuditNameClaimed        = "name_claimed"
+	SidecarTeamAuditNameClaimWithdrawn = "name_claim_withdrawn"
+	SidecarTeamAuditNameClaimObjected  = "name_claim_objected"
+	// the network got a name, or another one in its place, by a claim or a decision
+	SidecarTeamAuditNameMoved = "name_moved"
+	// what the network said in a dispute about a name: its answer or more time for it,
+	// and its appeal
+	SidecarTeamAuditNameCaseAnswered = "name_case_answered"
+	SidecarTeamAuditNameCaseAppealed = "name_case_appealed"
 
 	SidecarTeamAuditPersonInvited = "person_invited"
 	// an open invite was taken back
@@ -51,6 +62,8 @@ const (
 	// the person's access was ended while they stay in the Team, and given back
 	SidecarTeamAuditPersonSuspended = "person_suspended"
 	SidecarTeamAuditPersonRestored  = "person_restored"
+	// no deadline of the sign-in provider ends the person's access any more
+	SidecarTeamAuditPersonDeadlineCleared = "person_deadline_cleared"
 	// the directory asks for a person, and for one no more
 	SidecarTeamAuditPersonAsked     = "person_asked"
 	SidecarTeamAuditPersonWithdrawn = "person_withdrawn"
@@ -65,12 +78,16 @@ const (
 	SidecarTeamAuditRemovalSigned     = "removal_signed"
 	SidecarTeamAuditPersonAccessEnded = "person_access_ended"
 	SidecarTeamAuditDeviceAccessEnded = "device_access_ended"
+	// a signed suspension of a person or a device, which can be lifted
+	SidecarTeamAuditAccessSuspended = "access_suspended"
 	// a device has another member who answers for it
 	SidecarTeamAuditDeviceOwnerChanged = "device_owner_changed"
 	// a key or a client may approve devices
 	SidecarTeamAuditPreapprovalAdded = "preapproval_added"
-	SidecarTeamAuditChangeProposed   = "change_proposed"
-	SidecarTeamAuditChangeSigned     = "change_signed"
+	// it may no longer
+	SidecarTeamAuditPreapprovalRemoved = "preapproval_removed"
+	SidecarTeamAuditChangeProposed     = "change_proposed"
+	SidecarTeamAuditChangeSigned       = "change_signed"
 	// a proposed change whose time came, or devices that were gone too long
 	SidecarTeamAuditChangeDue = "change_due"
 
@@ -129,6 +146,14 @@ const (
 	// after a site was lost: the project did not come back, or not whole
 	SidecarTeamAuditProjectNotRestored    = "project_not_restored"
 	SidecarTeamAuditProjectPartlyRestored = "project_partly_restored"
+	// the Team's cloud computer that keeps its search index started again
+	SidecarTeamAuditIndexerRestarted = "indexer_restarted"
+
+	// a payment page for the Team's plan was opened, and its seats are more, or less
+	// from the next period on
+	SidecarTeamAuditCheckoutOpened = "checkout_opened"
+	SidecarTeamAuditSeatsAdded     = "seats_added"
+	SidecarTeamAuditSeatsRemoved   = "seats_removed"
 	// the Team pays, or no longer, for data on other networks' sites
 	SidecarTeamAuditChargesOn  = "charges_on"
 	SidecarTeamAuditChargesOff = "charges_off"
@@ -175,6 +200,19 @@ var sidecarTeamAuditWords = map[string]string{
 	"dns.alias_release":   SidecarTeamAuditNetworkAliasChanged,
 	"dns.alias_tombstone": SidecarTeamAuditNetworkAliasChanged,
 
+	"network.name_claim":        SidecarTeamAuditNameClaimed,
+	"network.name_claim_cancel": SidecarTeamAuditNameClaimWithdrawn,
+	"network.name_claim_object": SidecarTeamAuditNameClaimObjected,
+	"network.name_move":         SidecarTeamAuditNameMoved,
+	"network.name_case_answer":  SidecarTeamAuditNameCaseAnswered,
+	"network.name_case_appeal":  SidecarTeamAuditNameCaseAppealed,
+
+	"billing.checkout":     SidecarTeamAuditCheckoutOpened,
+	"billing.seats":        SidecarTeamAuditSeatsAdded,
+	"billing.seats_remove": SidecarTeamAuditSeatsRemoved,
+
+	"compute.indexer_restart": SidecarTeamAuditIndexerRestarted,
+
 	"member_invite.create": SidecarTeamAuditPersonInvited,
 	"member_invite.revoke": SidecarTeamAuditInviteRevoked,
 	"member.add":           SidecarTeamAuditPersonAdded,
@@ -182,6 +220,7 @@ var sidecarTeamAuditWords = map[string]string{
 	"member.leave":         SidecarTeamAuditPersonLeft,
 	"member.suspend":       SidecarTeamAuditPersonSuspended,
 	"member.restore":       SidecarTeamAuditPersonRestored,
+	"member.reauth_clear":  SidecarTeamAuditPersonDeadlineCleared,
 	"scim.deactivate":      SidecarTeamAuditPersonRemoved,
 	"scim.user_create":     SidecarTeamAuditPersonAsked,
 	"scim.user_withdraw":   SidecarTeamAuditPersonWithdrawn,
@@ -193,12 +232,14 @@ var sidecarTeamAuditWords = map[string]string{
 	"config.member_admit":       SidecarTeamAuditPersonApproved,
 	"config.member_revoke":      SidecarTeamAuditPersonAccessEnded,
 	"config.sidecar_revoke":     SidecarTeamAuditDeviceAccessEnded,
+	"config.suspend":            SidecarTeamAuditAccessSuspended,
 	"config.admin_set":          SidecarTeamAuditRolesChanged,
 	"config.role_rights":        SidecarTeamAuditRolesChanged,
 	"config.role_follow":        SidecarTeamAuditRoleFollow,
 	"config.role_leave":         SidecarTeamAuditRoleLeave,
 	"config.sponsor_set":        SidecarTeamAuditDeviceOwnerChanged,
 	"config.delegation":         SidecarTeamAuditPreapprovalAdded,
+	"config.delegation_revoke":  SidecarTeamAuditPreapprovalRemoved,
 	"config.authority_proposal": SidecarTeamAuditChangeProposed,
 	"config.authority_cosign":   SidecarTeamAuditChangeSigned,
 	"config.tick":               SidecarTeamAuditChangeDue,

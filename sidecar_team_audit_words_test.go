@@ -14,9 +14,9 @@ import (
 	"testing"
 )
 
-// Words of the server's work for owner decision 1145, which this branch's server
-// doesn't have yet. They go with the others once it does.
-var testTeamAuditComingActions = strings.Fields(`team_charges.on team_charges.off application.end`)
+// Words the server doesn't write yet: whether a role follows a group is signed into
+// the log (owner decision 1593), and the server keeps no event of it.
+var testTeamAuditComingActions = strings.Fields(`config.role_follow`)
 
 // What the server writes, as its source says it: the AdminEventAction* constants,
 // the two of an abuse case and of a restore, config_log_effects.go's statements,
@@ -29,12 +29,15 @@ var testTeamAuditServerActions = strings.Fields(`
 	dns.quota_withhold dns.records dns.restore tls.custom
 	domain.add domain.drop domain.remove domain.verify
 	idp.add idp.secret idp.remove idp.key_make idp.key_use idp.repair_sign_in sso_required.on sso_required.off member.readmit
-	member.add member.leave member.remove member.restore member.suspend member_invite.create
-	member_invite.revoke network.rename sidecar.waiting_refuse team.create
+	member.add member.leave member.remove member.restore member.suspend member.reauth_clear member_invite.create
+	member_invite.revoke network.rename sidecar.waiting_refuse team.create team_charges.on team_charges.off application.end
+	network.name_claim network.name_claim_cancel network.name_claim_object network.name_move network.name_case_answer network.name_case_appeal
+	billing.checkout billing.seats billing.seats_remove compute.indexer_restart
 	scim.deactivate scim.group scim.user_create scim.user_withdraw scim_token.issue scim_token.remove
 	restore.repo_not_reseeded restore.repo_under_reseed restore.repo_content_lost abuse.action abuse.lift
 	config.tick config.sidecar_revoke config.member_revoke config.admin_set config.member_admit
-	config.role_rights config.role_follow config.role_leave config.sponsor_set config.delegation config.authority_proposal config.authority_cosign
+	config.role_rights config.role_leave config.sponsor_set config.delegation config.delegation_revoke config.suspend
+	config.authority_proposal config.authority_cosign
 	mail.disable mail.enable
 	mail.records.requested mail.records.fault mail.records.clear mail.records.repair
 	mail.records.connect.policy mail.records.manage.none mail.records.leave.reject mail.records.stop
@@ -162,6 +165,11 @@ func TestTeamAuditWordsOfTheServer(t *testing.T) {
 	for _, action := range found {
 		if word, _ := sidecarTeamAuditWord(action, "ok"); word == "" {
 			t.Errorf("the server writes %s, which has no sentence", action)
+		}
+	}
+	for _, action := range testTeamAuditComingActions {
+		if slices.Contains(found, action) {
+			t.Errorf("the server writes %s now: it goes with the others", action)
 		}
 	}
 	for _, action := range testTeamAuditServerActions {
