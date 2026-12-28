@@ -202,45 +202,56 @@ func TestJourneyFinishesWhatIsLeftOpen(t *testing.T) {
 	})
 }
 
-// T35, T36, T37, kind 32: a run leaves two branches. Their person sees what a merge does and approves it; the other one is dropped with what
-// it holds, and comes back.
+// T35, T36, T37, kind 32: two runs end with work that they didn't push, and each leaves it on a branch of its own. Their person sees
+// what a merge does and approves it. The other branch is dropped with what it holds, comes back, and is merged too.
 func TestJourneyFinishesABranchThatWasLeft(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		bot := app.StartBot()
 		app.AddApprovalKey()
-		leave := func(branch string, title string, content string) []call {
-			return []call{
-				git("-C", "book", "switch", "-c", branch, "main")[0], write("book/"+branch+".txt", content)[0], git("-C", "book", "add", "-A")[0],
-				git("-C", "book", "commit", "-m", title)[0], git("-C", "book", "switch", "main")[0],
-				{Name: "thread_file", Arguments: map[string]any{"threads": []map[string]any{{"kind": "work", "title": title, "why": "You decide.",
-					"next": "Merge it", "where": map[string]any{"repository": "book", "branch": branch}}}}},
-			}
-		}
-		first := []call{write("book/cake.txt", "Flour and eggs\n")[0], git("-C", "book", "init")[0], git("-C", "book", "add", "-A")[0], git("-C", "book", "commit", "-m", "Cake")[0]}
+		app.MakeRepository("book")
+		address := bot.addressOf(app.RepositoryId("book"))
 		bot.Script(
-			turn{After: "say", Has: "two more recipes", Calls: slices.Concat(first, leave("plums", "A cake with plums", "Plums\n"), leave("pears", "A cake with pears", "Pears\n"))},
-			turn{After: "result", Text: "Both wait for you."},
+			turn{After: "say", Has: "a book of cakes", Calls: slices.Concat(git("clone", address, "book"), write("book/cake.txt", "Flour and eggs\n"),
+				git("-C", "book", "add", "-A"), git("-C", "book", "commit", "-m", "Cake"), git("-C", "book", "push", "origin", "main"))},
+			turn{After: "result", Text: "The book has its first cake."},
 		)
-		bot.Say("Write my cake down, and two more recipes that I may not want.")
-		bot.AwaitReply("Both wait for you.")
+		bot.Say("Write a book of cakes.")
+		bot.AwaitReply("The book has its first cake.")
 		bot.AwaitIdle()
+		program := bot.Program()
 		open := app.OpenLeftOpen()
 		defer open.Close()
-		open.Merge("A cake with plums")
-		open.Decide("Drop", "A cake with pears", "")
-		open.Decide("Restore", "A cake with pears", "")
+		titles := []string{}
+		for _, fruit := range []string{"plums", "pears"} {
+			bot.Script(
+				turn{After: "say", Calls: git("clone", address, "book")},
+				turn{After: "result", Calls: write("book/"+fruit+".txt", "A cake with "+fruit+"\n")},
+				turn{After: "result", Text: "There is a cake with " + fruit + "."},
+			)
+			program.Run("There is a cake with " + fruit + ".")
+			titles = append(titles, open.awaitSaved(titles))
+		}
+
+		open.Merge(titles[0], true)
+		open.Decide("Drop", titles[1], "")
+		open.Decide("Restore", titles[1], "")
+		// the book has a merge now, so nobody is asked again how its branches go in
+		open.Merge(titles[1], false)
 		bot.Script(
-			turn{After: "say", Has: "which cakes", Calls: []call{git("-C", "book", "show", "main:plums.txt")[0], git("-C", "book", "log", "--oneline", "main")[0], git("-C", "book", "log", "--oneline", "pears")[0]}},
+			turn{After: "say", Has: "which cakes", Calls: slices.Concat(git("-C", "book", "pull", "origin", "main"), git("-C", "book", "show", "main:cake.txt"),
+				git("-C", "book", "show", "main:plums.txt"), git("-C", "book", "show", "main:pears.txt"))},
 			turn{After: "result", Has: "A cake with pears", Text: "All three are there."},
 		)
 		bot.Say("Look which cakes there are.")
 		bot.AwaitReply("All three are there.")
+		heard := ""
 		for _, ask := range bot.AwaitScriptEnd().Asks {
-			if strings.Contains(ask.Text, "fatal:") {
-				t.Fatalf("%s's agent misses a branch: %+v", app.Name, ask)
-			}
+			heard += ask.Text + "\n"
+		}
+		if strings.Contains(heard, "fatal:") || !strings.Contains(heard, "Flour and eggs") || !strings.Contains(heard, "A cake with plums") {
+			t.Fatalf("%s's agent misses a cake: %s", app.Name, heard)
 		}
 	})
 }
