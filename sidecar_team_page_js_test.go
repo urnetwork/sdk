@@ -150,7 +150,7 @@ func TestSidecarTeamPageOffersNoRemovalAndSendsNone(t *testing.T) {
 	for _, err := range []error{
 		func() error { _, err := source.planRemoval(t.Context(), testTeamPageOtherId); return err }(),
 		func() error { _, err := source.removePerson(t.Context(), testTeamPageOtherId, "", false); return err }(),
-		source.approve(t.Context(), testTeamPageOtherId),
+		source.approve(t.Context(), &sidecarTeamAdmission{memberId: testTeamPageOtherId}),
 		func() error {
 			_, err := source.planRole(t.Context(), sidecarTeamRoleAsked{memberId: testTeamPageOtherId, role: SidecarTeamRoleAdmin})
 			return err
