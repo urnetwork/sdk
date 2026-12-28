@@ -566,18 +566,35 @@ func (self *sidecarDesktopDeletedSource) erase(id string, done func(err error)) 
 	})
 }
 
-// See sidecarDeletedNetworkSource. The services stay between the count and the person's yes.
+// See sidecarDeletedNetworkSource. The services stay between the count and the person's yes, and go once nothing is left.
 func (self *sidecarDesktopDeletedSource) listen(changed func()) (stop func()) {
 	host := self.host
-	id := host.deletions.listeners.Add(changed)
 	var stateLock sync.Mutex
 	stopped := false
 	release := func() {}
+	letGo := func() {
+		used := func() func() {
+			stateLock.Lock()
+			defer stateLock.Unlock()
+			stopped = true
+			return release
+		}()
+		go connect.HandleError(used)
+	}
+	// the host's goroutine alone has it, and calls the listeners
+	uses := false
+	id := host.deletions.listeners.Add(func() {
+		if uses && len(host.deletions.list) == 0 {
+			letGo()
+		}
+		changed()
+	})
 	host.do(func() {
 		space := host.deletions.space
 		if space == nil || len(host.deletions.list) == 0 || host.signIn != nil {
 			return
 		}
+		uses = true
 		networkId := host.deletions.list[0].person.networkId
 		go connect.HandleError(func() {
 			used := space.useServices(networkId, true)
@@ -594,13 +611,7 @@ func (self *sidecarDesktopDeletedSource) listen(changed func()) (stop func()) {
 	})
 	return func() {
 		host.deletions.listeners.Remove(id)
-		used := func() func() {
-			stateLock.Lock()
-			defer stateLock.Unlock()
-			stopped = true
-			return release
-		}()
-		go connect.HandleError(used)
+		letGo()
 	}
 }
 

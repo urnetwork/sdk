@@ -42,6 +42,10 @@ func (self *testingDesktopServices) isInApp() bool {
 func (self *testingDesktopServices) startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if err := ctx.Err(); err != nil {
+		// as the real one: who asked is gone
+		return err
+	}
 	if !self.inApp {
 		self.inApp = true
 		self.starts += 1
@@ -640,6 +644,25 @@ func TestSidecarDesktopHostSaysWhatAnEraseLeft(t *testing.T) {
 			test.eventually("the services stop", func() bool { return !test.services.isInApp() })
 		})
 	}
+}
+
+// Whoever closes the host waits for its answer, also where it is closed already.
+func TestSidecarDesktopHostAnswersEachClose(t *testing.T) {
+	test := newTestingDesktop(t, false, map[string]string{testingDesktopOwn: testingDesktopUser})
+	test.untilOnline()
+	for range 2 {
+		closed := make(resultRecorder, 1)
+		test.host.Close(closed)
+		select {
+		case result := <-closed:
+			if !result.Ok {
+				t.Fatalf("%+v", result)
+			}
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("a close was never answered")
+		}
+	}
+	test.host.Close(nil)
 }
 
 // An app that ended on the way goes on at its next start, with nobody signed in and each network that was confirmed: ur asks
