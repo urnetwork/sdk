@@ -275,7 +275,7 @@ func (self *TeamRepairViewController) openChange(act string, providerId string) 
 		if !state.can(act) || state.change != nil && state.change.step == SidecarTeamStepSending {
 			return
 		}
-		change := &sidecarTeamSignInChange{act: act, step: SidecarTeamStepConfirm}
+		change := &sidecarTeamSignInChange{act: act, step: SidecarTeamStepConfirm, effectUnknown: act == SidecarTeamSignInRemove}
 		if act != SidecarTeamSignInNotRequire {
 			at := slices.IndexFunc(state.providers, func(provider SidecarTeamProviderRow) bool { return provider.Id == providerId })
 			if at < 0 || act == SidecarTeamSignInRenew && !state.providers[at].CanRenew {
