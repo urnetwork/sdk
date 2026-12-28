@@ -2049,6 +2049,27 @@ func TestSidecarAppHostAsksAServerThatDoesNotAnswerAgain(t *testing.T) {
 		time.Sleep(sidecarAppEnrollAgainMin)
 		connect.AssertEqual(t, role.called(), "enroll")
 	})
+	// the first device of a Team that nobody has paid for: it gets in by itself once somebody has, wherever they paid
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		unpaid := &SidecarResult{Code: SidecarErrorTeamUnpaid, Message: "pay first"}
+		role := host.front("unenrolled", "")
+		role.called()
+		role.enrolls[0](unpaid, nil)
+		connect.AssertEqual(t, host.state(), "unavailable team_unpaid")
+		time.Sleep(sidecarAppEnrollAgainMin)
+		connect.AssertEqual(t, role.called(), "enroll")
+		connect.AssertEqual(t, host.state(), "unavailable team_unpaid")
+		role.enrolls[1](unpaid, nil)
+		// a try that the lost network keeps back is made once it returns
+		host.SetOffline(true)
+		time.Sleep(2 * sidecarAppEnrollAgainMin)
+		connect.AssertEqual(t, role.called(), "")
+		host.SetOffline(false)
+		connect.AssertEqual(t, role.called(), "enroll")
+		role.platform.set(func() { role.said.stateId, role.said.reasonId = "online", "" })
+		role.enrolls[2](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, host.state(), "online")
+	})
 	// one that failed here, or that the server refused, waits for the person
 	for _, refusal := range []*SidecarResult{{Message: "the disk is full"}, {Code: "too_many"}} {
 		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {

@@ -30,6 +30,7 @@ func TestJourneyBringsADeviceInByAKey(t *testing.T) {
 		if shown, err := server.ConnectWith(key); err != nil {
 			t.Fatalf("the key lets no device in: %s", shown)
 		}
+		server.NetworkId = app.NetworkId
 		app.LetIn(server, server.AwaitWaiting())
 		server.AwaitOnline()
 		if shown, err := late.ConnectWith(key); err == nil {
@@ -89,7 +90,7 @@ func TestJourneyAddsTheTeamsDomain(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.StartTeam()
-		domain := strings.ToLower("team-" + app.NetworkId[:8] + ".example")
+		domain := strings.ToLower("team-" + app.NetworkId + ".example")
 		records := app.addDomain(domain)
 		app.CheckDomainInVain(domain)
 		app.world.serveDomain(t, domain, records)

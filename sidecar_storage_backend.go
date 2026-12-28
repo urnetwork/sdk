@@ -180,6 +180,7 @@ type sidecarStorageLocalBackend struct {
 
 // See sidecarStorageBackend.
 func (self *sidecarStorageLocalBackend) status(ctx context.Context) (*SidecarStorageStatus, error) {
+	self.local.StorageViewed()
 	return sidecarStorageStatusOf(self.local.StorageStatus()), nil
 }
 

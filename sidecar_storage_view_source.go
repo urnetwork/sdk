@@ -18,6 +18,7 @@ type sidecarStoragePageSource struct {
 // Opens Account > Storage for the member signed in to api. It shows nothing once
 // they are not.
 func (self *Sidecar) OpenStorageViewController(api *Api) *SidecarStorageViewController {
+	self.thisName.readFrom(api)
 	return newSidecarStorageViewController(
 		self.Support().ctx(),
 		newSidecarViewMember(self, api),

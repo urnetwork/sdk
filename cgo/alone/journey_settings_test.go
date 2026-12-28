@@ -582,7 +582,7 @@ func TestJourneyOpensEveryAccountRow(t *testing.T) {
 				}
 			}
 			// a sign-in on our site for the one command, and this person has no Team
-			if shown, _ := app.UrTrySigningIn(nil, "admin", "team"); !strings.Contains(shown, "this network is no team") && !strings.Contains(shown, "Team") {
+			if shown, _ := app.UrTrySigningIn(nil, "admin", "team"); !strings.Contains(shown, "This network is no team") {
 				t.Errorf("ur admin team says nothing of a Team: %s", shown)
 			}
 			return

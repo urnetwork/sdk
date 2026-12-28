@@ -229,6 +229,7 @@ type SidecarStorage struct {
 	backend  sidecarStorageBackend
 	settings *sidecarStorageSettings
 	signer   SidecarPresenceSigner
+	thisName *sidecarThisName
 	// The host is a phone, whose island the backup seam applies.
 	phone bool
 	// The island's directory, "" before the network is known: StateDir's store/<network_id>.
@@ -308,6 +309,7 @@ func newSidecarStorageIdle(ctx context.Context, backend sidecarStorageBackend, e
 		readMonitor:     connect.NewMonitor(),
 		listeners:       map[*sidecarStorageListen]struct{}{},
 		clashMigrations: map[[16]byte][16]byte{},
+		thisName:        &sidecarThisName{},
 	}
 	self.state = sidecarStorageState{Migrations: []*SidecarMigration{}, Pairings: []*SidecarPairing{}, Candidates: []*SidecarDevice{}}
 	self.told = self.toldWithLock()
@@ -373,6 +375,7 @@ func (self *Sidecar) Storage() *SidecarStorage {
 		}
 		storage := newSidecarStorage(self.ctx, backend, self.events, settings)
 		storage.signer = self.presenceSigner
+		storage.thisName = &self.thisName
 		if local != nil {
 			storage.beginWork = self.beginStorageWork
 			storage.phone = self.hostClass != nil && (self.hostClass.name == SidecarHostClassIos || self.hostClass.name == SidecarHostClassAndroid)
@@ -472,6 +475,7 @@ func (self *SidecarStorage) readParts(ctx context.Context) (apply func(), failur
 	if err != nil {
 		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartStatus, err))
 	}
+	status = self.thisName.read(ctx, status)
 	migrations, migrationsErr := traceWithReturnError(func() ([]*SidecarMigration, error) { return self.backend.migrations(ctx) })
 	if migrationsErr != nil {
 		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartMigrations, migrationsErr))
@@ -570,6 +574,7 @@ func (self *SidecarStorage) applyStatus(status *SidecarStorageStatus) {
 	if status == nil {
 		return
 	}
+	status = self.thisName.put(status)
 	self.update(func(state *sidecarStorageState) {
 		state.Status = status
 		kept := []*sidecarStorageUnavailable{}

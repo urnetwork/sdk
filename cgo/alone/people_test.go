@@ -187,6 +187,9 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 			answers = self.signs()
 		}
 		shown := self.UrAnswering(answers, other.urCommand()...)
+		if strings.Contains(shown, "It is the first device of "+other.Address) != self.invited(other) {
+			self.t.Fatalf("ur doesn't say whose the device of %s is: %s", other.Address, shown)
+		}
 		_, rest, found := strings.Cut(shown, "Approve only if every digit matches:\n")
 		if !found {
 			self.t.Fatalf("ur shows no number to compare: %s", shown)
@@ -211,7 +214,7 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 			self.t.Fatalf("the page's %s of the device ended with %q (%v)", decision, answered, err)
 		}
 	default:
-		page := self.openWaitingRequest()
+		page := self.openWaitingRequest(other)
 		defer page.Close()
 		request := page.Await("its number", func(page Snapshot) bool { return len(page.Texts("request.safety_number")) != 0 })
 		compare(strings.Join(request.Texts("request.safety_number"), ""))
@@ -226,10 +229,16 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 		end := page.Await("that it is let in", func(page Snapshot) bool {
 			return page.Text("approved_id") != "" || page.Text("request.error_id") != ""
 		})
-		if end.Text("approved_id") == "" {
-			self.t.Fatalf("%s doesn't let the device in: %s", self.Name, end)
+		if letIn := map[bool]string{true: "invited", false: "own"}[self.invited(other)]; end.Text("approved_id") != letIn {
+			self.t.Fatalf("%s doesn't let the device in as one that is %s: %s", self.Name, letIn, end)
 		}
 	}
+}
+
+// Whether other is somebody else, whom this person invited, and no further device of their own: one that came in by a key of
+// this person's was never signed in to.
+func (self *App) invited(other *App) bool {
+	return other.Address != "" && other.Address != self.Address
 }
 
 // The yes on the page of other's request. Where other is a browser, the page takes one only after it showed what the code
@@ -272,7 +281,7 @@ func (self *App) LetInWithoutTheUnlock(other *App) {
 		return person(ask)
 	}
 	defer func() { self.Person = person }()
-	page := self.openWaitingRequest()
+	page := self.openWaitingRequest(other)
 	defer page.Close()
 	request := page.Await("its number", func(page Snapshot) bool { return len(page.Texts("request.safety_number")) != 0 })
 	self.sayYes(page, request, other)
@@ -286,9 +295,23 @@ func (self *App) LetInWithoutTheUnlock(other *App) {
 	})
 }
 
-// The page of the one device that waits to be let in here.
-func (self *App) openWaitingRequest() *View {
+// The page of the one device that waits to be let in here, opened as a person comes to it: their own from the list of their
+// devices, and that of somebody whom they invited from the Team's page, which says who it is.
+func (self *App) openWaitingRequest(other *App) *View {
 	self.t.Helper()
+	if self.invited(other) {
+		page, key := self.Open("TeamWaiting"), ""
+		page.Await("the device of "+other.Address, func(page Snapshot) bool {
+			for _, row := range page.List("rows") {
+				if row.Text("invited_email") == other.Address {
+					key = row.Text("key")
+				}
+			}
+			return key != ""
+		})
+		page.Act("OpenRequest", key)
+		return page
+	}
 	list := self.Open("WaitingDevices")
 	defer list.Close()
 	rows := list.Await("the device that waits", func(page Snapshot) bool { return len(page.List("rows")) != 0 }).List("rows")
@@ -337,7 +360,10 @@ func (self *App) SignOut(deletesStorage bool) {
 	default:
 		page := self.Open("SignOut")
 		page.Act("Ask")
-		asks := page.Await("its question", func(page Snapshot) bool { return !slices.Contains([]string{"", "reading"}, page.Text("step_id")) })
+		// where nothing here would be lost it asks nothing, and signs out at once
+		asks := page.Await("its question", func(page Snapshot) bool {
+			return !slices.Contains([]string{"", "reading", "signing_out"}, page.Text("step_id"))
+		})
 		if asks.Text("step_id") == "ask" {
 			page.Act("SignOut", asks.Number("version"))
 			asks = page.Await("what comes of it", func(page Snapshot) bool {

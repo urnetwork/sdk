@@ -18,22 +18,20 @@ import (
 )
 
 type sidecarStoragePageSource struct {
-	owner *Sidecar
+	owner    *Sidecar
+	thisName sidecarThisName
 	sidecarStorageRepositoriesSource
 	sidecarStorageKeptCoreSource
 }
 
 // Opens Account > Storage.
 func (self *Sidecar) OpenStorageViewController(api *Api) *SidecarStorageViewController {
-	return newSidecarStorageViewController(
-		self.ctx,
-		newSidecarViewMember(self, api),
-		&sidecarStoragePageSource{
-			owner: self, sidecarStorageRepositoriesSource: sidecarStorageRepositoriesSource{owner: self},
-			sidecarStorageKeptCoreSource: sidecarStorageKeptCoreSource{owner: self},
-		},
-		defaultSidecarViewSettings(),
-	)
+	source := &sidecarStoragePageSource{
+		owner: self, sidecarStorageRepositoriesSource: sidecarStorageRepositoriesSource{owner: self},
+		sidecarStorageKeptCoreSource: sidecarStorageKeptCoreSource{owner: self},
+	}
+	source.thisName.readFrom(api)
+	return newSidecarStorageViewController(self.ctx, newSidecarViewMember(self, api), source, defaultSidecarViewSettings())
 }
 
 func (self *sidecarStoragePageSource) follow(ctx context.Context, changed func()) {
@@ -53,7 +51,7 @@ func (self *sidecarStoragePageSource) reading() (*sidecarStorageReading, error) 
 	if core == nil {
 		return nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
-	return sidecarStoragePageReadingOf(sidecarStorageStatusOf(core.StorageStatus())), nil
+	return sidecarStoragePageReadingOf(self.thisName.put(sidecarStorageStatusOf(core.StorageStatus()))), nil
 }
 
 // A store that another device holds is exported there.
@@ -64,8 +62,12 @@ func sidecarStoragePageReadingOf(status *SidecarStorageStatus) *sidecarStorageRe
 	}
 }
 
-// The core tells of each change, and has its status at hand.
+// The core has its status at hand. What api counts it asks for, and tells of.
 func (self *sidecarStoragePageSource) refresh(ctx context.Context) error {
+	if core, _ := self.owner.viewBackends(); core != nil {
+		core.StorageViewed()
+		self.thisName.read(ctx, sidecarStorageStatusOf(core.StorageStatus()))
+	}
 	return nil
 }
 

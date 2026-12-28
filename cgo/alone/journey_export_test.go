@@ -59,7 +59,9 @@ func TestJourneyRestoresFromAnExport(t *testing.T) {
 			export.Return()
 			back.requireNowhere(words)
 			back.Restart()
-			page = back.openRestore()
+			// its page stands in place of the set-up from now on
+			back.awaitStanding("to go on with the restore", isRestoring)
+			page = back.openRestorePage()
 			page.CheckExport(export)
 			page.Await("the same export", func(page Snapshot) bool { return page.at("export") != nil })
 			if page.Read("Restore", &taken, strings.Join(words, " ")); !taken {
@@ -174,6 +176,16 @@ func TestJourneyRestoresWithAnotherAttemptOpen(t *testing.T) {
 func (self *App) openRestore() *View {
 	self.t.Helper()
 	self.awaitSetUpDue()
+	return self.openRestorePage()
+}
+
+// A restore has begun here, and needs its words again (SidecarWaitingRestoreWords).
+func isRestoring(standing Snapshot) bool {
+	return standing.Text("state_id") == "waiting" && standing.Text("reason_id") == "restore_words"
+}
+
+func (self *App) openRestorePage() *View {
+	self.t.Helper()
 	page := self.Open("StorageRestore")
 	page.Await("that an export can be picked", func(page Snapshot) bool {
 		return page.Text("act_id") == "" && slices.Contains([]string{"ready", "stopped"}, page.Text("state_id"))
@@ -192,7 +204,7 @@ func urWords(words []string) []typed {
 // ur storage restore of an export on a computer that isn't signed in yet, up to the wait.
 func (self *App) UrRestore(export *Export, words []string) {
 	self.t.Helper()
-	yes := typed{prompt: "Those above lose their access? [y/N] ", answer: "y"}
+	yes := typed{prompt: "Those above lose their access [y/N] ", answer: "y"}
 	shown := self.UrSigningIn(append([]typed{yes}, urWords(words)...), "storage", "restore", export.path)
 	if !strings.Contains(shown, "Devices in this export:") {
 		self.t.Fatalf("ur doesn't say what the export holds: %s", shown)
@@ -201,20 +213,23 @@ func (self *App) UrRestore(export *Export, words []string) {
 
 func urRestores(t *testing.T, back *App, export *Export, words []string) {
 	// the drive comes out while ur asks, and the restore goes on with it after a restart
-	pulls := typed{prompt: "Those above lose their access?", answer: "y", does: func(shown string) bool {
-		asks := strings.Contains(shown, "Those above lose their access? [y/N] ")
+	pulls := typed{prompt: "Those above lose their access", answer: "y", does: func(shown string) bool {
+		asks := strings.Contains(shown, "Those above lose their access [y/N] ")
 		if asks {
 			export.PullOut()
 		}
 		return asks
 	}}
 	shown, err := back.UrTrySigningIn(append([]typed{pulls}, urWords(words)...), "storage", "restore", export.path)
-	if err == nil {
+	switch {
+	case err == nil:
 		t.Errorf("ur restores from a drive that is gone: %s", shown)
+	case !strings.Contains(shown, "Those above lose their access [y/N] "):
+		t.Fatalf("ur storage restore never asks whether the others lose their access: %v: %s", err, shown)
 	}
 	export.Return()
 	back.Restart()
-	yes := typed{prompt: "Those above lose their access? [y/N] ", answer: "y"}
+	yes := typed{prompt: "Those above lose their access [y/N] ", answer: "y"}
 	if shown := back.UrAnswering(append([]typed{yes}, urWords(words)...), "storage", "restore", export.path); !strings.Contains(shown, "restored and waiting") {
 		t.Fatalf("ur doesn't go on with the restore: %s", shown)
 	}

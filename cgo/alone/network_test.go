@@ -211,19 +211,31 @@ func (self *App) MoveStorage() {
 		}
 		return
 	}
-	page := self.Open("StorageMove")
+	page := self.startStorageMove("LookForPro")
 	defer page.Close()
-	page.Act("LookForPro")
+	page.awaitMove("that it moved", "done")
+}
+
+// The page of the move, as look opens it, once the person said yes to what it lists.
+func (self *App) startStorageMove(look string) (page *View) {
+	self.t.Helper()
+	page = self.Open("StorageMove")
+	page.Act(look)
 	offer := page.Await("what moves", func(page Snapshot) bool { return page.Bool("move.can_start") || page.Text("move.blocked_id") != "" })
 	if !offer.Bool("move.can_start") {
 		self.t.Fatalf("%s can't move the storage: %s", self.Name, offer)
 	}
 	page.Act("StartMove", offer.Number("move.plan_version"), "")
-	end := page.Await("that it moved", func(page Snapshot) bool {
-		return slices.Contains([]string{"done", "failed"}, page.Text("move.step_id"))
-	})
-	if end.Text("move.step_id") != "done" {
-		self.t.Fatalf("%s doesn't move the storage: %s", self.Name, end)
+	return page
+}
+
+// Waits until the move is at stepId, and not failed.
+func (self *View) awaitMove(what string, stepId string) {
+	self.app.t.Helper()
+	if end := self.Await(what, func(page Snapshot) bool {
+		return slices.Contains([]string{stepId, "failed"}, page.Text("move.step_id"))
+	}); end.Text("move.step_id") != stepId {
+		self.app.t.Fatalf("%s doesn't move the storage: %s", self.app.Name, end)
 	}
 }
 
