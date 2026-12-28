@@ -107,7 +107,7 @@ func (self *sidecarHarnessRemoteHistory) Continue(ctx context.Context, spec *sid
 		model = continued.Plan.Model
 	}
 	if !self.harness.addRemoteAgent(&sidecarControlHarnessAgentReply{Agent: continued.AgentId.String(), Name: continued.Name,
-		Run: continued.NewRunId.String(), Model: model, Created: true}, publication, false) {
+		Run: continued.NewRunId.String(), Model: model, Created: true}, publication, true) {
 		return nil, errSidecarHarnessAgent
 	}
 	return continued, nil

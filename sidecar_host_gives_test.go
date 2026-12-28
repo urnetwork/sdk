@@ -49,15 +49,21 @@ var sidecarHostGoesWithout = map[string]string{
 	"set LocalSettings.FirstPort":                                      "--port moves a daemon's local services; an app serves none on ports of the computer",
 	"set Ingest.Scrub.Environment":                                     "an app is started by the system and not from a person's terminal, so no secret of theirs is in its environment",
 	"set Connect.ClientStrategySettings.ConnectSettings.ProxySettings": "HTTPS_PROXY is a terminal's setting; an app has the network space's",
-	"call ServeAssistants":                                             "the tools are the MCP server's, which no app has in it: a Mac's app says that ur on the same computer serves (AssistantServeRefusedApp), and a phone serves nobody (owner decision 1597)",
 	"call RunScimSigner":                                               "a Team's directory removals are signed by the network's indexer, an ur that is always on (DESIGN-DETAILS, scim_signer)",
 	"call StartEnclaveIndexer":                                         "a cloud computer's own daemon",
 	"call NewCloudAwsAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
 	"call NewCloudGcpAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
 }
 
+// What a Mac's app lacks against the design, each with what it waits for. Nobody decided that it goes without these, so an
+// entry leaves as the app gives it.
+var sidecarMacLacksYet = map[string]string{
+	"call ServeAssistants": "every desktop app is to serve the person's assistants (owner decision 1597; DESIGN-MCP.md 51.4 and 51.30), with the MCP server of the daemon that it runs in its own process. The Linux and Windows apps do (sidecar/cli/in_app.go). A Mac's app has no such daemon until owner decision 1227 is built there, and says so: ur on the same computer serves (AssistantServeRefusedApp)",
+}
+
 // What a phone goes without besides, and the settings that the page does.
 var sidecarPhoneGoesWithout = map[string]string{
+	"call ServeAssistants":    "a phone approves assistants and serves nobody (owner decision 1597)",
 	"call SetFileFolderWatch": "a phone's app has no folders of a computer to watch, and reads its own when it comes to the front",
 	// it is there only while its app is open, so nothing of it is opened to others (sidecar_names_own.go)
 	"call RegisterEffectLookup": "a published port's request, and a phone gives no names to ports",
@@ -102,7 +108,7 @@ func TestAnAppsCoreIsGivenWhatUrsDaemonGives(t *testing.T) {
 		directories []string
 		without     map[string]string
 	}{
-		{"a Mac's app", "darwin", "sdk_mobile_bind", []string{"."}, nil},
+		{"a Mac's app", "darwin", "sdk_mobile_bind", []string{"."}, sidecarMacLacksYet},
 		{"Android's app", "android", "sdk_mobile_bind", []string{"."}, sidecarPhoneGoesWithout},
 		{"an iPhone's app", "ios", "sdk_mobile_bind", []string{"."}, sidecarPhoneGoesWithout},
 		// its components have a list of their own: js/cmd/sidecarwasm/page_components_list_test.go
