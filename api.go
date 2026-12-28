@@ -780,6 +780,10 @@ type AuthLoginResultNetwork struct {
 func (self *Api) AuthLogin(authLogin *AuthLoginArgs, callback AuthLoginCallback) {
 	noteCantReachSignIn()
 	authLogin = self.authLoginArgsWithMailLocale(authLogin)
+	var requestArgs any = authLogin
+	if authLogin != nil {
+		requestArgs = withSignInSecret(authLogin, authLogin.AuthJwt)
+	}
 	if authLogin != nil && authLogin.UserAuth != "" && callback != nil {
 		originalCallback := callback
 		callback = connect.NewApiCallback(func(result *AuthLoginResult, err error) {
@@ -798,7 +802,7 @@ func (self *Api) AuthLogin(authLogin *AuthLoginArgs, callback AuthLoginCallback)
 			// transport's own outcome
 			self.ownSignInHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 			fmt.Sprintf("%s/auth/login", self.apiUrl),
-			authLogin,
+			requestArgs,
 			self.GetByJwt(),
 			&AuthLoginResult{},
 			callback,
@@ -1249,14 +1253,18 @@ func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback Networ
 	signUpGeneration := self.signUpPassword.begin()
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
 		operation := connect.NewIdempotentOperation(self.idempotentOperationSettings)
-		signUp, requestArgs, storeErr := self.signUps.begin(networkCreate, operation.Key())
+		signUp, signUpArgs, storeErr := self.signUps.begin(networkCreate, operation.Key())
 		if storeErr != nil {
 			self.logger().Infof("[api]the sign-up was not saved to resume after a restart: %s\n", storeErr)
 		}
 		// the key sits under the refusal readers, so it sees the transport's
 		// own outcome; every request carries the sign-up's key
 		httpPostRaw := sessionLimitRefusalHttpPostRaw(operation.HttpPostRaw(signUp.httpPostRaw(self.getHttpPostRaw())))
-		if requestArgs != nil && requestArgs.ResultErrors {
+		var requestArgs any = signUpArgs
+		if signUpArgs != nil {
+			requestArgs = withSignInSecret(signUpArgs, signUpArgs.AuthJwt)
+		}
+		if signUpArgs != nil && signUpArgs.ResultErrors {
 			// a coded refusal keeps its 401, with the result as the body
 			httpPostRaw = codedRefusalResult(httpPostRaw)
 		}
@@ -5548,12 +5556,16 @@ type AddAuthError struct {
 }
 
 func (self *Api) AddAuth(args *AddAuthArgs, callback AddAuthCallback) {
+	var requestArgs any = args
+	if args != nil {
+		requestArgs = withSignInSecret(args, args.AuthJwt)
+	}
 	runAsyncApiRequest[*AddAuthResult](callback, func(callback connect.ApiCallback[*AddAuthResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
 			self.getHttpPostRaw(),
 			fmt.Sprintf("%s/auth/add-auth", self.apiUrl),
-			args,
+			requestArgs,
 			self.GetByJwt(),
 			&AddAuthResult{},
 			callback,

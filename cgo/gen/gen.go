@@ -587,6 +587,9 @@ var skipFuncs = map[string]string{
 	"DecodeBase58":               "byte buffer result; manual export in exports_manual.go",
 	"DecryptData":                "byte buffer result; manual export in exports_manual.go",
 	"GenerateSharedSecret":       "byte buffer result; manual export in exports_manual.go",
+	// Android's own sign-in with Google (sign_in_secret.go): windows and linux
+	// sign in through the browser, whose attempt has its nonce
+	"NewGoogleSignInNonce": "Android's own sign-in with Google (gomobile only)",
 	// The result must keep the client settings derived from the memory target.
 	"DefaultDeviceLocalSettingsWithMemoryTarget": "gomobile only because settings JSON omits the derived client profile",
 	// a list whose name lacks the List suffix the pattern below matches
