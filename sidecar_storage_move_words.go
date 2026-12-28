@@ -213,8 +213,9 @@ func (self *sidecarMoveWriter) ownOffer() {
 func (self *sidecarMoveWriter) admins(there bool) {
 	move := self.move
 	joins := move.JoinsAdmins
-	if move.To != nil && move.StepId == SidecarStorageMoveStepOffer {
-		// the repos are as this device stands to them, and another one may take the storage
+	if move.To != nil && move.StepId == SidecarStorageMoveStepOffer && move.ReasonId != sidecarMigrationUpgrade {
+		// the repos are as this device stands to them, and another one may take the storage. On the way up our servers take
+		// it, and it is this device that joins
 		joins = move.To.JoinsAdmins
 	}
 	switch {
