@@ -107,10 +107,12 @@ func TestSidecarShellTap(t *testing.T) {
 
 func TestSidecarShellTabForScreen(t *testing.T) {
 	for screenId, tabId := range map[string]string{
-		"connect": "connect", "burner": "burner", "burner_explainer": "burner", "bot": "bot", "bot_explainer": "bot",
+		"connect": "connect", "burner": "burner", "bot": "bot",
 		"support_conversation": "support", "survey": "support", "account": "account",
 		// the rest keep the selected tab
 		"leaderboard": "", "settings": "", "storage": "", "": "", "no_such_screen": "",
+		// the waiting list's pages, which went with it (owner decisions 1588 and 1593)
+		"burner_explainer": "", "bot_explainer": "",
 	} {
 		connect.AssertEqual(t, sidecarShellTabForScreen(screenId), tabId)
 	}
