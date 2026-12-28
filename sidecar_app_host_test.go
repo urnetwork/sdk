@@ -2237,6 +2237,35 @@ func TestSidecarAppHostSetsUpTheNetwork(t *testing.T) {
 	})
 }
 
+// What was opened before the device's own client is back can't use it: the same Sidecar has another number then, once, and
+// not while a page still sets the network up, whose person has words to write down.
+func TestSidecarAppHostOpensAnewOnceItsOwnClientIsBack(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		first := host.GetSnapshot().SessionId
+		owner := host.app()
+		core := newTestAppCore(testAppMemberId, "online", "")
+		say := func(stateId string, start string, parentClientId string, settingUp bool) {
+			core.stateId, core.start, core.parentClientId, core.settingUp = stateId, start, parentClientId, settingUp
+			role.saysAll(core)
+		}
+		say("online", SidecarNetworkStartAsked, "", true)
+		say("online", SidecarNetworkStartReturn, "", true)
+		say("offline", "", testAppClientId, true)
+		if now := host.GetSnapshot().SessionId; now != first {
+			t.Fatalf("the page that sets up is opened anew: %d, then %d", first, now)
+		}
+		say("online", "", testAppClientId, false)
+		second := host.GetSnapshot().SessionId
+		if second == first || host.GetSidecar(first) != nil || host.GetSidecar(second) != owner || role.isClosed() {
+			t.Fatalf("its own client is back, and the pages stay on the one before: %d, then %d", first, second)
+		}
+		say("offline", "", testAppClientId, false)
+		say("online", "", testAppClientId, false)
+		connect.AssertEqual(t, host.GetSnapshot().SessionId, second)
+	})
+}
+
 // A network that runs and this device isn't in: the page that waits is offered, and no screen acts until it is let in.
 func TestSidecarAppHostWaitsToBeLetIn(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
