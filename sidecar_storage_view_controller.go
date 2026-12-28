@@ -165,6 +165,9 @@ type sidecarStorageReading struct {
 	exportDir string
 	// a browser that does not hold the store: only the one it holds leaves it
 	noExport bool
+	// the storage of a device that is out of the network, which the person can export and nothing more
+	// (sidecar_storage_signed_out.go)
+	signedOut bool
 }
 
 // Where the controller reads and acts. Safe for concurrent use.
@@ -520,6 +523,10 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		snapshot.CanKeepCopies, snapshot.CopyCount = status.CopiesOffered && (state.owns || status.CopyStays), status.CopyCount
 		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted
 		snapshot.CanMoveToDevice = snapshot.CanChooseIndexer
+	}
+	if reading.signedOut {
+		// no cap to choose, and nothing to bring back into a network that this device isn't in
+		snapshot.Part, snapshot.CanBringBack = nil, false
 	}
 	return snapshot
 }

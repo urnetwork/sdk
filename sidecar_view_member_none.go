@@ -10,6 +10,10 @@ func newSidecarViewMember(owner *Sidecar, api *Api) sidecarViewMember {
 	return sidecarViewNoMember{}
 }
 
+func newSidecarViewRemovedMember(owner *Sidecar, api *Api) sidecarViewMember {
+	return sidecarViewNoMember{}
+}
+
 func (self sidecarViewNoMember) current() bool {
 	return false
 }
