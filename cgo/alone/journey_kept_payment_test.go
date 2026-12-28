@@ -37,7 +37,7 @@ func TestJourneyFindsAPaymentAgain(t *testing.T) {
 		sheet := app.OpenPlans()
 		order := sheet.Press(sheet.Choose("mini", 0))
 		app.endsWhilePaying()
-		app.requireStillBuying("before the set-up", order)
+		app.requireStillBuying(beforeSetUp, order)
 		app.SetUp()
 		app.AwaitOnline()
 		app.requireStillBuying("with a Sidecar", order)
