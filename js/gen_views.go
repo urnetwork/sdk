@@ -22,6 +22,8 @@
 //
 //   - An action takes string, bool, int, int32, int64 and float64, and answers nothing, one of them or an error.
 //   - One that names what the person saw, by a version, revision or digest, needs no entry.
+//   - One listed under "asked", with the parameter that names the question that the person answers,
+//     does nothing where the page asks another by now, or none.
 //   - Any other is listed under "unversioned", once somebody has read that it only changes what the screen shows, or
 //     that doing it on a page that is behind does no harm.
 //   - One the page cannot or must not ask is listed under "left_out" with why.
@@ -110,9 +112,11 @@ func namesWhatWasSeen(name string) bool {
 // One controller of page_views.json.
 type pageView struct {
 	// the opener's name where it isn't Open<Name>ViewController, "" where it is
-	Opener      string            `json:"opener,omitempty"`
-	Unversioned []string          `json:"unversioned"`
-	LeftOut     map[string]string `json:"left_out,omitempty"`
+	Opener      string   `json:"opener,omitempty"`
+	Unversioned []string `json:"unversioned"`
+	// each one with the parameter that names the question it answers
+	Asked   map[string]string `json:"asked,omitempty"`
+	LeftOut map[string]string `json:"left_out,omitempty"`
 	// each one with why the page doesn't have it
 	Frame map[string]string `json:"frame,omitempty"`
 	// why the frame alone opens it, "" for one of the page's. All that it has is then the frame's, listed or not, and the
@@ -431,6 +435,13 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 			continue
 		}
 		seen := slices.ContainsFunc(params, func(param *viewParam) bool { return namesWhatWasSeen(param.Name) })
+		if asked, ok := view.Asked[action]; ok {
+			listed[action] = true
+			if seen || !slices.ContainsFunc(params, func(param *viewParam) bool { return param.Name == asked && param.Kind == "text" }) {
+				fail("%s is listed under asked by %q, and takes no such text or a version beside it", action, asked)
+			}
+			seen = true
+		}
 		if unversioned := slices.Contains(view.Unversioned, action); unversioned == seen {
 			if seen {
 				fail("%s names what the person saw: take it from unversioned", action)
@@ -442,7 +453,7 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		}
 		controller.Actions[action] = &viewAction{Params: params, Answers: answers, method: method.Name.Name, fails: fails}
 	}
-	for _, action := range slices.Concat(view.Unversioned, slices.Collect(maps.Keys(view.LeftOut)), slices.Collect(maps.Keys(view.Frame))) {
+	for _, action := range slices.Concat(view.Unversioned, slices.Collect(maps.Keys(view.Asked)), slices.Collect(maps.Keys(view.LeftOut)), slices.Collect(maps.Keys(view.Frame))) {
 		if !listed[action] {
 			fail("%s is listed, and the controller has no such action", action)
 		}

@@ -6921,7 +6921,9 @@ var pageControllerTable = []pageControllerOpener{
 		actions: pageControllerActions{
 			{"add", pageControllerParams{{"key", pageControllerArgText}}},
 			{"askTakeOver", pageControllerParams{{"key", pageControllerArgText}}},
+			{"cancelHolderLost", nil},
 			{"cancelTakeOver", nil},
+			{"confirmHolderLost", pageControllerParams{{"key", pageControllerArgText}}},
 			{"confirmTakeOver", pageControllerParams{{"question_version", pageControllerArgInteger}}},
 			{"delete", pageControllerParams{{"key", pageControllerArgText}}},
 			{"dismissNotice", nil},
@@ -6950,8 +6952,12 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Add(args.text("key"))
 					case "askTakeOver":
 						controller.AskTakeOver(args.text("key"))
+					case "cancelHolderLost":
+						controller.CancelHolderLost()
 					case "cancelTakeOver":
 						controller.CancelTakeOver()
+					case "confirmHolderLost":
+						controller.ConfirmHolderLost(args.text("key"))
 					case "confirmTakeOver":
 						controller.ConfirmTakeOver(args.integer("question_version"))
 					case "delete":
@@ -6974,7 +6980,9 @@ var pageControllerTable = []pageControllerOpener{
 		name:   "storageEnclave",
 		params: nil,
 		actions: pageControllerActions{
+			{"cancelHolderLost", nil},
 			{"cancelSignIn", nil},
+			{"confirmHolderLost", pageControllerParams{{"key", pageControllerArgText}}},
 			{"refresh", nil},
 			{"signIn", nil},
 			{"unlock", nil},
@@ -6993,8 +7001,12 @@ var pageControllerTable = []pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "cancelHolderLost":
+						controller.CancelHolderLost()
 					case "cancelSignIn":
 						controller.CancelSignIn()
+					case "confirmHolderLost":
+						controller.ConfirmHolderLost(args.text("key"))
 					case "refresh":
 						controller.Refresh()
 					case "signIn":
@@ -7152,7 +7164,9 @@ var pageControllerTable = []pageControllerOpener{
 		params: nil,
 		actions: pageControllerActions{
 			{"cancel", nil},
+			{"cancelHolderLost", nil},
 			{"check", pageControllerParams{{"file", pageControllerArgText}}},
+			{"confirmHolderLost", pageControllerParams{{"key", pageControllerArgText}}},
 			{"giveUp", nil},
 			{"refresh", nil},
 		},
@@ -7180,8 +7194,12 @@ var pageControllerTable = []pageControllerOpener{
 					switch action {
 					case "cancel":
 						controller.Cancel()
+					case "cancelHolderLost":
+						controller.CancelHolderLost()
 					case "check":
 						controller.Check(args.text("file"))
+					case "confirmHolderLost":
+						controller.ConfirmHolderLost(args.text("key"))
 					case "giveUp":
 						controller.GiveUp()
 					case "goOn":

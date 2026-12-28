@@ -415,8 +415,10 @@
     }
   },
   "storageRestore": {
+    "asked": {"confirmHolderLost": "key"},
     "unversioned": [
       "cancel",
+      "cancelHolderLost",
       "check",
       "giveUp",
       "goOn",
@@ -1110,9 +1112,11 @@
     }
   },
   "storageEnclave": {
-    "unversioned": ["cancelSignIn", "refresh", "signIn", "unlock"]
+    "asked": {"confirmHolderLost": "key"},
+    "unversioned": ["cancelHolderLost", "cancelSignIn", "refresh", "signIn", "unlock"]
   },
   "storageCopies": {
-    "unversioned": ["add", "askTakeOver", "cancelTakeOver", "delete", "dismissNotice", "refresh", "remove", "removeLost"]
+    "asked": {"confirmHolderLost": "key"},
+    "unversioned": ["add", "askTakeOver", "cancelHolderLost", "cancelTakeOver", "delete", "dismissNotice", "refresh", "remove", "removeLost"]
   }
 }
