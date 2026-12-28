@@ -419,12 +419,6 @@ func applyMobileLowMemoryClientSettingsForPlatform(
 				memoryTargetByteCount,
 			),
 		)
-		receive.H1SequenceBufferAdaptiveMaxSize = 0
-		receive.H1SequenceBufferAdaptiveStepSize = 0
-		receive.H1SequenceBufferAdaptiveSaturationThreshold = 0
-		receive.H1SequenceBufferAdaptiveSaturationWindow = 0
-		receive.H1SequenceBufferAdaptiveMaxByteCount = 0
-		receive.H1SequenceBufferAdaptiveStepByteCount = 0
 		receive.SequenceBufferByteCount = min(
 			receive.SequenceBufferByteCount,
 			mobileTargetScaledByteCount(

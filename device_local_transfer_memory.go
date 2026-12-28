@@ -284,7 +284,7 @@ func configureDeviceLocalClientMemoryForPlatform(settings *DeviceLocalSettings, 
 	}
 	configuredH1Count := client.ReceiveBufferSettings.H1SequenceBufferSize
 	client.SendBufferSettings.ResendQueueBudget, client.ReceiveBufferSettings.ReceiveQueueBudget =
-		deviceLocalTransferBudgets(client.SendBufferSettings, clientShare, parent)
+		deviceLocalTransferBudgets(clientShare, parent)
 	if receiveParent != parent {
 		rx := parentDeviceLocalTransferBudget(client.ReceiveBufferSettings.ReceiveQueueBudget, receiveParent)
 		client.ReceiveBufferSettings.ReceiveQueueBudget = rx

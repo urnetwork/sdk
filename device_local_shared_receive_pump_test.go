@@ -42,7 +42,7 @@ func testingMobileWindowSharedPump(t *testing.T, target ByteCount) {
 	clientSettings := testingWindowClientSettings(t, settings)
 	receive := clientSettings.ReceiveBufferSettings
 	if receive.ReliablePackHandoffTimeout != -time.Nanosecond || receive.H1PackHandoffTimeout != -time.Nanosecond ||
-		receive.H1AckHandoffTimeout != time.Millisecond || receive.H1SequenceBufferAdaptiveMaxSize != 0 ||
+		receive.H1AckHandoffTimeout != time.Millisecond ||
 		receive.PackQueueBudget == nil || receive.ReceiveQueueBudget == nil ||
 		receive.PackQueueRetainedByteAccounting || !receive.ReceiveQueueRetainedByteAccounting ||
 		!clientSettings.SkipClientKeyPublication || clientSettings.EncryptionSettings.Mode != connect.EncryptionModeOff {
