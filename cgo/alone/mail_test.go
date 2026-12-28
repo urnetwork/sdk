@@ -247,6 +247,30 @@ func (self *App) AllowReceiving() {
 // The key of the category for site, new with its login (B5).
 func (self *App) MakeCategory(site string) (label string, address string) {
 	self.t.Helper()
+	return self.makeCategory(site, func(*View) {})
+}
+
+// Makes a category for site as MakeCategory does, and has a password drawn and saved for its login on the page that says it was made
+// (B8a), as a login that has none yet gets its first in an app. ur and ur.io's sheet draw a login's first password as each later one.
+func (self *App) MakeLogin(site string) (label string, address string) {
+	self.t.Helper()
+	first := ""
+	label, address = self.makeCategory(site, func(page *View) {
+		page.Await("the way to a password", func(page Snapshot) bool { return page.Bool("created.can_add_password") })
+		page.Act("AddPassword")
+		page.Await("the login's password", func(page Snapshot) bool {
+			return page.Bool("created.has_password") && page.Text("created.password_task.state") == "done"
+		})
+		page.Read("NewPassword", &first)
+		if len(first) < 12 {
+			self.t.Fatalf("%s draws a password of %d signs", self.Name, len(first))
+		}
+	})
+	return label, address
+}
+
+func (self *App) makeCategory(site string, made func(page *View)) (label string, address string) {
+	self.t.Helper()
 	// what the person says yes to is the address' name, which is the site's
 	name, _, _ := strings.Cut(site, ".")
 	if self.ur != nil {
@@ -263,13 +287,16 @@ func (self *App) MakeCategory(site string) (label string, address string) {
 	defer page.Close()
 	page.Act("EditSite", site)
 	page.Await("Create", func(page Snapshot) bool { return page.Bool("can_create") })
-	made := self.approving(page, "alias_create", name, func() { page.Act("Create") }, func(page Snapshot) string {
+	end := self.approving(page, "alias_create", name, func() { page.Act("Create") }, func(page Snapshot) string {
 		if page.Text("created.label") != "" {
 			return "done"
 		}
 		return taskAt(page, "task")
 	})
-	return made.Text("created.label"), made.Text("created.address")
+	if self.Name != "browser" {
+		made(page)
+	}
+	return end.Text("created.label"), end.Text("created.address")
 }
 
 // The message with subject in any inbox, group or category, once it is there: its id.

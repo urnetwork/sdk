@@ -19,7 +19,7 @@ func TestJourneyFillsThroughTheWebBrowser(t *testing.T) {
 		app.SetUp()
 		app.AddApprovalKey()
 		app.MakeAddress("dana")
-		label, address := app.MakeCategory("shop.example")
+		label, address := app.MakeLogin("shop.example")
 		password := app.NewLoginPassword(label)
 		if !app.servesBrowsers() {
 			if shown := app.SeePassword(label); shown != password {
@@ -88,7 +88,7 @@ func TestJourneyFindsALogin(t *testing.T) {
 		app.SetUp()
 		app.AddApprovalKey()
 		app.MakeAddress("dana")
-		label, _ := app.MakeCategory("shop.example")
+		label, _ := app.MakeLogin("shop.example")
 		app.MakeCategory("inn.example")
 		password := app.NewLoginPassword(label)
 		if app.ur != nil || !app.servesBrowsers() {

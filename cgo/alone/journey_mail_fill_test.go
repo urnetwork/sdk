@@ -45,7 +45,7 @@ func TestJourneyFillsASitesForm(t *testing.T) {
 		app.SetUp()
 		app.AddApprovalKey()
 		app.MakeAddress("dana")
-		label, address := app.MakeCategory("shop.example")
+		label, address := app.MakeLogin("shop.example")
 		password := app.NewLoginPassword(label)
 		if app.Name == "ios" || app.Name == "mac" {
 			app.fillsByItsExtension(address, password)
