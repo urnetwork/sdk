@@ -37,9 +37,10 @@ func TestJourneyTalksWithTheBot(t *testing.T) {
 	})
 }
 
-func askHowMany(why string) call {
-	return call{Name: "ask_person", Arguments: map[string]any{"why": why, "questions": []map[string]any{{
-		"header": "Guests", "question": "How many guests come?", "recommended": 0,
+// header is what depends on it: the room, the food.
+func askHowMany(header string) call {
+	return call{Name: "ask_person", Arguments: map[string]any{"questions": []map[string]any{{
+		"header": header, "question": "How many guests come?", "recommended": 0,
 		"options": []map[string]any{{"label": "Four", "description": "One table"}, {"label": "Twelve", "description": "Three tables"}},
 	}}}}
 }
@@ -51,10 +52,10 @@ func TestJourneyAnswersItsBot(t *testing.T) {
 		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(
-			turn{After: "say", Has: "Plan the dinner", Calls: []call{askHowMany("The room depends on it.")}},
+			turn{After: "say", Has: "Plan the dinner", Calls: []call{askHowMany("Room")}},
 			waitsForAnswer(),
 			turn{After: "say", Has: "Twelve", Text: "Then it is the large room."},
-			turn{After: "say", Has: "Ask me again", Calls: []call{askHowMany("The food depends on it.")}},
+			turn{After: "say", Has: "Ask me again", Calls: []call{askHowMany("Food")}},
 			waitsForAnswer(),
 			turn{After: "say", Has: "nine and a dog", Text: "Then I count nine plates."},
 		)
@@ -75,7 +76,7 @@ func TestJourneyAnswersItsBotAfterARestart(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		bot := app.StartBot()
-		bot.Script(turn{After: "say", Calls: []call{askHowMany("The room depends on it.")}}, waitsForAnswer())
+		bot.Script(turn{After: "say", Calls: []call{askHowMany("Room")}}, waitsForAnswer())
 		bot.Say("Plan the dinner.")
 		bot.AwaitScriptEnd()
 		bot.awaitQuestion()
