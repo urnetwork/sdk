@@ -47,10 +47,34 @@ type urApp struct {
 	receives bool
 }
 
+// The service manager of a person's login (systemctl --user), which the journeys' computer has once for all of them. It takes a
+// unit that ur wrote; the daemon itself runs already, as its service starts it (startUr).
+const serviceManager = `#!/bin/sh
+[ "$1" = --user ] || exec /usr/bin/systemctl "$@"
+shift
+case "$1" in
+daemon-reload) exit 0 ;;
+enable)
+	for unit; do :; done
+	for file in "$XDG_CONFIG_HOME/systemd/user/$unit" "$XDG_CONFIG_HOME/systemd/user/$unit.service"; do
+		[ ! -s "$file" ] || exit 0
+	done
+	echo "Failed to enable unit: Unit $unit does not exist" >&2
+	exit 1
+	;;
+esac
+echo "this journey's service manager doesn't know $*" >&2
+exit 1
+`
+
 // The first run is ur's own: its daemon, as its service starts it.
 func (self *App) startUr() {
 	self.t.Helper()
-	self.ur.environment = append(self.environment(), "UR_INSTANCE=alone",
+	manager := self.t.TempDir()
+	if err := os.WriteFile(filepath.Join(manager, "systemctl"), []byte(serviceManager), 0o700); err != nil {
+		self.t.Fatal(err)
+	}
+	self.ur.environment = append(self.environment(), "PATH="+manager+":/usr/local/bin:/usr/bin:/bin", "UR_INSTANCE=alone",
 		"XDG_STATE_HOME="+self.directory, "XDG_CONFIG_HOME="+self.directory, "XDG_CACHE_HOME="+self.directory)
 	// ur asks the platform's store alone, also for our server
 	if self.world.TrustFile == "" {

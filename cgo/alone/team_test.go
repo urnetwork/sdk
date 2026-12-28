@@ -317,7 +317,11 @@ func (self *App) Join(invitation string, team *App) {
 	self.NetworkId = team.NetworkId
 
 	// the app asks with the invitation once it is in the Team (android MainApplication.kt: switchNetwork)
-	self.awaitStanding("to wait for the Team", isWaitingToAsk)
+	if isNotPaired(self.awaitStanding("to wait for the Team", isWaitingToAsk)) {
+		// Windows' and Linux's app has that page on the one of a computer that waits, once its person had it set up
+		self.must(&request{Op: "act", On: "app", Name: "Pair"})
+		self.awaitStanding("to wait", isWaiting)
+	}
 	page = self.Open("TeamAsk")
 	page.Act("SetInvite", invitation)
 	ready := page.Await("where this device stands", func(page Snapshot) bool { return page.Bool("can_ask") || page.Text("device_id") == "waits" })

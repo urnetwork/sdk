@@ -97,10 +97,10 @@ func TestJourneyOpensAPort(t *testing.T) {
 		app.StartRules()
 		if app.ur != nil {
 			rule := []string{"--src=" + app.Address, "--dst=" + member.Address, "--allow=dial", "--ports=" + fmt.Sprint(port)}
-			app.UrSigningIn(app.signs(), append([]string{"acl", "rule", "add", "--note=the garden page"}, rule...)...)
+			app.UrAnswering(app.signs(), append([]string{"acl", "rule", "add", "--note=the garden page"}, rule...)...)
 			id := app.urRule("the garden page")
-			app.UrSigningIn(app.signs(), "acl", "rule", "remove", id)
-			app.Until("without the rule", func() bool { return !strings.Contains(app.UrSigningIn(nil, "acl", "show"), id) })
+			app.UrAnswering(app.signs(), "acl", "rule", "remove", id)
+			app.Until("without the rule", func() bool { return !strings.Contains(app.Ur("acl", "show"), id) })
 			return
 		}
 		before := app.rulesSince(nil)

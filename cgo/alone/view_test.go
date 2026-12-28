@@ -19,6 +19,8 @@ type View struct {
 	app  *App
 	name string
 	id   int64
+	// when the person pulled on it last
+	pulledAt time.Time
 }
 
 // Opens a screen. args are the controller's own, without the Api and the device, which the app gives.
@@ -57,6 +59,17 @@ func (self *View) Read(method string, value any, args ...any) {
 func (self *View) Await(what string, is func(page Snapshot) bool) Snapshot {
 	self.app.t.Helper()
 	return self.app.await(self.name+": "+what, &request{Op: "read", View: self.id}, is)
+}
+
+// The person pulls on the page to read it again, while they wait for it to change: every few seconds, however often it changes by
+// itself. A pull begins the read again, so one at each change would never let it end.
+func (self *View) Pull() {
+	self.app.t.Helper()
+	if time.Since(self.pulledAt) < 5*time.Second {
+		return
+	}
+	self.pulledAt = time.Now()
+	self.Act("Refresh")
 }
 
 func (self *View) Close() {

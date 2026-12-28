@@ -124,7 +124,7 @@ func (self *App) searchCharges(is func(charges []string) bool) {
 			return true
 		}
 		// a pull on the page
-		page.Act("Refresh")
+		page.Pull()
 		return false
 	})
 }

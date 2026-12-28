@@ -215,7 +215,7 @@ func (self *program) Run(answer string) {
 func (self *program) begin() (runId string) {
 	self.app.t.Helper()
 	if self.app.ur != nil {
-		shown := self.app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "program", "run", self.id)
+		shown := self.app.Ur("program", "run", self.id)
 		_, name, found := strings.Cut(shown, "Follow it with ur harness --agent=")
 		if !found {
 			self.app.t.Fatalf("ur starts nothing: %s", shown)

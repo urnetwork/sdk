@@ -38,7 +38,20 @@ func (self *App) openToRead(name string, args ...any) *View {
 		args = []any{"en"}
 	}
 	page := self.Open(name, args...)
-	page.Await(name+" to be read", isRead)
+	retriedAt := time.Time{}
+	page.Await(name+" to be read", func(now Snapshot) bool {
+		again := "Refresh"
+		if name == "AgentInstructions" {
+			again = "Retry"
+		}
+		// "Try again", which the page offers where the first read failed, as right after the app's start
+		if now.Text("read.state") == "failed" && now.Bool("read.can_retry") && 5*time.Second <= time.Since(retriedAt) {
+			retriedAt = time.Now()
+			self.t.Logf("%s couldn't read %s at first, and its person tries again", self.Name, name)
+			page.Act(again)
+		}
+		return isRead(now)
+	})
 	return page
 }
 
@@ -504,7 +517,8 @@ func TestJourneyOpensEverySetting(t *testing.T) {
 			shell := app.await("the rows of Settings", &request{Op: "read", On: "shell"}, func(shell Snapshot) bool { return 0 < len(shell.List("settings_rows")) })
 			groups := map[string]bool{"approvals": true, "privacy": true, "devices": true, "agents": true}
 			for _, row := range shell.List("settings_rows") {
-				if groups[row.Text("group_id")] {
+				// an app leaves out a row it has no page for
+				if groups[row.Text("group_id")] && (app.wakePlatform() != "" || phoneSettingsPages[row.Text("id")] == "") {
 					rows = append(rows, row.Text("id"))
 					if !row.Bool("enabled") {
 						t.Errorf("%s has %s closed: %s", app.Name, row.Text("id"), row.Text("reason_id"))

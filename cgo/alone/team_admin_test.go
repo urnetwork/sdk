@@ -262,7 +262,7 @@ func (self *App) AddRule(from *App, to *App, port int, note string) {
 	self.t.Helper()
 	ports := "tcp:" + strconv.Itoa(port)
 	if self.ur != nil {
-		self.UrSigningIn(self.signs(), "acl", "rule", "add", "--note="+note, "--src="+from.Address, "--dst="+to.Address, "--allow=dial", "--ports="+ports)
+		self.UrAnswering(self.signs(), "acl", "rule", "add", "--note="+note, "--src="+from.Address, "--dst="+to.Address, "--allow=dial", "--ports="+ports)
 		return
 	}
 	self.changeRules(func(rules *View) {

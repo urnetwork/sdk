@@ -19,7 +19,7 @@ func TestJourneyTakesAnEventThatAnAgentProposed(t *testing.T) {
 		t.Parallel()
 		agent, day := app.StartBot(), soonDay()
 		event := func(title string) map[string]any {
-			return map[string]any{"title": title, "start": day + "T12:00:00", "end": day + "T13:00:00", "time_zone": "Europe/Berlin", "attendees": []string{"sam@example.com"}}
+			return map[string]any{"title": title, "start": day + "T12:00:00+01:00", "end": day + "T13:00:00+01:00", "time_zone": "Europe/Berlin", "attendees": []string{"sam@example.com"}}
 		}
 		agent.Script(turn{After: "say", Has: "Plan my lunches", Calls: []call{{Name: "calendar_add",
 			Arguments: map[string]any{"events": []map[string]any{event("Lunch with Sam"), event("Lunch with Kim")}}}}},
@@ -59,6 +59,14 @@ func TestJourneyTakesAnEventThatAnAgentProposed(t *testing.T) {
 		require(card.Add("Lunch with Sam"))
 		card.page.Act("Decline", card.Await("Lunch with Kim", "open").Text("id"))
 		card.Await("Lunch with Kim", "declined")
+		// it shows an answer at once and keeps it a moment later: opened again, it says what is kept
+		app.Until("keeping both answers", func() bool {
+			again := app.OpenProposed(offer)
+			defer again.page.Close()
+			page := again.page.Await("the events", func(page Snapshot) bool { return page.Text("read.state") == "content" })
+			return page.Row("events", "title", "Lunch with Sam").Text("state_id") == "opened" &&
+				page.Row("events", "title", "Lunch with Kim").Text("state_id") == "declined"
+		})
 		app.Restart()
 		app.AwaitOnline()
 		card = app.OpenProposed(offer)

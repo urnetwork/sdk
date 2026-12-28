@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -38,9 +39,26 @@ func password(t testing.TB) string {
 	return password
 }
 
+// The computer asks for its unlock, now or in a moment. It asks at most six times in a minute (sidecar's PersonUnlockSettings), which
+// a journey can be too quick for: its person takes that long over the sixth.
+func (self *App) unlockShows() {
+	const count, window = 6, 61 * time.Second
+	wait := func() time.Duration {
+		self.callsLock.Lock()
+		defer self.callsLock.Unlock()
+		self.unlockTimes = append(slices.DeleteFunc(self.unlockTimes, func(at time.Time) bool { return window <= time.Since(at) }), time.Now())
+		if len(self.unlockTimes) < count {
+			return 0
+		}
+		return time.Until(self.unlockTimes[0].Add(window))
+	}()
+	time.Sleep(wait)
+}
+
 // What the person types where ur asks for the computer's unlock: their password, or a wrong one for a no.
 func (self *App) unlocking(unlocks bool) typed {
 	self.t.Helper()
+	self.unlockShows()
 	password := password(self.t)
 	if !unlocks {
 		password = "not " + password
@@ -231,6 +249,7 @@ func (self *App) showUnlocks(running *process) {
 			n, err := screen.Read(buffer)
 			shown = append(shown, buffer[:n]...)
 			if words, _, asked := bytes.Cut(shown, []byte("Password: ")); asked {
+				self.unlockShows()
 				answer := password
 				if !self.Person(Ask{Kind: "unlock", Act: string(words)}) {
 					answer = "not " + password

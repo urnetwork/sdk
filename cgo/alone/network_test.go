@@ -73,7 +73,15 @@ func (self *App) openBridge() *View {
 	if self.Name != "browser" && start.at("live.disclosure") != nil && !start.Bool("live.disclosure.acknowledged") {
 		version := start.Number("live.disclosure.version")
 		page.Act("OpenDisclosure", version)
-		page.Await("that the text is open", func(page Snapshot) bool { return page.Bool("live.can_acknowledge") })
+		page.Await("that the text is open", func(now Snapshot) bool {
+			if changed := now.Number("live.disclosure.version"); changed != version {
+				// it was read anew before the tap came, and the person taps once more
+				version = changed
+				page.Act("OpenDisclosure", version)
+				return false
+			}
+			return now.Bool("live.can_acknowledge")
+		})
 		page.Act("AcknowledgeDisclosure", version)
 	}
 	return page
@@ -137,7 +145,14 @@ func (self *App) changePort(port int, act func(page *View, key string)) {
 	})
 	if unconfirmed {
 		page.Act("ConfirmDevice")
-		page.Await("that the others are told", func(page Snapshot) bool { return !page.Bool("local.unconfirmed") })
+		page.Await("that the others are told", func(now Snapshot) bool {
+			if now.Text("change.act_id") == "confirm_device" && now.Text("change.state_id") == "confirm" {
+				// the page shows the ports that the others will see, and asks
+				page.Act("ConfirmChange", now.Number("change.id"))
+				return false
+			}
+			return !now.Bool("local.unconfirmed")
+		})
 	}
 	act(page, key)
 }
@@ -239,14 +254,24 @@ func (self *App) AwaitEntry(port int, badges ...string) {
 	page.Close()
 }
 
-// The Team writes its access rules out, which until then are the ones every Team begins with.
+// The Team has access rules of its own from here on. A network that began as a Team has them since then (sidecar's
+// planFirstTeamAcl); one that became a Team later has those that count for every network, until somebody starts its own.
 func (self *App) StartRules() {
 	self.t.Helper()
 	if self.ur != nil {
-		self.UrSigningIn(self.signs(), "acl", "start")
+		if strings.Contains(self.Ur("acl", "show"), "ur acl start") {
+			self.UrAnswering(self.signs(), "acl", "start")
+		}
 		return
 	}
-	self.changeRules(func(rules *View) { rules.Act("StartPolicy") })
+	rules := self.Open("TeamRules")
+	shown := rules.Await("the access rules", func(page Snapshot) bool {
+		return page.Text("read.state") == "content" || page.Text("read.state") == "empty"
+	})
+	rules.Close()
+	if !shown.Bool("has_policy") {
+		self.changeRules(func(rules *View) { rules.Act("StartPolicy") })
+	}
 }
 
 // The id of ur's rule with note, whose lines stand under it.
@@ -254,7 +279,7 @@ func (self *App) urRule(note string) (id string) {
 	self.t.Helper()
 	self.Until("listing the rule", func() bool {
 		id = ""
-		for _, line := range strings.Split(self.UrSigningIn(nil, "acl", "show"), "\n") {
+		for _, line := range strings.Split(self.Ur("acl", "show"), "\n") {
 			if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "   ") {
 				id = strings.Fields(line)[0]
 			} else if strings.TrimSpace(line) == "note: "+note {

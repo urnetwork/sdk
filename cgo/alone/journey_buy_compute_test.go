@@ -64,7 +64,7 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 			t.Errorf("%s asked the card company for a page while nothing is sold", app.Name)
 		}
 
-		const notYet = "Not available yet"
+		const notYet = "Compute plans aren't on sale right now"
 		app.StartCredit()
 		if app.ur != nil {
 			app.awaitUr("that credit is on sale", func() bool { return strings.Contains(app.Ur("compute", "status"), "ur compute buy <usd>") })

@@ -574,7 +574,18 @@ func (self *hostSidecar) sidecar() *sdk.Sidecar {
 	return self.host.GetSidecar(self.host.GetSnapshot().SessionId)
 }
 
-func (self *hostSidecar) snapshot() any { return self.host.GetSnapshot() }
+// With where the network's start stands, which the host says only until it is done: this device goes back to its app's own client
+// then, and a page that was open ends (sidecar_view_member.go).
+func (self *hostSidecar) snapshot() any {
+	standing := struct {
+		*sdk.SidecarAppHostSnapshot
+		NetworkStart string `json:"network_start"`
+	}{SidecarAppHostSnapshot: self.host.GetSnapshot()}
+	if owner := self.host.GetSidecar(standing.SessionId); owner != nil {
+		standing.NetworkStart = owner.GetNetworkStart()
+	}
+	return standing
+}
 
 // android SidecarAppGate.kt: follow, apple SidecarShell.swift: setForeground, and SdkSidecarHost.kt and SidecarAppConnection.swift
 func (self *hostSidecar) foreground(on bool) {

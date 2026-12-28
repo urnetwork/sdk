@@ -44,7 +44,7 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 				return true
 			}
 			// a pull on the page
-			page.Act("Refresh")
+			page.Pull()
 			return false
 		})
 		if amount := list.List("credit_rows")[0].Number("amount_nano_usd"); amount != float64(5*usd) {

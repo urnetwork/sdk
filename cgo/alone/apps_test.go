@@ -102,7 +102,9 @@ type App struct {
 
 	// each page this app opened and each call made on it, for the list's check that the app's own screens do the same
 	callsLock sync.Mutex
-	calls     []string
+	// when its computer showed the prompts of the last minute for its unlock (unlockShows)
+	unlockTimes []time.Time
+	calls       []string
 
 	// the pages that stand open, for what they show where a journey failed
 	views []*View
@@ -341,7 +343,12 @@ func (self *App) must(request *request) json.RawMessage {
 	if request.Op == "act" && request.On != "" {
 		self.called(request.On + "." + request.Name)
 	}
-	value, err := self.process().send(request)
+	running := self.process()
+	if running == nil {
+		// a journey that asks an app of what it doesn't have ends alone, not the other journeys with it
+		self.t.Fatalf("%s: %s %s: no app runs", self.Name, request.Op, request.Name)
+	}
+	value, err := running.send(request)
 	if err != nil {
 		self.t.Fatalf("%s: %s %s: %v", self.Name, request.Op, request.Name, err)
 	}
@@ -561,11 +568,13 @@ func (self *App) awaitStanding(what string, is func(standing Snapshot) bool) Sna
 }
 
 func isSetUpDue(standing Snapshot) bool {
-	return standing.Text("state_id") == "set_up" || standing.Text("network_start") == "absent"
+	return standing.Text("state_id") == "set_up" || standing.Text("state_id") == "" && standing.Text("network_start") == "absent"
 }
 
+// Not while the device goes back to its app's own client after it started its network ("return"): the pages that are open end then.
 func isOnline(standing Snapshot) bool {
-	return standing.Text("state_id") == "online" && standing.Text("reason_id") == "" ||
+	return standing.Text("state_id") == "online" && standing.Text("reason_id") == "" && standing.Text("network_start") == "" &&
+		standing.Text("daemon.network_start") != "return" ||
 		standing.Text("state") == "ready" && standing.Text("network_start") == "started" && !standing.Bool("waiting")
 }
 
