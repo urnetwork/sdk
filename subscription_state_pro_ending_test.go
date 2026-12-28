@@ -48,7 +48,7 @@ func TestProEndingWindowEdges(t *testing.T) {
 // Every coin this sdk sells is a coin's year: a new coin's market needs no
 // change here.
 func TestProEndingEveryCoinMarket(t *testing.T) {
-	for asset, coin := range cryptoAssetCoins {
+	for asset, coin := range cryptoAssetCoins() {
 		if !proEndingStoreCoin(coin.market) {
 			t.Errorf("%s: market %q is not a coin's", asset, coin.market)
 		}

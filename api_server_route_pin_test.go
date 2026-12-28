@@ -131,7 +131,7 @@ func TestApiAdminRoutesMatchTheServer(t *testing.T) {
 		case "Public", "Client", "OwnClient", "OwnClientPayout", "OwnDevice":
 			// the current credential. OwnClientPayout and OwnDevice refuse only an
 			// Embed network's client token, which its backend never sends there.
-			if _, ok := apiAdminRouteAccess[route]; ok {
+			if _, ok := apiAdminRouteAccess()[route]; ok {
 				t.Errorf("%q is routeAccess%s on the pinned server %.10s but an admin route in the sdk", route, class, pin.commit)
 			}
 		default:
@@ -139,13 +139,13 @@ func TestApiAdminRoutesMatchTheServer(t *testing.T) {
 		}
 	}
 	for route, access := range serverRoutes {
-		if sdkAccess, ok := apiAdminRouteAccess[route]; !ok {
+		if sdkAccess, ok := apiAdminRouteAccess()[route]; !ok {
 			t.Errorf("the pinned server %.10s's admin route %q is missing from apiAdminRouteAccess", pin.commit, route)
 		} else if sdkAccess != access {
 			t.Errorf("%q: the sdk class %d differs from the pinned server %.10s's %d", route, sdkAccess, pin.commit, access)
 		}
 	}
-	for route := range apiAdminRouteAccess {
+	for route := range apiAdminRouteAccess() {
 		if _, ok := serverRoutes[route]; !ok {
 			// a route the sdk calls ahead of the server leads it by one deploy, as
 			// its url does (sdkApiUrlsPlannedOnServer)

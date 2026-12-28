@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -162,112 +163,116 @@ type cryptoCoin struct {
 }
 
 // The coins this sdk knows, by asset (mmm/BTCPAY.md §17.7 for the four added
-// on 2026-11-10). A coin missing here is never offered and never shown.
-var cryptoAssetCoins = map[string]cryptoCoin{
-	CryptoAssetUsdcSolana: {
-		ticker:            "USDC",
-		label:             "USDC on Solana",
-		labelKey:          "pay_method_usdc_solana",
-		iconKey:           CryptoIconKeyUsdc,
-		decimals:          6,
-		quoteDecimals:     6,
-		market:            "solana",
-		uriScheme:         "solana",
-		networkLine:       "USDC on Solana",
-		networkLineKey:    "crypto_network_usdc",
-		networkWarning:    "Send USDC on the Solana network only. USDC sent on any other network will not arrive.",
-		networkWarningKey: "usdc_solana_network_only",
-	},
-	CryptoAssetZec: {
-		ticker:         "ZEC",
-		label:          "Zcash",
-		labelKey:       "pay_method_zcash",
-		iconKey:        CryptoIconKeyZec,
-		decimals:       8,
-		quoteDecimals:  6,
-		market:         "zcash",
-		uriScheme:      "zcash",
-		networkLine:    "Zcash, shielded",
-		networkLineKey: "crypto_network_zcash",
-	},
-	CryptoAssetXmr: {
-		ticker:         "XMR",
-		label:          "Monero",
-		labelKey:       "pay_method_monero",
-		iconKey:        CryptoIconKeyXmr,
-		decimals:       12,
-		quoteDecimals:  6,
-		market:         "monero",
-		uriScheme:      "monero",
-		networkLine:    "Monero",
-		networkLineKey: "crypto_network_monero",
-	},
-	CryptoAssetTao: {
-		ticker:        "TAO",
-		label:         "TAO",
-		labelKey:      "pay_method_tao",
-		iconKey:       CryptoIconKeyTao,
-		decimals:      9,
-		quoteDecimals: 6,
-		market:        "bittensor",
-		// TAO has no payment uri standard
-		uriScheme:            "",
-		networkLine:          "Bittensor network",
-		networkLineKey:       "crypto_network_tao",
-		networkWarning:       "Send only TAO on the Bittensor network to this address. TAO sent on any other network won't be credited.",
-		networkWarningKey:    "crypto_invoice_tao_network_only",
-		noPaymentLinkNote:    "TAO has no payment link, so this QR code holds only the address. Enter the exact amount in your wallet.",
-		noPaymentLinkNoteKey: "crypto_invoice_tao_no_payment_link",
-	},
-	CryptoAssetBtc: {
-		ticker:            "BTC",
-		label:             "Bitcoin",
-		labelKey:          "pay_method_bitcoin",
-		iconKey:           CryptoIconKeyBtc,
-		decimals:          8,
-		quoteDecimals:     8,
-		market:            "bitcoin",
-		uriScheme:         "bitcoin",
-		networkLine:       "Bitcoin network",
-		networkLineKey:    "crypto_network_bitcoin",
-		networkWarning:    "Send only Bitcoin on the Bitcoin network to this address. Bitcoin sent on any other network won't be credited.",
-		networkWarningKey: "crypto_invoice_bitcoin_network_only",
-		// the server credits a Bitcoin payment sent within the quote at its
-		// price while it is mined within 3 hours of the expiry
-		confirmationNote:            "Bitcoin payments can take up to 3 hours to confirm. A payment sent before the quote expires is credited at this price.",
-		confirmationNoteKey:         "crypto_invoice_bitcoin_confirmation_time",
-		awaitingConfirmationNote:    "This quote expired. A payment you sent before it expired is credited at this price once it confirms, which can take up to 3 hours. If you didn't send one, pay another way.",
-		awaitingConfirmationNoteKey: "crypto_invoice_bitcoin_awaiting_confirmation",
-	},
-	CryptoAssetEth: {
-		ticker:            "ETH",
-		label:             "ETH",
-		labelKey:          "pay_method_eth",
-		iconKey:           CryptoIconKeyEth,
-		decimals:          18,
-		quoteDecimals:     6,
-		market:            "ethereum",
-		uriScheme:         "ethereum",
-		networkLine:       "Ethereum mainnet",
-		networkLineKey:    "crypto_network_eth",
-		networkWarning:    "Send only ETH on Ethereum mainnet to this address. Tokens and ETH on other networks, such as Base or Arbitrum, won't be credited.",
-		networkWarningKey: "crypto_invoice_eth_network_only",
-	},
-	CryptoAssetSol: {
-		ticker:            "SOL",
-		label:             "SOL",
-		labelKey:          "pay_method_sol",
-		iconKey:           CryptoIconKeySol,
-		decimals:          9,
-		quoteDecimals:     6,
-		market:            "solana",
-		uriScheme:         "solana",
-		networkLine:       "Solana (native SOL)",
-		networkLineKey:    "crypto_network_sol",
-		networkWarning:    "Send only SOL on the Solana network to this address. Tokens, including USDC, won't be credited.",
-		networkWarningKey: "crypto_invoice_sol_network_only",
-	},
-}
+// on 2026-11-10). A coin missing here is never offered and never shown. Made on
+// first use, as the tabs and the order below are, so they aren't carried from
+// init (the ios network extension's memory budget). Read-only once returned.
+var cryptoAssetCoins = sync.OnceValue(func() map[string]cryptoCoin {
+	return map[string]cryptoCoin{
+		CryptoAssetUsdcSolana: {
+			ticker:            "USDC",
+			label:             "USDC on Solana",
+			labelKey:          "pay_method_usdc_solana",
+			iconKey:           CryptoIconKeyUsdc,
+			decimals:          6,
+			quoteDecimals:     6,
+			market:            "solana",
+			uriScheme:         "solana",
+			networkLine:       "USDC on Solana",
+			networkLineKey:    "crypto_network_usdc",
+			networkWarning:    "Send USDC on the Solana network only. USDC sent on any other network will not arrive.",
+			networkWarningKey: "usdc_solana_network_only",
+		},
+		CryptoAssetZec: {
+			ticker:         "ZEC",
+			label:          "Zcash",
+			labelKey:       "pay_method_zcash",
+			iconKey:        CryptoIconKeyZec,
+			decimals:       8,
+			quoteDecimals:  6,
+			market:         "zcash",
+			uriScheme:      "zcash",
+			networkLine:    "Zcash, shielded",
+			networkLineKey: "crypto_network_zcash",
+		},
+		CryptoAssetXmr: {
+			ticker:         "XMR",
+			label:          "Monero",
+			labelKey:       "pay_method_monero",
+			iconKey:        CryptoIconKeyXmr,
+			decimals:       12,
+			quoteDecimals:  6,
+			market:         "monero",
+			uriScheme:      "monero",
+			networkLine:    "Monero",
+			networkLineKey: "crypto_network_monero",
+		},
+		CryptoAssetTao: {
+			ticker:        "TAO",
+			label:         "TAO",
+			labelKey:      "pay_method_tao",
+			iconKey:       CryptoIconKeyTao,
+			decimals:      9,
+			quoteDecimals: 6,
+			market:        "bittensor",
+			// TAO has no payment uri standard
+			uriScheme:            "",
+			networkLine:          "Bittensor network",
+			networkLineKey:       "crypto_network_tao",
+			networkWarning:       "Send only TAO on the Bittensor network to this address. TAO sent on any other network won't be credited.",
+			networkWarningKey:    "crypto_invoice_tao_network_only",
+			noPaymentLinkNote:    "TAO has no payment link, so this QR code holds only the address. Enter the exact amount in your wallet.",
+			noPaymentLinkNoteKey: "crypto_invoice_tao_no_payment_link",
+		},
+		CryptoAssetBtc: {
+			ticker:            "BTC",
+			label:             "Bitcoin",
+			labelKey:          "pay_method_bitcoin",
+			iconKey:           CryptoIconKeyBtc,
+			decimals:          8,
+			quoteDecimals:     8,
+			market:            "bitcoin",
+			uriScheme:         "bitcoin",
+			networkLine:       "Bitcoin network",
+			networkLineKey:    "crypto_network_bitcoin",
+			networkWarning:    "Send only Bitcoin on the Bitcoin network to this address. Bitcoin sent on any other network won't be credited.",
+			networkWarningKey: "crypto_invoice_bitcoin_network_only",
+			// the server credits a Bitcoin payment sent within the quote at its
+			// price while it is mined within 3 hours of the expiry
+			confirmationNote:            "Bitcoin payments can take up to 3 hours to confirm. A payment sent before the quote expires is credited at this price.",
+			confirmationNoteKey:         "crypto_invoice_bitcoin_confirmation_time",
+			awaitingConfirmationNote:    "This quote expired. A payment you sent before it expired is credited at this price once it confirms, which can take up to 3 hours. If you didn't send one, pay another way.",
+			awaitingConfirmationNoteKey: "crypto_invoice_bitcoin_awaiting_confirmation",
+		},
+		CryptoAssetEth: {
+			ticker:            "ETH",
+			label:             "ETH",
+			labelKey:          "pay_method_eth",
+			iconKey:           CryptoIconKeyEth,
+			decimals:          18,
+			quoteDecimals:     6,
+			market:            "ethereum",
+			uriScheme:         "ethereum",
+			networkLine:       "Ethereum mainnet",
+			networkLineKey:    "crypto_network_eth",
+			networkWarning:    "Send only ETH on Ethereum mainnet to this address. Tokens and ETH on other networks, such as Base or Arbitrum, won't be credited.",
+			networkWarningKey: "crypto_invoice_eth_network_only",
+		},
+		CryptoAssetSol: {
+			ticker:            "SOL",
+			label:             "SOL",
+			labelKey:          "pay_method_sol",
+			iconKey:           CryptoIconKeySol,
+			decimals:          9,
+			quoteDecimals:     6,
+			market:            "solana",
+			uriScheme:         "solana",
+			networkLine:       "Solana (native SOL)",
+			networkLineKey:    "crypto_network_sol",
+			networkWarning:    "Send only SOL on the Solana network to this address. Tokens, including USDC, won't be credited.",
+			networkWarningKey: "crypto_invoice_sol_network_only",
+		},
+	}
+})
 
 // One tab of the payment widget's coin selector.
 type cryptoPaymentTabLayout struct {
@@ -282,46 +287,48 @@ type cryptoPaymentTabLayout struct {
 }
 
 // The selector's tabs in order: the three main coins, then "More coins".
-var cryptoPaymentTabLayouts = []cryptoPaymentTabLayout{
-	{
-		id:       CryptoAssetUsdcSolana,
-		label:    cryptoAssetCoins[CryptoAssetUsdcSolana].label,
-		labelKey: cryptoAssetCoins[CryptoAssetUsdcSolana].labelKey,
-		assets:   []string{CryptoAssetUsdcSolana},
-	},
-	{
-		id:       CryptoAssetZec,
-		label:    cryptoAssetCoins[CryptoAssetZec].label,
-		labelKey: cryptoAssetCoins[CryptoAssetZec].labelKey,
-		assets:   []string{CryptoAssetZec},
-	},
-	{
-		id:       CryptoAssetXmr,
-		label:    cryptoAssetCoins[CryptoAssetXmr].label,
-		labelKey: cryptoAssetCoins[CryptoAssetXmr].labelKey,
-		assets:   []string{CryptoAssetXmr},
-	},
-	{
-		id:         CryptoPaymentTabMoreCoins,
-		label:      "More coins",
-		labelKey:   "pay_method_more_coins",
-		assets:     []string{CryptoAssetTao, CryptoAssetBtc, CryptoAssetEth, CryptoAssetSol},
-		listedOnly: true,
-	},
-}
+var cryptoPaymentTabLayouts = sync.OnceValue(func() []cryptoPaymentTabLayout {
+	return []cryptoPaymentTabLayout{
+		{
+			id:       CryptoAssetUsdcSolana,
+			label:    cryptoAssetCoins()[CryptoAssetUsdcSolana].label,
+			labelKey: cryptoAssetCoins()[CryptoAssetUsdcSolana].labelKey,
+			assets:   []string{CryptoAssetUsdcSolana},
+		},
+		{
+			id:       CryptoAssetZec,
+			label:    cryptoAssetCoins()[CryptoAssetZec].label,
+			labelKey: cryptoAssetCoins()[CryptoAssetZec].labelKey,
+			assets:   []string{CryptoAssetZec},
+		},
+		{
+			id:       CryptoAssetXmr,
+			label:    cryptoAssetCoins()[CryptoAssetXmr].label,
+			labelKey: cryptoAssetCoins()[CryptoAssetXmr].labelKey,
+			assets:   []string{CryptoAssetXmr},
+		},
+		{
+			id:         CryptoPaymentTabMoreCoins,
+			label:      "More coins",
+			labelKey:   "pay_method_more_coins",
+			assets:     []string{CryptoAssetTao, CryptoAssetBtc, CryptoAssetEth, CryptoAssetSol},
+			listedOnly: true,
+		},
+	}
+})
 
 // The coins in the order every surface shows them, after Card: the tabs'
 // coins in the tabs' order. The order of the server's list means nothing.
-var cryptoAssetOrder = func() []string {
+var cryptoAssetOrder = sync.OnceValue(func() []string {
 	assets := []string{}
-	for _, layout := range cryptoPaymentTabLayouts {
+	for _, layout := range cryptoPaymentTabLayouts() {
 		assets = append(assets, layout.assets...)
 	}
 	return assets
-}()
+})
 
 func isCryptoAsset(asset string) bool {
-	_, ok := cryptoAssetCoins[asset]
+	_, ok := cryptoAssetCoins()[asset]
 	return ok
 }
 
@@ -338,7 +345,7 @@ func PaymentMethods(assets *CryptoPaymentAssetList, items *StringList) *StringLi
 	if items == nil {
 		return methods
 	}
-	for _, asset := range cryptoAssetOrder {
+	for _, asset := range cryptoAssetOrder() {
 		for _, item := range items.values {
 			if CryptoAssetSells(assets, asset, item) {
 				methods.Add(asset)
@@ -480,10 +487,10 @@ func CryptoPaymentTabs(assets *CryptoPaymentAssetList, unavailableAssets *Crypto
 	listed := func(asset string) bool {
 		return sells(assets, asset) || sells(unavailableAssets, asset)
 	}
-	if !slices.ContainsFunc(cryptoAssetOrder, listed) {
+	if !slices.ContainsFunc(cryptoAssetOrder(), listed) {
 		return tabs
 	}
-	for _, layout := range cryptoPaymentTabLayouts {
+	for _, layout := range cryptoPaymentTabLayouts() {
 		if layout.listedOnly && !slices.ContainsFunc(layout.assets, listed) {
 			continue
 		}
@@ -495,7 +502,7 @@ func CryptoPaymentTabs(assets *CryptoPaymentAssetList, unavailableAssets *Crypto
 			Coins:    NewCryptoPaymentCoinList(),
 		}
 		for _, asset := range layout.assets {
-			coin := cryptoAssetCoins[asset]
+			coin := cryptoAssetCoins()[asset]
 			available := sells(assets, asset)
 			tab.Coins.Add(&CryptoPaymentCoin{
 				Asset:     asset,
@@ -519,7 +526,7 @@ func CryptoPaymentTabs(assets *CryptoPaymentAssetList, unavailableAssets *Crypto
 // and "" for anything else. A remembered method
 // (CryptoInvoiceViewController.GetPaymentMethod) selects this tab.
 func CryptoPaymentTabId(asset string) string {
-	for _, layout := range cryptoPaymentTabLayouts {
+	for _, layout := range cryptoPaymentTabLayouts() {
 		if slices.Contains(layout.assets, asset) {
 			return layout.id
 		}
@@ -567,24 +574,24 @@ func CryptoPaymentTabCoin(tab *CryptoPaymentTab, lastChosen string, remembered s
 // CryptoAssetTicker is the ticker shown beside an amount ("0.072387 XMR"), ""
 // for anything else.
 func CryptoAssetTicker(asset string) string {
-	return cryptoAssetCoins[asset].ticker
+	return cryptoAssetCoins()[asset].ticker
 }
 
 // The coin's label in English ("USDC on Solana", "Bitcoin"), "" for anything
 // else. The label of USDC always names its chain.
 func CryptoAssetLabel(asset string) string {
-	return cryptoAssetCoins[asset].label
+	return cryptoAssetCoins()[asset].label
 }
 
 // The string id of the coin's label in the shared localizations
 // (localizations/keys), "" for anything else.
 func CryptoAssetLabelKey(asset string) string {
-	return cryptoAssetCoins[asset].labelKey
+	return cryptoAssetCoins()[asset].labelKey
 }
 
 // The coin's mark, one of the CryptoIconKey* values, "" for anything else.
 func CryptoAssetIconKey(asset string) string {
-	return cryptoAssetCoins[asset].iconKey
+	return cryptoAssetCoins()[asset].iconKey
 }
 
 // A coin's own lines on its invoice and in the More coins list (mmm/BTCPAY.md
@@ -626,7 +633,7 @@ type CryptoAssetLines struct {
 // The coin's lines (CryptoAssetLines); every one empty for anything else.
 // Never nil.
 func CryptoAssetLinesFor(asset string) *CryptoAssetLines {
-	coin := cryptoAssetCoins[asset]
+	coin := cryptoAssetCoins()[asset]
 	return &CryptoAssetLines{
 		NetworkLine:                 coin.networkLine,
 		NetworkLineKey:              coin.networkLineKey,
@@ -645,13 +652,13 @@ func CryptoAssetLinesFor(asset string) *CryptoAssetLines {
 // Amount times 10^decimals): 6 for USDC, 8 for Zcash and Bitcoin, 12 for
 // Monero, 9 for TAO and SOL, 18 for ETH. 0 for anything else.
 func CryptoAssetDecimals(asset string) int {
-	return cryptoAssetCoins[asset].decimals
+	return cryptoAssetCoins()[asset].decimals
 }
 
 // The decimals the server quotes the coin's amounts to, rounding up: 8 for
 // Bitcoin, 6 for every other coin. 0 for anything else.
 func CryptoAssetQuoteDecimals(asset string) int {
-	return cryptoAssetCoins[asset].quoteDecimals
+	return cryptoAssetCoins()[asset].quoteDecimals
 }
 
 // The subscription market a credit in the coin renews on (CryptoTerm.Market,
@@ -659,7 +666,7 @@ func CryptoAssetQuoteDecimals(asset string) int {
 // "solana" for USDC and SOL, "zcash", "monero", "bittensor" for TAO, "bitcoin"
 // and "ethereum". "" for anything else.
 func CryptoAssetMarket(asset string) string {
-	return cryptoAssetCoins[asset].market
+	return cryptoAssetCoins()[asset].market
 }
 
 // The scheme of the coin's payment uri: "solana" (Solana Pay) for USDC and
@@ -668,7 +675,7 @@ func CryptoAssetMarket(asset string) string {
 // this scheme and a colon; CheckCryptoPaymentUri is the whole check an app
 // runs before it draws or opens one, the scheme's included.
 func CryptoPaymentUriScheme(asset string) string {
-	return cryptoAssetCoins[asset].uriScheme
+	return cryptoAssetCoins()[asset].uriScheme
 }
 
 // The product a coin's Pro purchase events name (NewPurchase*Event,
@@ -699,7 +706,7 @@ func CryptoPaidAsset(market string, asset string) string {
 	if isCryptoAsset(asset) && CryptoAssetMarket(asset) == market {
 		return asset
 	}
-	for _, coin := range cryptoAssetOrder {
+	for _, coin := range cryptoAssetOrder() {
 		if CryptoAssetMarket(coin) == market {
 			return coin
 		}
