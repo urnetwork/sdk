@@ -19,6 +19,11 @@ func newSidecarShellOwner(owner *Sidecar) sidecarShellOwner {
 	return &sidecarShellCoreOwner{owner: owner}
 }
 
+// api's list says what this device is called.
+func sidecarShellNames(owner *Sidecar, api *Api) {
+	owner.thisName.readFrom(api)
+}
+
 type sidecarShellCoreOwner struct {
 	owner *Sidecar
 }
