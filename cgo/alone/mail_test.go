@@ -212,7 +212,7 @@ func (self *App) MakeAddress(name string) string {
 		home.Act("OpenNewInbox")
 	}
 	home.Act(edit, name)
-	home.Await("the name", func(page Snapshot) bool { return page.Bool(form + ".can_create") })
+	home.Await("the name", func(page Snapshot) bool { return page.Text(form+".text") == name && page.Bool(form+".can_create") })
 	address := ""
 	self.approving(home, "alias_create", name, func() { home.Act(create) }, func(page Snapshot) string {
 		for _, inbox := range page.List("inboxes") {
