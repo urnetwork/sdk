@@ -920,18 +920,21 @@ func TestGoAppShowsTheLogOfTheDeviceItRanOn(t *testing.T) {
 	})
 }
 
-// A page in a browser says who can publish instead, and offers nothing it can't.
+// A page in a browser says who can publish instead, and offers nothing it can't: a question to publish doesn't lead to
+// another device there. The file itself starts on one from every app (DESIGN-UI T77).
 func TestGoAppInAPageCantPublishAndSaysWhoCan(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		app, _ := openTestGoApp(t, ownerCtx, func(page *sidecarGoAppPage, app *sidecarGoApp) {
 			app.runs = []*sidecarGoAppRun{testGoAppRun("", SidecarGoAppStateRunning)}
+			app.questions = []*sidecarGoAppQuestion{testGoAppPublishQuestion()}
 			page.inPage, page.publishRefused, page.publisherNames = true, true, []string{"nas", "dana-laptop"}
 		})
 		defer app.vc.Close()
 		snapshot := app.settle()
 		connect.AssertEqual(t, true, snapshot.PublishRefused)
 		connect.AssertEqual(t, 2, snapshot.PublisherNames.Len())
-		connect.AssertEqual(t, false, snapshot.CanRunOn)
+		connect.AssertEqual(t, false, snapshot.Questions.Get(0).CanRunOn)
+		connect.AssertEqual(t, true, snapshot.CanRunOn)
 	})
 }
 
