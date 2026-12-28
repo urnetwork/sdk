@@ -723,7 +723,7 @@ func TestSidecarStorageMoveNamesWhatWaits(t *testing.T) {
 func TestSidecarStorageNoticeOfAnUnlock(t *testing.T) {
 	for code, noticeId := range map[string]string{
 		sidecar.StorageRefusalNoUnlock: SidecarStorageNoticeNoUnlock, sidecar.StorageRefusalNotUnlocked: SidecarStorageNoticeNone,
-		sidecar.StorageRefusalRefused: SidecarStorageNoticeRefused,
+		sidecar.StorageRefusalRefused: SidecarStorageNoticeRefused, SidecarStorageNoticeNoKey: SidecarStorageNoticeNoKey,
 	} {
 		notice, text := sidecarStorageNoticeOf(&SidecarResult{Code: code, Message: "synthetic"}, nil)
 		connect.AssertEqual(t, notice, noticeId)
