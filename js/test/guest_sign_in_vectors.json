@@ -1,0 +1,59 @@
+[
+  {
+    "name": "no balance yet",
+    "balance": null,
+    "want": ""
+  },
+  {
+    "name": "an account with a sign-in",
+    "balance": {},
+    "want": ""
+  },
+  {
+    "name": "a guest, and the server takes a guest's payment",
+    "balance": {
+      "guest": true,
+      "guest_can_pay": true
+    },
+    "want": ""
+  },
+  {
+    "name": "a guest, and an older server, which refuses the payment: before it",
+    "balance": {
+      "guest": true
+    },
+    "want": "before_payment"
+  },
+  {
+    "name": "a guest, and the server says that it doesn't take the payment: before it",
+    "balance": {
+      "guest": true,
+      "guest_can_pay": false
+    },
+    "want": "before_payment"
+  },
+  {
+    "name": "a guest who has paid: after it",
+    "balance": {
+      "guest": true,
+      "guest_can_pay": true,
+      "paid_without_sign_in": true
+    },
+    "want": "after_payment"
+  },
+  {
+    "name": "a network without a sign-in that has paid, not marked as a guest: after it",
+    "balance": {
+      "paid_without_sign_in": true
+    },
+    "want": "after_payment"
+  },
+  {
+    "name": "a guest who has paid, and a server that takes no other payment: the request after it",
+    "balance": {
+      "guest": true,
+      "paid_without_sign_in": true
+    },
+    "want": "after_payment"
+  }
+]

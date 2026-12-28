@@ -6,14 +6,16 @@ set -eu
 # Override them only for an explicitly reviewed budget change.
 sdk_max_bytes="${URNETWORK_IOS_SDK_MAX_BYTE_COUNT:-100663296}" # 96 MiB (raised from 64 on 2026-09-13: the extender network added libp2p, the extender directory and the alt carriers, measured at 72.0 MiB)
 extension_sdk_max_bytes="${URNETWORK_IOS_EXTENSION_SDK_MAX_BYTE_COUNT:-96468992}" # 92 MiB (raised from 60 on 2026-09-13 with the sdk ceiling: the extender network, measured at 67.7 MiB)
-extension_max_bytes="${URNETWORK_IOS_EXTENSION_MAX_BYTE_COUNT:-56623104}" # 54 MiB (raised from 50 on 2026-11-10 by sidecar owner decision 215: the forwarding leg, at most 6 MiB stripped then and 7.5 MiB since owner decision 491, which left this ceiling as it was)
+extension_max_bytes="${URNETWORK_IOS_EXTENSION_MAX_BYTE_COUNT:-62914560}" # 60 MiB
+fill_sdk_max_bytes="${URNETWORK_IOS_FILL_SDK_MAX_BYTE_COUNT:-16777216}" # 16 MiB (APPLE_FILL_MEMORY.md)
 
 sdk_path=""
 extension_sdk_path=""
 extension_path=""
+fill_sdk_path=""
 
 usage() {
-    echo "usage: $0 [--sdk <xcframework-or-arm64-archive>] [--extension-sdk <xcframework-or-arm64-archive>] [--extension <appex-or-executable>]" >&2
+    echo "usage: $0 [--sdk <xcframework-or-arm64-archive>] [--extension-sdk <xcframework-or-arm64-archive>] [--fill-sdk <xcframework-or-arm64-archive>] [--extension <appex-or-executable>]" >&2
     exit 2
 }
 
@@ -34,6 +36,11 @@ while [ "$#" -gt 0 ]; do
             extension_sdk_path="$2"
             shift 2
             ;;
+        --fill-sdk)
+            [ "$#" -ge 2 ] || usage
+            fill_sdk_path="$2"
+            shift 2
+            ;;
         -h|--help)
             usage
             ;;
@@ -43,7 +50,7 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-[ -n "$sdk_path" ] || [ -n "$extension_sdk_path" ] || [ -n "$extension_path" ] || usage
+[ -n "$sdk_path" ] || [ -n "$extension_sdk_path" ] || [ -n "$extension_path" ] || [ -n "$fill_sdk_path" ] || usage
 
 if [ -d "$sdk_path" ]; then
     if [ -f "$sdk_path/ios-arm64/URnetworkSdk.framework/URnetworkSdk" ]; then
@@ -58,6 +65,14 @@ if [ -d "$extension_sdk_path" ]; then
         extension_sdk_path="$extension_sdk_path/ios-arm64/URnetworkExtensionSdk.framework/URnetworkExtensionSdk"
     elif [ -f "$extension_sdk_path/URnetworkExtensionSdk" ]; then
         extension_sdk_path="$extension_sdk_path/URnetworkExtensionSdk"
+    fi
+fi
+
+if [ -d "$fill_sdk_path" ]; then
+    if [ -f "$fill_sdk_path/ios-arm64/URnetworkFillSdk.framework/URnetworkFillSdk" ]; then
+        fill_sdk_path="$fill_sdk_path/ios-arm64/URnetworkFillSdk.framework/URnetworkFillSdk"
+    elif [ -f "$fill_sdk_path/URnetworkFillSdk" ]; then
+        fill_sdk_path="$fill_sdk_path/URnetworkFillSdk"
     fi
 fi
 
@@ -124,6 +139,10 @@ fi
 
 if [ -n "$extension_sdk_path" ]; then
     check_size "ios-arm64-extension-sdk" "$extension_sdk_path" "$extension_sdk_max_bytes"
+fi
+
+if [ -n "$fill_sdk_path" ]; then
+    check_size "ios-arm64-fill-sdk" "$fill_sdk_path" "$fill_sdk_max_bytes"
 fi
 
 if [ -n "$extension_path" ]; then

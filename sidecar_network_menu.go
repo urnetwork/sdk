@@ -16,16 +16,23 @@ import (
 // Uses the signed-in network on this app's daemon. Without that network's
 // enrollment the menu continues to show the api's devices alone.
 func (self *Api) OpenNetworkMenuViewControllerWithDaemon(localState *LocalState) *NetworkMenuViewController {
-	return self.openNetworkMenuWithDaemon(localState, sidecarRemoteOptions{})
+	return self.openNetworkMenuWithDaemon(localState, nil, sidecarRemoteOptions{})
+}
+
+// OpenNetworkMenuViewControllerWithDaemon on the daemon socket settings name. A sandboxed macOS app reaches the daemon
+// only in its app-group container (DaemonSocketDir): the default socket is outside its sandbox, and the menu would
+// show no daemon section, as if there were no daemon.
+func (self *Api) OpenNetworkMenuViewControllerWithDaemonSettings(localState *LocalState, settings *SidecarSettings) *NetworkMenuViewController {
+	return self.openNetworkMenuWithDaemon(localState, settings, sidecarRemoteOptions{})
 }
 
 // A menu opening owns only a read subscription. App navigation always
 // acquires its own session, rechecking the credential and enrollment.
-func (self *Api) openNetworkMenuWithDaemon(localState *LocalState, options sidecarRemoteOptions) *NetworkMenuViewController {
+func (self *Api) openNetworkMenuWithDaemon(localState *LocalState, daemonSettings *SidecarSettings, options sidecarRemoteOptions) *NetworkMenuViewController {
 	settings := defaultNetworkMenuSettings()
 	settings.localState = localState
 	settings.openSections = func(ctx context.Context) *networkMenuSections {
-		owner := self.openDesktopSidecar(ctx, localState, options)
+		owner := self.openDesktopSidecar(ctx, localState, daemonSettings, options)
 		if owner == nil {
 			return nil
 		}
@@ -36,24 +43,28 @@ func (self *Api) openNetworkMenuWithDaemon(localState *LocalState, options sidec
 }
 
 // Opens the app's sidecar for the signed-in device. Run off the UI thread.
-// The caller closes the handle with the app screen or a session change.
+// The caller closes the handle with the app screen; a sign-out, or a sign-in
+// as another person, closes it at once.
 // No enrollment or confirmation is performed here. The daemon can require
 // presence for a change, in which case a desktop without a signer refuses it.
 func (self *Api) OpenDesktopSidecar(localState *LocalState) *Sidecar {
-	return self.openDesktopSidecar(self.ctx, localState, sidecarRemoteOptions{})
+	return self.openDesktopSidecar(self.ctx, localState, nil, sidecarRemoteOptions{})
 }
 
 // Install the selection before the first status read. A daemon's default
 // network may be a different account.
-func (self *Api) openDesktopSidecar(ctx context.Context, localState *LocalState, options sidecarRemoteOptions) *Sidecar {
+func (self *Api) openDesktopSidecar(ctx context.Context, localState *LocalState, settings *SidecarSettings, options sidecarRemoteOptions) *Sidecar {
+	if settings == nil {
+		settings = DefaultSidecarSettings()
+	}
 	jwt := self.GetByJwt()
-	networkId, knownNetwork := credentialNetworkId(jwt)
-	clientId, knownClient := desktopClientId(jwt, localState)
-	if !knownNetwork || !knownClient || ctx.Err() != nil {
+	person, knownPerson := sidecarPersonOf(jwt)
+	_, knownClient := desktopClientId(jwt, localState)
+	if !knownPerson || !knownClient || ctx.Err() != nil {
 		return nil
 	}
-	options.menuNetworkId = newId(networkId)
-	owner, err := newSidecarRemote(ctx, nil, DefaultSidecarSettings(), &options)
+	options.menuNetworkId = newId(person.networkId)
+	owner, err := newSidecarRemote(ctx, nil, settings, &options)
 	if err != nil {
 		return nil
 	}
@@ -68,15 +79,33 @@ func (self *Api) openDesktopSidecar(ctx context.Context, localState *LocalState,
 		owner.Close()
 		return nil
 	}
-	var enrollment sidecar.SidecarEnrollment
-	if json.Unmarshal([]byte(owner.GetEnrollment()), &enrollment) != nil || !enrollment.Enrolled ||
-		(enrollment.ParentClientId != "" && enrollment.ParentClientId != clientId.String()) ||
-		!self.signedInAs(jwt) || ctx.Err() != nil {
+	// Another member of the team may have left a daemon of theirs here.
+	enrollment, read := owner.readEnrollment()
+	if !read || !person.owns(&enrollment) || !self.signedInAs(jwt) || ctx.Err() != nil {
 		owner.Close()
 		return nil
 	}
 	go connect.HandleError(backend.followEvents)
+	go connect.HandleError(func() {
+		self.awaitOtherPerson(owner.ctx, person)
+		owner.Close()
+	})
 	return owner
+}
+
+// Waits until the sign-in is another person's, or nobody's, or ctx ends.
+func (self *Api) awaitOtherPerson(ctx context.Context, person sidecarPerson) {
+	for {
+		changed := self.byJwtChanged()
+		if current, ok := sidecarPersonOf(self.GetByJwt()); !ok || current != person {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		}
+	}
 }
 
 // Whether the app is still signed in as it was with jwt. A token renewed meanwhile names the same device on the same
@@ -197,12 +226,9 @@ func networkMenuStorageOf(stateJson string) networkMenuStorage {
 		}
 		return row
 	case SidecarStorageStoreNetwork:
-		// a holder nobody asked yet, as while the app starts, is not known to be offline
-		offline := !status.HolderReachable && !status.HolderUnasked
-		if !status.HolderThis && status.Holder != "" && status.QueuedCount >= 0 &&
-			(offline || status.QueuedCount > 0) {
+		if !status.HolderThis && status.Holder != "" && status.QueuedCount >= 0 && (status.holderAway() || status.holderTakes()) {
 			return networkMenuStorage{showSync: true, holder: status.Holder,
-				offline: offline, waitingCount: status.QueuedCount}
+				offline: status.holderAway(), waitingCount: status.QueuedCount}
 		}
 	}
 	return networkMenuStorage{}

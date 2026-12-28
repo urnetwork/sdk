@@ -56,24 +56,57 @@ func newPageAttachedRuns(network *pageNetwork) *pageAttachedRuns {
 	return &pageAttachedRuns{ctx: ctx, cancel: cancel, clock: clock,
 		offerStale: sidecar.DefaultAttachedHarnessSettings().OfferStale,
 		local:      network.local.AttachedRunAsPerson,
-		current: func() (pageRunIdentity, bool) {
-			if ctx.Err() != nil || network.ephemeral || !network.memberDevice || network.Ready(ctx) != nil {
-				return pageRunIdentity{}, false
-			}
-			replica, _, err := network.standingReplica()
-			if err != nil {
-				return pageRunIdentity{}, false
-			}
-			identity := network.local.Identity()
-			own := network.admittedMember(replica.State())
-			after := network.local.Identity()
-			if identity == nil || after == nil || identity.NetworkId != network.networkId ||
-				identity.NetworkId != after.NetworkId || identity.SidecarId != after.SidecarId || identity.Generation != after.Generation ||
-				own == nil || own.Row == nil || own.Row.GetCapabilities() != 0 {
-				return pageRunIdentity{}, false
-			}
-			return pageRunIdentity{network: identity.NetworkId, member: own.MemberId, device: identity.SidecarId, generation: identity.Generation}, true
-		}}
+		current:    func() (pageRunIdentity, bool) { return network.currentMember(ctx) },
+	}
+}
+
+// The full member device's identity on the signed replica's current view, false for a burner, a read-only browser or
+// one that is not admitted.
+func (self *pageNetwork) currentMember(ctx context.Context) (pageRunIdentity, bool) {
+	if ctx.Err() != nil || self.ephemeral || !self.memberDevice || self.Ready(ctx) != nil {
+		return pageRunIdentity{}, false
+	}
+	replica, _, err := self.standingReplica()
+	if err != nil {
+		return pageRunIdentity{}, false
+	}
+	identity := self.local.Identity()
+	own := self.admittedMember(replica.State())
+	after := self.local.Identity()
+	if identity == nil || after == nil || identity.NetworkId != self.networkId ||
+		identity.NetworkId != after.NetworkId || identity.SidecarId != after.SidecarId || identity.Generation != after.Generation ||
+		!pageActsAsMember(own) {
+		return pageRunIdentity{}, false
+	}
+	return pageRunIdentity{network: identity.NetworkId, member: own.MemberId, device: identity.SidecarId, generation: identity.Generation}, true
+}
+
+// This browser's identity once it is enrolled as a full member device, admitted or not yet: what it needs for getting
+// there. False for a burner, for a browser that was admitted to read only, and for one that is locked or revoked.
+func (self *pageNetwork) enrolledMember(ctx context.Context) (pageRunIdentity, bool) {
+	if ctx.Err() != nil || self.ephemeral || !self.memberDevice || self.Ready(ctx) != nil {
+		return pageRunIdentity{}, false
+	}
+	identity, status := self.local.Identity(), self.local.Status()
+	if identity == nil || identity.NetworkId != self.networkId ||
+		status.State != sidecar.SidecarStateOnline && status.State != sidecar.SidecarStateOffline {
+		return pageRunIdentity{}, false
+	}
+	if replica, _, err := self.standingReplica(); err == nil {
+		if own := self.admittedMember(replica.State()); own != nil && !pageActsAsMember(own) {
+			return pageRunIdentity{}, false
+		}
+	}
+	return pageRunIdentity{network: identity.NetworkId, member: self.memberId, device: identity.SidecarId, generation: identity.Generation}, true
+}
+
+// Whose browser this is once the server told its core that the network was deleted, and until the Worker ends: the erase
+// takes the core's own word of it away. Nothing of the network is read by it.
+func (self *pageNetwork) deletedMember(ctx context.Context) (pageRunIdentity, bool) {
+	if ctx.Err() != nil || self.ephemeral || !self.memberDevice || self.Ready(ctx) != nil || !self.isDeleted() {
+		return pageRunIdentity{}, false
+	}
+	return pageRunIdentity{network: self.networkId, member: self.memberId}, true
 }
 
 // Closing the frame drops both one-use selections and cancels in-flight reads.

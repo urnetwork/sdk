@@ -24,18 +24,48 @@ func TestSidecarConnectionsListRequiresLocalIdentity(t *testing.T) {
 	}
 }
 
-// Without a core or a daemon the list answers a typed error; a daemon that does not know the method is asked once, and its
-// refusal is the answer (TestSidecarConnectionsReadThroughTheDaemon reads one that does).
-func TestSidecarConnectionsListRequiresABackend(t *testing.T) {
-	if data, err := (&Sidecar{}).Connections().List(); data != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
-		t.Errorf("a Sidecar without a core got %q, %v", data, err)
+// With no backend a read answers that the part is not built. Over a daemon each read sends its own method unconfirmed:
+// one that does not serve it answers unsupported, a refusal is the core's error, and rows come back as they were sent.
+func TestSidecarConnectionsReadsOverADaemon(t *testing.T) {
+	reads := func(owner *Sidecar) map[string]func() (string, error) {
+		connections := owner.Connections()
+		return map[string]func() (string, error){
+			sidecar.DaemonMethodConnectionsStatuses: connections.List,
+			sidecar.DaemonMethodConnectionsServices: connections.Services,
+			sidecar.DaemonMethodConnectionsServicesShown: func() (string, error) {
+				return connections.ServicesWithDisclosures("fr")
+			},
+		}
 	}
-	daemon := newTestComputeDaemon(nil)
-	if data, err := (&Sidecar{remote: daemon}).Connections().List(); data != "" || err == nil {
-		t.Errorf("an older daemon's list read %q, %v", data, err)
+	for method, read := range reads(&Sidecar{}) {
+		if data, err := read(); data != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
+			t.Errorf("%s with no backend got %q, %v", method, data, err)
+		}
 	}
-	if calls := daemon.taken(); len(calls) != 1 || calls[0].method != sidecar.DaemonMethodConnectionsLs || calls[0].confirmed {
-		t.Errorf("the daemon was asked %+v", calls)
+	for method := range reads(&Sidecar{}) {
+		older := newTestComputeDaemon(nil)
+		if data, err := reads(&Sidecar{remote: older})[method](); data != "" || !errors.Is(err, errSidecarRemoteNoMethod) {
+			t.Errorf("%s of an older daemon got %q, %v", method, data, err)
+		}
+		if calls := older.taken(); len(calls) != 1 || calls[0].method != method || calls[0].confirmed {
+			t.Errorf("%s sent %+v", method, calls)
+		}
+		daemon := newTestComputeDaemon(map[string]any{method: []map[string]any{}})
+		if data, err := reads(&Sidecar{remote: daemon})[method](); data != "[]" || err != nil {
+			t.Errorf("%s of a member with none got %q, %v", method, data, err)
+		}
+	}
+	for code, want := range map[string]error{
+		sidecar.DaemonConnectionCodeNotEnrolled:  sidecar.ErrSidecarNoIdentity,
+		sidecar.DaemonConnectionCodePolicyUnread: sidecar.ErrComputePolicyUnread,
+		sidecar.DaemonConnectionCodeRefused:      sidecar.ErrConnectionRefused,
+		"a code of a later daemon":               sidecar.ErrConnectionRefused,
+	} {
+		daemon := newTestComputeDaemon(map[string]any{sidecar.DaemonMethodConnectionsServices: &sidecar.DaemonConnectionRefusalReply{
+			Refusal: &sidecar.DaemonConnectionRefusal{Code: code}}})
+		if data, err := (&Sidecar{remote: daemon}).Connections().Services(); data != "" || !errors.Is(err, want) {
+			t.Errorf("the refusal %s got %q, %v", code, data, err)
+		}
 	}
 }
 
@@ -332,26 +362,16 @@ func TestSidecarConnectionsServicesWithDisclosuresRequiresLocalIdentity(t *testi
 	}
 }
 
-// Without a core or a daemon nothing browses services; a daemon that does not know the methods is asked, and its refusal
-// is the answer.
-func TestSidecarConnectionsServicesRequiresABackend(t *testing.T) {
-	if data, err := (&Sidecar{}).Connections().Services(); data != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
-		t.Errorf("an owner without a core gave %q, %v", data, err)
-	}
-	if data, err := (&Sidecar{}).Connections().ServicesWithDisclosures("fr-CA"); data != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
-		t.Errorf("an owner without a core gave %q, %v for disclosures", data, err)
-	}
-	daemon := newTestComputeDaemon(nil)
-	connections := (&Sidecar{remote: daemon}).Connections()
-	if data, err := connections.Services(); data != "" || err == nil {
-		t.Errorf("an older daemon's services read %q, %v", data, err)
-	}
-	if data, err := connections.ServicesWithDisclosures("fr-CA"); data != "" || err == nil {
-		t.Errorf("an older daemon's disclosures read %q, %v", data, err)
-	}
-	if calls := daemon.taken(); len(calls) != 2 || calls[0].method != sidecar.DaemonMethodConnectionsServices || calls[1].method != sidecar.DaemonMethodConnectionsDisclosures ||
-		calls[0].confirmed || calls[1].confirmed {
-		t.Errorf("the daemon was asked %+v", calls)
+// An owner with neither a core nor a daemon has nothing to browse with, and a daemon too old to serve the browse answers
+// the id a screen shows.
+func TestSidecarConnectionsServicesNeedABackend(t *testing.T) {
+	for want, owner := range map[error]*Sidecar{ErrSidecarComputeNotBuilt: {}, errSidecarRemoteNoMethod: {remote: newTestComputeDaemon(nil)}} {
+		if data, err := owner.Connections().Services(); data != "" || !errors.Is(err, want) {
+			t.Errorf("the services: %q, %v, want %v", data, err, want)
+		}
+		if data, err := owner.Connections().ServicesWithDisclosures("fr-CA"); data != "" || !errors.Is(err, want) {
+			t.Errorf("the services with disclosures: %q, %v, want %v", data, err, want)
+		}
 	}
 }
 

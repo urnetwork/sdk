@@ -144,8 +144,11 @@ func TestTransferDiagAckRouteFailureRowsStayBounded(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Logf("%T: %d of 3500 bytes", row, len(encoded))
 		if len(encoded) > 3500 {
-			t.Fatalf("%T diagnostic row is %d bytes, exceeds existing 3500-byte prefix-headroom bound", row, len(encoded))
+			t.Fatalf("%T diagnostic row is %d bytes, exceeds existing 3500-byte prefix-headroom bound. "+
+				"transferDiagReceive had 2 bytes left on 2026-12-22, so a new counter needs a shorter JSON key elsewhere or a row of its own",
+				row, len(encoded))
 		}
 	}
 }

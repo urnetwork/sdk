@@ -43,6 +43,20 @@ func (self *testComputeRefusedDaemon) call(ctx context.Context, method string, p
 	return json.Unmarshal(named, result)
 }
 
+// Pages that are opened with the app's Api give it to the compute calls, and one that has none takes nothing away.
+func TestSidecarComputePagesGiveTheAppsApi(t *testing.T) {
+	owner := newTestEnrolledSidecar(t)
+	_, api := newTestApi(t, &computeApiTestServer{})
+	newSidecarComputePlansCoreSource(owner, api)
+	if owner.Compute().currentApi() != api {
+		t.Fatal("the compute calls have no Api")
+	}
+	newSidecarComputePlansCoreSource(owner, nil)
+	if owner.Compute().currentApi() != api {
+		t.Fatal("a page without an Api took it away")
+	}
+}
+
 // Every call api refuses the daemon's device goes out once with the person's sign-in, a view's answer goes to the
 // daemon to be named, and the plan sheet and the balance say that the person may buy. No call hands the daemon the
 // sign-in. Without the app's Api, or with another network's sign-in, api's refusal reaches the app.
@@ -155,6 +169,11 @@ func TestSidecarComputeSendsTheOwnersSignIn(t *testing.T) {
 	}
 	if seen := server.seen(); len(seen) != len(calls)+1 {
 		t.Errorf("the plan sheet and two balances asked %+v", seen[len(calls):])
+	}
+	// the plan sheets' own source buys with a coin the same way
+	sheets := &sidecarComputePlansCoreSource{compute: compute, api: api}
+	if _, invoice, err := sheets.buyCredits(t.Context(), &sidecarComputeCatalog{}, 10, "btc"); err != nil || invoice == nil || invoice.intentId != "synthetic" {
+		t.Errorf("the plan sheets' invoice is %+v, %v", invoice, err)
 	}
 	if slices.ContainsFunc(daemon.taken(), func(call testComputeDaemonCall) bool { return strings.Contains(string(call.params), signIn) }) {
 		t.Error("the daemon was given the sign-in")

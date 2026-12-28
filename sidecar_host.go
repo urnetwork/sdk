@@ -100,7 +100,7 @@ func applySidecarServiceUrls(networkSpace *NetworkSpace, settings *sidecar.Sidec
 		}
 		urls[service] = serviceUrl
 	}
-	certsResource, err := sidecarCertsResourceOf(apiUrl, apiLabel)
+	certsResource, err := sidecarServiceOriginOf(apiUrl, apiLabel, sidecarCertsLabel)
 	if err != nil {
 		return err
 	}
@@ -152,14 +152,15 @@ func sidecarComputeUrlOf(list *sidecar.SidecarHostList, apiUrl string, apiLabel 
 // https://certs.<domain>, which no row of the host table names, since certs' routes answer at api and no app dials it.
 const sidecarCertsLabel = "certs"
 
-// The audience a certificate order's service token names (SidecarTlsSettings.CertsResource, TLS-M8-01): the api url
-// with its api label swapped for certs as the services' are, with no path, since an audience is an origin.
-func sidecarCertsResourceOf(apiUrl string, apiLabel string) (string, error) {
-	certsUrl, err := sidecarServiceUrlOf(apiUrl, apiLabel, sidecarCertsLabel)
+// A service's origin, the api url with its api label swapped as the services' are and no path: the audience that a
+// certificate order's service token names (SidecarTlsSettings.CertsResource, TLS-M8-01), and the compute broker's base
+// url, whose client takes no path.
+func sidecarServiceOriginOf(apiUrl string, apiLabel string, serviceLabel string) (string, error) {
+	serviceUrl, err := sidecarServiceUrlOf(apiUrl, apiLabel, serviceLabel)
 	if err != nil {
 		return "", err
 	}
-	parsed, err := url.Parse(certsUrl)
+	parsed, err := url.Parse(serviceUrl)
 	if err != nil {
 		return "", err
 	}

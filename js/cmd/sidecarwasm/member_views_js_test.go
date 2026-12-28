@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // One local mailbox whose admitted member can change during a read.
@@ -74,6 +75,7 @@ func (self *pageMailFixture) SubmitSend(_ context.Context, args *sidecar.MailSen
 func TestPageMemberViews(t *testing.T) {
 	fixture := &pageMailFixture{current: sidecar.Id{1}}
 	write := true
+	var leftErr error
 	app := &pageViews{
 		member: func(want bool) (sidecar.Id, error) {
 			if want && !write {
@@ -84,6 +86,9 @@ func TestPageMemberViews(t *testing.T) {
 		mail: func() (pageViewMail, error) { return fixture, nil },
 		storage: func() *sidecar.SidecarStorageState {
 			return &sidecar.SidecarStorageState{HolderAccount: "not shared", Migrations: 2, Queued: 1}
+		},
+		left: func() (*pageLeftStorages, error) {
+			return &pageLeftStorages{Storages: []*pageLeftStorage{{ByteCount: 7, LastUsedAtMillis: 1000}}}, leftErr
 		},
 		unsent: func() (int, error) { return 7, nil },
 		sessions: func(_ context.Context, member sidecar.Id, query string) (*pageSessionList, error) {
@@ -106,6 +111,11 @@ func TestPageMemberViews(t *testing.T) {
 		}
 	}
 	call(`"op":"app_storage"`, `"migrations":2`)
+	call(`"op":"app_storage_left"`, `{"storages":[{"byte_count":7,"last_used_at_millis":1000}],"partial":false}`)
+	call(`"op":"app_storage_left","member":"x"`, "")
+	leftErr = errors.New("not shared")
+	call(`"op":"app_storage_left"`, "")
+	leftErr = nil
 	// one change in the queue and seven pieces of a chat the browser alone holds
 	call(`"op":"app_storage"`, `"queued":8`)
 	call(`"op":"app_sessions","query":"held words"`, "research")
@@ -226,5 +236,33 @@ func TestPageMemberViewsNoGenericSessionSearch(t *testing.T) {
 		if value, err := core.SearchSessionsForMember(t.Context(), input.network, input.member, input.harness, "query"); err == nil || value != "" {
 			t.Fatal("search returned data without member binding")
 		}
+	}
+}
+
+// A browser's own mark leaves a full member device's page all that one without it does. A page that only reads, an
+// enclave and an unknown bit act as no member's device, marked as a browser or not.
+func TestAPageMarkedAsABrowserActsAsItsMember(t *testing.T) {
+	const browser = uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_BROWSER)
+	const readOnly = uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_READ_ONLY)
+	for _, test := range []struct {
+		capabilities    uint32
+		reads, isMember bool
+	}{
+		{capabilities: 0, isMember: true},
+		{capabilities: browser, isMember: true},
+		{capabilities: readOnly, reads: true},
+		{capabilities: readOnly | browser, reads: true},
+		{capabilities: uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_ENCLAVE)},
+		{capabilities: uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_ENCLAVE) | browser},
+		{capabilities: 1 << 20},
+		{capabilities: 1<<20 | browser},
+	} {
+		own := &sidecar.AclSidecar{Row: &bridge.SidecarRow{Capabilities: test.capabilities}}
+		if pageOnlyReads(own) != test.reads || pageActsAsMember(own) != test.isMember {
+			t.Errorf("capabilities %#x: reads %t, acts %t", test.capabilities, pageOnlyReads(own), pageActsAsMember(own))
+		}
+	}
+	if pageActsAsMember(nil) || pageActsAsMember(&sidecar.AclSidecar{}) {
+		t.Error("a browser without an admission acts for its member")
 	}
 }

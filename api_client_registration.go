@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Durable headless registration negotiates a dedicated server contract. The

@@ -14,28 +14,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
-
-// The switcher displays only this person's own memberships. Roles here are server labels.
-type sidecarTeamNetwork struct {
-	NetworkId   *Id     `json:"network_id"`
-	NetworkName *string `json:"network_name"`
-	Role        string  `json:"role"`
-	Tier        string  `json:"tier"`
-}
-
-// A successful empty list differs from a refusal.
-type sidecarTeamNetworksAnswer struct {
-	Version int32 `json:"v"`
-	sidecarTeamRefusal
-	Networks *[]*sidecarTeamNetwork `json:"networks,omitempty"`
-	More     bool                   `json:"more,omitempty"`
-}
 
 // Networks lists the signed-in person's own networks as JSON, or a coded refusal.
 // It reads no administrative directory, switches no network and schedules no refresh.
@@ -85,26 +69,15 @@ func (self *SidecarTeam) awaitNetworksRead(ctx context.Context) bool {
 
 // One whole read of the person's networks under the config that stands now, encoded, or its refusal.
 func (self *sidecarTeamRead) networks(ctx context.Context) (string, *sidecarTeamRefusal, error) {
-	var result struct {
-		Networks []*sidecarTeamNetwork `json:"networks"`
-		More     bool                  `json:"more"`
-	}
+	var result teamReadNetworks
 	if refusal := self.get(ctx, false, &result); refusal != nil {
 		return "", refusal, nil
 	}
-	if result.Networks == nil {
+	if !result.whole() {
 		return "", teamReadMalformed(), nil
 	}
-	seen := map[[16]byte]bool{}
-	for _, network := range result.Networks {
-		if network == nil || network.NetworkName == nil || !teamReadId(network.NetworkId) || seen[network.NetworkId.id] ||
-			!sidecarTeamRoleValid(network.Role) || (network.Tier != "free" && network.Tier != "pro" && network.Tier != "team") {
-			return "", teamReadMalformed(), nil
-		}
-		seen[network.NetworkId.id] = true
-	}
 	encoded, err := sidecarTeamJson(&sidecarTeamNetworksAnswer{Version: 1, sidecarTeamRefusal: sidecarTeamRefusal{Ok: true},
-		Networks: &result.Networks, More: result.More})
+		Networks: &result.Networks, More: result.More, Closed: result.Closed})
 	return encoded, self.refusal(ctx, nil), err
 }
 
@@ -112,40 +85,8 @@ func (self *sidecarTeamRead) networks(ctx context.Context) (string, *sidecarTeam
 type sidecarTeamRead struct {
 	*sidecarTeamMemberRead
 	expected *Id
-	remote   *sidecarRemoteBackend
 	// State can cache a settings answer only with a nonblocking signed-head check.
 	forState bool
-}
-
-// Only nonzero identities can bind this read.
-func teamReadId(id *Id) bool {
-	return id != nil && id.id != ([16]byte{})
-}
-
-// The server verifies the sign-in. Reject obvious non-person credentials before dispatch,
-// using the same exclusions as requirePersonNetworkSignIn. An absent member claim selects
-// the implicit member for the account read (identity_recover.go), never administrative access.
-func teamReadPerson(byJwt string) (*sidecarTeamCredential, *Id) {
-	claims, ok := unverifiedCredentialClaims(byJwt)
-	if !ok || claims["client_id"] != nil || claims["device_id"] != nil || claims["api_key_id"] != nil {
-		return nil, nil
-	}
-	for _, name := range []string{"strict_exp", "guest_mode", "lag_guest"} {
-		if flag, set := claims[name]; set && flag != false {
-			return nil, nil
-		}
-	}
-	credential := sidecarTeamCredentialOf(byJwt)
-	if !teamReadId(credential.networkId) || !teamReadId(credential.userId) {
-		return nil, nil
-	}
-	if _, explicit := claims["member_id"]; explicit {
-		if !teamReadId(credential.memberId) {
-			return nil, nil
-		}
-		return credential, credential.memberId
-	}
-	return credential, credential.userId
 }
 
 // Pin the sign-in, installed GET, original SDK handle and its selected backend together.
@@ -219,9 +160,9 @@ func teamReadUnavailable() *sidecarTeamRefusal {
 	return &sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "the enrolled member configuration is unavailable"}
 }
 
-// The API supplied an incomplete or inconsistent answer.
-func teamReadMalformed() *sidecarTeamRefusal {
-	return &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the team route returned an invalid answer"}
+// The daemon the Sidecar is attached to is too old for this read.
+func teamReadUnsupported() *sidecarTeamRefusal {
+	return &sidecarTeamRefusal{Code: SidecarErrorUnsupported, Message: "the ur daemon this app uses does not serve this read yet: update it"}
 }
 
 // Pins the local config or the signed head read from the selected desktop daemon.
@@ -237,25 +178,10 @@ func (self *sidecarTeamRead) capture(ctx context.Context) *sidecarTeamRefusal {
 		}
 		return self.captureConfig(ctx, self.expected)
 	}
-	scope := &teamDaemonReadScope{backend: self.remote, network: network, member: sidecar.Id(self.expected.id)}
-	self.remote.stateLock.Lock()
-	selected := self.remote.followedWithLock()
-	scope.revision = self.remote.identityRevision
-	scope.generation = self.remote.status.generation
-	if id := self.remote.status.sidecarId; id != nil {
-		scope.sidecar = sidecar.Id(id.id)
-	}
-	self.remote.stateLock.Unlock()
-	if selected == nil || selected.id != self.credential.networkId.id {
+	if !self.sameNetwork(self.credential.networkId) {
 		return wrong
 	}
-	reply, ok := scope.read(ctx)
-	if !ok {
-		return teamReadUnavailable()
-	}
-	scope.pin = reply
-	self.config = scope
-	return nil
+	return self.captureConfig(ctx, self.expected)
 }
 
 // Reads only one of the two fixed paths. The request and its response share
@@ -282,23 +208,14 @@ func (self *sidecarTeamRead) get(parent context.Context, settings bool, result a
 	if refusal := self.refusal(ctx, nil); refusal != nil {
 		return refusal
 	}
-	if settings && self.forState && self.local == nil {
-		// The daemon checks a signed pin for a single request. Its event
-		// stream cannot fence a later State against a role-only change.
-		// Leave settings unavailable without fetching a discarded body.
-		return teamReadUnavailable()
-	}
-	session := self.guardedSession()
-	remote, _ := self.config.(*teamDaemonReadScope)
-	if remote != nil {
-		get := session.httpGetRaw
-		session.httpGetRaw = func(ctx context.Context, url, credential string) ([]byte, error) {
-			if !remote.stillStanding(ctx) {
-				return nil, &teamMemberDispatchRefusal{refusal: teamMemberReadChanged()}
-			}
-			return get(ctx, url, credential)
+	if remote, ok := self.config.(*teamDaemonReadScope); ok && settings && self.forState {
+		// State answers from memory, so a daemon must be able to say when the head moves (teamDaemonHeadWatch).
+		// One that cannot leaves the settings unavailable, without fetching a body that would be discarded.
+		if refusal := remote.watchable(ctx); refusal != nil {
+			return refusal
 		}
 	}
+	session := self.guardedSession()
 	route := api.teamNetworksFor
 	if settings {
 		route = api.teamSettingsFor
@@ -308,7 +225,7 @@ func (self *sidecarTeamRead) get(parent context.Context, settings bool, result a
 	if errors.As(err, &denied) {
 		return denied.refusal
 	}
-	if remote != nil && !remote.stillStanding(ctx) {
+	if !self.standing(ctx) {
 		return teamMemberReadChanged()
 	}
 	if refusal := self.refusal(ctx, nil); refusal != nil {
@@ -334,19 +251,22 @@ func (self *sidecarTeamRead) get(parent context.Context, settings bool, result a
 	return self.refusal(ctx, nil)
 }
 
-// ur daemon's read of the enrolled member's signed role and config pin, as sidecar.DaemonMethodTeamReadScope names it
-// (sidecar/daemon_team_read.go, registered by sidecar/cli/cmd_team_read.go); TestSidecarTeamReadScopeMethodMatchesUr
-// holds it to that source.
-const sidecarControlMethodTeamReadScope = "team.read.scope"
+// ur daemon's reads of the enrolled member's signed role and config pin, of a page's signed roles at that pin, and of
+// the next head past it (sidecar/daemon_team_read.go, registered by sidecar/cli/cmd_team_read.go);
+// TestSidecarTeamReadMethodsMatchUr holds them to that source.
+const (
+	sidecarControlMethodTeamReadScope = "team.read.scope"
+	sidecarControlMethodTeamReadRoles = "team.read.roles"
+	sidecarControlMethodTeamReadWait  = "team.read.wait"
+)
 
 // Desktop Team authorization uses an unconfirmed read on the same-user control socket.
 // Exact selection and identity checks are available locally even while State is nonblocking.
 type teamDaemonReadScope struct {
-	backend                  *sidecarRemoteBackend
-	network, member, sidecar sidecar.Id
-	revision                 uint64
-	generation               int64
-	pin                      teamDaemonReadPin
+	*sidecarDaemonEnrollment
+	pin teamDaemonReadPin
+	// the signed roles of the page last read (readRoles), all at pin
+	roles map[sidecar.Id]bridge.MemberRole
 }
 
 // The wire contains no credential and no directory data.
@@ -358,56 +278,119 @@ type teamDaemonReadPin struct {
 // The selected network.
 func (self *teamDaemonReadScope) NetworkId() sidecar.Id { return self.network }
 
-// Only the enrolled member's own role is known.
+// The enrolled member's own role, and those of the page last read.
 func (self *teamDaemonReadScope) MemberRole(id sidecar.Id) (bridge.MemberRole, bool) {
-	return self.pin.Role, id == self.member
+	if id == self.member {
+		return self.pin.Role, true
+	}
+	role, known := self.roles[id]
+	return role, known
 }
 
-// The daemon's observed enrollment must still match without waiting on any SDK lock.
-func (self *teamDaemonReadScope) Current() bool {
-	backend := self.backend
-	if !backend.stateLock.TryLock() {
-		return false
-	}
-	defer backend.stateLock.Unlock()
-	selected, status := backend.followedWithLock(), backend.status
-	return !backend.closed && backend.identityRevision == self.revision && selected != nil &&
-		sidecar.Id(selected.id) == self.network && self.sidecar != (sidecar.Id{}) && status.sidecarId != nil &&
-		sidecar.Id(status.sidecarId.id) == self.sidecar && self.generation > 0 && self.generation == status.generation &&
-		(status.state == sidecarRemoteStateOnline || status.state == sidecarRemoteStateOffline)
+// A pin with a whole chain and a known role. Any other reply attests nothing.
+func (self *teamDaemonReadPin) valid() bool {
+	hash, err := hex.DecodeString(self.Chain)
+	return err == nil && len(hash) == sha256.Size && sidecarTeamRoleValid(sidecarMailRoleWord(self.Role))
 }
 
 // Re-read the selected head outside any SDK lock, rejecting partial or unknown replies.
-func (self *teamDaemonReadScope) read(ctx context.Context) (teamDaemonReadPin, bool) {
-	params := struct {
-		Network    string     `json:"network"`
-		SidecarId  sidecar.Id `json:"sidecar_id"`
-		Generation int64      `json:"generation"`
-		MemberId   sidecar.Id `json:"member_id"`
-	}{self.network.String(), self.sidecar, self.generation, self.member}
+func (self *teamDaemonReadScope) read(ctx context.Context) (teamDaemonReadPin, error) {
+	params := self.scope()
 	var reply teamDaemonReadPin
-	if !self.Current() || self.backend.call(ctx, sidecarControlMethodTeamReadScope, &params, false, &reply) != nil || !self.Current() {
-		return teamDaemonReadPin{}, false
+	if err := self.call(ctx, sidecarControlMethodTeamReadScope, &params, &reply); err != nil {
+		return teamDaemonReadPin{}, err
 	}
-	hash, err := hex.DecodeString(reply.Chain)
-	return reply, err == nil && len(hash) == sha256.Size && sidecarTeamRoleValid(sidecarMailRoleWord(reply.Role))
+	if !reply.valid() {
+		return teamDaemonReadPin{}, sidecar.ErrMemberTeamScopeRefused
+	}
+	return reply, nil
+}
+
+// One unconfirmed read, refused where the enrollment is not the captured one before or after it.
+func (self *teamDaemonReadScope) call(ctx context.Context, method string, params any, reply any) error {
+	if !self.Current() {
+		return sidecar.ErrMemberTeamScopeRefused
+	}
+	if err := sidecarRemoteCall(ctx, self.backend, method, params, false, reply); err != nil {
+		return err
+	}
+	if !self.Current() {
+		return sidecar.ErrMemberTeamScopeRefused
+	}
+	return nil
 }
 
 // A moved signed head retires the whole HTTP answer even if the role stayed the same.
 func (self *teamDaemonReadScope) stillStanding(ctx context.Context) bool {
-	now, ok := self.read(ctx)
-	return ok && now == self.pin
+	now, err := self.read(ctx)
+	return err == nil && now == self.pin
 }
 
-// A local-only validity check for a published settings view. Keep neither a
-// bearer nor a transport in this copy. A later State never performs a GET.
-func (self *sidecarTeamRead) cachedCheck() func() bool {
-	if self.local == nil {
-		// A remote identity revision alone does not attest the signed head.
-		return func() bool { return false }
+// The enrollment, as the reads that hold a pin take it.
+type teamDaemonReadRolesParams struct {
+	sidecar.MemberReviewScope
+	Chain     string       `json:"chain"`
+	MemberIds []sidecar.Id `json:"member_ids"`
+}
+
+type teamDaemonReadRoles struct {
+	Chain string                `json:"chain"`
+	Roles []*teamDaemonReadRole `json:"roles"`
+}
+
+type teamDaemonReadRole struct {
+	MemberId sidecar.Id        `json:"member_id"`
+	Role     bridge.MemberRole `json:"role"`
+}
+
+// The most members one call asks for, sidecar.DaemonTeamReadRoleCount.
+const sidecarTeamReadRoleCount = 1000
+
+// Reads the signed roles of a page's people at the pin. A daemon whose head left the pin refuses, and the page with it.
+func (self *teamDaemonReadScope) readRoles(ctx context.Context, members []*sidecarTeamServerMember) *sidecarTeamRefusal {
+	memberIds := []sidecar.Id{}
+	for _, member := range members {
+		if member != nil && teamReadId(member.MemberId) {
+			memberIds = append(memberIds, sidecar.Id(member.MemberId.id))
+		}
 	}
+	roles := map[sidecar.Id]bridge.MemberRole{}
+	for asked := range slices.Chunk(memberIds, sidecarTeamReadRoleCount) {
+		params := &teamDaemonReadRolesParams{MemberReviewScope: self.scope(), Chain: self.pin.Chain, MemberIds: asked}
+		reply := &teamDaemonReadRoles{}
+		err := self.call(ctx, sidecarControlMethodTeamReadRoles, params, reply)
+		switch {
+		case errors.Is(err, errSidecarRemoteNoMethod):
+			return teamReadUnsupported()
+		case err != nil && !sidecarRemoteRefused(err) && !errors.Is(err, sidecar.ErrMemberTeamScopeRefused):
+			return teamReadUnavailable()
+		case err != nil || reply.Chain != self.pin.Chain:
+			return teamMemberReadChanged()
+		}
+		for _, answered := range reply.Roles {
+			if answered == nil || !slices.Contains(asked, answered.MemberId) {
+				return teamReadMalformed()
+			}
+			roles[answered.MemberId] = answered.Role
+		}
+	}
+	self.roles = roles
+	return nil
+}
+
+// A nonblocking validity check for a published settings view. Keep neither a
+// bearer nor a transport in this copy. A later State never performs a GET.
+// Over a daemon the check stands only while follow runs, which State's holder
+// starts with the view it publishes and ends with it.
+func (self *sidecarTeamRead) cachedCheck() (current func() bool, follow func(ctx context.Context)) {
 	check := self.detachedScope()
-	return func() bool { return check.refusal(check.team.ctx, nil) == nil }
+	if remote, ok := self.config.(*teamDaemonReadScope); ok {
+		// a remote identity revision alone does not attest the signed head
+		watch := newTeamDaemonHeadWatch(remote)
+		check.config = watch
+		follow = func(ctx context.Context) { watch.follow(ctx, self.team.Refresh) }
+	}
+	return func() bool { return check.refusal(check.team.ctx, nil) == nil }, follow
 }
 
 // Retain only the credential digest, signed scope and publication generations.
@@ -423,32 +406,9 @@ func (self *sidecarTeamRead) detachedScope() *sidecarTeamMemberRead {
 	return &check
 }
 
-// Only fields named by the server's GetNetworkTeamSettingsResult. Required
-// pointers distinguish a missing answer from a disabled feature or zero seats.
-type teamReadSettings struct {
-	Idp *struct {
-		Connected   *bool                  `json:"connected"`
-		SsoRequired *bool                  `json:"sso_required"`
-		Providers   []*sidecarTeamProvider `json:"providers"`
-		More        bool                   `json:"more"`
-	} `json:"idp"`
-	Scim *struct {
-		Enabled *bool `json:"enabled"`
-	} `json:"scim"`
-	Domains []*struct {
-		Domain     string     `json:"domain"`
-		Verified   *bool      `json:"verified"`
-		TxtName    *string    `json:"txt_name"`
-		TxtValue   *string    `json:"txt_value"`
-		VerifyTime *time.Time `json:"verify_time,omitempty"`
-		CheckTime  *time.Time `json:"check_time,omitempty"`
-		FailTime   *time.Time `json:"fail_time,omitempty"`
-	} `json:"domains"`
-	MoreDomains bool `json:"more_domains"`
-	Seats       *struct {
-		Paid *int64 `json:"paid"`
-		Used *int64 `json:"used"`
-	} `json:"seats"`
+// The settings are read for this device's own member alone, so by the Team of a Sidecar.
+func (self *SidecarTeam) readsSettings() bool {
+	return self.owner != nil
 }
 
 // Finish after the ordinary reads. A failed settings read leaves those parts usable.
@@ -466,59 +426,7 @@ func (self *SidecarTeam) prepareSettings(ctx context.Context, api *Api, expected
 		if !result.project(state) {
 			return teamReadMalformed()
 		}
-		state.current = read.cachedCheck()
+		state.current, state.follow = read.cachedCheck()
 		return nil
 	}
-}
-
-// Replace the previous inventory atomically. Keep the last added provider's
-// original fields if still present. The session's SCIM URL has no enrollment
-// or API stamp. Only project the enabled flag the scoped GET supplies.
-// DNS contributes ACME and DKIM routing data. Settings decide verification.
-func (self *teamReadSettings) project(state *sidecarTeamState) bool {
-	source := self.Idp
-	if source == nil || source.Connected == nil || source.SsoRequired == nil || source.Providers == nil ||
-		*source.Connected != (len(source.Providers) > 0) || self.Scim == nil || self.Scim.Enabled == nil ||
-		self.Domains == nil || self.Seats == nil || self.Seats.Paid == nil || *self.Seats.Paid < 0 ||
-		self.Seats.Used == nil || *self.Seats.Used < 0 {
-		return false
-	}
-	idp := &sidecarTeamIdp{Connected: source.Connected, SsoRequired: source.SsoRequired, Providers: &source.Providers, More: source.More}
-	seen := map[[16]byte]bool{}
-	for _, provider := range source.Providers {
-		if provider == nil || !teamReadId(provider.IdpId) || seen[provider.IdpId.id] ||
-			strings.TrimSpace(provider.Issuer) == "" || provider.ClientId == "" ||
-			(provider.ClientAuth != "private_key_jwt" && provider.ClientAuth != "client_secret") {
-			return false
-		}
-		seen[provider.IdpId.id] = true
-		if idp.IdpId == nil || state.Idp != nil && state.Idp.IdpId != nil && state.Idp.IdpId.Cmp(provider.IdpId) == 0 {
-			idp.IdpId, idp.Issuer, idp.ClientId, idp.ClientAuth = provider.IdpId, provider.Issuer, provider.ClientId, provider.ClientAuth
-		}
-	}
-	scim := &sidecarTeamScim{On: *self.Scim.Enabled, Enabled: self.Scim.Enabled}
-	byName := map[string]*sidecarTeamDomain{}
-	for _, row := range self.Domains {
-		if row == nil || strings.TrimSpace(row.Domain) == "" || row.Verified == nil ||
-			row.TxtName == nil || row.TxtValue == nil || byName[row.Domain] != nil {
-			return false
-		}
-		byName[row.Domain] = &sidecarTeamDomain{Domain: row.Domain, Verified: *row.Verified,
-			TxtName: *row.TxtName, TxtValue: *row.TxtValue, VerifyMillis: sidecarTeamMillis(row.VerifyTime),
-			CheckMillis: sidecarTeamMillis(row.CheckTime), FailMillis: sidecarTeamMillis(row.FailTime)}
-	}
-	if state.Dns != nil {
-		for _, dns := range sidecarTeamDomainsOf(state.Dns.CustomDomains, nil) {
-			domain := byName[dns.Domain]
-			if domain == nil {
-				byName[dns.Domain] = dns
-			} else if domain.Verified {
-				domain.AcmeChallengeTarget, domain.DkimCnames = dns.AcmeChallengeTarget, dns.DkimCnames
-			}
-		}
-	}
-	state.Idp, state.Scim = idp, scim
-	state.MoreDomains, state.Domains = self.MoreDomains, sidecarTeamDomainsOf(nil, byName)
-	state.Seats = &sidecarTeamSeats{Paid: *self.Seats.Paid, Used: *self.Seats.Used}
-	return true
 }

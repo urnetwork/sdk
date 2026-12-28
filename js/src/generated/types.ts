@@ -214,6 +214,7 @@ export interface ClientSessionError {
   sign_in_required: boolean;
   session_revoked: boolean;
   unsupported: boolean;
+  asks_sign_out: boolean;
 }
 
 export interface ClientSessionAction {
@@ -261,6 +262,7 @@ export interface RevokeNetworkSessionArgs {
 
 export interface RevokeOtherNetworkSessionsArgs {
   operation_id: string | null;
+  device_session_id?: string | null;
 }
 
 export interface ClientInfo {
@@ -596,54 +598,6 @@ export interface OnboardingFeedbackTokenResult {
   error?: string;
 }
 
-export interface EarlyAccessProgram {
-  state: string;
-  daily_admit: number;
-  request_time?: string;
-  paused: boolean;
-  pause_reason?: string;
-  position?: number;
-  waiting?: number;
-  links?: EarlyAccessLinks | null;
-}
-
-export interface EarlyAccessLinks {
-  testflight?: string;
-  play?: string;
-  desktop?: string;
-}
-
-export interface EarlyAccessSnapshot {
-  version: number;
-  program: string;
-  view: string;
-  offered: boolean;
-  guest: boolean;
-  state: string;
-  daily_admit: number;
-  request_time: string;
-  paused: boolean;
-  pause_reason: string;
-  position: number;
-  waiting: number;
-  testflight_url: string;
-  play_url: string;
-  desktop_url: string;
-}
-
-export interface EarlyAccessArgs {
-  program: string;
-}
-
-export interface EarlyAccessResult {
-  error?: EarlyAccessError | null;
-}
-
-export interface EarlyAccessError {
-  code: string;
-  message: string;
-}
-
 export interface PriceEquivalent {
   monthly_equivalent: number;
   monthly_equivalent_minor: number;
@@ -756,8 +710,13 @@ export interface AuthNetworkClientError {
   no_residential_supply?: boolean;
   wg_preshared_key_unavailable?: boolean;
   openvpn_unavailable?: boolean;
+  retry_after_seconds?: number;
+  reason?: string;
   code?: string;
   message: string;
+  limit_key?: string;
+  limit?: number;
+  used?: number;
   client_limit_prompt?: string;
 }
 
@@ -923,6 +882,7 @@ export interface WindowSizeSettings {
 
 export interface RemoveNetworkClientArgs {
   client_id: string | null;
+  statement?: string;
 }
 
 export interface RemoveNetworkClientResult {
@@ -931,12 +891,18 @@ export interface RemoveNetworkClientResult {
 
 export interface CreateApiKeyArgs {
   name: string;
+  scopes?: string[] | null;
+  duration_seconds?: number;
+  agent?: AgentKeyPolicyArgs | null;
 }
 
 export interface CreateApiKeyResult {
   id?: string | null;
   api_key?: string;
   name?: string;
+  scopes?: string[] | null;
+  expire_time?: string | null;
+  agent?: AgentKeyPolicy | null;
   error?: ApiError | null;
 }
 
@@ -944,6 +910,10 @@ export interface PublicAccountApiKey {
   id: string | null;
   name: string;
   create_time: string | null;
+  scopes?: string[] | null;
+  expire_time?: string | null;
+  creator?: string | null;
+  agent?: AgentKeyPolicy | null;
 }
 
 export interface ListApiKeysResult {
@@ -956,6 +926,81 @@ export interface DeleteApiKeyArgs {
 }
 
 export interface DeleteApiKeyResult {
+  error?: ApiError | null;
+}
+
+export interface AgentKeyPolicyArgs {
+  spend_cap_day_usd?: number;
+  spend_cap_month_usd?: number;
+  byte_cap_day_gib?: number;
+  byte_cap_month_gib?: number;
+  locations?: string[] | null;
+  expire_time?: string | null;
+  payment_cap_usd?: number;
+}
+
+export interface AgentKeyPolicy {
+  api_key_id: string | null;
+  spend_cap_day_nano_usd?: number;
+  spend_cap_month_nano_usd?: number;
+  byte_cap_day?: number;
+  byte_cap_month?: number;
+  locations?: string[] | null;
+  expire_time?: string | null;
+  revoke_time?: string | null;
+  payment_cap_nano_usd?: number;
+  update_time: string | null;
+}
+
+export interface RevokeApiKeyArgs {
+  id: string | null;
+}
+
+export interface RevokeApiKeyResult {
+  revoke_time?: string | null;
+  removed_client_count: number;
+  error?: ApiError | null;
+}
+
+export interface SetApiKeyPolicyArgs {
+  id: string | null;
+  policy: AgentKeyPolicyArgs | null;
+}
+
+export interface SetApiKeyPolicyResult {
+  policy?: AgentKeyPolicy | null;
+  error?: ApiError | null;
+}
+
+export interface GetApiKeyUsageArgs {
+  key?: string | null;
+  from?: string;
+  to?: string;
+}
+
+export interface ApiKeyUsagePurchase {
+  transaction_id: string;
+  sku_id: string;
+  amount_usd: number;
+}
+
+export interface ApiKeyUsageDay {
+  key: string | null;
+  day: string;
+  byte_count: number;
+  enclave_hours: number;
+  model_calls: number;
+  charge_usd: number;
+  searches: number;
+  purchase_count: number;
+  purchase_usd: number;
+  purchases?: ApiKeyUsagePurchase[] | null;
+}
+
+export interface GetApiKeyUsageResult {
+  from?: string;
+  to?: string;
+  days: ApiKeyUsageDay[] | null;
   error?: ApiError | null;
 }
 
@@ -1259,6 +1304,7 @@ export interface AccountEpoch {
   end_millis: number;
   points: number;
   share_bps: number;
+  amount_rao: number;
   rank?: number;
   served_byte_count: number;
 }
@@ -1316,6 +1362,7 @@ export interface SidecarSettings {
   initially_paused?: boolean;
   components?: string[] | null;
   memory_budget_byte_count?: number;
+  session_copy_byte_count?: number;
   host_class?: string;
   daemon_socket_dir?: string;
 }
@@ -1332,6 +1379,7 @@ export interface SidecarEvent {
   generation: number;
   state?: string;
   reason?: string;
+  idle_locked?: boolean;
   group_id?: string | null;
   sidecar_id?: string | null;
   repo_id?: string | null;
@@ -1370,6 +1418,7 @@ export interface SidecarErasure {
   state: string;
   objects_left?: number;
   bytes_left?: number;
+  unreached_millis?: number;
   next_try_millis?: number;
   finish_millis?: number;
   path?: string;
@@ -1408,12 +1457,10 @@ export interface SidecarStorageStatus {
   disk_byte_count?: number;
   disk_free_byte_count?: number;
   full?: boolean;
-  format2?: boolean;
-  format2_purge?: boolean;
-  format2_drop?: boolean;
   cache_byte_count?: number;
   cache_cap_byte_count?: number;
   queued_count?: number;
+  queue_waits_id?: string;
   left_count?: number;
   refused_count?: number;
   refused_repo?: string;
@@ -1426,6 +1473,7 @@ export interface SidecarStorageStatus {
   import_unkept_count?: number;
   not_open?: string;
   holder_reachable?: boolean;
+  holder_restored?: boolean;
   holder_unasked?: boolean;
   migration_pending?: boolean;
   migration_byte_count?: number;
@@ -1433,6 +1481,29 @@ export interface SidecarStorageStatus {
   migration?: string;
   paired_count?: number;
   pairing_pending?: boolean;
+  switching?: boolean;
+  switching_waits?: boolean;
+  finishing_writes?: boolean;
+  hosted_byte_count?: number;
+  included_byte_count?: number;
+  can_move_to_hosted?: boolean;
+  can_move_home?: boolean;
+  plan_end_id?: string;
+  plan_end_chosen?: boolean;
+  plan_ended_at_millis?: number;
+  plan_end_deletes_at_millis?: number;
+  plan_end_byte_count?: number;
+  move_version?: number;
+  apart?: string;
+  join_stage?: string;
+  join_holder_name?: string;
+  join_holder_kind?: string;
+  join_opens?: boolean;
+  join_stays?: boolean;
+  copies_offered?: boolean;
+  copy_count?: number;
+  copy_stays?: boolean;
+  conflict_count?: number;
   restored?: string;
   restored_export_millis?: number;
 }
@@ -1443,9 +1514,24 @@ export interface SidecarDevice {
   this?: boolean;
   read_only?: boolean;
   ephemeral?: boolean;
+  can_approve?: boolean;
   state: string;
+  revoke_reason?: string;
   admitted_millis?: number;
   last_change_millis?: number;
+  keeps_files_from_millis?: number;
+  keep_saving?: boolean;
+  not_kept?: boolean;
+  let_in?: SidecarDeviceLetIn | null;
+}
+
+export interface SidecarDeviceLetIn {
+  way_id: string;
+  person: string;
+  key_name: string;
+  role: string;
+  at_millis: number;
+  key_stands: boolean;
 }
 
 export interface SidecarRevokePlan {
@@ -1458,6 +1544,13 @@ export interface SidecarRevokePlan {
   items?: SidecarRevokeItem[] | null;
   signatures?: number;
   presence?: boolean;
+  lost_project_count?: number;
+  lost_vault_count?: number;
+  lost_other_count?: number;
+  loss_id?: string;
+  keeps_from_n?: number;
+  keeps_from_millis?: number;
+  sign_out_hint_id?: string;
   code?: string;
   parks_self_position?: number;
   message?: string;
@@ -1493,16 +1586,1364 @@ export interface SidecarSendDomain {
   cap_byte_count?: number;
   prediction?: string;
   expected_delay_millis?: number;
+  upload_byte_count?: number;
   outcome?: string;
   retry_after_millis?: number;
   retry_at_millis?: number;
-  limit_key?: string;
-  limit_count?: number;
+  limit?: SidecarLimitText | null;
   reply_code?: number;
   tls_level?: number;
   tls_label?: string;
   update_millis?: number;
   copy?: string;
+}
+
+export interface SidecarBurnerInboxRow {
+  key: string;
+  version: number;
+  kind: string;
+  address: string;
+  name: string;
+  unread: SidecarMailCount | null;
+  receives: boolean;
+  repo_id: string;
+  you: boolean;
+  people: string[] | null;
+  others_count: number;
+  manages: boolean;
+}
+
+export interface SidecarBurnerCategoryRow {
+  key: string;
+  version: number;
+  address: string;
+  sites: string[] | null;
+  more_sites_count: number;
+  site_count: number;
+  has_password: boolean;
+  has_passkey: boolean;
+  has_code: boolean;
+  has_notes: boolean;
+  paused: boolean;
+  burned: boolean;
+  unread: SidecarMailCount | null;
+}
+
+export interface SidecarBurnerCode {
+  category_key: string;
+  code: string;
+  code_text: string;
+}
+
+export interface SidecarNewInbox {
+  form: SidecarAddressForm | null;
+  display_name: string;
+  in_all_inboxes: boolean;
+  settings: string;
+  settings_error_id: string;
+  address: string;
+}
+
+export interface SidecarBurnerHomeSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  body: string;
+  receiver: SidecarMailReceiver | null;
+  indexer: string;
+  indexer_ask: string;
+  indexer_notice: SidecarMailIndexerNotice | null;
+  turned_off: boolean;
+  starts_at_millis: number;
+  storage_full: boolean;
+  policy_leaves_mail_out: boolean;
+  create: SidecarAddressForm | null;
+  new_inbox: SidecarNewInbox | null;
+  can_add_inbox: boolean;
+  offers_send_when_approved: boolean;
+  send_when_approved: boolean;
+  can_write: boolean;
+  query: string;
+  inbox_count: number;
+  group_count: number;
+  category_count: number;
+  burned_count: number;
+  inbox_list: SidecarListWindow | null;
+  inboxes: SidecarBurnerInboxRow[] | null;
+  group_list: SidecarListWindow | null;
+  groups: SidecarBurnerInboxRow[] | null;
+  category_list: SidecarListWindow | null;
+  categories: SidecarBurnerCategoryRow[] | null;
+  burned_open: boolean;
+  burned_list: SidecarListWindow | null;
+  burned: SidecarBurnerCategoryRow[] | null;
+  codes: SidecarBurnerCode[] | null;
+  login_count: number;
+  login_list: SidecarListWindow | null;
+  logins: SidecarMailLogin[] | null;
+  add_login_key: string;
+  logins_need_mail: boolean;
+  inboxes_error_id: string;
+  groups_error_id: string;
+  categories_error_id: string;
+  logins_error_id: string;
+}
+
+export interface SidecarAddressForm {
+  text: string;
+  fill_number: number;
+  suffix: string;
+  check: string;
+  check_error_id: string;
+  creating: boolean;
+  result: string;
+  result_error_id: string;
+  can_create: boolean;
+}
+
+export interface SidecarMailBlocked {
+  key: string;
+  version: number;
+  name: string;
+  kind: string;
+  state: string;
+  failure_id: string;
+  time_millis: number;
+  unsubscribe_url: string;
+  subscribe_url: string;
+  can_unblock: boolean;
+  change_to: string;
+  rule_id: string;
+  can_subscribe: boolean;
+  can_keep: boolean;
+  kept: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailBlockedSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  can_change: boolean;
+  blocked_count: number;
+  kept_count: number;
+  unblocked_count: number;
+  rule_count: number;
+  full: boolean;
+  max_count: number;
+  oldest: SidecarMailBlocked[] | null;
+  list: SidecarListWindow | null;
+  rows: SidecarMailBlocked[] | null;
+  grouped: boolean;
+  can_search: boolean;
+  query: string;
+  filter: string;
+}
+
+export interface SidecarMailBlock {
+  kind: string;
+  level: number;
+  quote: number;
+  list: number;
+  number: number;
+  right_to_left: boolean;
+  spans: SidecarMailSpan[] | null;
+  picture: SidecarMailPicture | null;
+  link: SidecarMailLink | null;
+}
+
+export interface SidecarMailSpan {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+  strike: boolean;
+  code: boolean;
+  link: SidecarMailLink | null;
+}
+
+export interface SidecarMailLink {
+  number: number;
+  url: string;
+  host: string;
+  other_host: string;
+  mail_to: SidecarMailLinkMessage | null;
+}
+
+export interface SidecarMailLinkMessage {
+  to: string[] | null;
+  cc: string[] | null;
+  subject: string;
+  text: string;
+}
+
+export interface SidecarMailPicture {
+  number: number;
+  text: string;
+  width: number;
+  height: number;
+  inside: boolean;
+  host: string;
+}
+
+export interface SidecarMailAttachedFile {
+  id: string;
+  name: string;
+  kind: string;
+  format: string;
+  byte_count: number;
+  reading: boolean;
+  missing: boolean;
+}
+
+export interface SidecarMailUnfinished {
+  id: string;
+  device: string;
+  can_start_again: boolean;
+}
+
+export interface SidecarMailAllowedDomain {
+  domain: string;
+  allowed: boolean;
+  end_millis: number;
+  can_allow: boolean;
+  can_end: boolean;
+  act: string;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailAllowedSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  domains: SidecarMailAllowedDomain[] | null;
+  shown: SidecarMailAllowedDomain | null;
+}
+
+export interface SidecarMailTrash {
+  state: string;
+  since_millis: number;
+  unerased_count: number;
+  elsewhere: boolean;
+  device_name: string;
+}
+
+export interface SidecarMailTrashedLogin {
+  key: string;
+  version: number;
+  name: string;
+  address: string;
+  ends_millis: number;
+  can_put_back: boolean;
+}
+
+export interface SidecarMailLoginEnd {
+  entry_id: string;
+  version: number;
+  read: SidecarReadState | null;
+  site: string;
+  site_url: string;
+  address: string;
+  kept_for: string[] | null;
+  list_count: number;
+  can_end: boolean;
+  unsubscribe: string;
+  burn: string;
+  delete: string;
+  unsubscribe_reason_id: string;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailCategoryAddress {
+  address: string;
+  label: string;
+  current: boolean;
+  receives: boolean;
+  rotated_millis: number;
+  ends_millis: number;
+}
+
+export interface SidecarMailLogin {
+  key: string;
+  version: number;
+  name: string;
+  url: string;
+  username: string;
+  address: string;
+  group: string;
+  has_password: boolean;
+  has_notes: boolean;
+  has_code: boolean;
+  has_passkey: boolean;
+  can_rotate: boolean;
+  can_end: boolean;
+  updated_millis: number;
+  page_key: string;
+}
+
+export interface SidecarMailUnlock {
+  number: number;
+  entry_id: string;
+  name: string;
+  secret: string;
+}
+
+export interface SidecarMailReveal {
+  number: number;
+  entry_id: string;
+  secret: string;
+  read: SidecarReadState | null;
+  expires_millis: number;
+}
+
+export interface SidecarMailLoginForm {
+  entry_id: string;
+  address: string;
+  name: string;
+  username: string;
+  has_password: boolean;
+  notes: SidecarReadState | null;
+  can_save: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailAddressRotation {
+  can_rotate: boolean;
+  mode_locked: boolean;
+  stop_now: boolean;
+  task: SidecarMailTask | null;
+  previous_address: string;
+  address: string;
+  ends_millis: number;
+}
+
+export interface SidecarMailPasswordRotation {
+  entry_id: string;
+  name: string;
+  drawn: SidecarReadState | null;
+  has_password: boolean;
+  draw_number: number;
+  length: number;
+  capital: boolean;
+  digits: boolean;
+  symbols: boolean;
+  can_draw: boolean;
+  can_rotate: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailUse {
+  domain: string;
+  first_millis: number;
+  last_millis: number;
+}
+
+export interface SidecarMailCategorySnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  label: string;
+  name: string;
+  state: string;
+  created_millis: number;
+  addresses: SidecarMailCategoryAddress[] | null;
+  can_manage: boolean;
+  task: SidecarMailTask | null;
+  vault_error_id: string;
+  login_list: SidecarListWindow | null;
+  logins: SidecarMailLogin[] | null;
+  login_count: number;
+  logins_by_group: boolean;
+  login_days: SidecarMailDay[] | null;
+  can_search_logins: boolean;
+  login_query: string;
+  can_add_login: boolean;
+  can_edit_logins: boolean;
+  secrets_blocked: string;
+  unlock: SidecarMailUnlock | null;
+  reveal: SidecarMailReveal | null;
+  form: SidecarMailLoginForm | null;
+  address_rotation: SidecarMailAddressRotation | null;
+  password_rotation: SidecarMailPasswordRotation | null;
+  end: SidecarMailLoginEnd | null;
+  trash: SidecarMailTrashedLogin[] | null;
+  trash_task: SidecarMailTask | null;
+  used_entry_id: string;
+  used_read: SidecarReadState | null;
+  used: SidecarMailUse[] | null;
+  mail: SidecarMailRow[] | null;
+  mail_list: SidecarListWindow | null;
+  mail_read: SidecarReadState | null;
+  mail_unread: SidecarMailCount | null;
+}
+
+export interface SidecarMailInboxEditSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  address: string;
+  kind: string;
+  name: string;
+  fill_number: number;
+  in_all_inboxes: boolean;
+  can_edit: boolean;
+  settings_error_id: string;
+  can_save: boolean;
+  can_delete: boolean;
+  only: boolean;
+  deleted: boolean;
+  act: string;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailCleanupCard {
+  key: string;
+  name: string;
+  kind: string;
+  verified: boolean;
+  message_count: number;
+  opened_count: number;
+  subjects: string[] | null;
+  reason_ids: string[] | null;
+  why_id: string;
+  choice: string;
+  primary: string;
+}
+
+export interface SidecarMailCleanupSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  page: string;
+  index: number;
+  cards: SidecarMailCleanupCard[] | null;
+  resumed: boolean;
+  one_change: boolean;
+  can_back: boolean;
+  saving: boolean;
+  failed_key: string;
+  failed_error_id: string;
+  changed: boolean;
+  blocked_count: number;
+  kept_count: number;
+  later_count: number;
+  unsubscribing_count: number;
+  left_count: number;
+  review: string;
+  can_finish: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarRemovedDeletionsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  rows: SidecarRemovedDeletion[] | null;
+  act_id: string;
+  act_key: string;
+  unlock_number: number;
+  notice_id: string;
+  notice_name: string;
+  notice_error_id: string;
+  login_count: number;
+  message_count: number;
+  login_left_count: number;
+  message_left_count: number;
+}
+
+export interface SidecarRemovedDeletion {
+  key: string;
+  device_name: string;
+  short_id: string;
+  login_count: number;
+  message_count: number;
+  login_names: string[] | null;
+  login_more_count: number;
+  review: string;
+}
+
+export interface SidecarMailSize {
+  tenths: number;
+  fraction_digit_count: number;
+  unit: string;
+}
+
+export interface SidecarMailField {
+  text: string;
+  given: boolean;
+  number: number;
+}
+
+export interface SidecarMailRecipient {
+  address: string;
+  bad: boolean;
+}
+
+export interface SidecarMailRecipientField {
+  entered: SidecarMailRecipient[] | null;
+  typed: SidecarMailField | null;
+}
+
+export interface SidecarMailSendLine {
+  domain: string;
+  kind: string;
+  size: SidecarMailSize | null;
+  cap: SidecarMailSize | null;
+  delay_hour_count: number;
+  delay_minute_count: number;
+}
+
+export interface SidecarMailQuote {
+  kind: string;
+  sender_name: string;
+  sender_address: string;
+  time_millis: number;
+}
+
+export interface SidecarMailSentDomain {
+  domain: string;
+  recipients: string[] | null;
+  outcome: string;
+  size: SidecarMailSize | null;
+  cap: SidecarMailSize | null;
+  retry_at_millis: number;
+  limit: SidecarLimitText | null;
+  reply_code: number;
+  readable: boolean;
+  can_allow: boolean;
+}
+
+export interface SidecarMailSent {
+  state: string;
+  from: string;
+  recipients: string[] | null;
+  subject: string;
+  read: SidecarReadState | null;
+  domains: SidecarMailSentDomain[] | null;
+  inside: string[] | null;
+  inside_delivered: boolean;
+  keep_open: boolean;
+  can_cancel: boolean;
+  cancelling: boolean;
+  cancel_error_id: string;
+  can_send_again: boolean;
+  can_remove: boolean;
+}
+
+export interface SidecarMailComposeSnapshot {
+  version: number;
+  kind: string;
+  key: string;
+  state: string;
+  read: SidecarReadState | null;
+  quote: SidecarMailQuote | null;
+  start_number: number;
+  from_link: boolean;
+  from: string;
+  froms: string[] | null;
+  from_category: boolean;
+  to: SidecarMailRecipientField | null;
+  cc: SidecarMailRecipientField | null;
+  bcc: SidecarMailRecipientField | null;
+  subject: SidecarMailField | null;
+  text: SidecarMailField | null;
+  bad_count: number;
+  too_many: boolean;
+  recipient_max_count: number;
+  text_full: boolean;
+  needs_computer: boolean;
+  lines: SidecarMailSendLine[] | null;
+  check_failed: boolean;
+  check_refused: boolean;
+  check_error_id: string;
+  locked: boolean;
+  sending: boolean;
+  offers_send_when_approved: boolean;
+  send_when_approved: boolean;
+  waiting: boolean;
+  on_approval: boolean;
+  refused: boolean;
+  error_id: string;
+  limit: SidecarLimitText | null;
+  maybe_sent: boolean;
+  again: boolean;
+  can_send: boolean;
+  can_edit: boolean;
+  can_discard: boolean;
+  files: SidecarMailAttachedFile[] | null;
+  files_byte_count: number;
+  file_max_count: number;
+  files_max_byte_count: number;
+  can_attach: boolean;
+  can_copy_files_again: boolean;
+  attach_error_id: string;
+  attach_error_name: string;
+  kept: boolean;
+  sent: SidecarMailSent | null;
+}
+
+export interface SidecarMailUnsubscribe {
+  state: string;
+  can_send: boolean;
+  approval_id: string;
+  error_id: string;
+}
+
+export interface SidecarMailNotice {
+  number: number;
+  change: string;
+  state: string;
+  undoes: boolean;
+  can_undo: boolean;
+  not_learned: boolean;
+  error_id: string;
+  asks_report: boolean;
+  report_to: string;
+  report_notice_seen: boolean;
+  report_state: string;
+  report_approval_id: string;
+}
+
+export interface SidecarMailCount {
+  count: number;
+  more: boolean;
+}
+
+export interface SidecarMailGroupSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  address: string;
+  name: string;
+  repo_id: string;
+  receives: boolean;
+  manages: boolean;
+  can_manage: boolean;
+  deleted: boolean;
+  act: string;
+  act_member_id: string;
+  task: SidecarMailTask | null;
+  person_list: SidecarListWindow | null;
+  persons: SidecarMailPerson[] | null;
+  person_count: number;
+  can_search_persons: boolean;
+  person_query: string;
+  people: SidecarMailPeople | null;
+  people_list: SidecarListWindow | null;
+  people_rows: SidecarMailPerson[] | null;
+  can_add: boolean;
+  mail: SidecarMailRow[] | null;
+  mail_list: SidecarListWindow | null;
+  mail_read: SidecarReadState | null;
+  mail_unread: SidecarMailCount | null;
+}
+
+export interface SidecarMailIndexerOption {
+  id: string;
+}
+
+export interface SidecarMailStoreOffer {
+  read: SidecarReadState | null;
+  sidecar_id: string;
+  name: string;
+  free_bytes: number;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailIndexerMachine {
+  enclave_id: string;
+  name: string;
+  state: string;
+  unreachable: boolean;
+  stop_cause: string;
+  shape: string;
+  provider: string;
+  label: string;
+  badge: string;
+  tier_id: string;
+  tier_off: boolean;
+  disclosure: string;
+  hour_nano_usd: number;
+  month_nano_usd: number;
+  keeper_id: string;
+  keeper_name: string;
+  reserved_until_millis: number;
+  reserve_renews: boolean;
+  reserve_known: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailIndexerSearch {
+  sidecar_id: string;
+  name: string;
+  state: string;
+  own: boolean;
+  member_id: string;
+  member: string;
+  allowed: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailIndexerReview {
+  number: number;
+  kind: string;
+  enclave_id: string;
+  name: string;
+  provider: string;
+  readers: string;
+  label: string;
+  shape: string;
+  on: boolean;
+  keeper_id: string;
+  terms: string;
+  commitment_known: boolean;
+  commitment_nano_usd: number;
+  disclosure_version: number;
+  can_confirm: boolean;
+  error_id: string;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailIndexerNotice {
+  key: string;
+  enclave_id: string;
+  provider: string;
+  provider_name: string;
+  readers: string;
+  set_up_by_me: boolean;
+  set_up_by: string;
+  set_up_by_device: string;
+  set_up_at_millis: number;
+  receives_from_millis: number;
+  receiving: boolean;
+  restarted: boolean;
+  started_by_device: string;
+  answered_at_millis: number;
+}
+
+export interface SidecarMailIndexerSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  indexer: string;
+  ask: string;
+  computer_ask: string;
+  mail_off: boolean;
+  mail_off_ask: string;
+  mail_turned_off: boolean;
+  options_read: SidecarReadState | null;
+  options: SidecarMailIndexerOption[] | null;
+  store: SidecarMailStoreOffer | null;
+  receiver: string;
+  receiver_online: boolean;
+  offline_since_millis: number;
+  receiving: boolean;
+  serving: boolean;
+  receiver_problem: boolean;
+  receiver_approval_id: string;
+  receiver_refused: boolean;
+  receive_end_millis: number;
+  off_here: boolean;
+  storage_full: boolean;
+  domains: string[] | null;
+  inbox_count: number;
+  machine_read: SidecarReadState | null;
+  machines: SidecarMailIndexerMachine[] | null;
+  notice: SidecarMailIndexerNotice | null;
+  saved_mail: string;
+  can_share_mail: boolean;
+  can_change: boolean;
+  mailbox_task: SidecarMailTask | null;
+  search_read: SidecarReadState | null;
+  search: SidecarMailIndexerSearch[] | null;
+  review: SidecarMailIndexerReview | null;
+}
+
+export interface SidecarMailRow {
+  key: string;
+  version: number;
+  sender_name: string;
+  sender_address: string;
+  sender_initial: string;
+  sender_color: number;
+  subject: string;
+  snippet: string;
+  time_millis: number;
+  unread: boolean;
+  flagged: boolean;
+  attachment_count: number;
+  inbox_name: string;
+  label: string;
+  code: string;
+  code_text: string;
+  spam_reason: string;
+  spam_percent: number;
+  spam_model_name: string;
+  spam_reported: boolean;
+  can_not_spam: boolean;
+  unsubscribed_rule_id: string;
+}
+
+export interface SidecarMailDay {
+  day: string;
+  count: number;
+}
+
+export interface SidecarMailChip {
+  address: string;
+  name: string;
+}
+
+export interface SidecarMailReceiver {
+  mode: string;
+  name: string;
+  client_id: string;
+  online: boolean;
+  offline_since_millis: number;
+  can_pair: boolean;
+  can_store_indexer: boolean;
+}
+
+export interface SidecarMailListSnapshot {
+  version: number;
+  place: string;
+  address: string;
+  category: string;
+  name: string;
+  inbox_kind: string;
+  receives: boolean;
+  unread: SidecarMailCount | null;
+  folder: string;
+  chips: SidecarMailChip[] | null;
+  chip: string;
+  can_manage: boolean;
+  can_edit_inbox: boolean;
+  receiver: SidecarMailReceiver | null;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarMailRow[] | null;
+  days: SidecarMailDay[] | null;
+  paused: boolean;
+  unreadable: boolean;
+  notice: SidecarMailNotice | null;
+  trash: SidecarMailTrash | null;
+  waiting: SidecarMailRow[] | null;
+  waiting_more: boolean;
+}
+
+export interface SidecarMailTextPart {
+  block: number;
+  text: string;
+  url: string;
+  host: string;
+}
+
+export interface SidecarMailHeader {
+  name: string;
+  value: string;
+}
+
+export interface SidecarMailFile {
+  key: string;
+  version: number;
+  number: number;
+  name: string;
+  type: string;
+  kind: string;
+  byte_count: number;
+  format: string;
+  name_format: string;
+  disagrees: boolean;
+  runs: boolean;
+  can_save: boolean;
+  can_open: boolean;
+}
+
+export interface SidecarMailAct {
+  act: string;
+  leaves: boolean;
+}
+
+export interface SidecarMailMessage {
+  id: string;
+  sender_name: string;
+  sender_address: string;
+  sender_initial: string;
+  sender_color: number;
+  subject: string;
+  time_millis: number;
+  address: string;
+  inbox_name: string;
+  category: string;
+  category_name: string;
+  unread: boolean;
+  flagged: boolean;
+  sent: boolean;
+  in_trash: boolean;
+  in_spam: boolean;
+  spam_reason: string;
+  spam_percent: number;
+  spam_model_name: string;
+  spam_reported: boolean;
+  label: string;
+  label_statement: string;
+  code: string;
+  code_text: string;
+  reply_from: string;
+  reply_blocked: string;
+  can_block_sender: boolean;
+}
+
+export interface SidecarMailContent {
+  blocks: SidecarMailBlock[] | null;
+  parts: SidecarMailTextPart[] | null;
+  headers: SidecarMailHeader[] | null;
+  left_out: string;
+  web_picture_count: number;
+}
+
+export interface SidecarMailMessageSnapshot {
+  version: number;
+  id: string;
+  read: SidecarReadState | null;
+  message: SidecarMailMessage | null;
+  content: SidecarMailContent | null;
+  keep_content: boolean;
+  can_show_as_text: boolean;
+  as_text: boolean;
+  web_pictures: string;
+  web_picture_load: number;
+  file_list: SidecarListWindow | null;
+  files: SidecarMailFile[] | null;
+  file_count: number;
+  file_byte_count: number;
+  files_by_kind: boolean;
+  file_query: string;
+  saved_file: SidecarMailFileCopy | null;
+  can_search_files: boolean;
+  bar: SidecarMailAct[] | null;
+  menu: SidecarMailAct[] | null;
+  unsubscribe: SidecarMailUnsubscribe | null;
+  unsubscribed_rule_id: string;
+  notice: SidecarMailNotice | null;
+}
+
+export interface SidecarMailCategoryChoice {
+  key: string;
+  version: number;
+  name: string;
+  address: string;
+}
+
+export interface SidecarMailNewCategory {
+  label: string;
+  address: string;
+  login_missing: boolean;
+  has_password: boolean;
+  can_add_password: boolean;
+  password_task: SidecarMailTask | null;
+}
+
+export interface SidecarNewCategorySnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  receiver: SidecarMailReceiver | null;
+  vault_error_id: string;
+  secrets_blocked: string;
+  coverage: string;
+  can_create: boolean;
+  task: SidecarMailTask | null;
+  created: SidecarMailNewCategory | null;
+  choice_list: SidecarListWindow | null;
+  choices: SidecarMailCategoryChoice[] | null;
+  can_search: boolean;
+  query: string;
+}
+
+export interface SidecarMailNewGroup {
+  address: string;
+  failed_count: number;
+}
+
+export interface SidecarNewGroupSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  receiver: SidecarMailReceiver | null;
+  offered: boolean;
+  form: SidecarAddressForm | null;
+  private: boolean;
+  people: SidecarMailPeople | null;
+  people_list: SidecarListWindow | null;
+  people_rows: SidecarMailPerson[] | null;
+  can_create: boolean;
+  created: SidecarMailNewGroup | null;
+}
+
+export interface SidecarMailOutboxRow {
+  key: string;
+  version: number;
+  state: string;
+  kind: string;
+  recipients: string[] | null;
+  recipient_count: number;
+  subject: string;
+  can_remove: boolean;
+  can_cancel: boolean;
+  cancelling: boolean;
+  cancel_error_id: string;
+}
+
+export interface SidecarMailOutboxSnapshot {
+  version: number;
+  count: number;
+  state: string;
+  kept: boolean;
+  list: SidecarListWindow | null;
+  rows: SidecarMailOutboxRow[] | null;
+}
+
+export interface SidecarMailPerson {
+  key: string;
+  version: number;
+  name: string;
+  address: string;
+  role: string;
+  me: boolean;
+  can_remove: boolean;
+  chosen: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailPeople {
+  scope: string;
+  read: SidecarReadState | null;
+  can_invite: boolean;
+  count: number;
+  chosen_count: number;
+  can_search: boolean;
+  query: string;
+}
+
+export interface SidecarMailDnsRecord {
+  key: string;
+  version: number;
+  purpose_id: string;
+  state_id: string;
+  owner: string;
+  type: string;
+  want: string;
+  have: string;
+  can_copy: boolean;
+}
+
+export interface SidecarMailDnsEvent {
+  purpose_id: string;
+  owner: string;
+  type: string;
+  action_id: string;
+  stage: string;
+  time_millis: number;
+}
+
+export interface SidecarMailDomainRow {
+  key: string;
+  version: number;
+  kind: string;
+  prompt_id: string;
+  fix_count: number;
+  device: string;
+  checked_millis: number;
+}
+
+export interface SidecarMailHost {
+  state: string;
+  review_id: string;
+  host: string;
+  owner: string;
+  disclosure_id: string;
+}
+
+export interface SidecarMailPolicy {
+  managed: boolean;
+  leaving: boolean;
+  stage: string;
+  since_millis: number;
+  hold_id: string;
+  hold_count: number;
+  hold_network: string;
+}
+
+export interface SidecarMailPolicyStep {
+  loading: boolean;
+  none: boolean;
+  id: string;
+  owner: string;
+  current: string;
+  next: string;
+  record: string;
+}
+
+export interface SidecarMailCopy {
+  act: string;
+  loading: boolean;
+  provider: string;
+  apply_url: string;
+  apply_host: string;
+  rows: SidecarMailDnsRecord[] | null;
+}
+
+export interface SidecarMailFix {
+  read: SidecarReadState | null;
+  id: string;
+  step: string;
+  key: SidecarMailDnsRecord | null;
+  key_number: number;
+  key_count: number;
+  can_replace: boolean;
+  changes: SidecarMailDnsRecord[] | null;
+  can_apply: boolean;
+}
+
+export interface SidecarMailDomainPage {
+  domain: SidecarMailDomainRow | null;
+  can_fix: boolean;
+  can_change: boolean;
+  record_list: SidecarListWindow | null;
+  records: SidecarMailDnsRecord[] | null;
+  can_search: boolean;
+  query: string;
+  events: SidecarMailDnsEvent[] | null;
+  needs_set_up: boolean;
+  can_add_delivery: boolean;
+  host: SidecarMailHost | null;
+  policy: SidecarMailPolicy | null;
+  step: SidecarMailPolicyStep | null;
+  can_stop_managing: boolean;
+}
+
+export interface SidecarMailRecordsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  mail_state: string;
+  can_turn_on: boolean;
+  turned_off: boolean;
+  can_turn_off: boolean;
+  own_domains: string[] | null;
+  unfinished: SidecarMailUnfinished | null;
+  here_state: string;
+  can_turn_off_here: boolean;
+  can_turn_on_here: boolean;
+  can_receive_here: boolean;
+  others: string;
+  starts_at_millis: number;
+  indexer: string;
+  receiver: SidecarMailReceiver | null;
+  checking: boolean;
+  can_check: boolean;
+  domain_list: SidecarListWindow | null;
+  domains: SidecarMailDomainRow[] | null;
+  need_count: number;
+  grouped: boolean;
+  can_search: boolean;
+  domain_query: string;
+  page: SidecarMailDomainPage | null;
+  fix: SidecarMailFix | null;
+  copy: SidecarMailCopy | null;
+  act: string;
+  act_key: string;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailMatch {
+  key: string;
+  version: number;
+  message_id: string;
+  sender_name: string;
+  sender_address: string;
+  sender_initial: string;
+  sender_color: number;
+  subject: string;
+  snippet: string;
+  time_millis: number;
+  inbox_name: string;
+  state: string;
+  correction: string;
+  by: string;
+}
+
+export interface SidecarMailSearchScope {
+  key: string;
+  version: number;
+  address: string;
+  group_repo_id: string;
+  category: string;
+  name: string;
+}
+
+export interface SidecarMailSearchNotice {
+  number: number;
+  device: string;
+  member: string;
+  inbox: string;
+  can_allow: boolean;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailSearchDownload {
+  number: number;
+  byte_count: number;
+}
+
+export interface SidecarMailSearchSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  text: string;
+  address: string;
+  group_repo_id: string;
+  category: string;
+  scope_name: string;
+  time: string;
+  scope_list: SidecarListWindow | null;
+  scopes: SidecarMailSearchScope[] | null;
+  categories: SidecarMailSearchScope[] | null;
+  list: SidecarListWindow | null;
+  matches: SidecarMailMatch[] | null;
+  grouped: boolean;
+  searching: boolean;
+  done: boolean;
+  can_load_more: boolean;
+  older: boolean;
+  can_search_older: boolean;
+  limited: boolean;
+  group_unavailable: boolean;
+  waiting: string;
+  download: SidecarMailSearchDownload | null;
+  remote: string;
+  remote_by: string;
+  indexer_offline: boolean;
+  indexer_offline_name: string;
+  unmatched_by: string[] | null;
+  notice: SidecarMailSearchNotice | null;
+  error_id: string;
+}
+
+export interface SidecarMailTask {
+  state: string;
+  approval_id: string;
+  error_id: string;
+}
+
+export interface SidecarMailRule {
+  key: string;
+  version: number;
+  id: string;
+  on: boolean;
+  can_turn_on: boolean;
+  can_turn_off: boolean;
+  not_here_id: string;
+  can_get_model: boolean;
+  working: boolean;
+  done_count: number;
+  today_count: number;
+  last_run_millis: number;
+  message_min_count: number;
+  window_days: number;
+  day_max_count: number;
+}
+
+export interface SidecarMailRuleSender {
+  key: string;
+  version: number;
+  name: string;
+  address: string;
+  verified: boolean;
+  message_count: number;
+  last_millis: number;
+  leave: boolean;
+}
+
+export interface SidecarMailRulePreview {
+  rule_id: string;
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarMailRuleSender[] | null;
+  leave_count: number;
+  today_count: number;
+  checked_count: number;
+  to_check_count: number;
+  can_turn_on: boolean;
+  working: boolean;
+}
+
+export interface SidecarMailRulesSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  rules: SidecarMailRule[] | null;
+  preview: SidecarMailRulePreview | null;
+  error_id: string;
+}
+
+export interface SidecarMailSpamSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  choices: SidecarMailSpamChoice[] | null;
+  chosen_id: string;
+  chosen_name: string;
+  refused_model_id: string;
+  refused_id: string;
+  disclosure_id: string;
+  has_reports: boolean;
+  reports: boolean;
+  reports_wait: boolean;
+  provider_reports: boolean;
+  can_set_reports: boolean;
+  error_id: string;
+}
+
+export interface SidecarMailSpamChoice {
+  key: string;
+  version: number;
+  id: string;
+  kind_id: string;
+  model_name: string;
+  provider_name: string;
+  tier_id: string;
+  selected: boolean;
+  can_choose: boolean;
+  working: boolean;
+  not_here_id: string;
+  can_get_model: boolean;
+}
+
+export interface SidecarMailToolsInbox {
+  key: string;
+  version: number;
+  name: string;
+  address: string;
+  group_repo_id: string;
+}
+
+export interface SidecarMailCalendar {
+  repo_id: string;
+  label: string;
+  calendar: string;
+  host: string;
+  writable: boolean;
+  default: boolean;
+}
+
+export interface SidecarMailToolsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  inboxes: SidecarMailToolsInbox[] | null;
+  can_search: boolean;
+  query: string;
+  target: string;
+  address: string;
+  name: string;
+  group_repo_id: string;
+  can_clean: boolean;
+  cleanup_read: SidecarReadState | null;
+  cleanup_count: number;
+  can_rule: boolean;
+  rules_on_count: number;
+  can_forward: boolean;
+  forwarding_id: string;
+  calendar_read: SidecarReadState | null;
+  calendars: SidecarMailCalendar[] | null;
+  events_mode_id: string;
 }
 
 export interface SidecarSearchQuery {
@@ -1537,6 +2978,9 @@ export interface SidecarSearchProgress {
   fetch_byte_count?: number;
   fetched_byte_count?: number;
   uncovered?: number;
+  left_out_text?: boolean;
+  left_out_before_millis?: number;
+  left_out_unread?: boolean;
   waiting?: string;
   covered_from_millis?: number;
   remote?: string;
@@ -1599,6 +3043,7 @@ export interface SidecarDropPreview {
   inline_bytes?: number;
   packed_bytes?: number;
   young_bytes?: number;
+  unsent_count?: number;
   oldest_millis?: number;
   newest_millis?: number;
   lineages?: SidecarDropLineage[] | null;
@@ -1688,6 +3133,31 @@ export interface SidecarMigration {
   grace_end_millis?: number;
   code?: string;
   message?: string;
+  direction?: string;
+  can_cancel?: boolean;
+  part_id?: string;
+  blocked?: string;
+  blocked_name?: string;
+  need_byte_count?: number;
+  needs_second?: boolean;
+  in_app?: boolean;
+  waits_for?: string;
+  waits_for_name?: string;
+  waits_for_count?: number;
+  phase?: string;
+  kept_byte_count?: number;
+  kept_count?: number;
+  driver_name?: string;
+  driver_phone?: boolean;
+  heard_millis?: number;
+  included_byte_count?: number;
+  month_nano_usd?: number;
+  need_nano_usd?: number;
+  repo_count?: number;
+  moved_repo_count?: number;
+  lost?: boolean;
+  lost_changes?: boolean;
+  sign_out_hint_id?: string;
 }
 
 export interface SidecarMigrationRepo {
@@ -1704,6 +3174,7 @@ export interface SidecarMigrationRepo {
   finished?: boolean;
   clash_id?: string | null;
   message?: string;
+  whole_arrival?: boolean;
 }
 
 export interface SidecarMigrationReviewItem {
@@ -1747,5 +3218,6260 @@ export interface SidecarPairing {
   hand_off_pending?: boolean;
   unpair_needs_confirmation?: boolean;
   since_millis?: number;
+}
+
+export interface SidecarReadState {
+  state: string;
+  stale: string;
+  can_retry: boolean;
+  refreshing: boolean;
+  updated_at_millis: number;
+  error_id: string;
+  error_device_name: string;
+}
+
+export interface SidecarListWindow {
+  count: number;
+  total_count: number;
+  has_older: boolean;
+  has_newer: boolean;
+  older: string;
+  newer: string;
+  reset: boolean;
+  edits: SidecarListEdit[] | null;
+}
+
+export interface SidecarListEdit {
+  start: number;
+  removed: number;
+  added: number;
+}
+
+export interface SidecarTextEdit {
+  key: string;
+  append: boolean;
+  drop: boolean;
+  text: string;
+}
+
+export interface SidecarMemorySnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  enabled: boolean;
+  preference_count: number;
+  success_count: number;
+  repair_count: number;
+  kind: string;
+  query: string;
+  no_match: boolean;
+  revision: string;
+  can_act: boolean;
+  no_vault: boolean;
+  act: string;
+  act_key: string;
+  failed_act: string;
+  failed_key: string;
+  failed_reason: string;
+  list: SidecarListWindow | null;
+  rows: SidecarMemoryRow[] | null;
+}
+
+export interface SidecarMemoryRow {
+  key: string;
+  version: number;
+  kind: string;
+  text: string;
+  why: string;
+  how: string;
+  passed_check: string;
+  untrusted: boolean;
+  ambiguous: boolean;
+  run_id: string;
+  message_id: string;
+  time_millis: number;
+  can_change: boolean;
+  text_byte_limit: number;
+}
+
+export interface SidecarRecordEraseSnapshot {
+  version: number;
+  step: string;
+  read: SidecarReadState | null;
+  query: string;
+  search: string;
+  rows: SidecarRecordEraseRow[] | null;
+  more_count: number;
+  plan: SidecarRecordErasePlan | null;
+  erased_count: number;
+  pending_count: number;
+  left_count: number;
+  error_id: string;
+  can_erase: boolean;
+  can_retry: boolean;
+}
+
+export interface SidecarRecordEraseRow {
+  key: string;
+  kind: string;
+  label: string;
+  device_name: string;
+  last_millis: number;
+  byte_count: number;
+  in_use: boolean;
+  helper: boolean;
+}
+
+export interface SidecarRecordErasePlan {
+  revision: number;
+  subject: string;
+  label: string;
+  device_name: string;
+  last_millis: number;
+  team: boolean;
+  run_count: number;
+  scope_id: string;
+  can_choose_scope: boolean;
+  helper_count: number;
+  with_helpers: boolean;
+  entry_count: number;
+  others_count: number;
+  before_count: number;
+  goes: SidecarRecordEraseLine[] | null;
+  stays: SidecarRecordEraseLine[] | null;
+  can_take_session: boolean;
+  can_take_team: boolean;
+}
+
+export interface SidecarRecordEraseLine {
+  id: string;
+  count: number;
+}
+
+export interface SidecarDelivery {
+  key: string;
+  revision: number;
+  run_id: string;
+  review: SidecarDeliveryReview | null;
+  text: string;
+  created_at_millis: number;
+  expires_at_millis: number;
+  can_send: boolean;
+  can_refuse: boolean;
+  acting: boolean;
+  problem: string;
+}
+
+export interface SidecarDeliveriesSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  deliveries: SidecarDelivery[] | null;
+  has_notice: boolean;
+  notice_id: number;
+  notice_until_millis: number;
+}
+
+export interface SidecarDeliveryReason {
+  criterion: string;
+  finding: string;
+  evidence: string;
+}
+
+export interface SidecarDeliveryField {
+  name: string;
+  value: string;
+}
+
+export interface SidecarDeliverySection {
+  name: string;
+  title: string;
+  lines: string[] | null;
+}
+
+export interface SidecarDeliveryAction {
+  kind: string;
+  fields: SidecarDeliveryField[] | null;
+  sections: SidecarDeliverySection[] | null;
+  subject: string;
+  text: string[] | null;
+}
+
+export interface SidecarDeliveryReview {
+  passed: boolean;
+  severity: string;
+  model: string;
+  reasons: SidecarDeliveryReason[] | null;
+  actions: SidecarDeliveryAction[] | null;
+  action_text: string;
+  result: string[] | null;
+  created_millis: number;
+  expires_millis: number;
+}
+
+export interface SidecarDeliveryQuestion {
+  review: SidecarDeliveryReview | null;
+  title: string;
+  can_retry: boolean;
+}
+
+export interface SidecarDiffLine {
+  kind: string;
+  text: string;
+  count: number;
+}
+
+export interface SidecarMentorSuggestion {
+  model: string;
+  tag: string;
+  projected: boolean;
+  reason: string;
+  tests: string;
+  price: string;
+  tier_id: string;
+}
+
+export interface SidecarMentorTerms {
+  model: string;
+  price: string;
+  label: string;
+  worker_label: string;
+  tier_id: string;
+  worker_tier_id: string;
+}
+
+export interface SidecarMentorSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  agent: string;
+  worker: string;
+  revision: number;
+  mentor: string;
+  default: string;
+  suggestion: SidecarMentorSuggestion | null;
+  terms: SidecarMentorTerms | null;
+  review: SidecarReview | null;
+}
+
+export interface SidecarPlanCounts {
+  todo: number;
+  doing: number;
+  blocked: number;
+  done: number;
+  failed: number;
+  skipped: number;
+}
+
+export interface SidecarPlanStep {
+  key: string;
+  version: number;
+  group: string;
+  number: number;
+  state: string;
+  title: string;
+  note: string;
+  after: number[] | null;
+  critical: boolean;
+  blocked_by: string;
+  later: boolean;
+  skeleton: boolean;
+  estimate_minutes: number;
+  fraction: number;
+  has_count: boolean;
+  finished: number;
+  total: number;
+  unit: string;
+  has_items: boolean;
+  items: SidecarPlanCounts | null;
+}
+
+export interface SidecarPlanGroup {
+  id: string;
+  count: number;
+}
+
+export interface SidecarPlanChange {
+  key: string;
+  revision: number;
+  at_millis: number;
+  goal: string;
+  new_goal: boolean;
+  done: number;
+  failed: number;
+  skipped: number;
+  blocked: number;
+  added: number;
+  removed: number;
+  running_count: number;
+  whole: boolean;
+  steps: SidecarPlanStep[] | null;
+  changed_keys: string[] | null;
+}
+
+export interface SidecarPlanHold {
+  key: string;
+  parked: boolean;
+  tool: string;
+  on: string;
+}
+
+export interface SidecarPlanItem {
+  key: string;
+  version: number;
+  state: string;
+  name: string;
+  note: string;
+}
+
+export interface SidecarPlanGoal {
+  key: string;
+  goal: string;
+  closed_at_millis: number;
+  counts: SidecarPlanCounts | null;
+}
+
+export interface SidecarPlanItems {
+  step_key: string;
+  read: SidecarReadState | null;
+  state: string;
+  search: string;
+  cells: SidecarPlanCell[] | null;
+  cell: number;
+  list: SidecarListWindow | null;
+  rows: SidecarPlanItem[] | null;
+  elsewhere: boolean;
+}
+
+export interface SidecarPlanCell {
+  state: string;
+  count: number;
+}
+
+export interface SidecarPlanSnapshot {
+  version: number;
+  agent: string;
+  run: string;
+  read: SidecarReadState | null;
+  status: SidecarWorkStatus | null;
+  size: string;
+  has_plan: boolean;
+  goal_revision: number;
+  batch_key: string;
+  steps: SidecarPlanStep[] | null;
+  groups: SidecarPlanGroup[] | null;
+  truncated: boolean;
+  omitted_count: number;
+  needs_you_kind: string;
+  needs_you_key: string;
+  holds: SidecarPlanHold[] | null;
+  closed: boolean;
+  end_unknown: boolean;
+  changes: SidecarPlanChange[] | null;
+  earlier_goals: SidecarPlanGoal[] | null;
+  has_earlier: boolean;
+  earlier_read: string;
+  items: SidecarPlanItems | null;
+}
+
+export interface SidecarProgramCount {
+  id: string;
+  count: number;
+}
+
+export interface SidecarProgramFileAgent {
+  name: string;
+  model: string;
+}
+
+export interface SidecarProgramBinary {
+  key: string;
+  type: string;
+  byte_count: number;
+  included: boolean;
+}
+
+export interface SidecarProgramServer {
+  key: string;
+  name: string;
+  enclave: boolean;
+}
+
+export interface SidecarProgramContents {
+  name: string;
+  description: string;
+  goal: string;
+  agents: SidecarProgramFileAgent[] | null;
+  history: boolean;
+  counts: SidecarProgramCount[] | null;
+  binary: SidecarProgramBinary[] | null;
+  removed: SidecarProgramCount[] | null;
+  removed_count: number;
+  byte_count: number;
+  audience: string;
+  link: string;
+  warning: string;
+  audiences: string[] | null;
+  stranger_lines: string[] | null;
+  until_indexer: boolean;
+  lines: string[] | null;
+  servers: SidecarProgramServer[] | null;
+}
+
+export interface SidecarProgramArchiveSnapshot {
+  version: number;
+  act: string;
+  program_id: string;
+  for_goal: boolean;
+  goal: string;
+  allow_history: boolean;
+  editor: SidecarReview | null;
+  editor_terms: SidecarProgramEditorTerms | null;
+  proposal: SidecarProgramProposal | null;
+  deciding: boolean;
+  proposal_problem: string;
+  history: boolean;
+  audience: string;
+  audiences: string[] | null;
+  takes_description: boolean;
+  description: string;
+  description_over_count: number;
+  review: SidecarReview | null;
+  contents: SidecarProgramContents | null;
+  written_byte_count: number;
+  written_file: string;
+}
+
+export interface SidecarProgramBudget {
+  run_nano_usd: number;
+  day_nano_usd: number;
+  month_nano_usd: number;
+}
+
+export interface SidecarProgramImportAgent {
+  name: string;
+  role: string;
+  model: string;
+  needs_model: boolean;
+  needs_plan: boolean;
+  chosen_model: string;
+  check: string;
+  check_text: string;
+  disclosure_id: string;
+  profile: string;
+  file_profile: string;
+  tools: string[] | null;
+  profile_tools: boolean;
+  dropped_tools: string[] | null;
+  file_budget: SidecarProgramBudget | null;
+  budget: SidecarProgramBudget | null;
+  budget_lowered: boolean;
+}
+
+export interface SidecarProgramImport {
+  name: string;
+  description: string;
+  template_origin: string;
+  sha256: string;
+  agents: SidecarProgramImportAgent[] | null;
+  models: string[] | null;
+  has_schedule: boolean;
+  trigger: string;
+  has_history: boolean;
+  history_byte_count: number;
+}
+
+export interface SidecarProgramImportSnapshot {
+  version: number;
+  review: SidecarReview | null;
+  import: SidecarProgramImport | null;
+  pack_sha256: string;
+  program_id: string;
+}
+
+export interface SidecarProgramNode {
+  name: string;
+  role: string;
+  model: string;
+  running: boolean;
+  activity: string;
+  place: SidecarProgramPlace | null;
+}
+
+export interface SidecarProgramEdge {
+  from: string;
+  to: string;
+  launches: boolean;
+}
+
+export interface SidecarProgramGraphBox {
+  name: string;
+  folded_count: number;
+  folded_running_count: number;
+  x: number;
+  y: number;
+}
+
+export interface SidecarProgramGraphPoint {
+  x: number;
+  y: number;
+}
+
+export interface SidecarProgramGraphLine {
+  launches: boolean;
+  points: SidecarProgramGraphPoint[] | null;
+}
+
+export interface SidecarProgramGraph {
+  version: number;
+  width: number;
+  height: number;
+  box_width: number;
+  box_height: number;
+  boxes: SidecarProgramGraphBox[] | null;
+  lines: SidecarProgramGraphLine[] | null;
+}
+
+export interface SidecarProgramNotice {
+  key: string;
+  program_id: string;
+  run_id: string;
+  agent_id: string;
+  name: string;
+  reason: string;
+}
+
+export interface SidecarProgramNoticesSnapshot {
+  version: number;
+  notices: SidecarProgramNotice[] | null;
+}
+
+export interface SidecarLeftOpenNotice {
+  key: string;
+  new_count: number;
+  waiting_count: number;
+}
+
+export interface SidecarLeftOpenNoticeSnapshot {
+  version: number;
+  notice: SidecarLeftOpenNotice | null;
+}
+
+export interface SidecarProgramProblem {
+  key: string;
+  title: string;
+  reason: string;
+  run_count: number;
+}
+
+export interface SidecarProgramLink {
+  key: string;
+  host: string;
+  history: boolean;
+  created_at_millis: number;
+  audience: string;
+  audience_now: string;
+  warning: string;
+}
+
+export interface SidecarProgramTimes {
+  key: string;
+  when: SidecarProgramScheduleForm | null;
+  next_run_at_millis: number;
+  paused: boolean;
+  on_this_device: boolean;
+  not_starting: boolean;
+  skipped: string;
+  skipped_at_millis: number;
+  failed: string;
+  failed_at_millis: number;
+  interrupted: boolean;
+  paused_for: string;
+  month_saving_nano_usd: number;
+}
+
+export interface SidecarProgramModels {
+  version: string;
+  task: string;
+  pick: string;
+  worker: string;
+  mentor: string;
+  fallback: string;
+  has_attempts: boolean;
+  parallel_attempts: boolean;
+}
+
+export interface SidecarProgramRefine {
+  on: boolean;
+  model: string;
+  label: string;
+  disclosure: string;
+  terms: string;
+  cost: string;
+  approval: string;
+}
+
+export interface SidecarProgramInput {
+  name: string;
+  prompt: string;
+  kind: string;
+  value: string;
+  fits: boolean;
+}
+
+export interface SidecarProgramRun {
+  key: string;
+  version: number;
+  entry: string;
+  started_at_millis: number;
+  running: boolean;
+  agent_count: number;
+  status: SidecarWorkStatus | null;
+  has_spend: boolean;
+  spend_nano_usd: number;
+  has_refined: boolean;
+  refined_nano_usd: number;
+  plain_nano_usd: number;
+}
+
+export interface SidecarProgramPage {
+  row: SidecarProgramRow | null;
+  description: string;
+  is_owner: boolean;
+  trusted: boolean;
+  nodes: SidecarProgramNode[] | null;
+  edges: SidecarProgramEdge[] | null;
+  size: string;
+  here_run_id: string;
+  times: SidecarProgramTimes | null;
+  links: SidecarProgramLink[] | null;
+  problems: SidecarProgramProblem[] | null;
+  models: SidecarProgramModels | null;
+  refine: SidecarProgramRefine | null;
+  reviewer: SidecarProgramReviewAgent | null;
+  deadline_seconds: number;
+  item_deadline_seconds: number;
+  can_run: boolean;
+  can_stop: boolean;
+  can_export: boolean;
+  can_share: boolean;
+  can_schedule: boolean;
+  can_unschedule: boolean;
+  can_trust: boolean;
+  can_refine: boolean;
+  can_run_by: boolean;
+  update_version: string;
+  update_is_proposal: boolean;
+  can_set_drafts: boolean;
+  import_name: string;
+  partial: boolean;
+}
+
+export interface SidecarProgramEditorTerms {
+  goal: string;
+  model: string;
+  allow_history: boolean;
+}
+
+export interface SidecarProposalAgent {
+  name: string;
+  role: string;
+  model: string;
+  profile: string;
+  instructions: string;
+  hidden_count: number;
+  diff: SidecarDiffLine[] | null;
+  left_out: boolean;
+  needs_plan: boolean;
+  plan_accepted: boolean;
+}
+
+export interface SidecarProposalCitation {
+  key: string;
+  agent: string;
+  included: boolean;
+}
+
+export interface SidecarProgramProposal {
+  version: number;
+  expires_at_millis: number;
+  name: string;
+  description: string;
+  goal: string;
+  model: string;
+  untrusted: boolean;
+  agents: SidecarProposalAgent[] | null;
+  edges: SidecarProgramEdge[] | null;
+  citations: SidecarProposalCitation[] | null;
+  can_accept: boolean;
+  accepted: boolean;
+}
+
+export interface SidecarProgramFinish {
+  key: string;
+  repository: string;
+  branch: string;
+  target: string;
+  remote: string;
+  destination: string;
+  practice: string;
+}
+
+export interface SidecarProgramRunner {
+  key: string;
+  name: string;
+  unfit: string;
+  this: boolean;
+}
+
+export interface SidecarProgramScheduleForm {
+  every: string;
+  hour: number;
+  minute: number;
+  days: string[] | null;
+  date: string;
+  hours: number;
+  hour_choices: number[] | null;
+  has_due: boolean;
+  due_hour: number;
+  due_minute: number;
+  due_minutes: number;
+  due_choices: number[] | null;
+  zone: string;
+  runner: string;
+  runners: SidecarProgramRunner[] | null;
+  on_this_device: boolean;
+  catch_up_minutes: number;
+  pause_minutes: number;
+  catch_up_choices: number[] | null;
+  pause_choices: number[] | null;
+  tools: string[] | null;
+  recipients: string[] | null;
+  domains: string[] | null;
+  sites: string[] | null;
+  allows_finish: boolean;
+  finishes: SidecarProgramFinish[] | null;
+  run_budget: string;
+  month_budget: string;
+  reach_unread: boolean;
+  problems: string[] | null;
+}
+
+export interface SidecarProgramReviewAgent {
+  name: string;
+  model: string;
+  label: string;
+  reviewer: string;
+  reviewer_model: string;
+  reviewer_label: string;
+  same_family: boolean;
+  check_nano_usd: number;
+  hold_nano_usd: number;
+}
+
+export interface SidecarProgramReviewLink {
+  label: string;
+  link: string;
+  target: string;
+  methods: string[] | null;
+}
+
+export interface SidecarProgramReviewTemplate {
+  id: string;
+  release: string;
+  repository: string;
+  prefix: string;
+  files: string[] | null;
+  draft_model: string;
+  draft_label: string;
+  draft_nano_usd: number;
+}
+
+export interface SidecarProgramScheduleTerms {
+  narrows: boolean;
+  widens: string[] | null;
+  agents: SidecarProgramReviewAgent[] | null;
+  when: SidecarProgramScheduleForm | null;
+  zone: string;
+  runner_name: string;
+  catch_up_minutes: number;
+  pause_minutes: number;
+  tools: string[] | null;
+  recipients: string[] | null;
+  domains: string[] | null;
+  sites: string[] | null;
+  calendars: SidecarProgramReviewLink[] | null;
+  connections: SidecarProgramReviewLink[] | null;
+  finishes: SidecarProgramFinish[] | null;
+  run_budget_nano_usd: number;
+  month_budget_nano_usd: number;
+  has_cheapest: boolean;
+  cheapest: boolean;
+  cheapest_seconds: number;
+  cheapest_saves_nano_usd: number;
+  template: SidecarProgramReviewTemplate | null;
+}
+
+export interface SidecarProgramScheduleSnapshot {
+  version: number;
+  program_id: string;
+  program_name: string;
+  read: SidecarReadState | null;
+  form: SidecarProgramScheduleForm | null;
+  bad_entry: string;
+  review: SidecarReview | null;
+  terms: SidecarProgramScheduleTerms | null;
+}
+
+export interface SidecarProgramRunForm {
+  inputs: SidecarProgramInput[] | null;
+  due_at_millis: number;
+  due_fits: boolean;
+  can_run_by: boolean;
+  places: SidecarProgramRunPlace[] | null;
+  place_key: string;
+  untrusted: boolean;
+  can_start: boolean;
+}
+
+export interface SidecarProgramRunPlace {
+  key: string;
+  name: string;
+  this: boolean;
+}
+
+export interface SidecarProgramTrustAgent {
+  name: string;
+  role: string;
+  model: string;
+  instructions: string;
+  hidden_count: number;
+}
+
+export interface SidecarProgramSnapshot {
+  version: number;
+  program_id: string;
+  read: SidecarReadState | null;
+  page: SidecarProgramPage | null;
+  graph: SidecarProgramGraph | null;
+  checks: SidecarTemplateChecks | null;
+  status_failed: boolean;
+  notifies: boolean;
+  can_notify: boolean;
+  run_count: number;
+  runs_size: string;
+  runs_list: SidecarListWindow | null;
+  runs: SidecarProgramRun[] | null;
+  making: string;
+  making_key: string;
+  failed: string;
+  failed_key: string;
+  failed_reason: string;
+  refusal: SidecarProgramRunRefusal | null;
+  sheet: string;
+  form: SidecarProgramRunForm | null;
+  review: SidecarReview | null;
+  trust: SidecarProgramTrustAgent[] | null;
+  refine: SidecarProgramRefine | null;
+  started_run_id: string;
+}
+
+export interface SidecarProgramRunRefusal {
+  reason_id: string;
+  way_id: string;
+  agent: string;
+  input: string;
+  model: string;
+  place: string;
+  disclosure_id: string;
+  needs_tiers: boolean;
+}
+
+export interface SidecarProgramsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  count: number;
+  size: string;
+  grouping: string;
+  groups: SidecarProgramGroup[] | null;
+  can_search: boolean;
+  search: string;
+  activity_group: string;
+  kind: string;
+  place: string;
+  found: number;
+  list: SidecarListWindow | null;
+  rows: SidecarProgramRow[] | null;
+  external: SidecarProgramExternal[] | null;
+  partial: boolean;
+  status_failed: boolean;
+}
+
+export interface SidecarProgramPlace {
+  kind: string;
+  name: string;
+  running_count: number;
+}
+
+export interface SidecarProgramRow {
+  key: string;
+  version: number;
+  group: string;
+  name: string;
+  kind: string;
+  source: string;
+  favorite: boolean;
+  agents_running: number;
+  agents_total: number;
+  places: SidecarProgramPlace[] | null;
+  has_spend_today: boolean;
+  spend_today_nano_usd: number;
+  next_run_at_millis: number;
+  schedule_paused: boolean;
+  problem_count: number;
+  status: SidecarWorkStatus | null;
+  run_id: string;
+  can_schedule: boolean;
+  can_stop: boolean;
+  making: string;
+  failed: string;
+}
+
+export interface SidecarProgramExternal {
+  name: string;
+  harness: string;
+  model: string;
+  running: boolean;
+  place: SidecarProgramPlace | null;
+}
+
+export interface SidecarProgramGroup {
+  id: string;
+  count: number;
+  urgent: boolean;
+}
+
+export interface SidecarGoAppGroup {
+  id: string;
+  count: number;
+  urgent: boolean;
+}
+
+export interface SidecarGoAppRow {
+  key: string;
+  version: number;
+  name: string;
+  group_id: string;
+  state_id: string;
+  since_millis: number;
+  seen_at_millis: number;
+  question_count: number;
+  idle: boolean;
+  building: boolean;
+  on_this_device: boolean;
+  device_names: string[] | null;
+  host: string;
+  more_host_count: number;
+  agent_name: string;
+  has_hole: boolean;
+}
+
+export interface SidecarGoAppMake {
+  name: string;
+  making: boolean;
+  error_id: string;
+  error_text: string;
+  key: string;
+}
+
+export interface SidecarGoAppsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  count: number;
+  size: string;
+  needs_you_count: number;
+  groups: SidecarGoAppGroup[] | null;
+  can_search: boolean;
+  search: string;
+  found: number;
+  list: SidecarListWindow | null;
+  rows: SidecarGoAppRow[] | null;
+  can_make: boolean;
+  make: SidecarGoAppMake | null;
+}
+
+export interface SidecarGoAppLogRow {
+  key: string;
+  version: number;
+  number: number;
+  at_millis: number;
+  stream_id: string;
+  text: string;
+}
+
+export interface SidecarGoAppLogSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  device_id: string;
+  as_of_millis: number;
+  tail_count: number;
+  has_more: boolean;
+  can_search: boolean;
+  search: string;
+  list: SidecarListWindow | null;
+  rows: SidecarGoAppLogRow[] | null;
+}
+
+export interface SidecarGoAppRun {
+  device_id: string;
+  device_name: string;
+  place_id: string;
+  this_device: boolean;
+  state_id: string;
+  since_millis: number;
+  seen_at_millis: number;
+  error_text: string;
+  idle: boolean;
+  can_stop: boolean;
+  slow: boolean;
+}
+
+export interface SidecarGoAppAddress {
+  host: string;
+  url: string;
+  audience_id: string;
+  strangers: boolean;
+  expires_at_millis: number;
+}
+
+export interface SidecarGoAppArea {
+  id: string;
+  name: string;
+}
+
+export interface SidecarGoAppPermission {
+  key: string;
+  area: SidecarGoAppArea | null;
+  thing: string;
+  access_id: string;
+  device_name: string;
+  expires_at_millis: number;
+  kept: boolean;
+}
+
+export interface SidecarGoAppAct {
+  key: string;
+  at_millis: number;
+  area: SidecarGoAppArea | null;
+  call: string;
+  thing: string;
+  outcome_id: string;
+}
+
+export interface SidecarGoAppSource {
+  path: string;
+  address: string;
+  byte_count: number;
+}
+
+export interface SidecarGoAppBuild {
+  phase_id: string;
+  done_count: number;
+  total_count: number;
+  preparing: boolean;
+  tools_byte_count: number;
+  tools_outside_store: boolean;
+  asks_tools: boolean;
+  cannot_build_id: string;
+  faulty: boolean;
+  missing_imports: string[] | null;
+  missing_modules: string[] | null;
+  error_text: string;
+  tools_error_id: string;
+}
+
+export interface SidecarGoAppFile {
+  byte_count: number;
+  go_version: string;
+  built_at_millis: number;
+  source_moved: boolean;
+  has_hole: boolean;
+  is_older_go: boolean;
+}
+
+export interface SidecarGoAppFault {
+  key: string;
+  version: number;
+  path: string;
+  address: string;
+  line: number;
+  column: number;
+  message: string;
+  missing_import: string;
+}
+
+export interface SidecarGoAppFaultGroup {
+  path: string;
+  count: number;
+}
+
+export interface SidecarGoAppFaults {
+  count: number;
+  size: string;
+  groups: SidecarGoAppFaultGroup[] | null;
+  can_search: boolean;
+  search: string;
+  path: string;
+  filtered: boolean;
+  found: number;
+  list: SidecarListWindow | null;
+  rows: SidecarGoAppFault[] | null;
+}
+
+export interface SidecarGoAppQuestion {
+  key: string;
+  digest: string;
+  kind_id: string;
+  device_name: string;
+  area: SidecarGoAppArea | null;
+  thing: string;
+  access_ids: string[] | null;
+  can_answer: boolean;
+  approval_id: string;
+  host: string;
+  audience_ids: string[] | null;
+  audience_id: string;
+  durations_millis: number[] | null;
+  duration_millis: number;
+  strangers: boolean;
+  ends_with_app: boolean;
+  can_run_on: boolean;
+}
+
+export interface SidecarGoAppChange {
+  path: string;
+  kind_id: string;
+  added_count: number;
+  removed_count: number;
+  lines: SidecarDiffLine[] | null;
+}
+
+export interface SidecarGoAppReview {
+  digest: string;
+  areas: SidecarGoAppArea[] | null;
+  needs_budget: boolean;
+  agent_name: string;
+  rebuilt: boolean;
+  changes: SidecarGoAppChange[] | null;
+  permissions: SidecarGoAppPermission[] | null;
+}
+
+export interface SidecarGoAppPlace {
+  device_id: string;
+  device_name: string;
+  place_id: string;
+  online: boolean;
+  running: boolean;
+  can_pick: boolean;
+  picked: boolean;
+}
+
+export interface SidecarGoAppPlaces {
+  read: SidecarReadState | null;
+  digest: string;
+  places: SidecarGoAppPlace[] | null;
+  hosts: string[] | null;
+  review: SidecarGoAppReview | null;
+  can_run_on: boolean;
+  runs_here: boolean;
+  data_here: boolean;
+  can_move_data: boolean;
+}
+
+export interface SidecarGoAppSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  key: string;
+  name: string;
+  folder: string;
+  agent_name: string;
+  state_id: string;
+  since_millis: number;
+  runs: SidecarGoAppRun[] | null;
+  addresses: SidecarGoAppAddress[] | null;
+  goes_on_without: boolean;
+  other_names: string[] | null;
+  data_here: boolean;
+  log_device_id: string;
+  log_device_name: string;
+  publish_refused: boolean;
+  publisher_names: string[] | null;
+  primary_id: string;
+  build_primary_id: string;
+  can_build: boolean;
+  can_cancel_build: boolean;
+  can_run: boolean;
+  can_stop: boolean;
+  can_run_on: boolean;
+  runs_here: boolean;
+  build: SidecarGoAppBuild | null;
+  file: SidecarGoAppFile | null;
+  sources: SidecarGoAppSource[] | null;
+  source_count: number;
+  no_source: boolean;
+  faults: SidecarGoAppFaults | null;
+  questions: SidecarGoAppQuestion[] | null;
+  review: SidecarGoAppReview | null;
+  places: SidecarGoAppPlaces | null;
+  permissions: SidecarGoAppPermission[] | null;
+  withdraw_stops: boolean;
+  spends: boolean;
+  day_budget_nano_usd: number;
+  day_budget_usd: string;
+  spent_today_nano_usd: number;
+  acts: SidecarGoAppAct[] | null;
+  has_more_acts: boolean;
+  making_id: string;
+  making_key: string;
+  stopping: boolean;
+  starting_device_id: string;
+  failed_id: string;
+  error_id: string;
+  error_text: string;
+}
+
+export interface SidecarGoCompilerSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  kept_byte_count: number;
+  can_remove: boolean;
+  removing: boolean;
+  error_id: string;
+  error_text: string;
+}
+
+export interface SidecarReviewAsk {
+  key: string;
+  kind: string;
+  agents: string[] | null;
+  disclosure: SidecarDisclosureText | null;
+  unread: boolean;
+  accepted: boolean;
+}
+
+export interface SidecarReview {
+  version: number;
+  stage: string;
+  problem: string;
+  problem_device_name: string;
+  reviewing: boolean;
+  acting: boolean;
+  can_review: boolean;
+  can_act: boolean;
+  expires_at_millis: number;
+  asks: SidecarReviewAsk[] | null;
+  texts_unread: boolean;
+}
+
+export interface SidecarReviewerChoice {
+  on: boolean;
+  model: string;
+}
+
+export interface SidecarReviewerTerms {
+  choice: SidecarReviewerChoice | null;
+  summary: string;
+  check_nano_usd: number;
+  label: string;
+  tier_id: string;
+}
+
+export interface SidecarReviewerSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  choice: SidecarReviewerChoice | null;
+  terms: SidecarReviewerTerms | null;
+  review: SidecarReview | null;
+  accepted_model: string;
+  accepted_quote: string;
+}
+
+export interface SidecarSkillFact {
+  name: string;
+  text: string;
+}
+
+export interface SidecarSkillLicence {
+  folder: string;
+  licence: string;
+  attribution: string;
+  notice: string;
+  before: string;
+}
+
+export interface SidecarSkill {
+  key: string;
+  name: string;
+  category: string;
+  summary: string;
+  detail: string;
+  repository: string;
+  commit: string;
+  date: string;
+  harness: string;
+  commands: SidecarSkillFact[] | null;
+  sites: string[] | null;
+  setup_hosts: string[] | null;
+  licences: SidecarSkillLicence[] | null;
+  price_per_hour_nano_usd: number;
+  is_imported: boolean;
+  has_update: boolean;
+}
+
+export interface SidecarSkillValues {
+  name: string;
+  source: string;
+  ref: string;
+  commit: string;
+  harness: string;
+  model: string;
+  size: string;
+  setup_hosts: string[] | null;
+  egress: string;
+  runtime_hosts: string[] | null;
+  env: SidecarSkillFact[] | null;
+  repository: string;
+  on_count: number;
+  off_count: number;
+  idle_stop_minutes: number;
+  setup_minutes: number;
+  budget_month_nano_usd: number;
+  licences: SidecarSkillLicence[] | null;
+  is_featured: boolean;
+}
+
+export interface SidecarSkillOffer {
+  provider: string;
+  label: string;
+  price_per_hour_nano_usd: number;
+  model: string;
+  input_nano_usd_per_million: number;
+  output_nano_usd_per_million: number;
+  cached_input_nano_usd_per_million: number;
+}
+
+export interface SidecarSkillItem {
+  key: string;
+  kind: string;
+  name: string;
+  folder: string;
+  enabled: boolean;
+  blocked: boolean;
+  reason: string;
+  swap_key: string;
+}
+
+export interface SidecarSkillItemGroup {
+  kind: string;
+  items: SidecarSkillItem[] | null;
+  enabled_count: number;
+}
+
+export interface SidecarSkillPreview {
+  values: SidecarSkillValues | null;
+  offer: SidecarSkillOffer | null;
+  groups: SidecarSkillItemGroup[] | null;
+  item_count: number;
+  size: string;
+  setup_sites: SidecarSkillFact[] | null;
+  notices: string[] | null;
+  reach: SidecarDisclosureText | null;
+}
+
+export interface SidecarSkillWarning {
+  code: string;
+  reason: string;
+  advice: string;
+  date: string;
+  commit: string;
+}
+
+export interface SidecarSkillPull {
+  repository: string;
+  target: string;
+  branch: string;
+  base: string;
+  head: string;
+  title: string;
+  body: string;
+  commits: SidecarSkillFact[] | null;
+  files: string[] | null;
+}
+
+export interface SidecarSkillBranch {
+  key: string;
+  branch: string;
+  pull: SidecarSkillPull | null;
+}
+
+export interface SidecarSkillUsage {
+  host: string;
+  byte_count: number;
+  denied: boolean;
+}
+
+export interface SidecarSkillImport {
+  key: string;
+  name: string;
+  phase: string;
+  values: SidecarSkillValues | null;
+  spent_nano_usd: number;
+  limit_nano_usd: number;
+  period: string;
+  price_per_hour_nano_usd: number;
+  commands: SidecarSkillFact[] | null;
+  branches: SidecarSkillBranch[] | null;
+  usage: SidecarSkillUsage[] | null;
+  setup_step: string;
+  log: string;
+  warning: SidecarSkillWarning | null;
+  has_update: boolean;
+  can_talk: boolean;
+  can_stop: boolean;
+  can_retry: boolean;
+  can_raise: boolean;
+}
+
+export interface SidecarSkillField {
+  key: string;
+  text: string;
+  fits: boolean;
+}
+
+export interface SidecarSkillReceipt {
+  name: string;
+  phase: string;
+}
+
+export interface SidecarSkillGetSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  skill: SidecarSkill | null;
+  link: string;
+  can_link: boolean;
+  link_fits: boolean;
+  install_state: string;
+  copy_of: string;
+  preview: SidecarSkillPreview | null;
+  fields: SidecarSkillField[] | null;
+  changed: boolean;
+  review: SidecarReview | null;
+  receipt: SidecarSkillReceipt | null;
+}
+
+export interface SidecarSkillTerms {
+  act: string;
+  name: string;
+  commit: string;
+  pull: SidecarSkillPull | null;
+  period: string;
+  spent_nano_usd: number;
+  limit_nano_usd: number;
+  new_limit_nano_usd: number;
+  warning: SidecarSkillWarning | null;
+  update: SidecarSkillUpdate | null;
+}
+
+export interface SidecarSkillActResult {
+  act: string;
+  is_pending: boolean;
+}
+
+export interface SidecarSkillImportSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  import: SidecarSkillImport | null;
+  reach: SidecarDisclosureText | null;
+  is_removed: boolean;
+  act: string;
+  limit_text: string;
+  limit_fits: boolean;
+  terms: SidecarSkillTerms | null;
+  review: SidecarReview | null;
+  file: SidecarSkillFileText | null;
+  result: SidecarSkillActResult | null;
+  talking: boolean;
+  talk_failed: boolean;
+  talk_agent_id: string;
+  talk_harness_id: string;
+  talk_run_id: string;
+}
+
+export interface SidecarSkillChange {
+  key: string;
+  before: string;
+  after: string;
+}
+
+export interface SidecarSkillCommit {
+  commit: string;
+  date: string;
+  author: string;
+  message: string;
+}
+
+export interface SidecarSkillFile {
+  key: string;
+  is_new: boolean;
+  is_removed: boolean;
+}
+
+export interface SidecarSkillFileGroup {
+  area: string;
+  files: SidecarSkillFile[] | null;
+}
+
+export interface SidecarSkillUpdate {
+  after: SidecarSkillPreview | null;
+  changes: SidecarSkillChange[] | null;
+  items_on: string[] | null;
+  items_off: string[] | null;
+  licences: SidecarSkillLicence[] | null;
+  commits: SidecarSkillCommit[] | null;
+  files: SidecarSkillFileGroup[] | null;
+  file_count: number;
+}
+
+export interface SidecarSkillFileText {
+  file: SidecarSkillFile | null;
+  loading: boolean;
+  failed: boolean;
+  binary: boolean;
+  lines: SidecarDiffLine[] | null;
+  added_count: number;
+  removed_count: number;
+}
+
+export interface SidecarSkillCategory {
+  name: string;
+  skills: SidecarSkill[] | null;
+}
+
+export interface SidecarSkillsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  search: string;
+  categories: SidecarSkillCategory[] | null;
+  skill_count: number;
+  match_count: number;
+  install_state: string;
+  imports_read: SidecarReadState | null;
+  imports: SidecarSkillImport[] | null;
+}
+
+export interface SidecarTemplate {
+  key: string;
+  name: string;
+  version: string;
+  summary: string;
+  languages: string[] | null;
+  installs: string[] | null;
+  when: SidecarProgramScheduleForm | null;
+  task: string;
+  can_draft: boolean;
+  can_teach: boolean;
+  sha256: string;
+}
+
+export interface SidecarTemplateFile {
+  key: string;
+  path: string;
+  action: string;
+}
+
+export interface SidecarTemplateCheck {
+  tool: string;
+  version: string;
+  language: string;
+  licence: string;
+  command: string;
+  holds: boolean;
+  seconds: number;
+  sha256: string;
+}
+
+export interface SidecarTemplatePlan {
+  template: SidecarTemplate | null;
+  repository: string;
+  repository_name: string;
+  base: string;
+  previous: string;
+  blocked: string;
+  languages: string[] | null;
+  unsupported: string[] | null;
+  missing_pins: string[] | null;
+  checks: SidecarTemplateCheck[] | null;
+  files: SidecarTemplateFile[] | null;
+  changes: SidecarTemplateFile[] | null;
+  baseline: string;
+  instructions: string;
+  hidden_count: number;
+  prefix: string;
+  when: SidecarProgramScheduleForm | null;
+  runner_name: string;
+  create_nano_usd: number;
+  model: string;
+  hosted: boolean;
+  actions: boolean;
+  agents: SidecarProgramReviewAgent[] | null;
+  draft_model: string;
+  draft_label: string;
+  draft_nano_usd: number;
+  teach: SidecarTemplateTeachPlan | null;
+  run_budget_nano_usd: number;
+  month_budget_nano_usd: number;
+  sha256: string;
+}
+
+export interface SidecarTemplateReceipt {
+  program_id: string;
+  branch: string;
+  draft: boolean;
+  parked: boolean;
+  finding_count: number;
+  waits: boolean;
+}
+
+export interface SidecarTemplateRepositoryProblem {
+  id: string;
+  way_id: string;
+  name: string;
+  other: string;
+  repository_key: string;
+}
+
+export interface SidecarTemplateFinding {
+  key: string;
+  rule: string;
+  place: string;
+  message: string;
+  fix: string;
+  not_useful: boolean;
+  can_mark: boolean;
+}
+
+export interface SidecarTemplateCheckRow {
+  key: string;
+  tool: string;
+  language: string;
+  state: string;
+  has_counts: boolean;
+  fixed_count: number;
+  left_count: number;
+  nano_usd_per_fix: number;
+  millis_per_fix: number;
+  reported_count: number;
+  acted_on_count: number;
+  not_useful_count: number;
+  holds: boolean;
+  can_resume: boolean;
+  findings: SidecarTemplateFinding[] | null;
+}
+
+export interface SidecarTemplateSlowTest {
+  test: string;
+  millis: number;
+}
+
+export interface SidecarTemplateFastTests {
+  p90_millis: number;
+  budget_millis: number;
+  within_budget: boolean;
+  slowest: SidecarTemplateSlowTest[] | null;
+}
+
+export interface SidecarTemplatePull {
+  name: string;
+  ci: string;
+}
+
+export interface SidecarTemplateChecks {
+  rows: SidecarTemplateCheckRow[] | null;
+  fast: SidecarTemplateFastTests | null;
+  open: SidecarTemplatePull | null;
+  changes: SidecarTemplatePull | null;
+}
+
+export interface SidecarTemplateEffect {
+  verdict: string;
+  gain: number;
+  low: number;
+  high: number;
+  gain_points: number;
+  up_to_points: number;
+  wording_spread: number;
+  margin: number;
+  minimum_points: number;
+  clearer_description: boolean;
+}
+
+export interface SidecarTemplateScore {
+  text: string;
+  pass: number;
+  pass_all: number;
+  has_per_pass: boolean;
+  nano_usd_per_pass: number;
+  minutes_per_pass: number;
+  openings: SidecarTemplateOpenings | null;
+}
+
+export interface SidecarTemplateDraft {
+  kind_id: string;
+  for_agents: boolean;
+  model: string;
+  effect: SidecarTemplateEffect | null;
+  before: SidecarTemplateScore | null;
+  after: SidecarTemplateScore | null;
+  lines: SidecarDiffLine[] | null;
+  drafted_from: string[] | null;
+  measured_on: string[] | null;
+  pull: SidecarTemplatePull | null;
+}
+
+export interface SidecarTemplateReport {
+  path: string;
+  sha256: string;
+  skill: string;
+  always_read: boolean;
+  library: string;
+  teach_state_id: string;
+  drafted_from: string[] | null;
+  skill_lines: SidecarDiffLine[] | null;
+  addition: SidecarTemplatePull | null;
+  effect: SidecarTemplateEffect | null;
+  scores: SidecarTemplateScore[] | null;
+  model: string;
+  cli: string;
+  tasks: string[] | null;
+  run_count: number;
+  total_run_count: number;
+  removal: SidecarTemplatePull | null;
+  drafts: SidecarTemplateDraft[] | null;
+  dropped_draft_count: number;
+}
+
+export interface SidecarTemplateResultsSnapshot {
+  version: number;
+  program_id: string;
+  read: SidecarReadState | null;
+  checks_version: number;
+  checks: SidecarTemplateChecks | null;
+  report: SidecarTemplateReport | null;
+  sending_key: string;
+  problem: string;
+}
+
+export interface SidecarTemplateForm {
+  template: SidecarTemplate | null;
+  change: string;
+  program_id: string;
+  program_name: string;
+  repository: string;
+  repository_name: string;
+  repositories: SidecarStorageRepository[] | null;
+  repositories_read: SidecarReadState | null;
+  repository_problem: SidecarTemplateRepositoryProblem | null;
+  when: SidecarProgramScheduleForm | null;
+  draft_model: string;
+  teach: boolean;
+  library: string;
+  needs_draft_model: boolean;
+  whole: boolean;
+  when_problem: string;
+}
+
+export interface SidecarTemplateFileText {
+  file: SidecarTemplateFile | null;
+  loading: boolean;
+  lines: SidecarDiffLine[] | null;
+  added_count: number;
+  removed_count: number;
+}
+
+export interface SidecarTemplatesSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  templates: SidecarTemplate[] | null;
+  install_state: string;
+  form: SidecarTemplateForm | null;
+  review: SidecarReview | null;
+  plan: SidecarTemplatePlan | null;
+  file: SidecarTemplateFileText | null;
+  receipt: SidecarTemplateReceipt | null;
+}
+
+export interface SidecarTemplateOpenings {
+  opened_count: number;
+  known_count: number;
+  not_known_count: number;
+  rare: boolean;
+  has_gain: boolean;
+  gain_points: number;
+}
+
+export interface SidecarTemplateTeachPlan {
+  library: string;
+  skill_paths: string[] | null;
+  mined_count: number;
+  own_count: number;
+  drafted_from_count: number;
+  measured_on_count: number;
+  needed_count: number;
+  run_count: number;
+  cost_nano_usd: number;
+  asks_over_nano_usd: number;
+  own_tasks_path: string;
+}
+
+export interface SidecarWorkSegment {
+  state: string;
+  fraction: number;
+}
+
+export interface SidecarWorkWait {
+  key: string;
+  cause: string;
+  on: string;
+  started_at_millis: number;
+}
+
+export interface SidecarWorkStatus {
+  state: string;
+  goal: string;
+  kind: string;
+  finished: number;
+  total: number;
+  failed: number;
+  unit: string;
+  added: number;
+  has_open: boolean;
+  open: number;
+  has_done_24h: boolean;
+  done_24h: number;
+  has_agents_running: boolean;
+  agents_running: number;
+  time_left_seconds: number;
+  bar: string;
+  fraction: number;
+  failed_fraction: number;
+  segments: SidecarWorkSegment[] | null;
+  outcome: string;
+  activity: string;
+  activity_text: string;
+  last_active_at_millis: number;
+  running_count: number;
+  waits: SidecarWorkWait[] | null;
+  needs_you: number;
+  devices_offline: number;
+  extra_runs: number;
+}
+
+export interface SidecarComputePlansSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  sheet: string;
+  action: string;
+  can_dismiss: boolean;
+  raise_cap: boolean;
+  network_plan: string;
+  current_plan: string;
+  may_buy: boolean;
+  sales_open: boolean;
+  paid_market: string;
+  paid_device_name: string;
+  paid_end_millis: number;
+  paid_ending: boolean;
+  pro_renewals: SidecarComputeProRenewal[] | null;
+  manage_state: string;
+  takes_over: SidecarComputeOtherPlan | null;
+  other_plan: SidecarComputeOtherPlan | null;
+  plans: SidecarComputePlanRow[] | null;
+  choices: SidecarComputePlanRow[] | null;
+  chosen_plan: string;
+  change_nano_usd: number;
+  enclave_month_nano_usd: number;
+  storage_gb_month_nano_usd: number;
+  search_nano_usd: number;
+  button: SidecarComputeButton | null;
+  purchase: SidecarComputePurchase | null;
+  payment_only: boolean;
+  page_left: boolean;
+  credits: number;
+  credits_min: number;
+  credits_max: number;
+  credits_step: number;
+  credits_lowered: boolean;
+  credits_method: string;
+  methods: string[] | null;
+  invoice: SidecarComputeInvoice | null;
+  request_state: string;
+  request_error_id: string;
+  request_name: string;
+  requests: SidecarComputeRequestRow[] | null;
+  launch: SidecarComputeLaunch | null;
+  enclaves: SidecarComputeEnclaveRow[] | null;
+  shapes: string[] | null;
+  sellers: SidecarComputeSellerRow[] | null;
+  storage_byte_count: number;
+  storage_retention_nano_usd: number;
+  storage_month_nano_usd: number;
+  paygo: SidecarComputePaygo | null;
+  change: SidecarComputeChange | null;
+  suggestion: string;
+  handoffs: SidecarComputeHandoff[] | null;
+}
+
+export interface SidecarComputeChange {
+  shows: boolean;
+  open: boolean;
+  state: string;
+  plan: SidecarComputeChangePlan | null;
+  end_millis: number;
+  next: SidecarComputeChangePlan | null;
+  next_millis: number;
+  where_id: string;
+  manage_market: string;
+  account_sign_in_first: boolean;
+  rows: SidecarComputeChangeRow[] | null;
+  ask: SidecarComputeChangeAsk | null;
+}
+
+export interface SidecarComputeChangeAsk {
+  kind: string;
+  revision: string;
+  line_id: string;
+  from: SidecarComputeChangePlan | null;
+  to: SidecarComputeChangePlan | null;
+  leaves: SidecarComputeChangePlan | null;
+  start_millis: number;
+  state: string;
+  error_id: string;
+}
+
+export interface SidecarComputeChangePlan {
+  plan: string;
+  name: string;
+  month_nano_usd: number;
+  store_price: string;
+  compute_credits: number;
+}
+
+export interface SidecarComputeChangeRow {
+  plan: SidecarComputeChangePlan | null;
+  current: boolean;
+  next: boolean;
+  can_now: boolean;
+  now_nano_usd: number;
+  at_renewal_id: string;
+  reason_id: string;
+}
+
+export interface SidecarComputePlanRow {
+  plan: string;
+  name: string;
+  compute: boolean;
+  price_state: string;
+  month_nano_usd: number;
+  compute_credits: number;
+  storage_byte_count: number;
+  current: boolean;
+  chosen: boolean;
+  reason: string;
+  product_id: string;
+  store_price: string;
+}
+
+export interface SidecarComputeProRenewal {
+  market: string;
+  renew_millis: number;
+}
+
+export interface SidecarComputeOtherPlan {
+  plan: string;
+  name: string;
+  market: string;
+  renewal: string;
+  end_millis: number;
+}
+
+export interface SidecarComputeButton {
+  act: string;
+  state: string;
+  reason: string;
+  offer_id: string;
+  nano_usd: number;
+  store_price: string;
+  charges_now: boolean;
+  sign_in_first: boolean;
+  account_sign_in_first: boolean;
+}
+
+export interface SidecarComputePurchase {
+  purchase_id: number;
+  state: string;
+  money_moved: string;
+  error_id: string;
+  plan: string;
+  credits: number;
+  method: string;
+  url: string;
+  limit_credits: number;
+  limit_millis: number;
+  check_error_id: string;
+  again_millis: number;
+  can_pay_again: boolean;
+  choose_another: string;
+  has_balance: boolean;
+  balance_nano_usd: number;
+  page_open: boolean;
+}
+
+export interface SidecarComputeInvoice {
+  credits: number;
+  asset: string;
+  network: string;
+  network_warning: string;
+  amount: string;
+  address: string;
+  memo: string;
+  wallet_uri: string;
+  qr_text: string;
+  expires_millis: number;
+  expired: boolean;
+}
+
+export interface SidecarComputeRequestRow {
+  key: string;
+  member_name: string;
+  action: string;
+  plan: string;
+  requested_millis: number;
+}
+
+export interface SidecarComputeLaunch {
+  read: SidecarReadState | null;
+  role: string;
+  state: string;
+  error_id: string;
+  device_limit: number;
+  name: string;
+  shape: string;
+  restart_id: string;
+  provider: string;
+  provider_name: string;
+  reserve: boolean;
+  reserve_nano_usd: number;
+  shape_more_nano_usd: number;
+  offer_count: number;
+  layout: string;
+  search: string;
+  seller_count: number;
+  sellers_reason: string;
+  clouds_wait: boolean;
+  terms: SidecarComputeLaunchTerms | null;
+  needs_tiers: boolean;
+}
+
+export interface SidecarComputeLaunchTerms {
+  name: string;
+  role: string;
+  shape: string;
+  provider: string;
+  provider_name: string;
+  label: string;
+  region_claim: string;
+  egress: string;
+  hour_nano_usd: number;
+  reserve: boolean;
+  reserve_nano_usd: number;
+  restart: boolean;
+  mail_readers: string;
+  tier_id: string;
+}
+
+export interface SidecarComputeEnclaveRow {
+  enclave_id: string;
+  name: string;
+  running: boolean;
+  tier_id: string;
+  tier_off: boolean;
+  reserved_until_millis: number;
+  reserve_left_nano_usd: number;
+  chosen: boolean;
+}
+
+export interface SidecarComputeSellerRow {
+  key: string;
+  provider: string;
+  provider_name: string;
+  label: string;
+  tier_id: string;
+  tier_off: boolean;
+  region_claim: string;
+  hour_nano_usd: number;
+  reserve_nano_usd: number;
+  more_nano_usd: number;
+  chosen: boolean;
+  cloud: string;
+  cloud_holder: string;
+  cloud_line: string;
+}
+
+export interface SidecarComputeHandoff {
+  handoff_id: number;
+  kind: string;
+  product_id: string;
+  account_id: string;
+  replace_product_id: string;
+  replace_mode: string;
+  url: string;
+  proof_id: string;
+}
+
+export interface SidecarComputePaygo {
+  shows_off: boolean;
+  shows_terms: boolean;
+  open: boolean;
+  read: SidecarReadState | null;
+  state: string;
+  block_nano_usd: number;
+  added_nano_usd: number;
+  threshold_nano_usd: number;
+  bill_at_nano_usd: number;
+  cap_nano_usd: number;
+  can_turn_on: boolean;
+  can_turn_off: boolean;
+  account_sign_in_first: boolean;
+  web_id: string;
+  reason_id: string;
+  setup_refused_id: string;
+  can_open_billing: boolean;
+  page_state: string;
+  page_error_id: string;
+  ask: SidecarComputePaygoAsk | null;
+}
+
+export interface SidecarComputePaygoAsk {
+  kind: string;
+  revision: string;
+  threshold_text: string;
+  bill_at_text: string;
+  cap_text: string;
+  threshold_nano_usd: number;
+  bill_at_nano_usd: number;
+  cap_nano_usd: number;
+  limit_id: string;
+  limit_reason_id: string;
+  limit_nano_usd: number;
+  state: string;
+  error_id: string;
+}
+
+export interface SidecarComputeChargeRow {
+  key: string;
+  version: number;
+  day: string;
+  start_millis: number;
+  service: string;
+  amount_nano_usd: number;
+  model_name: string;
+  agent_name: string;
+  member_name: string;
+  enclave_name: string;
+  provider_name: string;
+  search_count: number;
+  overrun_nano_usd: number;
+  budget: string;
+  asked_model: string;
+}
+
+export interface SidecarComputeViewSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  state: string;
+  balance_nano_usd: number;
+  available_nano_usd: number;
+  held_nano_usd: number;
+  promo_nano_usd: number;
+  credit_expire_millis: number;
+  update_millis: number;
+  at_risk_enclave_count: number;
+  indexer_days_left: number;
+  storage_delete_millis: number;
+  storage_days_left: number;
+  storage_add_credit: boolean;
+  reserves: SidecarComputeReserveRow[] | null;
+  storage_kept_nano_usd: number;
+  storage_target_nano_usd: number;
+  storage_byte_count: number;
+  storage_funded: boolean;
+  storage_paused: boolean;
+  plan_read: SidecarReadState | null;
+  plan: string;
+  plan_name: string;
+  plan_credits: number;
+  plan_market: string;
+  plan_renew_millis: number;
+  plan_ending: boolean;
+  paygo_state: string;
+  paygo_block_nano_usd: number;
+  paygo_added_nano_usd: number;
+  paygo_cap_nano_usd: number;
+  pay_act: string;
+  window: string;
+  spend_read: SidecarReadState | null;
+  spend_day_count: number;
+  window_start_millis: number;
+  window_end_millis: number;
+  first_charge_day: string;
+  spend_nano_usd: number;
+  spend_refunded_nano_usd: number;
+  saved_nano_usd: number;
+  days: SidecarComputeSpendDay[] | null;
+  services: SidecarComputeServiceRow[] | null;
+  models: SidecarComputeSpendRow[] | null;
+  agent_read: SidecarReadState | null;
+  agents: SidecarComputeSpendRow[] | null;
+  agents_recent_only: boolean;
+  activity_read: SidecarReadState | null;
+  charge_list: SidecarListWindow | null;
+  charge_rows: SidecarComputeChargeRow[] | null;
+  credit_read: SidecarReadState | null;
+  credit_list: SidecarListWindow | null;
+  credit_rows: SidecarComputeCreditRow[] | null;
+  refund: SidecarComputeRefund | null;
+  terms_read: SidecarReadState | null;
+  terms_version: string;
+  terms_text: string;
+  terms_may_accept: boolean;
+  terms_accepted_version: number;
+  terms_accepted_millis: number;
+  search_accepted: boolean;
+  search_current: boolean;
+  accept_state: string;
+  accept_error_id: string;
+  redeem_state: string;
+  redeem_error_id: string;
+  redeemed_nano_usd: number;
+  redeemed_expire_millis: number;
+}
+
+export interface SidecarComputeReserveRow {
+  enclave_id: string;
+  revision: string;
+  name: string;
+  end_millis: number;
+  amount_nano_usd: number;
+  left_nano_usd: number;
+  renew: boolean;
+  can_change: boolean;
+  state: string;
+  error_id: string;
+  need_nano_usd: number;
+}
+
+export interface SidecarComputeSpendDay {
+  day: string;
+  amount_nano_usd: number;
+}
+
+export interface SidecarComputeServiceRow {
+  service: string;
+  amount_nano_usd: number;
+  refunded_nano_usd: number;
+  model_count: number;
+  search_count: number;
+}
+
+export interface SidecarComputeSpendRow {
+  key: string;
+  name: string;
+  amount_nano_usd: number;
+  refunded_nano_usd: number;
+  cached_basis_points: number;
+  cache_write_tokens: number;
+}
+
+export interface SidecarComputeCreditRow {
+  key: string;
+  version: number;
+  day: string;
+  added_millis: number;
+  kind: string;
+  state: string;
+  amount_nano_usd: number;
+  left_nano_usd: number;
+  expire_millis: number;
+  ended_millis: number;
+  expired_nano_usd: number;
+  refunded_nano_usd: number;
+  refund_by: string;
+  refundable_nano_usd: number;
+  refund_until_millis: number;
+  extended_days: number;
+}
+
+export interface SidecarComputeRefund {
+  open: boolean;
+  key: string;
+  revision: string;
+  amount_nano_usd: number;
+  stays_nano_usd: number;
+  until_millis: number;
+  after_nano_usd: number;
+  after_known: boolean;
+  state: string;
+  error_id: string;
+}
+
+export interface SidecarComputeBarSnapshot {
+  version: number;
+  shown: boolean;
+  read: SidecarReadState | null;
+  state: string;
+  period: string;
+  period_start_day: string;
+  used_nano_usd: number;
+  set_aside_nano_usd: number;
+  available_nano_usd: number;
+  total_nano_usd: number;
+  storage_shown: boolean;
+  storage_used_byte_count: number;
+  storage_included_byte_count: number;
+  storage_used_points: number;
+  storage_left_points: number;
+  used_points: number;
+  set_aside_points: number;
+  available_points: number;
+  update_millis: number;
+}
+
+export interface SidecarModelPickerSnapshot {
+  version: number;
+  use: string;
+  task: string;
+  show_all: boolean;
+  query: string;
+  read: SidecarReadState | null;
+  baseline: string;
+  pick_key: string;
+  pick_name: string;
+  own_name: string;
+  local_none_id: string;
+  no_model: SidecarNoModel | null;
+  recommended: SidecarModelRow[] | null;
+  list: SidecarListWindow | null;
+  rows: SidecarModelRow[] | null;
+  hidden_count: number;
+  tiers_off_count: number;
+  search: SidecarModelSearchRow[] | null;
+  sources: SidecarModelTagSource[] | null;
+  can_connect_plan: boolean;
+  settings_read: SidecarReadState | null;
+  team_tee_only: boolean;
+  settings_unreadable: boolean;
+  confirm: SidecarModelReview | null;
+  combination: SidecarModelCombination | null;
+  saved: boolean;
+  chosen: string;
+  error_act: string;
+  error_id: string;
+}
+
+export interface SidecarModelTag {
+  state: string;
+  text: string;
+  detail: string;
+  measured: string;
+}
+
+export interface SidecarModelLocal {
+  state: string;
+  byte_count: number;
+  done_byte_count: number;
+  percent: number;
+  error_id: string;
+  min_memory_byte_count: number;
+  tokens_per_second: number;
+  rate_device: string;
+}
+
+export interface SidecarModelSession {
+  offer_id: string;
+  state: string;
+  model: string;
+  harness: string;
+  device: string;
+  project: string;
+  effort: string;
+  permission: string;
+  path: string;
+}
+
+export interface SidecarModelSellers {
+  count: number;
+  from_provider_name: string;
+  from_input_nano_usd_per_million: number;
+  from_output_nano_usd_per_million: number;
+  to_input_nano_usd_per_million: number;
+  to_output_nano_usd_per_million: number;
+}
+
+export interface SidecarModelRow {
+  key: string;
+  version: number;
+  revision: string;
+  group: string;
+  name: string;
+  full_names: string[] | null;
+  worker: string;
+  mentor: string;
+  role: string;
+  provider: string;
+  provider_name: string;
+  label: string;
+  tier_id: string;
+  holder: string;
+  price: string;
+  privacy: string;
+  input_nano_usd_per_million: number;
+  output_nano_usd_per_million: number;
+  local: boolean;
+  free: boolean;
+  own: boolean;
+  own_key: boolean;
+  label_signed: boolean;
+  why_id: string;
+  why: string;
+  rank: number;
+  picked: boolean;
+  efforts: string[] | null;
+  disclosures: string[] | null;
+  tag: SidecarModelTag | null;
+  tag_open: boolean;
+  can_pick: boolean;
+  reason: string;
+  fix: string;
+  on_device: SidecarModelLocal | null;
+  session: SidecarModelSession | null;
+  seller_eligible: boolean;
+  any_seller: boolean;
+  sellers: SidecarModelSellers | null;
+}
+
+export interface SidecarModelSearchEngineRow {
+  id: string;
+  name: string;
+  usd_per_search: string;
+  tier_id: string;
+  state_id: string;
+}
+
+export interface SidecarModelMember {
+  name: string;
+  full_name: string;
+  provider: string;
+  provider_name: string;
+  label: string;
+  label_signed: boolean;
+  tier_id: string;
+  disclosure: string;
+  harness: string;
+  harness_measured: boolean;
+  harness_measured_on: string;
+}
+
+export interface SidecarModelReview {
+  key: string;
+  revision: string;
+  changed: boolean;
+  name: string;
+  price: string;
+  privacy: string;
+  tier_id: string;
+  members: SidecarModelMember[] | null;
+}
+
+export interface SidecarModelFigures {
+  success: number;
+  nano_usd_per_task: number;
+  minutes_per_task: number;
+}
+
+export interface SidecarModelCell {
+  task: string;
+  state: string;
+  absent: boolean;
+  tag: SidecarModelTag | null;
+  own_name: string;
+  own_tag: SidecarModelTag | null;
+}
+
+export interface SidecarModelAlternate {
+  key: string;
+  name: string;
+  full_names: string[] | null;
+  provider_name: string;
+  tier_id: string;
+  price: string;
+  disclosure: string;
+  on: boolean;
+}
+
+export interface SidecarModelCombination {
+  row: SidecarModelRow | null;
+  members: SidecarModelMember[] | null;
+  cells: SidecarModelCell[] | null;
+  figures: SidecarModelFigures | null;
+  reference: SidecarModelFigures | null;
+  source: string;
+  price_date: string;
+  alternates: SidecarModelAlternate[] | null;
+}
+
+export interface SidecarModelTagSource {
+  source: string;
+  price_date: string;
+  opens: boolean;
+}
+
+export interface SidecarModelSearchRow {
+  key: string;
+  provider: string;
+  provider_name: string;
+  label: string;
+  tier_id: string;
+  usd_per_search: string;
+  disclosure: string;
+}
+
+export interface SidecarModelTiersSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  tiers: SidecarModelTierRow[] | null;
+  tiers_off_count: number;
+  title: string;
+  note: string;
+  locale: string;
+  text_version: number;
+  accepted: boolean;
+  can_accept: boolean;
+  accepting: boolean;
+  changed: boolean;
+  company: SidecarModelTierCompanyPage | null;
+  error_act: string;
+  error_id: string;
+}
+
+export interface SidecarModelTierRow {
+  key: string;
+  version: number;
+  tier_id: string;
+  text: string;
+  on: boolean;
+  can_change: boolean;
+  changing: boolean;
+  lock_id: string;
+  lock_by_name: string;
+  lock_millis: number;
+  companies: SidecarModelTierCompanyRow[] | null;
+}
+
+export interface SidecarModelTierCompanyRow {
+  key: string;
+  name: string;
+  kind_id: string;
+  is_new: boolean;
+  off_id: string;
+  can_open: boolean;
+}
+
+export interface SidecarModelTierCompanyPage {
+  key: string;
+  name: string;
+  kind_id: string;
+  tier_id: string;
+  read: SidecarReadState | null;
+  text: SidecarDisclosureText | null;
+}
+
+export interface SidecarModelSettingsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  models_read: SidecarReadState | null;
+  can_change: boolean;
+  unreadable: boolean;
+  unreadable_reason: string;
+  picks: SidecarModelPickRow[] | null;
+  default_model: SidecarModelDefault | null;
+  tiers_off_count: number;
+  team_tee_only: boolean;
+  can_set_cache: boolean;
+  cache_longer: string;
+  cache_line: string;
+  cache_rows: SidecarModelCacheRow[] | null;
+  search_engine: string;
+  search_engines: SidecarModelSearchEngineRow[] | null;
+  allows_every: boolean;
+  allowed_count: number;
+  model_count: number;
+  allow: SidecarModelAllowPage | null;
+  residency: SidecarModelResidency | null;
+  residency_saved: SidecarModelResidency | null;
+  residency_changed: boolean;
+  can_save_residency: boolean;
+  places: string[] | null;
+  team_residency: SidecarModelResidency | null;
+  unnamed_holders: string[] | null;
+  no_tee_providers: string[] | null;
+  exits: SidecarModelExit[] | null;
+  exits_page: SidecarModelExitsPage | null;
+  reset: SidecarModelResetReview | null;
+  error_act: string;
+  error_id: string;
+}
+
+export interface SidecarModelTuningSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  device_key: string;
+  device_name: string;
+  unreachable: boolean;
+  name: string;
+  full_name: string;
+  state: string;
+  why_not_id: string;
+  why_not: string;
+  pays: string;
+  plan_name: string;
+  in_use: SidecarTuningInUse | null;
+  tuning_id: string;
+  progress: SidecarTuningProgress | null;
+  pause_id: string;
+  until_millis: number;
+  can_go_on: boolean;
+  needs_limit: boolean;
+  go_on_limit: number;
+  go_on_limit_text: string;
+  pauses_away: boolean;
+  updated: boolean;
+  result: SidecarTuningResult | null;
+  unfinished: SidecarTuningUnfinished | null;
+  can_open_start: boolean;
+  start: SidecarTuningStart | null;
+  can_forget: boolean;
+  busy_name: string;
+  send: SidecarTuningSend | null;
+  act: string;
+  first_act_id: string;
+  second_act_id: string;
+  failed_act: string;
+  failed_reason: string;
+  failed_detail: string;
+}
+
+export interface SidecarTuningInUse {
+  tuning_id: string;
+  measured_day: string;
+  settings: SidecarTuningSetting[] | null;
+  stale_id: string;
+}
+
+export interface SidecarTuningSetting {
+  name: string;
+  on: boolean;
+  effort: string;
+}
+
+export interface SidecarTuningProgress {
+  runs: number;
+  likely_runs: number;
+  likely_seconds: number;
+  charged: boolean;
+  used: number;
+  limit: number;
+  likely_nano_usd: number;
+  most_nano_usd: number;
+}
+
+export interface SidecarTuningStart {
+  read: SidecarReadState | null;
+  charged: boolean;
+  guess: boolean;
+  likely_runs: number;
+  most_runs: number;
+  likely_nano_usd: number;
+  most_nano_usd: number;
+  likely_seconds: number;
+  most_seconds: number;
+  limit: number;
+  limit_text: string;
+  can_start: boolean;
+}
+
+export interface SidecarTuningResult {
+  tuning_id: string;
+  verdict: string;
+  nothing_found: boolean;
+  careful_lost: boolean;
+  settings: SidecarTuningSetting[] | null;
+  runs: number;
+  solved: number;
+  by_before: number;
+  has_change: boolean;
+  cost_percent: number;
+  time_percent: number;
+  careful: SidecarTuningCareful | null;
+  careful_is_rough: boolean;
+  can_use: boolean;
+  can_send: boolean;
+  sent_day: string;
+}
+
+export interface SidecarTuningCareful {
+  runs: number;
+  solved: number;
+  by_before: number;
+}
+
+export interface SidecarTuningSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  runs_here: boolean;
+  devices: SidecarTuningDevice[] | null;
+  devices_denied_by: string;
+  device_key: string;
+  device_name: string;
+  unreachable: boolean;
+  query: string;
+  groups: SidecarTuningGroup[] | null;
+  list: SidecarListWindow | null;
+  rows: SidecarTuningRow[] | null;
+  no_match: boolean;
+}
+
+export interface SidecarTuningGroup {
+  key: string;
+  group_id: string;
+  plan_name: string;
+  count: number;
+}
+
+export interface SidecarTuningRow {
+  key: string;
+  version: number;
+  group_key: string;
+  group_id: string;
+  name: string;
+  full_name: string;
+  provider_name: string;
+  state: string;
+  pays: string;
+  plan_name: string;
+  pause_id: string;
+  until_millis: number;
+  runs: number;
+  likely_all: number;
+  why_not_id: string;
+  why_not: string;
+  in_use_day: string;
+  stale_id: string;
+}
+
+export interface SidecarTuningSend {
+  read: SidecarReadState | null;
+  tuning_id: string;
+  file_name: string;
+  file_text: string;
+  digest: string;
+  message: string;
+  text: string;
+  own_name: string;
+  with_name: boolean;
+  can_send: boolean;
+  asks_secret: boolean;
+  secret_class: string;
+  asks_notice: boolean;
+  refusal_id: string;
+  refusal_detail: string;
+  retry_at_millis: number;
+}
+
+export interface SidecarTuningDevice {
+  key: string;
+  name: string;
+  status: string;
+  denied_by: string;
+}
+
+export interface SidecarModelPickRow {
+  task: string;
+  uses: string;
+  key: string;
+  worker: string;
+  mentor: string;
+  role: string;
+  local: boolean;
+  tier_id: string;
+  unavailable: boolean;
+}
+
+export interface SidecarModelDefault {
+  uses: string;
+  key: string;
+  name: string;
+  local: boolean;
+  tier_id: string;
+  effort: string;
+  efforts: string[] | null;
+  unavailable: boolean;
+}
+
+export interface SidecarModelResidency {
+  rule: string;
+  places: string[] | null;
+}
+
+export interface SidecarModelExit {
+  provider: string;
+  provider_name: string;
+  plan: boolean;
+  own_key: boolean;
+  tee: boolean;
+  key: string;
+  kind: string;
+  target: string;
+  own: boolean;
+}
+
+export interface SidecarModelExitRow {
+  key: string;
+  kind: string;
+  target: string;
+  chosen: boolean;
+  away: boolean;
+  can_choose: boolean;
+  refused_by: string;
+  refusal: string;
+}
+
+export interface SidecarModelExitsPage {
+  read: SidecarReadState | null;
+  now: SidecarModelExit | null;
+  rows: SidecarModelExitRow[] | null;
+}
+
+export interface SidecarModelAllowRow {
+  key: string;
+  version: number;
+  name: string;
+  full_names: string[] | null;
+  provider: string;
+  provider_name: string;
+  label: string;
+  tier_id: string;
+  local: boolean;
+  allowed: boolean;
+  name_count: number;
+}
+
+export interface SidecarModelAllowPage {
+  query: string;
+  list: SidecarListWindow | null;
+  rows: SidecarModelAllowRow[] | null;
+  allowed_count: number;
+  name_count: number;
+  name_max_count: number;
+  can_save: boolean;
+  saving: boolean;
+}
+
+export interface SidecarModelResetRow {
+  task: string;
+  key: string;
+  name: string;
+  price: string;
+  privacy: string;
+  tier_id: string;
+  local: boolean;
+  free: boolean;
+  disclosures: string[] | null;
+}
+
+export interface SidecarModelResetReview {
+  read: SidecarReadState | null;
+  rows: SidecarModelResetRow[] | null;
+  revision: string;
+  changed: boolean;
+  saving: boolean;
+}
+
+export interface SidecarModelCacheRow {
+  name: string;
+  full_names: string[] | null;
+  cached_basis_points: number;
+}
+
+export interface SidecarModelProvidersSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  can_answer: boolean;
+  rows: SidecarModelProviderRow[] | null;
+  question_count: number;
+  stopped_count: number;
+  verified_hardware: string[] | null;
+  open: SidecarModelProviderRow | null;
+  overruns_read: SidecarReadState | null;
+  overruns: SidecarModelOverrunRow[] | null;
+  window: SidecarListWindow | null;
+  review: SidecarModelProviderReview | null;
+  error_provider: string;
+  error_id: string;
+  notices: SidecarModelProviderNotice[] | null;
+}
+
+export interface SidecarModelProviderRow {
+  key: string;
+  name: string;
+  tier_id: string;
+  state: string;
+  question: boolean;
+  can_keep: boolean;
+  can_stop: boolean;
+  can_resume: boolean;
+  sending: boolean;
+  stop_unknown: boolean;
+  answered_by: string;
+  answer_millis: number;
+  overrun_count: number;
+  overrun_nano_usd: number;
+  since_answer_count: number;
+  latest: SidecarModelOverrunRow | null;
+}
+
+export interface SidecarModelOverrunRow {
+  key: string;
+  version: number;
+  provider: string;
+  settle_millis: number;
+  amount_nano_usd: number;
+  overrun_nano_usd: number;
+  left_nano_usd: number;
+  budget: string;
+  agent_name: string;
+  model: string;
+  asked_model: string;
+}
+
+export interface SidecarModelProviderMove {
+  model: string;
+  destination: string;
+}
+
+export interface SidecarModelProviderReview {
+  revision: string;
+  provider: string;
+  name: string;
+  answer: string;
+  changed: boolean;
+  sending: boolean;
+  moves: SidecarModelProviderMove[] | null;
+  move_count: number;
+  stop_count: number;
+}
+
+export interface SidecarModelProviderNotice {
+  key: string;
+  provider: string;
+  name: string;
+  paused: boolean;
+  again: boolean;
+  can_stop: boolean;
+  can_answer: boolean;
+  overrun: SidecarModelOverrunRow | null;
+}
+
+export interface SidecarPersonalPlansSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  plans: SidecarPersonalPlanRow[] | null;
+  step: SidecarPersonalPlanStep | null;
+  error_act: string;
+  error_plan: string;
+  error_id: string;
+}
+
+export interface SidecarProviderKeysSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  keys: SidecarProviderKeyRow[] | null;
+  can_add_address: boolean;
+  address_max_count: number;
+  model_max_count: number;
+  page: SidecarProviderKeyPage | null;
+  step: SidecarProviderKeyStep | null;
+  error_act: string;
+  error_key: string;
+  error_id: string;
+  provider_text: string;
+  removed_name: string;
+  removed_key_page_url: string;
+}
+
+export interface SidecarProviderKeyRow {
+  key: string;
+  provider: string;
+  name: string;
+  tier_id: string;
+  address: string;
+  state: string;
+  notices: string[] | null;
+  asks_count: number;
+  revision: string;
+  no_limit: boolean;
+  limit_nano_usd: number;
+  spent_known: boolean;
+  spent_nano_usd: number;
+  spent_basis_points: number;
+  unsettled_nano_usd: number;
+  ends_millis: number;
+  model_count: number;
+  unpriced_count: number;
+  unconfirmed_no_limit: boolean;
+  unconfirmed_limit_nano_usd: number;
+  unconfirmed_model_count: number;
+  former_device_count: number;
+  key_page_url: string;
+  can_connect: boolean;
+  can_replace: boolean;
+  can_remove: boolean;
+  can_choose: boolean;
+  can_check: boolean;
+}
+
+export interface SidecarProviderKeyPage {
+  row: SidecarProviderKeyRow | null;
+  models: SidecarProviderKeyModelRow[] | null;
+  apps: SidecarProviderKeyAppRow[] | null;
+  usage_read: SidecarReadState | null;
+  usage: SidecarProviderKeyUsageRow[] | null;
+}
+
+export interface SidecarProviderKeyModelRow {
+  key: string;
+  title: string;
+  window_token_count: number;
+  window_assumed: boolean;
+  price_known: boolean;
+  input_nano_usd: number;
+  output_nano_usd: number;
+  price_is_persons: boolean;
+  input_text: string;
+  output_text: string;
+  chosen: boolean;
+  can_choose: boolean;
+}
+
+export interface SidecarProviderKeyAppRow {
+  key: string;
+  device_name: string;
+  here: boolean;
+  harness: string;
+  name: string;
+  allowed: boolean;
+  can_allow: boolean;
+}
+
+export interface SidecarProviderKeyUsageRow {
+  key: string;
+  name: string;
+  month_nano_usd: number;
+  month_input_tokens: number;
+  month_output_tokens: number;
+  all_time_nano_usd: number;
+  all_time_input_tokens: number;
+  all_time_output_tokens: number;
+  not_reported_call_count: number;
+}
+
+export interface SidecarProviderKeyStep {
+  revision: string;
+  kind: string;
+  act: string;
+  provider: string;
+  name: string;
+  address: string;
+  host: string;
+  changed: boolean;
+  text: string;
+  exposed_lines: string[] | null;
+  private_lines: string[] | null;
+  key_page_url: string;
+  needs_workspace: boolean;
+  key_again: boolean;
+  list_state: string;
+  models: SidecarProviderKeyModelRow[] | null;
+  model_count: number;
+  more_models: boolean;
+  chosen_count: number;
+  unpriced_count: number;
+  no_limit: boolean;
+  limit_nano_usd: number;
+  limit_text: string;
+  can_save: boolean;
+  unchecked: boolean;
+  open: boolean;
+  error_id: string;
+  other_name: string;
+  provider_text: string;
+}
+
+export interface SidecarPersonalPlanAppRow {
+  key: string;
+  harness: string;
+  name: string;
+  allowed: boolean;
+}
+
+export interface SidecarLimitText {
+  fact_key: string;
+  help_key: string;
+  offer_key: string;
+  offer_id: string;
+  used: number;
+  limit: number;
+  used_size: SidecarMailSize | null;
+  limit_size: SidecarMailSize | null;
+  until_millis: number;
+  until_is_day: boolean;
+}
+
+export interface SidecarPersonalPlanRow {
+  key: string;
+  name: string;
+  company: string;
+  tier_id: string;
+  state: string;
+  account: string;
+  known_account: string;
+  reset_millis: number;
+  retry_millis: number;
+  wait_at_limit: boolean;
+  background: boolean;
+  usage_url: string;
+  can_connect: boolean;
+  can_sign_in_again: boolean;
+  can_use_another: boolean;
+  can_disconnect: boolean;
+  can_try_again: boolean;
+  can_set_limit_wait: boolean;
+  can_set_background: boolean;
+  connect_error: string;
+  apps: SidecarPersonalPlanAppRow[] | null;
+  apps_warn: boolean;
+}
+
+export interface SidecarPersonalPlanStep {
+  revision: string;
+  kind: string;
+  act: string;
+  plan: string;
+  plan_name: string;
+  company: string;
+  changed: boolean;
+  text: string;
+  exposed_lines: string[] | null;
+  private_lines: string[] | null;
+  code: string;
+  address: string;
+  expire_millis: number;
+  account: string;
+  new_account: string;
+  sign_in_page_id: string;
+}
+
+export interface SidecarAgentSettingsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  can_change: boolean;
+  instructions_byte_count: number;
+  instructions_changed_millis: number;
+  hedge: string;
+  when_busy: string;
+  default_minutes: number;
+  proposal_cap_minutes: number;
+  notify_first_pass: boolean;
+  digest_read: SidecarReadState | null;
+  digest_on: boolean;
+  digest_day: number;
+  digest_hour: number;
+  digest_minute: number;
+  approvals_read: SidecarReadState | null;
+  approvals: SidecarAgentApprovalRow[] | null;
+  approval_count: number;
+  more_approvals: boolean;
+  folders_read: SidecarReadState | null;
+  folders: SidecarAgentFolderRow[] | null;
+  folder_count: number;
+  more_folders: boolean;
+  is_saving: boolean;
+  review: SidecarAgentSettingsReview | null;
+  undo_setting: string;
+  error_setting: string;
+  error_id: string;
+}
+
+export interface SidecarAgentApprovalRow {
+  key: string;
+  repository: string;
+  remote: string;
+  destination: string;
+  target: string;
+  practice: string;
+  standing: boolean;
+}
+
+export interface SidecarAgentFolderRow {
+  path: string;
+  state: string;
+  file_count: number;
+  repository_count: number;
+  warning: string;
+}
+
+export interface SidecarAgentSettingsReview {
+  revision: string;
+  kind: string;
+  approval: SidecarAgentApprovalRow | null;
+  path: string;
+}
+
+export interface SidecarShellSnapshot {
+  version: number;
+  open: boolean;
+  titled: boolean;
+  tabs: SidecarShellTab[] | null;
+  account_rows: SidecarShellRow[] | null;
+  settings_rows: SidecarShellRow[] | null;
+  areas: SidecarShellArea[] | null;
+  bar: SidecarShellBar | null;
+  sync: SidecarShellSync | null;
+  warning_id: string;
+  update_required: boolean;
+  device_limit: SidecarLimitText | null;
+  opens_storage_join: boolean;
+}
+
+export interface SidecarShellTab {
+  id: string;
+  screen_id: string;
+  has_badge: boolean;
+  badge_count: number;
+  badge_over: boolean;
+  working: boolean;
+  needs_you: boolean;
+}
+
+export interface SidecarShellRow {
+  id: string;
+  group_id: string;
+  enabled: boolean;
+  reason_id: string;
+}
+
+export interface SidecarShellArea {
+  id: string;
+  state_id: string;
+  reason_id: string;
+}
+
+export interface SidecarShellBar {
+  version: number;
+  kind_id: string;
+  repo_count: number;
+  byte_count: number;
+  moved_byte_count: number;
+  holder_name: string;
+  destination_name: string;
+  skipped_repo_names: string[] | null;
+  ends_at_millis: number;
+  days_left: number;
+  action_id: string;
+  screen_id: string;
+  lines: SidecarStorageLine[] | null;
+}
+
+export interface SidecarShellSync {
+  state_id: string;
+  holder_name: string;
+  queued_count: number;
+  full_holder_name: string;
+  full_here: boolean;
+}
+
+export interface SidecarShellLanding {
+  tab_id: string;
+  tap: boolean;
+  screen_ids: string[] | null;
+  once: boolean;
+  item_id: string;
+  harness_id: string;
+  run_id: string;
+}
+
+export interface SidecarSupportSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarSupportRow[] | null;
+  shows_days: boolean;
+  shows_filters: boolean;
+  counts: SidecarSupportCounts | null;
+  unread: SidecarSupportUnread | null;
+  scroll_key: string;
+  scroll_version: number;
+  filter_status_id: string;
+  query: string;
+  banner_id: string;
+  composer_id: string;
+  closed_reason_id: string;
+  can_send: boolean;
+  sending: boolean;
+  draft: string;
+  draft_version: number;
+  reply_entry: string;
+  refusal_id: string;
+  refusal_detail: string;
+  retry_at_millis: number;
+  notice: SidecarDisclosureText | null;
+  notice_busy: boolean;
+  notice_error_id: string;
+  notice_waits: boolean;
+  asks_secret: boolean;
+  secret_class_id: string;
+  secret_file_name: string;
+  attached: SidecarSupportAttachments | null;
+  attach_open: boolean;
+  selection: SidecarSupportAttachments | null;
+  selection_busy: boolean;
+  selection_error_id: string;
+  selection_error_name: string;
+  file_max_count: number;
+  bundle: SidecarSupportBundle | null;
+  device_logs: SidecarSupportDeviceLogs | null;
+  agents: SidecarSupportAgents | null;
+  busy_ids: string[] | null;
+  failed_act_id: string;
+  failed_id: string;
+  erasure: SidecarSupportErasure | null;
+}
+
+export interface SidecarSupportRow {
+  key: string;
+  version: number;
+  kind_id: string;
+  entry: string;
+  sender_id: string;
+  agent_name: string;
+  shows_sender: boolean;
+  text: string;
+  at_millis: number;
+  unread: boolean;
+  files: SidecarSupportFile[] | null;
+  has_bundle: boolean;
+  bundle_event_count: number;
+  bundle_byte_count: number;
+  ends_item: boolean;
+  status_id: string;
+  fixed_version: string;
+  outbox_id: string;
+  client_ref: string;
+  can_reply: boolean;
+  can_delete: boolean;
+  can_resend: boolean;
+  can_discard: boolean;
+}
+
+export interface SidecarSupportFile {
+  name: string;
+  type_id: string;
+  byte_count: number;
+  key: string;
+  path: string;
+  device_logs: boolean;
+}
+
+export interface SidecarSupportCounts {
+  message_count: number;
+  unread_count: number;
+  received_count: number;
+  in_progress_count: number;
+  fixed_count: number;
+  not_planned_count: number;
+  closed_count: number;
+}
+
+export interface SidecarSupportAttachments {
+  version: number;
+  files: SidecarSupportFile[] | null;
+  files_checked: boolean;
+  bundle_checked: boolean;
+  checked_count: number;
+}
+
+export interface SidecarSupportBundle {
+  read: SidecarReadState | null;
+  event_count: number;
+  omitted_count: number;
+  first_at_millis: number;
+  last_at_millis: number;
+  text: string;
+}
+
+export interface SidecarSupportAgents {
+  known: boolean;
+  may_write: boolean;
+  may_attach: boolean;
+  network_write_off: boolean;
+  network_attach_off: boolean;
+  busy: boolean;
+}
+
+export interface SidecarSupportErasure {
+  state_id: string;
+  entry: string;
+  entry_count: number;
+  erased_count: number;
+  team_keeps_row: boolean;
+  waits: boolean;
+  unread_count: number;
+}
+
+export interface SidecarSupportUnread {
+  entry: string;
+  direction_id: string;
+}
+
+export interface SidecarSupportDeviceLogs {
+  state_id: string;
+  part_count: number;
+  byte_count: number;
+  can_add: boolean;
+}
+
+export interface SidecarApprovalsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarApprovalRow[] | null;
+  answers: SidecarTeamAgentWaitingAnswer[] | null;
+  detail: SidecarApprovalDetail | null;
+  closed_id: string;
+  deciding_id: string;
+  outcome_id: string;
+  outcome_text: string;
+  outcome_support_text: string;
+  outcome_reason_id: string;
+  outcome_presence_id: string;
+  outcome_unlock_id: string;
+  outcome_unlock_ways: string[] | null;
+  outcome_alarm_id: string;
+  outcome_device_key: string;
+}
+
+export interface SidecarApprovalRow {
+  key: string;
+  version: number;
+  kind_id: string;
+  action_id: string;
+  device_name: string;
+  subject: string;
+  at_millis: number;
+  event_count: number;
+  refused: boolean;
+  retired: boolean;
+  answer_unsent: boolean;
+  can_decide: boolean;
+  elsewhere_id: string;
+}
+
+export interface SidecarApprovalDetail {
+  version: number;
+  key: string;
+  kind_id: string;
+  action_id: string;
+  approval_id: string;
+  device_name: string;
+  device_id: string;
+  member_id: string;
+  claimed_device_name: string;
+  claimed_member_email: string;
+  claimed_member_mine: boolean;
+  invited: boolean;
+  invited_email: string;
+  gives_role_id: string;
+  in_team: boolean;
+  subject: string;
+  at_millis: number;
+  safety_number: string;
+  text: string;
+  worded: boolean;
+  use_count: number;
+  template: boolean;
+  refused_text: string;
+  retired: boolean;
+  answer_unsent: boolean;
+  elsewhere_id: string;
+  reasons: SidecarApprovalNote[] | null;
+  instead: SidecarApprovalNote | null;
+  meanings: SidecarApprovalNote[] | null;
+  fields: SidecarApprovalField[] | null;
+  support_fields: SidecarApprovalField[] | null;
+  warnings: SidecarApprovalNote[] | null;
+  flags: string[] | null;
+  events: SidecarApprovalEvent[] | null;
+  on_count: number;
+  workers: SidecarApprovalWorker[] | null;
+  asks_presence: boolean;
+  asks_unlock: boolean;
+  unlock_code: string;
+  asks_key: boolean;
+  asks_compare: boolean;
+  compared: boolean;
+  offers_approve: boolean;
+  can_approve: boolean;
+  can_deny: boolean;
+  can_revoke: boolean;
+  sign_out_hint_id: string;
+  access: SidecarApprovalAccess | null;
+  agent: SidecarApprovalAgent | null;
+  files: SidecarApprovalFiles | null;
+}
+
+export interface SidecarApprovalFiles {
+  files: SidecarApprovalFileCard[] | null;
+  withheld?: string;
+}
+
+export interface SidecarApprovalFileCard {
+  index: number;
+  name: string;
+  type: string;
+  byte_count: number;
+  sha256: string;
+  in_text?: boolean;
+  shown: boolean;
+}
+
+export interface SidecarApprovalAccess {
+  person_name: string;
+  device_name: string;
+  target_kind_id: string;
+  project_name: string;
+  access_id: string;
+  one_device: boolean;
+  asked_until_millis: number;
+  reason: string;
+  hour_choices: number[] | null;
+  hours: number;
+  replaces: boolean;
+  replaces_access_id: string;
+  replaces_until_millis: number;
+  replaces_more: boolean;
+}
+
+export interface SidecarApprovalField {
+  label_id: string;
+  name: string;
+  values: SidecarApprovalNoteValue[] | null;
+  text: string;
+  outside: boolean;
+  entry_number: number;
+  before: string;
+  changes: boolean;
+}
+
+export interface SidecarApprovalEvent {
+  version: number;
+  index: number;
+  on: boolean;
+  operation_id: string;
+  title: string;
+  fields: SidecarApprovalField[] | null;
+  warnings: SidecarApprovalNote[] | null;
+  flags: string[] | null;
+}
+
+export interface SidecarApprovalPage {
+  reasons: SidecarApprovalNote[] | null;
+  instead: SidecarApprovalNote | null;
+  warnings: SidecarApprovalNote[] | null;
+  subject: string;
+  meanings: SidecarApprovalNote[] | null;
+  fields: SidecarApprovalField[] | null;
+  support_fields: SidecarApprovalField[] | null;
+  worded: boolean;
+}
+
+export interface SidecarApprovalNote {
+  id: string;
+  event_number: number;
+  field_id: string;
+  values: SidecarApprovalNoteValue[] | null;
+  text: string;
+}
+
+export interface SidecarApprovalNoteValue {
+  id: string;
+  kind_id: string;
+  text: string;
+  number: number;
+}
+
+export interface SidecarApprovalWorker {
+  device_id: string;
+  member_id: string;
+  admitted_at_millis: number;
+  signature_count: number;
+}
+
+export interface SidecarApprovalAgent {
+  agent_name: string;
+  person_name: string;
+  device_name: string;
+  level_id: string;
+  limit_text: string;
+  harness_name: string;
+  is_copied: boolean;
+  until_millis: number;
+  reason: string;
+  replaces: boolean;
+  replaces_level_id: string;
+  replaces_until_millis: number;
+}
+
+export interface SidecarTeamAgentsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  agent_count: number;
+  match_count: number;
+  size_id: string;
+  query: string;
+  member_id: string;
+  rules_id: string;
+  can_change_rules: boolean;
+  agents: SidecarTeamAgent[] | null;
+  more_agents: boolean;
+  ask: SidecarTeamAgentAsk | null;
+  use: SidecarTeamAgentUse | null;
+  page: SidecarTeamAgentPage | null;
+  end: SidecarTeamAgentEnd | null;
+  notice: SidecarTeamAgentNotice | null;
+}
+
+export interface SidecarTeamAgent {
+  key: string;
+  agent_id: string;
+  name: string;
+  group_key: string;
+  harness_name: string;
+  device_name: string;
+  is_copied: boolean;
+  member_id: string;
+  person_name: string;
+  state_id: string;
+  level_id: string;
+  until_millis: number;
+  limit_text: string;
+  answer_until_millis: number;
+  work_id: string;
+  can_ask: boolean;
+  closed: boolean;
+  can_take_back: boolean;
+  is_taking_back: boolean;
+  can_open: boolean;
+}
+
+export interface SidecarTeamAgentAsk {
+  id: number;
+  agent: SidecarTeamAgent | null;
+  state_id: string;
+  level_ids: string[] | null;
+  level_id: string;
+  hour_choices: number[] | null;
+  hours: number;
+  limit_choices: number[] | null;
+  limit_usd: number;
+  reason: string;
+  reason_max_byte_count: number;
+  reason_too_long: boolean;
+  can_send: boolean;
+  replaces: boolean;
+  replaces_until_millis: number;
+  error_id: string;
+}
+
+export interface SidecarTeamAgentUse {
+  id: number;
+  agent: SidecarTeamAgent | null;
+  state_id: string;
+  can_send: boolean;
+  can_stop: boolean;
+  is_sending: boolean;
+  is_stopping: boolean;
+  sent_count: number;
+  held_id: string;
+  answer: SidecarTeamAgentAnswer | null;
+}
+
+export interface SidecarTeamAgentAnswer {
+  state_id: string;
+  text: string;
+}
+
+export interface SidecarTeamAgentAccess {
+  key: string;
+  member_id: string;
+  person_name: string;
+  device_name: string;
+  level_id: string;
+  until_millis: number;
+  spent_text: string;
+  limit_text: string;
+  is_working: boolean;
+  is_ending: boolean;
+}
+
+export interface SidecarTeamAgentWaitingAnswer {
+  id: string;
+  agent_name: string;
+  person_name: string;
+  task_text: string;
+  text: string;
+  until_millis: number;
+  can_send: boolean;
+  is_sending: boolean;
+  is_keeping: boolean;
+  blocked_id: string;
+}
+
+export interface SidecarTeamAgentPage {
+  name: string;
+  agent_id: string;
+  harness_name: string;
+  read_id: string;
+  can_manage: boolean;
+  answered_on_name: string;
+  shown: boolean;
+  can_show: boolean;
+  show_reason_id: string;
+  is_changing: boolean;
+  is_copied: boolean;
+  folder: string;
+  copied_file_count: number;
+  left_out_file_count: number;
+  access: SidecarTeamAgentAccess[] | null;
+  answers: SidecarTeamAgentWaitingAnswer[] | null;
+}
+
+export interface SidecarTeamAgentEnd {
+  id: number;
+  person_name: string;
+  device_name: string;
+  is_own_access: boolean;
+}
+
+export interface SidecarTeamAgentNotice {
+  act_id: string;
+  error_id: string;
+  name: string;
+  person_name: string;
+  answered_on_name: string;
+}
+
+export interface SidecarAutoApprovalsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  mode_id: string;
+  auto_offered: boolean;
+  auto_elsewhere: boolean;
+  acknowledged: boolean;
+  network_refuses: boolean;
+  today_count: number;
+  today_asked_count: number;
+  check: SidecarSafetyCheckState | null;
+  can_change: boolean;
+  review: SidecarAutoApprovalReview | null;
+  changing_to_id: string;
+  saving: boolean;
+  notice_id: string;
+  history_read: SidecarReadState | null;
+  history: SidecarListWindow | null;
+  rows: SidecarAutoApprovalRow[] | null;
+  history_complete: boolean;
+}
+
+export interface SidecarSafetyCheckState {
+  state_id: string;
+  reason_id: string;
+  byte_count: number;
+  done_byte_count: number;
+  model_name: string;
+  publisher_name: string;
+  license_name: string;
+  can_get: boolean;
+  can_cancel: boolean;
+  asks_here: boolean;
+}
+
+export interface SidecarAutoApprovalRow {
+  key: string;
+  version: number;
+  outcome_id: string;
+  kind_id: string;
+  place_text: string;
+  reasons: SidecarApprovalNote[] | null;
+  can_mark: boolean;
+  marked_at_millis: number;
+  action_id: string;
+  at_millis: number;
+  device_id: string;
+  device_name: string;
+  run_id: string;
+  model_text: string;
+  score_basis_points: number;
+  threshold_basis_points: number;
+  input_count: number;
+  opens_count: number;
+  review_text: string;
+  verdict_held: boolean;
+}
+
+export interface SidecarAutoApprovalReview {
+  version: number;
+  disclosure: SidecarDisclosureText | null;
+  can_save: boolean;
+}
+
+export interface SidecarDisclosureText {
+  version: number;
+  id: string;
+  text_version: number;
+  text_revision: number;
+  locale: string;
+  label_text: string;
+  summary: string;
+  exposed: string[] | null;
+  private: string[] | null;
+  asks: boolean;
+  asks_text: string;
+  acknowledged: boolean;
+  covered: boolean;
+  changed: boolean;
+}
+
+export interface SidecarDisclosuresSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  network_read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarDisclosureRow[] | null;
+  detail: SidecarDisclosureDetail | null;
+  notice_id: string;
+}
+
+export interface SidecarDisclosureRow {
+  key: string;
+  version: number;
+  group_id: string;
+  disclosure_id: string;
+  label_text: string;
+  summary: string;
+  standing_id: string;
+  changed: boolean;
+}
+
+export interface SidecarDisclosureDetail {
+  version: number;
+  key: string;
+  group_id: string;
+  standing_id: string;
+  text: SidecarDisclosureText | null;
+  can_acknowledge: boolean;
+  acknowledging: boolean;
+  acknowledge_elsewhere: boolean;
+  acknowledged_at_millis: number;
+  acknowledged_device_name: string;
+}
+
+export interface SidecarOtherDevicesSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarOtherDeviceRow[] | null;
+  this_let_in: SidecarDeviceLetIn | null;
+  revocation: SidecarDeviceRevocation | null;
+  outcome_id: string;
+  outcome_name: string;
+  replaces_read: SidecarReadState | null;
+  replaces: SidecarConnectionReplace[] | null;
+  outcome_kept_id: string;
+  outcome_set_again: string[] | null;
+  outcome_still_signed_in: boolean;
+}
+
+export interface SidecarOtherDeviceRow {
+  key: string;
+  version: number;
+  name: string;
+  state_id: string;
+  read_only: boolean;
+  ephemeral: boolean;
+  admitted_at_millis: number;
+  can_revoke: boolean;
+  keep_saving: boolean;
+  not_kept: boolean;
+  let_in: SidecarDeviceLetIn | null;
+}
+
+export interface SidecarDeviceRevocation {
+  version: number;
+  device_key: string;
+  device_name: string;
+  step_id: string;
+  removed: boolean;
+  sign_out_hint_id: string;
+  reason_id: string;
+  held_at_millis: number;
+  keeps_from_millis: number;
+  can_preview: boolean;
+  since_n: number;
+  since_at_millis: number;
+  list: SidecarListWindow | null;
+  rows: SidecarRevokeRow[] | null;
+  void_count: number;
+  park_count: number;
+  lose_count: number;
+  reseal_count: number;
+  stands_count: number;
+  key_count: number;
+  key_on_count: number;
+  lost_project_count: number;
+  lost_vault_count: number;
+  lost_other_count: number;
+  loss_id: string;
+  loss_hint_id: string;
+  signature_count: number;
+  asks_presence: boolean;
+  no_presence: boolean;
+  can_revoke: boolean;
+  asks_keep: boolean;
+  keep_id: string;
+  notes_at_millis: number;
+  settings_at_millis: number;
+  keep_at_millis: number;
+  keep_unread: boolean;
+  keep_elsewhere: boolean;
+  refusal_id: string;
+  refusal_text: string;
+  another_can_revoke: boolean;
+}
+
+export interface SidecarRevokeRow {
+  key: string;
+  version: number;
+  effect_id: string;
+  kind_id: string;
+  name: string;
+  id_text: string;
+  inbox_id: string;
+  keys_id: string;
+  can_choose: boolean;
+  on: boolean;
+}
+
+export interface SidecarConnectionsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarConnectionRow[] | null;
+  can_connect: boolean;
+  services_read: SidecarReadState | null;
+  services: SidecarConnectService[] | null;
+  service: SidecarConnectService | null;
+  act_id: string;
+  act_key: string;
+  sign_in_page_id: string;
+  sign_in_address: string;
+  disclosure_id: string;
+  ending: SidecarConnectionEnding | null;
+  replaces_read: SidecarReadState | null;
+  replaces: SidecarConnectionReplace[] | null;
+  notice_id: string;
+  notice_name: string;
+  notice_error_id: string;
+  notice_text: string;
+  page_url: string;
+}
+
+export interface SidecarConnectionRow {
+  key: string;
+  version: number;
+  label: string;
+  service_id: string;
+  service_name: string;
+  account_name: string;
+  state_id: string;
+  reason_id: string;
+  features: SidecarConnectionFeature[] | null;
+  direct: boolean;
+  connected_at_millis: number;
+  refreshed_at_millis: number;
+  sign_in_elsewhere: boolean;
+}
+
+export interface SidecarConnectionFeature {
+  id: string;
+  words: string;
+  on: boolean;
+  can_add: boolean;
+}
+
+export interface SidecarConnectService {
+  id: string;
+  name: string;
+  features: SidecarConnectionFeature[] | null;
+  summary: string;
+  disclosure_id: string;
+}
+
+export interface SidecarConnectionEnding {
+  version: number;
+  key: string;
+  label: string;
+  account_name: string;
+  calendar_names: string[] | null;
+  failed: boolean;
+  not_revoked: boolean;
+}
+
+export interface SidecarConnectionReplace {
+  key: string;
+  kind_id: string;
+  label: string;
+  service_id: string;
+  service_name: string;
+  account_name: string;
+  form_id: string;
+  host: string;
+  reach_id: string;
+  device_names: string[] | null;
+  lost_or_stolen: boolean;
+  held: boolean;
+  renewed: boolean;
+  gone: boolean;
+  can_replace: boolean;
+  keeps_old: boolean;
+  page_url: string;
+}
+
+export interface SidecarStorageSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  where: SidecarStorageWhere | null;
+  where_not_known: boolean;
+  joined_after_start_over: boolean;
+  part: SidecarStoragePart | null;
+  sync: SidecarStorageSync | null;
+  moving: SidecarStorageMoving | null;
+  apart_id: string;
+  join_state_id: string;
+  join_holder_kind_id: string;
+  join_holder_name: string;
+  can_bring_back: boolean;
+  can_keep_copies: boolean;
+  copy_count: number;
+  conflict_count: number;
+  not_open_id: string;
+  hosted_byte_count: number;
+  included_byte_count: number;
+  can_move_to_hosted: boolean;
+  can_move_home: boolean;
+  can_move_to_device: boolean;
+  plan_end: SidecarStoragePlanEnd | null;
+  full_holder_name: string;
+  backup: SidecarStorageBackup | null;
+  keys_missing: boolean;
+  can_pair: boolean;
+  paired_count: number;
+  can_choose_indexer: boolean;
+  can_export: boolean;
+  export_waits_for_name: string;
+  export: SidecarStorageExport | null;
+  unread_part_ids: string[] | null;
+  act_id: string;
+  notice_id: string;
+  notice_act_id: string;
+  notice_text: string;
+  repositories: SidecarStorageRepositories | null;
+}
+
+export interface SidecarStorageWhere {
+  id: string;
+  holder_name: string;
+  provider_name: string;
+  cloud_id: string;
+  account_name: string;
+  holder_this: boolean;
+  holder_reachable: boolean;
+  ends_at_millis: number;
+  grace_id: string;
+  grace_ends_at_millis: number;
+}
+
+export interface SidecarStoragePart {
+  id: string;
+  used_byte_count: number;
+  cap_byte_count: number;
+  disk_byte_count: number;
+  disk_free_byte_count: number;
+  cap_choices: number[] | null;
+  has_usual_cap: boolean;
+}
+
+export interface SidecarStorageSync {
+  state_id: string;
+  holder_name: string;
+  queued_count: number;
+  waits_id: string;
+}
+
+export interface SidecarStorageMoving {
+  state_id: string;
+  holder_name: string;
+}
+
+export interface SidecarStoragePlanEnd {
+  state_id: string;
+  chosen: boolean;
+  ended_at_millis: number;
+  deletes_at_millis: number;
+  days_left: number;
+  byte_count: number;
+  in_bar: boolean;
+  lines: SidecarStorageLine[] | null;
+  buttons: SidecarStorageButton[] | null;
+}
+
+export interface SidecarStorageLine {
+  word_id: string;
+  tone_id: string;
+  byte_count: number;
+  total_byte_count: number;
+  count: number;
+  name: string;
+  names: string[] | null;
+  millis: number;
+  at_millis: number;
+  nano_usd: number;
+  button_word_id: string;
+}
+
+export interface SidecarStorageButton {
+  action_id: string;
+  word_id: string;
+  primary: boolean;
+  enabled: boolean;
+  danger: boolean;
+  confirm_lines: SidecarStorageLine[] | null;
+  stay_word_id: string;
+  asks_presence: boolean;
+}
+
+export interface SidecarAccountRowsSnapshot {
+  version: number;
+  rows: SidecarAccountRow[] | null;
+  page_rows: SidecarAccountRow[] | null;
+}
+
+export interface SidecarAccountRow {
+  id: string;
+  group_id: string;
+  enabled: boolean;
+  reason_id: string;
+  value_id: string;
+  count: number;
+  name: string;
+}
+
+export interface SidecarTeamJoinSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  addresses: string[] | null;
+  network_name: string;
+  sign_in_reason_id: string;
+  has_invite: boolean;
+  invite_error_id: string;
+  invitation: SidecarTeamInvitation | null;
+  can_join: boolean;
+  state_id: string;
+  error_id: string;
+  error_message: string;
+  retry_after_seconds: number;
+  role_id: string;
+  was_member: boolean;
+  not_kept: boolean;
+  waiting_for_seat: boolean;
+  opening: SidecarTeamJoinOpening | null;
+}
+
+export interface SidecarTeamInvitation {
+  state_id: string;
+  team_name: string;
+  role_id: string;
+  inviter_email: string;
+  expires_millis: number;
+  name_changed_millis: number;
+  accepted: boolean;
+  error_id: string;
+  retry_after_seconds: number;
+}
+
+export interface SidecarTeamJoinOpening {
+  state_id: string;
+  by_jwt: string;
+  error_id: string;
+  error_message: string;
+}
+
+export interface SidecarTeamPlanSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  team: boolean;
+  plan_on: boolean;
+  payment_due: boolean;
+  subscriptions: SidecarTeamPlanSubscription[] | null;
+  seats: SidecarTeamPlanSeats | null;
+  terms: SidecarTeamPlanTerm[] | null;
+  notes: SidecarTeamPlanNote[] | null;
+  buy_seats: number;
+  buy_seats_least: number;
+  buy_seats_most: number;
+  seat_storage_byte_count: number;
+  storage_byte_count: number;
+  button: SidecarComputeButton | null;
+  purchase: SidecarTeamPlanPurchase | null;
+  change: SidecarTeamSeatChange | null;
+  by_jwt: string;
+  manage_state: string;
+  handoffs: SidecarComputeHandoff[] | null;
+}
+
+export interface SidecarTeamPlanTerm {
+  term_id: string;
+  chosen: boolean;
+  first_seats: number;
+  store_price: string;
+  first_seats_nano_usd: number;
+  seat_nano_usd: number;
+  nano_usd: number;
+}
+
+export interface SidecarTeamPlanNote {
+  note_id: string;
+  nano_usd: number;
+  market: string;
+}
+
+export interface SidecarTeamPlanPurchase {
+  purchase_id: number;
+  state_id: string;
+  money_moved: string;
+  error_id: string;
+  error_message: string;
+  term_id: string;
+  seats: number;
+  url: string;
+}
+
+export interface SidecarTeamPlanSubscription {
+  market: string;
+  term_id: string;
+  seats: number;
+  next_seats: number;
+  renews: boolean;
+  end_millis: number;
+}
+
+export interface SidecarTeamPlanSeats {
+  paid: number;
+  used: number;
+  next: number;
+  waiting_count: number;
+  waiting: SidecarTeamSeatWaiting[] | null;
+  needed_seats: number;
+  add_reason_id: string;
+  remove_reason_id: string;
+  least: number;
+  most: number;
+  storage_byte_count: number;
+}
+
+export interface SidecarTeamSeatWaiting {
+  member_id: string;
+  email: string;
+  wait_millis: number;
+}
+
+export interface SidecarTeamSeatChange {
+  state_id: string;
+  seats: number;
+  quote_id: string;
+  from_seats: number;
+  amount_now: number;
+  currency: string;
+  renew_millis: number;
+  term_id: string;
+  storage_byte_count: number;
+  error_id: string;
+  error_message: string;
+  min_seats: number;
+}
+
+export interface SidecarStorageBackup {
+  on: boolean;
+  applied: boolean;
+}
+
+export interface SidecarStorageExport {
+  state_id: string;
+  object_count: number;
+  byte_count: number;
+  written_byte_count: number;
+  kept_byte_count: number;
+  error_id: string;
+  error_text: string;
+}
+
+export interface SidecarStorageRepositories {
+  read: SidecarReadState | null;
+  rows: SidecarStorageRepository[] | null;
+  can_make: boolean;
+  has_team: boolean;
+  making: boolean;
+  answer: SidecarStorageRepositoryAnswer | null;
+}
+
+export interface SidecarStorageRepository {
+  key: string;
+  name: string;
+  address: string;
+  folder_name: string;
+  own: boolean;
+  for_team: boolean;
+  access_id: string;
+  made_at_millis: number;
+  unfinished: boolean;
+  device_name: string;
+  can_keep_offline: boolean;
+  keeps_offline: boolean;
+  can_open_folders: boolean;
+}
+
+export interface SidecarStorageRepositoryAnswer {
+  name: string;
+  refusal_id: string;
+  resumed: boolean;
+  repository: SidecarStorageRepository | null;
+}
+
+export interface SidecarGitSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  off_id: string;
+  can_change: boolean;
+  person: SidecarGitPerson | null;
+  suggested: SidecarGitPerson | null;
+  address_id: string;
+  ask_person_id: string;
+  keys: SidecarGitKey[] | null;
+  hosts: SidecarGitHost[] | null;
+  repositories: SidecarGitRepository[] | null;
+  unread_count: number;
+  act_id: string;
+  act_key: string;
+  ask: SidecarGitAsk | null;
+  notice_id: string;
+  notice_name: string;
+  notice_host_name: string;
+  refusal_id: string;
+  notice_fingerprint: SidecarGitFingerprint | null;
+  new_key: SidecarGitKey | null;
+}
+
+export interface SidecarGitPerson {
+  name: string;
+  email: string;
+}
+
+export interface SidecarGitFingerprint {
+  type_name: string;
+  text: string;
+}
+
+export interface SidecarGitKey {
+  key: string;
+  name: string;
+  unread: boolean;
+  public_line: string;
+  fingerprint: SidecarGitFingerprint | null;
+  brought: boolean;
+  saved_at_millis: number;
+  here: boolean;
+  former_device_names: string[] | null;
+  repository_names: string[] | null;
+  host_names: string[] | null;
+}
+
+export interface SidecarGitHost {
+  name: string;
+  known: boolean;
+  keys_page_url: string;
+  fingerprints: SidecarGitFingerprint[] | null;
+  confirmed_at_millis: number;
+  needs_own_connection: boolean;
+  own_connection: boolean;
+  repository_names: string[] | null;
+}
+
+export interface SidecarGitRepository {
+  name: string;
+  address: string;
+  host_name: string;
+  key_key: string;
+  key_name: string;
+  allowed_at_millis: number;
+  cloud_computers: boolean;
+  blocked_id: string;
+}
+
+export interface SidecarGitAsk {
+  id: string;
+  host_name: string;
+  repository_name: string;
+  fingerprint: SidecarGitFingerprint | null;
+}
+
+export interface SidecarStoragePairingSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  can_pair: boolean;
+  reason_id: string;
+  open: boolean;
+  open_until_millis: number;
+  opening: boolean;
+  list: SidecarListWindow | null;
+  rows: SidecarStoragePairingRow[] | null;
+  acting_key: string;
+  number: SidecarStoragePairingNumber | null;
+  notice_id: string;
+  notice_text: string;
+}
+
+export interface SidecarStoragePairingRow {
+  key: string;
+  version: number;
+  group_id: string;
+  device_name: string;
+  state_id: string;
+  action_id: string;
+  since_millis: number;
+  confirmed: boolean;
+  peer_confirmed: boolean;
+  receives_mail: boolean;
+  ending_waits: boolean;
+  unpair_again: boolean;
+}
+
+export interface SidecarStoragePairingNumber {
+  version: number;
+  key: string;
+  device_name: string;
+  number_text: string;
+}
+
+export interface SidecarStorageMoveSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  moves: SidecarStorageMoveRow[] | null;
+  move: SidecarStorageMove | null;
+  clash: SidecarStorageMoveClash | null;
+  list: SidecarListWindow | null;
+  rows: SidecarStorageMoveRepoRow[] | null;
+  act_id: string;
+  notice_id: string;
+  notice_text: string;
+}
+
+export interface SidecarStorageMoveRow {
+  key: string;
+  step_id: string;
+  from: SidecarStorageMovePlace | null;
+  to: SidecarStorageMovePlace | null;
+  byte_count: number;
+}
+
+export interface SidecarStorageMove {
+  key: string;
+  step_id: string;
+  reason_id: string;
+  direction_id: string;
+  from: SidecarStorageMovePlace | null;
+  to: SidecarStorageMovePlace | null;
+  places: SidecarStorageMovePlace[] | null;
+  plan_version: number;
+  repo_count: number;
+  byte_count: number;
+  object_count: number;
+  room_byte_count: number;
+  no_room: boolean;
+  joins_admins: boolean;
+  stays_names: string[] | null;
+  stays_device_names: string[] | null;
+  stays_lost_names: string[] | null;
+  stays_deletes_at_millis: number;
+  remaining_millis: number;
+  moved_repo_count: number;
+  moved_byte_count: number;
+  now_repo_name: string;
+  now_repo_state: string;
+  skipped_repo_count: number;
+  skipped_byte_count: number;
+  elsewhere_repo_count: number;
+  clash_count: number;
+  open_clash_count: number;
+  readmit_count: number;
+  done_by_name: string;
+  waits: boolean;
+  grace_ends_at_millis: number;
+  can_start: boolean;
+  can_pause: boolean;
+  can_resume: boolean;
+  not_here: boolean;
+  not_here_id: string;
+  error_id: string;
+  error_text: string;
+  blocked_id: string;
+  blocked_name: string;
+  need_byte_count: number;
+  plan_id: string;
+  needs_second: boolean;
+  devices: SidecarStorageMoveDeviceRow[] | null;
+  support_id: string;
+  waits_for_id: string;
+  waits_for_name: string;
+  waits_for_count: number;
+  closed_name: string;
+  trash_names: string[] | null;
+  reconnect_names: string[] | null;
+  whole_arrival_names: string[] | null;
+  depositing_names: string[] | null;
+  reader_names: string[] | null;
+  left: SidecarStorageMoveLeftRow[] | null;
+  turn_on: SidecarStorageMoveTurnOnRow[] | null;
+  phase_id: string;
+  kept_byte_count: number;
+  kept_count: number;
+  can_use_mobile_data: boolean;
+  keep_open: boolean;
+  done_by_phone: boolean;
+  heard_at_millis: number;
+  included_byte_count: number;
+  month_nano_usd: number;
+  need_nano_usd: number;
+  lost_changes: boolean;
+  sign_out_hint_id: string;
+  can_cancel: boolean;
+  lines: SidecarStorageLine[] | null;
+  buttons: SidecarStorageButton[] | null;
+}
+
+export interface SidecarStorageMovePlace {
+  key: string;
+  store_id: string;
+  name: string;
+  this_device: boolean;
+  phone: boolean;
+  browser: boolean;
+  enclave: boolean;
+  joins_admins: boolean;
+  blocked_id: string;
+  heard_at_millis: number;
+}
+
+export interface SidecarStorageMoveClash {
+  version: number;
+  number: number;
+  count: number;
+  repo_name: string;
+  kind_id: string;
+  reason_id: string;
+  byte_count: number;
+  object_count: number;
+  choice_ids: string[] | null;
+  keep_both_name: string;
+  text: string;
+}
+
+export interface SidecarStorageMoveRepoRow {
+  key: string;
+  version: number;
+  name: string;
+  kind_id: string;
+  state_id: string;
+  object_count: number;
+  byte_count: number;
+  history: boolean;
+  whole_arrival: boolean;
+  choice_id: string;
+  text: string;
+}
+
+export interface SidecarStorageMoveDeviceRow {
+  key: string;
+  name: string;
+  this_device: boolean;
+  phone: boolean;
+  state_id: string;
+  waits_for_id: string;
+  byte_count: number;
+  moved_byte_count: number;
+  heard_at_millis: number;
+  lets_in: boolean;
+  paired_at_millis: number;
+}
+
+export interface SidecarStorageMoveLeftRow {
+  key: string;
+  name: string;
+  keyless: boolean;
+}
+
+export interface SidecarStorageMoveTurnOnRow {
+  key: string;
+  name: string;
+  phone: boolean;
+  heard_at_millis: number;
+}
+
+export interface SidecarThreadSnapshot {
+  version: number;
+  agent_id: string;
+  run_id: string;
+  read: SidecarReadState | null;
+  follow: string;
+  link_error_id: string;
+  can: SidecarThreadCan | null;
+  told: SidecarThreadTold | null;
+  files_elsewhere: boolean;
+  list: SidecarListWindow | null;
+  rows: SidecarThreadRow[] | null;
+  texts: SidecarTextEdit[] | null;
+  waiting: SidecarThreadRow[] | null;
+  running: boolean;
+  compacting: boolean;
+  closed: boolean;
+  run_nano_usd: number;
+  steering: string[] | null;
+  follow_up: string[] | null;
+  queued: SidecarQueuedMessage[] | null;
+  acts: SidecarRunActs | null;
+  waits: SidecarThreadWait[] | null;
+  at_newest: boolean;
+  older_unavailable: boolean;
+  incomplete: boolean;
+  output: SidecarThreadOutput | null;
+  stop_asking_id: string;
+}
+
+export interface SidecarQueuedMessage {
+  id: string;
+  how: string;
+  text: string;
+  can_take_back: boolean;
+}
+
+export interface SidecarThreadCan {
+  prompt: boolean;
+  steer: boolean;
+  stop: boolean;
+  answer: boolean;
+  stop_job: boolean;
+  take_back: boolean;
+}
+
+export interface SidecarThreadRow {
+  key: string;
+  version: number;
+  kind: string;
+  time_millis: number;
+  run_id: string;
+  continues: boolean;
+  writing: boolean;
+  person: boolean;
+  is_guest: boolean;
+  guest_name: string;
+  untrusted: boolean;
+  gone: string;
+  files: string[] | null;
+  entry_ids: string;
+  tool: SidecarThreadToolView | null;
+  status: SidecarThreadStatusView | null;
+  approval: SidecarThreadApprovalView | null;
+  request: SidecarThreadRequestView | null;
+  plan: SidecarThreadPlanView | null;
+  review: SidecarThreadReviewView | null;
+  result: SidecarThreadResultView | null;
+  line: SidecarThreadLineView | null;
+}
+
+export interface SidecarThreadToolView {
+  call_id: string;
+  name: string;
+  summary: string;
+  state: string;
+  duration_millis: number;
+  omitted_line_count: number;
+  output_byte_count: number;
+  can_read_output: boolean;
+  diff: SidecarThreadDiff | null;
+  search: SidecarThreadSearch | null;
+  mail: SidecarThreadMail | null;
+  calendar_not_added: SidecarThreadCalendarNotAdded | null;
+  job_id: string;
+  job_reason: string;
+  job_error: string;
+  queued_millis: number;
+  needs: string;
+  needs_of: string;
+  parked_on: string;
+  approval_id: string;
+  parked_outcome: string;
+}
+
+export interface SidecarThreadDiff {
+  lines: SidecarThreadDiffLine[] | null;
+  added_count: number;
+  removed_count: number;
+  omitted_line_count: number;
+}
+
+export interface SidecarThreadDiffLine {
+  added: boolean;
+  removed: boolean;
+  text: string;
+}
+
+export interface SidecarThreadMail {
+  address: string;
+  sender: string;
+  subject: string;
+}
+
+export interface SidecarThreadCalendarNotAdded {
+  count: number;
+  titles: string[] | null;
+  offer: string;
+}
+
+export interface SidecarCalendarOfferEvent {
+  id: string;
+  state_id: string;
+  title: string;
+  place: string;
+  notes: string;
+  day: string;
+  last_day: string;
+  all_day: boolean;
+  start_millis: number;
+  end_millis: number;
+  zone: string;
+  people: string[] | null;
+  remind_minutes: number[] | null;
+  repeats: boolean;
+  repeat_rule: string;
+  repeat_every: string;
+  repeat_interval: number;
+  repeat_count: number;
+  repeat_until_millis: number;
+  fits_sheet: boolean;
+  can_add: boolean;
+  can_decline: boolean;
+  can_undo: boolean;
+  error_id: string;
+}
+
+export interface SidecarCalendarOfferFile {
+  number: number;
+  event_id: string;
+  name: string;
+  content: string;
+}
+
+export interface SidecarCalendarOfferSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  events: SidecarCalendarOfferEvent[] | null;
+  file: SidecarCalendarOfferFile | null;
+}
+
+export interface SidecarThreadSearch {
+  objective: string;
+  queries: string[] | null;
+  results: SidecarThreadSearchResult[] | null;
+  nano_usd: number;
+  provider_name: string;
+  engine_id: string;
+  passed_over: SidecarThreadSearchPassed[] | null;
+  tier_id: string;
+  disclosure_id: string;
+  disclosure_version: number;
+}
+
+export interface SidecarThreadSearchPassed {
+  engine_id: string;
+  provider_name: string;
+  reason_id: string;
+}
+
+export interface SidecarThreadSearchResult {
+  title: string;
+  url: string;
+  site: string;
+  date: string;
+  excerpt: string;
+}
+
+export interface SidecarThreadStatusView {
+  model: string;
+  model_name: string;
+  label: string;
+  tier_id: string;
+  provider_name: string;
+  holder_text: string;
+  nano_usd: number;
+  run_nano_usd: number;
+  mentor_count: number;
+  mentor_nano_usd: number;
+  attempt: number;
+}
+
+export interface SidecarThreadApprovalView {
+  approval_id: string;
+  approval_kind: string;
+  text: string;
+  shortened: boolean;
+  worded: boolean;
+  subject: string;
+  meanings: SidecarApprovalNote[] | null;
+  warnings: SidecarApprovalNote[] | null;
+  reasons: SidecarApprovalNote[] | null;
+  fields: SidecarApprovalField[] | null;
+  support_fields: SidecarApprovalField[] | null;
+  use_count: number;
+  template: boolean;
+  tainted: boolean;
+  evidence: string[] | null;
+  answer_devices: string[] | null;
+  answer_devices_more: boolean;
+  answer_unsent: boolean;
+  state: string;
+  automatic: boolean;
+  note: string;
+  call_id: string;
+  parked: boolean;
+  changed: boolean;
+}
+
+export interface SidecarThreadRequestView {
+  request_id: string;
+  method: string;
+  title: string;
+  message: string;
+  options: string[] | null;
+  placeholder: string;
+  disclosure_id: string;
+  disclosure_version: number;
+  closed: boolean;
+  timeout_millis: number;
+  is_delivery_review: boolean;
+  purpose: string;
+  choices: string[] | null;
+  maybe_charged: boolean;
+}
+
+export interface SidecarThreadPlanView {
+  goal: string;
+  new_goal: boolean;
+  steps: SidecarThreadPlanStep[] | null;
+  total_step_count: number;
+  done_count: number;
+  added_count: number;
+  failed_count: number;
+  skipped_count: number;
+  blocked_count: number;
+  removed_count: number;
+  together_count: number;
+  revision: number;
+  goal_revision: number;
+}
+
+export interface SidecarThreadPlanStep {
+  id: string;
+  title: string;
+  note: string;
+  state: string;
+  changed: boolean;
+}
+
+export interface SidecarThreadReviewView {
+  model: string;
+  model_name: string;
+  nano_usd: number;
+  passed: boolean;
+  severity: string;
+  criteria: string[] | null;
+  reasons: SidecarThreadReviewReason[] | null;
+}
+
+export interface SidecarThreadReviewReason {
+  criterion: string;
+  finding: string;
+  evidence: string;
+}
+
+export interface SidecarThreadResultView {
+  check: string;
+  check_detail: string;
+  attempts: SidecarThreadAttempt[] | null;
+  left_open: SidecarThreadOpen[] | null;
+  remembered: SidecarThreadMemory[] | null;
+  can_retry: boolean;
+}
+
+export interface SidecarThreadAttempt {
+  index: number;
+  status: string;
+  nano_usd: number;
+}
+
+export interface SidecarThreadMemory {
+  id: string;
+  text: string;
+}
+
+export interface SidecarThreadOpen {
+  id: string;
+  open_kind: string;
+  title: string;
+  why: string;
+  next: string;
+  untrusted: boolean;
+  unverified: boolean;
+  can_preview: boolean;
+}
+
+export interface SidecarThreadLineView {
+  what: string;
+  text: string;
+  detail: string;
+  first: number;
+  second: number;
+  wait_cause: string;
+  failed_id: string;
+}
+
+export interface SidecarThreadWait {
+  cause: string;
+  on: string;
+  holds: string;
+  call_id: string;
+  started_millis: number;
+  deadline_millis: number;
+  at_deadline: string;
+}
+
+export interface SidecarThreadOutput {
+  key: string;
+  offset: number;
+  state: string;
+  text: string;
+  next_offset: number;
+  byte_count: number;
+  gone: string;
+}
+
+export interface SidecarThreadTold {
+  sending: boolean;
+  sent_count: number;
+  stopping: boolean;
+  answering_id: string;
+  failed: string;
+  failed_id: string;
+  request_id: string;
+}
+
+export interface SidecarCloudSetupSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  step_id: string;
+  can_go_back: boolean;
+  offers: SidecarCloudOffer[] | null;
+  choice: SidecarCloudChoice | null;
+  can_hold_store: boolean;
+  can_sign_in: boolean;
+  sign_in_page_id: string;
+  account_name: string;
+  projects: SidecarCloudProject[] | null;
+  project_count: number;
+  projects_in: boolean;
+  project_search: string;
+  regions: SidecarCloudRegion[] | null;
+  regions_read: SidecarReadState | null;
+  can_compare: boolean;
+  comparing: boolean;
+  price: SidecarCloudPrice | null;
+  price_read: SidecarReadState | null;
+  act_id: string;
+  needs_tiers: boolean;
+  machine: SidecarCloudMachine | null;
+  makes: SidecarCloudMake[] | null;
+  waits_for_console: boolean;
+  waits_for_approval: boolean;
+  can_try_again: boolean;
+  signs_in_first: boolean;
+  notice_id: string;
+  notice_error_id: string;
+  notice_text: string;
+  missing_id: string;
+  can_paste_link: boolean;
+  link_error_id: string;
+  left: SidecarCloudPart[] | null;
+  left_cloud_id: string;
+}
+
+export interface SidecarCloudKind {
+  id: string;
+  region_ids: string[] | null;
+}
+
+export interface SidecarCloudChoice {
+  cloud_id: string;
+  kind_id: string;
+  store_on: boolean;
+  region_id: string;
+  size_id: string;
+  disk_gib: number;
+}
+
+export interface SidecarCloudProject {
+  id: string;
+  name: string;
+  billing_off: boolean;
+}
+
+export interface SidecarCloudRegion {
+  id: string;
+  hour_nano_usd: number;
+  round_trip_micros: number;
+  preferred: boolean;
+}
+
+export interface SidecarCloudOffer {
+  cloud_id: string;
+  kinds: SidecarCloudKind[] | null;
+  size_ids: string[] | null;
+}
+
+export interface SidecarCloudPrice {
+  version: number;
+  monthly_micros: number;
+  machine_micros: number;
+  disk_micros: number;
+  boot_disk_micros: number;
+  address_micros: number;
+  prices_date: string;
+  machine_name: string;
+  confidential_id: string;
+  priced_at_millis: number;
+}
+
+export interface SidecarCloudMake {
+  id: string;
+  state_id: string;
+}
+
+export interface SidecarCloudMachinesSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  machines: SidecarCloudMachine[] | null;
+  unfinished_count: number;
+  unchecked_count: number;
+  machine: SidecarCloudMachine | null;
+  machine_key: string;
+  machine_read: SidecarReadState | null;
+  needs_sign_in: boolean;
+  can_sign_in: boolean;
+  sign_in_page_id: string;
+  size_ids: string[] | null;
+  size_id: string;
+  disk_gib: number;
+  price: SidecarCloudPrice | null;
+  price_read: SidecarReadState | null;
+  can_resize: boolean;
+  can_delete_removed: boolean;
+  needs_tiers: boolean;
+  act_id: string;
+  notice_id: string;
+  notice_error_id: string;
+  notice_text: string;
+  left: SidecarCloudPart[] | null;
+  left_indexer: boolean;
+  left_cloud_id: string;
+  can_finish_delete: boolean;
+  finish_signs_in: boolean;
+  can_paste_link: boolean;
+  link_error_id: string;
+}
+
+export interface SidecarCloudMachine {
+  key: string;
+  cloud_id: string;
+  account_name: string;
+  region_id: string;
+  kind_id: string;
+  size_id: string;
+  disk_byte_count: number;
+  confidential_id: string;
+  tier_id: string;
+  tier_off: boolean;
+  state_id: string;
+  step_id: string;
+  reason_text: string;
+  sidecar_id: string;
+  holds_store: boolean;
+  monthly_micros: number;
+  error_id: string;
+  error_text: string;
+  is_unfinished: boolean;
+  is_unchecked: boolean;
+  by_device_id: string;
+  by_device_name: string;
+  by_time_millis: number;
+  by_device_removed: boolean;
+  console_url: string;
+  parts: SidecarCloudPart[] | null;
+  ends_indexer: boolean;
+}
+
+export interface SidecarCloudPart {
+  kind_id: string;
+  name: string;
+  state_id: string;
+  costs: boolean;
+  console_url: string;
+}
+
+export interface SidecarCloudUnfinishedSnapshot {
+  version: number;
+  machines: SidecarCloudMachine[] | null;
+  unfinished_count: number;
+}
+
+export interface SidecarSessionsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarSessionRow[] | null;
+  groups: SidecarSessionGroup[] | null;
+  session_count: number;
+  devices: SidecarSessionDevice[] | null;
+  device_id: string;
+  can_filter: boolean;
+  query: string;
+  search: string;
+  can_retry_search: boolean;
+  switching: SidecarSessionSwitch | null;
+  join_denied_by: string;
+  join: SidecarSessionJoin | null;
+  join_list: SidecarListWindow | null;
+  join_rows: SidecarSessionJoinRow[] | null;
+  join_texts: SidecarTextEdit[] | null;
+  open_agent_id: string;
+}
+
+export interface SidecarSessionRow {
+  key: string;
+  version: number;
+  label: string;
+  last_millis: number;
+  period: string;
+  device_id: string;
+  device_name: string;
+  here: boolean;
+  agent_id: string;
+  in_use_here: boolean;
+  cut_off: boolean;
+  current: boolean;
+  context_tokens: number;
+  context_window: number;
+  context_percent: number;
+  context_near_full: boolean;
+  harness_id: string;
+  harness_agent_id: string;
+  holder_device_id: string;
+  holder_name: string;
+  action: string;
+  files: SidecarSessionFile[] | null;
+}
+
+export interface SidecarSessionFile {
+  path: string;
+  agent_id: string;
+}
+
+export interface SidecarSessionGroup {
+  period: string;
+  count: number;
+}
+
+export interface SidecarSessionDevice {
+  device_id: string;
+  name: string;
+  here: boolean;
+  count: number;
+}
+
+export interface SidecarSessionSwitch {
+  key: string;
+  label: string;
+  state: string;
+  error_id: string;
+  plan: number;
+  can_switch: boolean;
+  device_id: string;
+  device_name: string;
+  here: boolean;
+  model: string;
+  old_model: string;
+  model_name: string;
+  old_model_name: string;
+  old_model_here: boolean;
+  tainted: boolean;
+  private: boolean;
+  limited_use: boolean;
+  cut: boolean;
+}
+
+export interface SidecarSessionJoin {
+  key: string;
+  label: string;
+  harness_id: string;
+  device_id: string;
+  device_name: string;
+  state: string;
+  error_id: string;
+  files_elsewhere: boolean;
+  sending: boolean;
+  sent_count: number;
+}
+
+export interface SidecarSessionJoinRow {
+  key: string;
+  version: number;
+  person: boolean;
+}
+
+export interface SidecarHarnessesSnapshot {
+  version: number;
+  here: SidecarHarnessHere | null;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarHarnessRow[] | null;
+  device_count: number;
+  enclave_count: number;
+  working_count: number;
+  ready_count: number;
+  away_count: number;
+  enclaves_listed: boolean;
+  devices_denied_by: string;
+  query: string;
+  filter: string;
+  no_match: boolean;
+  key: SidecarHarnessKey | null;
+}
+
+export interface SidecarHarnessRow {
+  key: string;
+  version: number;
+  kind: string;
+  name: string;
+  status: string;
+  tier_id: string;
+  tier_off: boolean;
+  denied_by: string;
+  agents: SidecarHarnessAgentRow[] | null;
+}
+
+export interface SidecarHarnessAgentRow {
+  agent_id: string;
+  name: string;
+  model: string;
+  model_name: string;
+  status: string;
+  run_id: string;
+  agent_count: number;
+}
+
+export interface SidecarHarnessHere {
+  status: string;
+  agent_count: number;
+}
+
+export interface SidecarHarnessKey {
+  state: string;
+  review: number;
+  network_id: string;
+  device_id: string;
+  fingerprint: string;
+}
+
+export interface SidecarRunDeadlineSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  agent_id: string;
+  card: SidecarRunCard | null;
+  act: string;
+  failed_act: string;
+  failed_reason: string;
+}
+
+export interface SidecarRunCard {
+  run_id: string;
+  revision: number;
+  work_revision: number;
+  at_millis: number;
+  phase: string;
+  due_millis: number;
+  due_from: string;
+  ready_millis: number;
+  overdue_minutes: number;
+  remaining_minutes: number;
+  behind_minutes: number;
+  first_count: number;
+  first_checked_count: number;
+  later_count: number;
+  later_kept_count: number;
+  skeleton_working: boolean;
+  reviewed: boolean;
+  can_change_due: boolean;
+  can_extend: boolean;
+  can_stop: boolean;
+  can_review: boolean;
+  intent: SidecarRunIntent | null;
+  movable: SidecarRunStep[] | null;
+  cuts: SidecarRunCut[] | null;
+  results: SidecarRunResult[] | null;
+  hosts: SidecarRunHost[] | null;
+  cpu_percent: number;
+}
+
+export interface SidecarRunIntent {
+  goal: string;
+  ask: string;
+  done: string;
+  asks: SidecarRunAsk[] | null;
+  first_pass: string[] | null;
+  first_pass_minutes: number;
+  later: SidecarRunFurther[] | null;
+  also: SidecarRunFurther[] | null;
+  unclear: SidecarRunUnclear[] | null;
+}
+
+export interface SidecarRunFurther {
+  text: string;
+  why: string;
+  kind: string;
+}
+
+export interface SidecarRunAsk {
+  text: string;
+  answered: string;
+}
+
+export interface SidecarRunUnclear {
+  text: string;
+  takes: string;
+  question: string;
+}
+
+export interface SidecarRunStep {
+  step_id: string;
+  title: string;
+  minutes: number;
+}
+
+export interface SidecarRunCut {
+  step_id: string;
+  title: string;
+  why: string;
+  can_move_back: boolean;
+}
+
+export interface SidecarRunResult {
+  kind: string;
+  at_millis: number;
+  checks: string;
+  detail: string;
+  review: string;
+}
+
+export interface SidecarRunHost {
+  device_id: string;
+  name: string;
+  cpu_percent: number;
+  memory_used_bytes: number;
+  memory_bytes: number;
+  disk_used_bytes: number;
+  disk_bytes: number;
+}
+
+export interface SidecarRunQuestionsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  agent_id: string;
+  run_id: string;
+  questions: SidecarRunQuestion[] | null;
+  waiting_count: number;
+}
+
+export interface SidecarRunQuestion {
+  key: string;
+  version: number;
+  state: string;
+  enclave: string;
+  tainted: boolean;
+  working: boolean;
+  asked_at_millis: number;
+  deadline_millis: number;
+  parts: SidecarRunQuestionPart[] | null;
+  one_tap: boolean;
+  can_send: boolean;
+  can_send_recommended: boolean;
+  failed_reason: string;
+  answers: SidecarRunQuestionAnswer[] | null;
+  why: string;
+}
+
+export interface SidecarRunQuestionPart {
+  header: string;
+  question: string;
+  multiple: boolean;
+  options: SidecarRunQuestionOption[] | null;
+  other_chosen: boolean;
+  other: string;
+}
+
+export interface SidecarRunQuestionOption {
+  option: number;
+  label: string;
+  description: string;
+  preview: string;
+  recommended: boolean;
+  chosen: boolean;
+}
+
+export interface SidecarRunQuestionAnswer {
+  header: string;
+  labels: string[] | null;
+  other: string;
+}
+
+export interface SidecarRunRequestsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  agent_id: string;
+  requests: SidecarRunRequest[] | null;
+  disclosures: SidecarDisclosureText[] | null;
+}
+
+export interface SidecarRunRequest {
+  key: string;
+  version: number;
+  kind: string;
+  purpose: string;
+  untrusted: boolean;
+  title: string;
+  message: string;
+  options: SidecarRunRequestOption[] | null;
+  placeholder: string;
+  connect: SidecarRunRequestService | null;
+  text: string;
+  model: string;
+  model_name: string;
+  provider: string;
+  code: string;
+  reason: string;
+  buyer: string;
+  maybe_charged: boolean;
+  provider_key: string;
+  provider_key_name: string;
+  provider_key_stop: string;
+  provider_text: string;
+  plan: string;
+  reset_millis: number;
+  retry_millis: number;
+  usage_url: string;
+  plan_company: string;
+  can_always_wait: boolean;
+  always_wait: boolean;
+  always_wait_failed: boolean;
+  plan_revision: number;
+  review: SidecarDeliveryReview | null;
+  settings: SidecarSettingToConfirm[] | null;
+  disclosure: SidecarDisclosureText | null;
+  disclosure_read: SidecarReadState | null;
+  can_answer: boolean;
+  can_cancel: boolean;
+  sending: boolean;
+  failed_reason: string;
+}
+
+export interface SidecarRunRequestService {
+  service_id: string;
+  feature_ids: string;
+  service_name: string;
+  connection: string;
+  features: SidecarConnectionFeature[] | null;
+  agent_reason: string;
+  tainted: boolean;
+}
+
+export interface SidecarRunRequestOption {
+  option: string;
+  label: string;
+  choice: string;
+  has_price: boolean;
+  model: string;
+  model_name: string;
+  input_nano_usd_per_million: number;
+  cached_input_nano_usd_per_million: number;
+  output_nano_usd_per_million: number;
+  tier_id: string;
+}
+
+export interface SidecarSettingsToConfirmSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  settings: SidecarSettingToConfirmRow[] | null;
+  not_used: SidecarSettingNotUsed[] | null;
+  models_wait: boolean;
+  remote_models_wait: boolean;
+  revision: string;
+  chosen_count: number;
+  can_confirm: boolean;
+  is_saving: boolean;
+  failed_reason: string;
+}
+
+export interface SidecarSettingToConfirmRow {
+  setting: SidecarSettingToConfirm | null;
+  choice: string;
+  can_choose_theirs: boolean;
+}
+
+export interface SidecarSettingToConfirm {
+  key: string;
+  value: SidecarSettingValue | null;
+  theirs: SidecarSettingValue | null;
+  reason: string;
+  device_id: string;
+  device_name: string;
+  time_millis: number;
+  waits: boolean;
+}
+
+export interface SidecarSettingValue {
+  kind: string;
+  text: string;
+  items: string[] | null;
+  fields: SidecarSettingField[] | null;
+}
+
+export interface SidecarSettingField {
+  name: string;
+  value: string;
+}
+
+export interface SidecarSettingNotUsed {
+  key: string;
+  value: SidecarSettingValue | null;
+  device_id: string;
+  device_name: string;
+  time_millis: number;
+}
+
+export interface SidecarAgentsFeedSnapshot {
+  version: number;
+  agents_read: SidecarReadState | null;
+  agent_list: SidecarListWindow | null;
+  agents: SidecarFeedAgent[] | null;
+  active_count: number;
+  unlisted_count: number;
+  show_all: boolean;
+  retired_failed: boolean;
+  read: SidecarReadState | null;
+  list: SidecarListWindow | null;
+  rows: SidecarFeedRow[] | null;
+  item_count: number;
+  hosts: SidecarFeedHost[] | null;
+  host_name: string;
+  query: string;
+  live_ended: boolean;
+  open: SidecarFeedRow | null;
+  draft: string;
+  draft_version: number;
+  draft_cursor: number;
+  draft_over_byte_count: number;
+  recipients: SidecarFeedRecipients | null;
+  can_send: boolean;
+  sending: boolean;
+  mentioning: boolean;
+  mentions: SidecarFeedAgent[] | null;
+  mention_count: number;
+  mention_all: boolean;
+  send_outcome: string;
+  send_names: string[] | null;
+  send_reached: boolean;
+}
+
+export interface SidecarFeedAgent {
+  key: string;
+  version: number;
+  host_name: string;
+  harness: string;
+  model: string;
+  model_name: string;
+  state: string;
+  activity: string;
+  task: string;
+  run_id: string;
+  active: boolean;
+  retired: boolean;
+  stopped: boolean;
+  can_end: boolean;
+  trusted: boolean;
+  updated_at_millis: number;
+}
+
+export interface SidecarFeedRow {
+  key: string;
+  version: number;
+  kind: string;
+  at_millis: number;
+  agent_name: string;
+  host_name: string;
+  state: string;
+  text: string;
+  text_cut: boolean;
+  parent_name: string;
+  person: boolean;
+  trust: string;
+  verified: boolean;
+  to_names: string[] | null;
+  withheld: boolean;
+  closed: boolean;
+  replies: SidecarFeedReply[] | null;
+  reply_count: number;
+}
+
+export interface SidecarFeedReply {
+  key: string;
+  agent_name: string;
+  person: boolean;
+  trust: string;
+  verified: boolean;
+  text: string;
+  text_cut: boolean;
+  withheld: boolean;
+  at_millis: number;
+}
+
+export interface SidecarFeedHost {
+  name: string;
+  count: number;
+}
+
+export interface SidecarFeedRecipients {
+  kind: string;
+  names: string[] | null;
+}
+
+export interface SidecarAgentSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  name: string;
+  facts: SidecarAgentFacts | null;
+  summaries: SidecarAgentSummary[] | null;
+  summary_count: number;
+  threads: SidecarAgentThread[] | null;
+  thread_count: number;
+  children: SidecarFeedAgent[] | null;
+  child_count: number;
+  runs_read: SidecarReadState | null;
+  runs: SidecarAgentRun[] | null;
+  run_count: number;
+  can_message: boolean;
+  can_end: boolean;
+  ending: boolean;
+  end_outcome: string;
+  end_stopped_count: number;
+  end_retired: boolean;
+  open_thread_key: string;
+  thread_read: SidecarReadState | null;
+  thread: SidecarFeedRow | null;
+}
+
+export interface SidecarAgentFacts {
+  name: string;
+  host_name: string;
+  harness: string;
+  model: string;
+  model_name: string;
+  strength: string;
+  open_agent_id: string;
+  state: string;
+  activity: string;
+  task: string;
+  run_id: string;
+  parent_name: string;
+  retired: boolean;
+  stopped: boolean;
+  trusted: boolean;
+  started_at_millis: number;
+  updated_at_millis: number;
+}
+
+export interface SidecarAgentSummary {
+  text: string;
+  at_millis: number;
+  trusted: boolean;
+  withheld: boolean;
+}
+
+export interface SidecarAgentThread {
+  key: string;
+  names: string[] | null;
+  person: boolean;
+  message_count: number;
+  closed: boolean;
+  last_millis: number;
+}
+
+export interface SidecarAgentRun {
+  key: string;
+  model: string;
+  model_name: string;
+  first_millis: number;
+  last_millis: number;
+  entry_count: number;
+  open: boolean;
+}
+
+export interface SidecarLeftOpenSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  open_count: number;
+  question_count: number;
+  work_count: number;
+  problem_count: number;
+  amber: boolean;
+  has_reminder: boolean;
+  kept_id: string;
+  kept_count: number;
+  nothing_left: boolean;
+  waiting_count: number;
+  closed_count: number;
+  dropped_count: number;
+  groups: SidecarLeftOpenGroup[] | null;
+  list: SidecarListWindow | null;
+  rows: SidecarLeftOpenRow[] | null;
+  finish_count: number;
+  can_search: boolean;
+  query: string;
+  group_key: string;
+  no_match: boolean;
+  item: SidecarLeftOpenItem | null;
+  opening: boolean;
+  gone: boolean;
+  review: SidecarLeftOpenReview | null;
+  outcome: SidecarLeftOpenOutcome | null;
+}
+
+export interface SidecarLeftOpenRow {
+  key: string;
+  version: number;
+  revision: string;
+  group_key: string;
+  kind: string;
+  what: string;
+  state: string;
+  title: string;
+  untrusted: boolean;
+  waits_on: string;
+  amber: boolean;
+  since_millis: number;
+  closed_millis: number;
+  closed_by: string;
+  drop_unconfirmed: boolean;
+  restore_until_millis: number;
+  repository: string;
+  branch: string;
+  device_id: string;
+  device_name: string;
+  from_kind: string;
+  from_name: string;
+  run_id: string;
+  agent_id: string;
+  run_count: number;
+  can_finish: boolean;
+  can_drop: boolean;
+  can_restore: boolean;
+  can_recommend: boolean;
+  page_id: string;
+}
+
+export interface SidecarLeftOpenGroup {
+  key: string;
+  kind: string;
+  repository: string;
+  program_id: string;
+  row_count: number;
+  match_count: number;
+  finish_count: number;
+  can_drop_all: boolean;
+}
+
+export interface SidecarLeftOpenItem {
+  row: SidecarLeftOpenRow | null;
+  why: string;
+  next: string;
+  standing: string;
+  closed: string;
+  worktree: string;
+  paths: string[] | null;
+  run_ids: string[] | null;
+}
+
+export interface SidecarLeftOpenReview {
+  version: number;
+  read: SidecarReadState | null;
+  verb: string;
+  item_key: string;
+  kind: string;
+  group_key: string;
+  title: string;
+  untrusted: boolean;
+  notes: SidecarLeftOpenNote[] | null;
+  list: SidecarListWindow | null;
+  rows: SidecarLeftOpenEffect[] | null;
+  row_count: number;
+  step_count: number;
+  conflict_count: number;
+  commit_file_count: number;
+  loss_count: number;
+  ignored_count: number;
+  ignored_bytes: number;
+  file_count: number;
+  commit_count: number;
+  stash_count: number;
+  can_search: boolean;
+  query: string;
+  filter: string;
+  need_id: string;
+  blocked_id: string;
+  blocked_text: string;
+  question: SidecarRunQuestion | null;
+  answer: string;
+  can_review_answer: boolean;
+  can_set_practice: boolean;
+  practice: string;
+  can_set_always: boolean;
+  always: boolean;
+  can_set_close_pull: boolean;
+  close_pull: boolean;
+  can_confirm: boolean;
+  confirming: boolean;
+  outcome_id: string;
+}
+
+export interface SidecarLeftOpenEffect {
+  key: string;
+  version: number;
+  kind: string;
+  text: string;
+  description: string;
+  preview: string;
+  byte_count: number;
+  change: string;
+  deleted: boolean;
+  step: SidecarLeftOpenStep | null;
+  loss: SidecarLeftOpenLoss | null;
+}
+
+export interface SidecarLeftOpenStep {
+  repository: string;
+  branch: string;
+  tip: string;
+  target: string;
+  base: string;
+  practice: string;
+  remote: string;
+  destination: string;
+  where: string;
+  session: string;
+  update: boolean;
+  conflict: boolean;
+  after_branch: string;
+  content: string;
+  commit_file_count: number;
+  standing: boolean;
+}
+
+export interface SidecarLeftOpenLoss {
+  title: string;
+  repository: string;
+  branch: string;
+  worktree: string;
+  device_name: string;
+  archive_bytes: number;
+  restore_until_millis: number;
+}
+
+export interface SidecarLeftOpenNote {
+  id: string;
+  text: string;
+  count: number;
+}
+
+export interface SidecarLeftOpenOutcome {
+  number: number;
+  outcome_id: string;
+  verb: string;
+  kind: string;
+  title: string;
+}
+
+export interface SidecarAttachedRunsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  open: SidecarAttachedRun[] | null;
+  run_count: number;
+  needs_you_count: number;
+  working_count: number;
+  queued_count: number;
+  ended_count: number;
+  list: SidecarListWindow | null;
+  rows: SidecarAttachedRun[] | null;
+  can_search: boolean;
+  query: string;
+  filter: string;
+  no_match: boolean;
+  run: SidecarAttachedRun | null;
+  send: SidecarAttachedSend | null;
+  sent_run_id: string;
+}
+
+export interface SidecarAttachedRun {
+  key: string;
+  version: number;
+  device: string;
+  session: string;
+  project: string;
+  harness: string;
+  model: string;
+  model_name: string;
+  effort: string;
+  tier_id: string;
+  task: string;
+  sent_millis: number;
+  state: string;
+  position: number;
+  away: boolean;
+  after_turn: boolean;
+  reason_id: string;
+  code: string;
+  reason_text: string;
+  tool: string;
+  last_words: string;
+  result: string;
+  stop_reason: string;
+  is_cut: boolean;
+  prompt: SidecarAttachedPrompt | null;
+  can_stop: boolean;
+  steer: string;
+  switch_to: string;
+  sending: string;
+  failed_act: string;
+  failed_reason: string;
+  unsent_text: string;
+}
+
+export interface SidecarAttachedPrompt {
+  id: string;
+  text: string;
+  device: string;
+  state: string;
+  can_answer: boolean;
+  deadline_millis: number;
+}
+
+export interface SidecarAttachedSend {
+  version: number;
+  step: string;
+  task: string;
+  model: string;
+  model_name: string;
+  when_busy: string;
+  sessions: SidecarAttachedSession[] | null;
+  session_count: number;
+  can_search: boolean;
+  query: string;
+  has_more: boolean;
+  harnesses: string[] | null;
+  session: SidecarAttachedSession | null;
+  needs_tiers: boolean;
+  failed_reason: string;
+  failed_code: string;
+  can_resend: boolean;
+}
+
+export interface SidecarAttachedSession {
+  key: string;
+  version: number;
+  device: string;
+  project: string;
+  session: string;
+  harness: string;
+  tier_id: string;
+  model: string;
+  model_name: string;
+  effort: string;
+  permission: string;
+  busy: boolean;
+}
+
+export interface SidecarAgentInstructionsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  instructions: SidecarAgentInstructions | null;
+  is_saving: boolean;
+  failed_reason: string;
+}
+
+export interface SidecarAgentInstructions {
+  text: string;
+  revision: string;
+  changed_millis: number;
+  draft: string;
+  has_draft: boolean;
+  byte_count: number;
+  max_byte_count: number;
+  has_newer: boolean;
+  can_edit: boolean;
+  can_save: boolean;
+}
+
+export interface SidecarAgentApproval {
+  key: string;
+  version: number;
+  agent_id: string;
+  run_id: string;
+  tainted: boolean;
+  detail: SidecarApprovalDetail | null;
+  answer_devices: string[] | null;
+  answer_devices_more: boolean;
+  review_run_id: string;
+  review: SidecarDeliveryReview | null;
+  deciding_id: string;
+  outcome_id: string;
+  outcome_text: string;
+  outcome_support_text: string;
+  outcome_reason_id: string;
+  outcome_presence_id: string;
+  outcome_unlock_id: string;
+  stop_asking_id: string;
+  stop_asking_error_id: string;
+}
+
+export interface SidecarAgentApprovalsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  agent_id: string;
+  approvals: SidecarAgentApproval[] | null;
+  waiting_count: number;
+  decidable_count: number;
+  requests_unread: boolean;
+}
+
+export interface SidecarBotRunSession {
+  agent_id: string;
+  run_id: string;
+  name: string;
+  state: string;
+  running: boolean;
+  cut_off: boolean;
+  tainted: boolean;
+  task_id: string;
+  strength_id: string;
+  context_tokens: number;
+  context_window: number;
+  context_percent: number;
+  context_near_full: boolean;
+}
+
+export interface SidecarBotRunModel {
+  name: string;
+  short_name: string;
+  seen: string;
+  tier_id: string;
+  plan_name: string;
+  hold_reason: string;
+  local_model: string;
+  stop_charged: boolean;
+}
+
+export interface SidecarBotRunNext {
+  task_id: string;
+  model: string;
+  fallback: string;
+  single_attempt: boolean;
+}
+
+export interface SidecarBotRunNotice {
+  id: string;
+  text: string;
+  failed_id: string;
+}
+
+export interface SidecarBotRunModelChange {
+  version: number;
+  state: string;
+  from_model: string;
+  to_model: string;
+  from_model_name: string;
+  to_model_name: string;
+  context_tokens: number;
+  write_nano_usd: number;
+  read_nano_usd: number;
+  cached_percent: number;
+  offline: boolean;
+  failed_id: string;
+  failed_text: string;
+}
+
+export interface SidecarBotRunCompact {
+  state: string;
+  context_tokens: number;
+  context_window: number;
+  focus: string;
+  failed: boolean;
+  offline: boolean;
+  failed_id: string;
+  failed_text: string;
+}
+
+export interface SidecarBotRunOpen {
+  id: string;
+  text: string;
+}
+
+export interface SidecarBotRunFirstPass {
+  agent_id: string;
+  run_id: string;
+}
+
+export interface SidecarBotRunSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  session: SidecarBotRunSession | null;
+  model: SidecarBotRunModel | null;
+  no_model: SidecarNoModel | null;
+  next: SidecarBotRunNext | null;
+  has_agent_count: boolean;
+  agent_count: number;
+  agents_wait: boolean;
+  has_balance: boolean;
+  balance_nano_usd: number;
+  draft: string;
+  draft_version: number;
+  draft_over_byte_count: number;
+  commands: string[] | null;
+  can_send: boolean;
+  can_queue: boolean;
+  can_stop: boolean;
+  can_go_on: boolean;
+  sending_mode: string;
+  notice: SidecarBotRunNotice | null;
+  model_change: SidecarBotRunModelChange | null;
+  compact: SidecarBotRunCompact | null;
+  open: SidecarBotRunOpen | null;
+  first_pass: SidecarBotRunFirstPass | null;
+  acts: SidecarRunActs | null;
+}
+
+export interface SidecarRunActs {
+  stopping_job_ids: string[] | null;
+  taking_back_ids: string[] | null;
+  returned_count: number;
+  returned_text: string;
+  failed: string;
+  failed_id: string;
+  of_id: string;
+}
+
+export interface SidecarNoModel {
+  why_id: string;
+  ways: SidecarNoModelWay[] | null;
+}
+
+export interface SidecarNoModelWay {
+  way_id: string;
+  model: string;
+  model_name: string;
+  byte_count: number;
+  started: boolean;
+}
+
+export interface SidecarMailFileCopy {
+  number: number;
+  name: string;
+  path: string;
+  unmarked: boolean;
+  error_id: string;
+  receiver: string;
+}
+
+export interface SidecarTuningUnfinished {
+  runs: number;
+  can_send: boolean;
+  sent_day: string;
 }
 

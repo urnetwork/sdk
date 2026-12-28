@@ -200,6 +200,17 @@
       ]
     },
     {
+      "name": "hosted proxies moving to Pro replace what stopped in place, and a dismissal of the date does not hide that they stopped",
+      "steps": [
+        { "op": "update", "prompt": "stopped", "action": "post", "shown": "stopped" },
+        { "op": "update", "prompt": "stopped_grace", "action": "update", "shown": "stopped_grace" },
+        { "op": "dismiss", "action": "remove", "shown": "" },
+        { "op": "update", "prompt": "stopped_grace", "action": "", "shown": "" },
+        { "op": "update", "prompt": "hosted_proxies_pro_required", "action": "update", "shown": "hosted_proxies_pro_required" },
+        { "op": "update", "prompt": "", "action": "remove", "shown": "" }
+      ]
+    },
+    {
       "name": "nothing showing: nothing to withdraw",
       "steps": [
         { "op": "dismiss", "action": "", "shown": "" },

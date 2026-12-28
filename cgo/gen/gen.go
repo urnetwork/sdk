@@ -52,6 +52,23 @@ const sidecarHarnessWorkListenerName = "SidecarHarnessWorkListener"
 const sidecarHarnessWorkReleaseCallback = "urnet_sidecar_harness_work_release_cb"
 const sidecarHarnessWorkReleaseTypedef = "typedef void (*" + sidecarHarnessWorkReleaseCallback + ")(void* user_data);"
 
+// The end of a listener, the same for every subscription (cgo/listener_calls.go).
+const subDoneTypedef = "typedef void (*urnet_sub_done_cb)(void* user_data);"
+
+const subCloseThenHeader = `/* ----- the end of a listener (hand-written) ----- */
+
+/* closes a subscription as urnet_sub_close does, and calls done once with
+ * user_data after the last call of its listener has returned: before this
+ * returns where no call is running, else on the thread of that call. no call
+ * of the listener starts after this. it never waits, so a listener can end its
+ * own subscription. done is called for a handle that is no subscription too.
+ * free what a listener captured in done, never right after urnet_sub_close,
+ * which a call can outlive. the handle is still the caller's to release. */
+` + subDoneTypedef + `
+void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data);
+
+`
+
 const retainedListenerHeaderDoc = `/* Passing release_user_data transfers ownership on entry, even if registration fails.
  * It receives listener_user_data once after retirement and all admitted calls finish.
  * Without it, the caller keeps the callback data alive through admitted calls. */`
@@ -142,6 +159,9 @@ var behavioralTypes = map[string]bool{
 	// the tunnel and service restart pace: lock-guarded private run state and
 	// methods (tunnel_start_backoff.go)
 	"TunnelStartBackoff": true,
+	// the system stop the app keeps: lock-guarded private state and methods
+	// (vpn_system_stop.go)
+	"VpnSystemStop": true,
 
 	"AccountDeletionViewController":       true,
 	"AccountPointsViewController":         true,
@@ -149,12 +169,19 @@ var behavioralTypes = map[string]bool{
 	"AccountViewController":               true,
 	"FileEditorViewController":            true,
 	"AdvancedSettingsViewController":      true,
+	"AppSplitViewController":              true,
+	"BittensorConvertViewController":      true,
 	"BlockActionViewController":           true,
 	"BlockedLocationsViewController":      true,
 	"DnsLookupViewController":             true,
 	"ConnectViewController":               true,
+	"ConnectPillStackViewController":      true,
 	"ContractViewController":              true,
 	"CryptoInvoiceViewController":         true,
+	"PlanChangeViewController":            true,
+	"SnFleetClaimViewController":          true,
+	"SplitRulesViewController":            true,
+	"SplitTunnelEnforcement":              true,
 	"SubscriptionBalanceViewController":   true,
 	"ContractDetailsViewController":       true,
 	"ClientSessionViewController":         true,
@@ -181,11 +208,18 @@ var behavioralTypes = map[string]bool{
 	"ProFeaturesViewController":           true,
 	"ProxyViewController":                 true,
 	"WalletViewController":                true,
+	// a sign-in through a Team's own provider, and an Owner's repair of it
+	"TeamLoginViewController":  true,
+	"TeamRepairViewController": true,
 
 	// sdk.Sidecar's handles (sidecar §18.5's Gate table, SDK-M8-06): each holds a lock-guarded core or a daemon
 	// session and its listeners, so it crosses as a handle with its methods. SidecarSearch and SidecarSearchHandle
 	// joined with M10's search API (SDK-M10-01).
-	"Sidecar":               true,
+	"Sidecar": true,
+	// A desktop app's hold on ur daemon (sidecar_daemon.go): its looks, its listeners and the Sidecar it hands out.
+	"SidecarDaemon": true,
+	// A desktop app's host of its Sidecar (sidecar_desktop_host.go): the daemon's hold, the shell and one snapshot.
+	"SidecarDesktopHost":    true,
 	"SidecarEvs":            true,
 	"SidecarMail":           true,
 	"SidecarSockets":        true,
@@ -217,8 +251,100 @@ var behavioralTypes = map[string]bool{
 	"SidecarHumanInputViewController": true,
 	"SidecarPrivateInputs":            true,
 	"SidecarPrivacyViewController":    true,
+	"SidecarMemoryViewController":     true,
 	"SidecarSshSession":               true,
 	"SidecarSupport":                  true,
+	// Erasing a session, a message or an entry from the record.
+	"SidecarRecordEraseViewController": true,
+	// Account's list
+	"SidecarAccountRowsViewController": true,
+	// A run's text, whose snapshot crosses as json from the version the app holds.
+	"SidecarSessionThreadViewController": true,
+	// Account's list, Team, Bridge and Connected apps
+	"SidecarTeamViewController":           true,
+	"SidecarTeamPeopleViewController":     true,
+	"SidecarTeamWaitingViewController":    true,
+	"SidecarTeamAddViewController":        true,
+	"SidecarTeamSignInViewController":     true,
+	"SidecarTeamDomainsViewController":    true,
+	"SidecarTeamAuditViewController":      true,
+	"SidecarTeamJoinViewController":       true,
+	"SidecarTeamPlanViewController":       true,
+	"SidecarTeamAskViewController":        true,
+	"SidecarTeamRolesViewController":      true,
+	"SidecarTeamRulesViewController":      true,
+	"SidecarTeamGroupViewController":      true,
+	"SidecarTeamRoleEditViewController":   true,
+	"SidecarTeamBillingViewController":    true,
+	"SidecarSetUpViewController":          true,
+	"SidecarWaitingDevicesViewController": true,
+	"SidecarWaitingViewController":        true,
+	"SidecarLostKeysViewController":       true,
+	"SidecarTakeBackViewController":       true,
+	"SidecarBridgeViewController":         true,
+	"SidecarBridgeSignInViewController":   true,
+	"SidecarConnectedAppsViewController":  true,
+	"SidecarDeletedNetworkViewController": true,
+	"SidecarSignOutViewController":        true,
+	"SidecarKeptStorageViewController":    true,
+	// Settings, Approvals: what a person approved that lasts
+	"SidecarStandingApprovalsViewController": true,
+	// Outside assistants: this computer's switch, its address and who is let in.
+	"SidecarAssistantsViewController": true,
+	// Team, Projects: what somebody shows to their team, asking for access, and who has it
+	"SidecarTeamProjectsViewController": true,
+	// Team, Shared sessions: what somebody shows to their team, asking for one, using it, and the answers that wait
+	"SidecarTeamAgentsViewController": true,
+	// The Bot's programs and what is reviewed there: the list, a program, a run's plan, a schedule, what leaves and
+	// arrives as a file, templates, skills, the reviewer, the mentor and the deliveries that wait.
+	"SidecarProgramsViewController":        true,
+	"SidecarProgramViewController":         true,
+	"SidecarPlanViewController":            true,
+	"SidecarProgramScheduleViewController": true,
+	"SidecarProgramArchiveViewController":  true,
+	"SidecarProgramImportViewController":   true,
+	"SidecarTemplatesViewController":       true,
+	"SidecarTemplateResultsViewController": true,
+	"SidecarSkillsViewController":          true,
+	"SidecarSkillGetViewController":        true,
+	"SidecarSkillImportViewController":     true,
+	"SidecarReviewerViewController":        true,
+	"SidecarMentorViewController":          true,
+	"SidecarDeliveriesViewController":      true,
+	// Go apps: the group on the Programs page, one Go app and its log.
+	"SidecarGoAppsViewController":     true,
+	"SidecarGoAppViewController":      true,
+	"SidecarGoAppLogViewController":   true,
+	"SidecarGoCompilerViewController": true,
+	// The Bot's run and all around it: its sessions, harnesses, deadline, questions, requests and approvals, the agents,
+	// the runs in open harnesses and what the Bot left open.
+	"SidecarSessionsViewController":          true,
+	"SidecarHarnessesViewController":         true,
+	"SidecarRunDeadlineViewController":       true,
+	"SidecarRunQuestionsViewController":      true,
+	"SidecarRunRequestsViewController":       true,
+	"SidecarSettingsToConfirmViewController": true,
+	"SidecarAgentsFeedViewController":        true,
+	"SidecarAgentViewController":             true,
+	"SidecarLeftOpenViewController":          true,
+	"SidecarAttachedRunsViewController":      true,
+	"SidecarAgentInstructionsViewController": true,
+	"SidecarAgentApprovalsViewController":    true,
+	"SidecarBotRunViewController":            true,
+	// the models, the providers, and what is paid (DESIGN-UI T4, T7, T47 to T49, T60 to T68, T72 and A6)
+	"SidecarAgentSettingsViewController":  true,
+	"SidecarComputePlansViewController":   true,
+	"SidecarComputeViewController":        true,
+	"SidecarModelPickerViewController":    true,
+	"SidecarModelProvidersViewController": true,
+	"SidecarModelSettingsViewController":  true,
+	"SidecarModelTiersViewController":     true,
+	"SidecarModelTuningViewController":    true,
+	"SidecarPersonalPlansViewController":  true,
+	"SidecarProviderKeysViewController":   true,
+	"SidecarTuningViewController":         true,
+	// what the Bot's programs tell the person
+	"SidecarProgramNoticesViewController": true,
 	// Local settings access survives a closed foreground Harness.
 	"SidecarHarnessPreferences": true,
 	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
@@ -230,6 +356,32 @@ var behavioralTypes = map[string]bool{
 	// (sdk-mail-read), each over its SidecarMail's backend with its listeners and its refresh.
 	"SidecarMailBook":  true,
 	"SidecarMailInbox": true,
+	// Burner's screens' controllers: each holds its state, its reads and its listeners.
+	"SidecarBurnerHomeViewController":    true,
+	"SidecarMailAllowedViewController":   true,
+	"SidecarMailBlockedViewController":   true,
+	"SidecarMailCategoryViewController":  true,
+	"SidecarMailInboxEditViewController": true,
+	"SidecarMailCleanupViewController":   true,
+	"SidecarMailComposeViewController":   true,
+	"SidecarMailGroupViewController":     true,
+	"SidecarMailIndexerViewController":   true,
+	"SidecarMailListViewController":      true,
+	"SidecarMailMessageViewController":   true,
+	"SidecarMailOutboxViewController":    true,
+	"SidecarMailRecordsViewController":   true,
+	"SidecarMailRulesViewController":     true,
+	"SidecarMailSearchViewController":    true,
+	"SidecarMailSpamViewController":      true,
+	"SidecarMailToolsViewController":     true,
+	"SidecarNewCategoryViewController":   true,
+	"SidecarNewGroupViewController":      true,
+	// Where a person's mail goes on to: its reads and its listeners.
+	"SidecarMailForwardingViewController": true,
+	// The email address of one of the person's agents: its reads and its listeners.
+	"SidecarAgentMailAddressViewController": true,
+	// What removed devices had deleted (DESIGN-UI D-UI-102), which the person answers: its reads and its listeners.
+	"SidecarRemovedDeletionsViewController": true,
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4's sdk-team-surface): the person's Api,
 	// the team's state, its listeners and its reader.
 	"SidecarTeam": true,
@@ -238,10 +390,21 @@ var behavioralTypes = map[string]bool{
 	"SidecarOtherDeviceReader":    true,
 	"SidecarOtherDeviceInventory": true,
 	"SidecarOtherDeviceReview":    true,
+	// One opening of a member's review: its sign-in, its consent and the exact values it shows stay with the sdk.
+	"SidecarPendingApprovalsReview":     true,
+	"SidecarNetworkDisclosureReview":    true,
+	"SidecarPersonalDisclosureReview":   true,
+	"SidecarAutoApprovalSettingsReview": true,
+	// A held delivery with the evidence of what was shown, which its json never carries.
+	"SidecarDeliveryDecision": true,
 	// The native Connected apps controller holds the Sidecar's selected API and its subscriptions.
 	"SidecarConnectedApps": true,
 	// The public names' sign-in controller (DESIGN-UI BR5) holds the Sidecar's core or daemon and its subscriptions.
 	"SidecarTlsSignIn": true,
+	// Windows' own question for a passkey
+	"SidecarWindowsPasskeys":       true,
+	"SidecarWindowsPasskeyRequest": true,
+	"SidecarWindowsPasskeyReply":   true,
 	// The person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06) hold the Sidecar's core or daemon and their listeners'
 	// watches; later tasks add their pairs to it, which bind as its methods when they land.
 	"SidecarPrograms": true,
@@ -255,6 +418,32 @@ var behavioralTypes = map[string]bool{
 	// The cloud setup wizard's calls (sidecar §18.5's CloudSetup(), D-SDK-38; STORAGE-814 T73) hold the Sidecar's core
 	// or daemon, the plans Plan answered and each running create's end.
 	"SidecarCloudSetup": true,
+	// The shell's own controller, and those of the storage, cloud, support and settings screens: each holds its state,
+	// its reads and its listeners.
+	"SidecarApprovalsViewController":        true,
+	"SidecarAutoApprovalsViewController":    true,
+	"SidecarCalendarsViewController":        true,
+	"SidecarCloudMachinesViewController":    true,
+	"SidecarCloudSetupViewController":       true,
+	"SidecarCloudUnfinishedViewController":  true,
+	"SidecarConnectionsViewController":      true,
+	"SidecarDisclosuresViewController":      true,
+	"SidecarFileLinksViewController":        true,
+	"SidecarGitViewController":              true,
+	"SidecarKeptViewController":             true,
+	"SidecarOldVersionsViewController":      true,
+	"SidecarOtherDevicesViewController":     true,
+	"SidecarPresenceKeyViewController":      true,
+	"SidecarShellViewController":            true,
+	"SidecarStorageConflictsViewController": true,
+	"SidecarStorageMoveViewController":      true,
+	"SidecarStoragePairingViewController":   true,
+	"SidecarStorageViewController":          true,
+	"SidecarSupportFormViewController":      true,
+	"SidecarSupportViewController":          true,
+	"SidecarUpdateViewController":           true,
+	// the Linux app's system service (linux_service_view_controller.go)
+	"LinuxServiceViewController": true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,
@@ -280,11 +469,17 @@ var skipTypes = map[string]string{
 	"SidecarLocalInferenceHost":     "an app's compute host; see Sidecar.SetLocalInferenceHost",
 	"SidecarLocalInferenceListener": "the local inference host's listener; see Sidecar.SetLocalInferenceHost",
 	"SidecarSafetyClassifierHost":   "an app's compute host; see Sidecar.SetSafetyClassifierHost",
+	// the app's web engines for Go apps, whose setter skipMethods names with the reason
+	"GoAppEngineHost":     "an app's web engines; see Sidecar.SetGoAppEngineHost",
+	"GoAppEngine":         "one of an app's web engines; see Sidecar.SetGoAppEngineHost",
+	"GoAppEngineListener": "a web engine's listener; see Sidecar.SetGoAppEngineHost",
 	// the storage hosts' seams, whose setters skipMethods names with the reason
-	"SidecarStorageFolders":    "a phone's storage host; see SidecarStorage.SetFolders",
+	"SidecarStorageFolders":    "a phone's storage host; see Sidecar.SetStorageFolders",
 	"SidecarStorageBackupHost": "a phone's storage host; see SidecarStorage.SetBackupHost",
 	// the apps' hardware key for a cloud stack, whose setter skipMethods names with the reason
 	"SidecarCloudKeyHost": "an app's hardware key host; see SidecarCloudSetup.SetCloudKeyHost",
+	// a sandboxed macOS app's way to start ur, whose setter skipMethods names with the reason
+	"SidecarDaemonStarter": "a sandboxed app's own start; see SidecarDaemon.SetStarter",
 	// the macOS app's provider and its handoff with the packet tunnel
 	// (docs/MACOS-APP-PROVIDER.md): windows and linux run one provider
 	// process, their service, so there is nothing to hand off
@@ -298,6 +493,58 @@ var skipTypes = map[string]string{
 	// notifications (tunnel_connect_once.go): windows and linux read the
 	// tunnel state from their own service
 	"TunnelConnectOnce": "apple VPN status notifications (gomobile only)",
+	// the phone apps' and the Mac apps' host of their own Sidecar
+	// (sidecar_app_host.go): a Windows or Linux app's runs in ur's daemon, in
+	// its own process (sidecar_in_app.go)
+	"SidecarAppHost":              "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostListener":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppHostSnapshot":      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarPresenceSignerSource": "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeCallback":         "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeResult":           "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeNotice":           "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeNoticeList":       "a phone app's host of its Sidecar (gomobile only)",
+	// its sessions behind the screen, and its Settings > Notifications
+	"SidecarAppPower":                     "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppWork":                      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNotificationsAllowed":         "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNoticeSettingsViewController": "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNoticeSettingsSnapshot":       "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNoticeSettingsListener":       "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNoticeRow":                    "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNoticeRowList":                "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarLeftStorage":                  "what other people left on a phone (gomobile only)",
+	"SidecarLeftStorageList":              "what other people left on a phone (gomobile only)",
+	"SidecarLeftStorageCallback":          "what other people left on a phone (gomobile only)",
+	// the folders of a phone that its person gives to their agents (sidecar_given_folders.go), whose setter skipMethods
+	// names with the reason
+	"SidecarGivenFolderHost":            "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFolderCheck":           "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFolderFiles":           "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFolderFile":            "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFoldersViewController": "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFoldersSnapshot":       "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFoldersListener":       "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFolderRow":             "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFolderRowList":         "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	// a phone's own presence key in its security chip (sidecar_presence_key.go): on a desktop the daemon asks, with the
+	// computer's own authenticator, and the key's page is over the daemon's
+	"SidecarPresenceKeyHost":   "a phone's own presence key (gomobile only)",
+	"SidecarPresenceKeyAnswer": "a phone's own presence key (gomobile only)",
+	// a Mac app's prompt for the computer's own unlock (sidecar_person_unlock.go), which SidecarAppHost takes: on Windows
+	// and Linux ur's daemon asks
+	"SidecarPersonUnlock":       "a Mac app's prompt for the computer's unlock (gomobile only)",
+	"SidecarPersonUnlockAnswer": "a Mac app's prompt for the computer's unlock (gomobile only)",
+	"SidecarPersonUnlockPrompt": "a Mac app's prompt for the computer's unlock (gomobile only)",
+	// what Apple's AutoFill extension fills from (sidecar_app_host_fill.go), and the settings page over it. On Windows and
+	// Linux browsers ask the app or ur itself
+	"SidecarFillHost":                   "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillIdentity":               "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillIdentityList":           "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsViewController": "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsViewListener":   "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsSnapshot":       "Apple's AutoFill extension (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -317,7 +564,8 @@ var keepTypes = map[string]bool{}
 var jsonParamDefaults = map[string]string{
 	"DeviceLocalSettings": "DefaultDeviceLocalSettings",
 	// a zero SidecarSettings names no instance; NewSidecarLocal and NewSidecarRemote take it over its defaults
-	"SidecarSettings": "DefaultSidecarSettings",
+	"SidecarSettings":       "DefaultSidecarSettings",
+	"SidecarDaemonSettings": "DefaultSidecarDaemonSettings",
 }
 
 var skipFuncs = map[string]string{
@@ -347,6 +595,21 @@ var skipFuncs = map[string]string{
 	"ExportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
 	// the apple apps' once per connect decision, see skipTypes
 	"NewTunnelConnectOnce": "apple VPN status notifications (gomobile only)",
+	// the phone apps' host of their own Sidecar, see skipTypes
+	"NewSidecarAppHost":              "a phone app's host of its Sidecar (gomobile only)",
+	"DefaultSidecarAppHostSettings":  "a phone app's host of its Sidecar (gomobile only)",
+	"NewSidecarWakeNoticeList":       "a phone app's host of its Sidecar (gomobile only)",
+	"NewSidecarAppPower":             "a phone app's host of its Sidecar (gomobile only)",
+	"NewSidecarNotificationsAllowed": "a phone app's host of its Sidecar (gomobile only)",
+	"NewSidecarGivenFolderCheck":     "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"NewSidecarGivenFolderFiles":     "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"NewSidecarGivenFolderFile":      "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarAppWindowBudgetMillis":   "a phone app's host of its Sidecar (gomobile only)",
+	// a phone's own presence key, see skipTypes
+	"NewSidecarPresenceKeyAnswer":              "a phone's own presence key (gomobile only)",
+	"NewSidecarPresenceKeySigners":             "a phone's own presence key (gomobile only)",
+	"NewSidecarPresenceKeySignersWithPasskeys": "a phone's own presence key or its passkey (gomobile only)",
+	"PresenceAndroidOrigins":                   "the Android app's signing certificates (gomobile only)",
 	// the api's own credential rejection rule, kept from the apps
 	// (gomobile:noexport): an error parameter maps since ApiErrorKindFor
 	"ConfirmedClientRefreshRejection": "the api's credential rejection rule (gomobile:noexport)",
@@ -361,8 +624,9 @@ var skipFuncPatterns = []*regexp.Regexp{
 var skipMethods = map[string]string{
 	"SidecarFiles.AttachEditorWithHost": "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
 	"Sidecar.SetFileHost":               "DESIGN-COMPUTE §39.19 platform picker, installed by native apps",
+	"SidecarDaemon.SetStarter":          "the sandboxed macOS app's start of ur (gomobile only): windows and linux apps start it themselves",
 	// A JSON copy cannot carry the SDK's private comparison evidence.
-	"SidecarApprovals.DecideDelivery": "private approval evidence stays on the issued SDK item (native mobile only)",
+	"SidecarApprovals.DecideDelivery": "private approval evidence stays on the issued SDK item; use urnet_sidecar_approvals_review_delivery",
 	// the apple apps' MetricKit payloads (crash_reports.go): the store's
 	// other methods and its prompt are in the c abi for the other apps
 	"CrashReportStore.AddMetricKitDiagnosticPayload": "apple MetricKit payloads (gomobile only): no MetricKit on windows or linux",
@@ -398,8 +662,16 @@ var skipMethods = map[string]string{
 	"Sidecar.SetConnectHost":          "the iOS and Android apps' browser seam; desktops take connect's callback on a loopback port (DESIGN-COMPUTE §25.5)",
 	"Sidecar.SetLocalInferenceHost":   "the iOS, macOS and Android apps' LiteRT-LM; desktops run ur daemon's engine process (DESIGN-COMPUTE §6.5)",
 	"Sidecar.SetSafetyClassifierHost": "the iOS, macOS and Android apps' ONNX Runtime; desktops run ur daemon's engine process (DESIGN-COMPUTE §27.5)",
+	// a phone's folders have no path: on a computer an agent has the folders of its session by theirs
+	"Sidecar.SetGivenFolderHost":             "a phone's folder picker for the agents' folders; a computer's are named by path (DESIGN-COMPUTE §16.3)",
+	"Sidecar.OpenGivenFoldersViewController": "a phone's Settings > Agents > Folders on this phone, see Sidecar.SetGivenFolderHost",
+	// a Go app's engine: the phones', the Macs' and ur.io's is a web engine of the app's, and a desktop's is ur's own
+	"Sidecar.SetGoAppEngineHost":             "the iOS, macOS and Android apps' web engines; Windows and Linux run Go apps in the core's own engine (DESIGN-COMPUTE §58.4)",
+	"Sidecar.SetGoAppEngineHostWithDownload": "the Android app's from F-Droid and our own page, which downloads the Go compiler; Windows and Linux carry it (DESIGN-COMPUTE §58.3)",
+	"Sidecar.GoToolchainPackPath":            "where the Android app's web engine reads the downloaded Go compiler; Windows and Linux carry it (DESIGN-COMPUTE §58.3)",
 	// The storage hosts' seams (sidecar §18.7's storage hosts): a phone's folder picker and its island's OS backup,
 	// whose answers no c callback carries; a desktop app reaches its daemon's folders by path and holds no island.
+	"Sidecar.SetStorageFolders":    "a phone's folder picker, before its store is open too; desktops name a folder by path (sidecar §18.7's storage hosts)",
 	"SidecarStorage.SetFolders":    "a phone's folder picker; desktops name a folder by path (sidecar §18.7's storage hosts)",
 	"SidecarStorage.SetBackupHost": "a phone's OS backup of its island; desktops hold no island in an app's backup (sidecar §18.7's storage hosts)",
 	// the cloud wizard's hardware key (D-SDK-39): a desktop's ur daemon keeps each stack's key in its own keychain
@@ -417,6 +689,8 @@ var skipMethods = map[string]string{
 	"RenderIdenticonPng":                                     "manual export urnet_render_identicon_png",
 	"Device.GetPublicIdentityKey":                            "manual export urnet_device_get_public_identity_key",
 	"PostQuantumIdentityViewController.GetPublicIdentityKey": "device-level key; manual export urnet_device_get_public_identity_key",
+	"FileEditorViewController.GetFile":                       "manual export urnet_file_editor_view_controller_get_file",
+	"FileEditorViewController.GetPicture":                    "manual export urnet_file_editor_view_controller_get_picture",
 	"PostQuantumIdentityViewController.GetIdenticonPng":      "manual export urnet_post_quantum_identity_view_controller_get_identicon_png",
 
 	// the hotspot package attaches its proxy in go; a desktop device process
@@ -474,6 +748,8 @@ type gen struct {
 
 	// callback interfaces referenced by emitted functions
 	callbacks map[string]*types.Named
+	// the interface each callback typedef is made for: a second of one name would be a header that doesn't compile
+	callbackTypedefs map[string]string
 	// data types referenced by emitted functions (for the header reference docs)
 	dataTypes map[string]*types.Named
 	// tags per data type struct
@@ -550,21 +826,44 @@ func loadWithConfig(config packages.Config) (*gen, error) {
 		return nil, err
 	}
 	g := &gen{
-		pkg:             pkg,
-		scope:           pkg.Scope(),
-		sourceDirectory: ".",
-		errorType:       types.Universe.Lookup("error").Type(),
-		callbacks:       map[string]*types.Named{},
-		dataTypes:       map[string]*types.Named{},
-		cNames:          map[string]string{},
-		deviceDerived:   map[string]bool{},
+		pkg:              pkg,
+		scope:            pkg.Scope(),
+		sourceDirectory:  ".",
+		errorType:        types.Universe.Lookup("error").Type(),
+		callbacks:        map[string]*types.Named{},
+		callbackTypedefs: map[string]string{},
+		dataTypes:        map[string]*types.Named{},
+		cNames:           map[string]string{},
+		deviceDerived:    map[string]bool{},
 	}
 	if obj := g.scope.Lookup("Device"); obj != nil {
 		if named, ok := types.Unalias(obj.Type()).(*types.Named); ok {
 			g.deviceType = named
 		}
 	}
+	g.controllersAreHandles()
 	return g, nil
+}
+
+// Every exported struct named …ViewController with exported methods is a handle, also one that behavioralTypes doesn't
+// name: as data it would be an empty record in the C interface, and a page that no app can open.
+func (g *gen) controllersAreHandles() {
+	for _, name := range g.scope.Names() {
+		object, ok := g.scope.Lookup(name).(*types.TypeName)
+		if !ok || !object.Exported() || !strings.HasSuffix(name, "ViewController") {
+			continue
+		}
+		if _, ok := object.Type().Underlying().(*types.Struct); !ok {
+			continue
+		}
+		methods := types.NewMethodSet(types.NewPointer(object.Type()))
+		for i := range methods.Len() {
+			if methods.At(i).Obj().Exported() {
+				behavioralTypes[name] = true
+				break
+			}
+		}
+	}
 }
 
 // One importer preserves canonical type identity across the export graph.
@@ -987,6 +1286,8 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 	var convert []string  // conversion statements
 	var callArgs []string // arguments to the sdk call
 	var sigParams []paramInfo
+	// whether a listener's calls are counted, so its subscription can say when the last one returned
+	tracked := false
 
 	fail := func(reason string) {
 		g.skip(symbol, "unmappable: "+reason)
@@ -1165,6 +1466,13 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 			goParams = append(goParams, pName+"_user_data unsafe.Pointer")
 			cParams = append(cParams, "void* "+snake(pName)+"_user_data")
 			fields = append(fields, "userData: "+pName+"_user_data")
+			if returnsSub(sig) {
+				if !tracked {
+					convert = append(convert, "\tcalls := &listenerCalls{}")
+				}
+				tracked = true
+				fields = append(fields, "calls: calls")
+			}
 			primary := cbInfo.methods[0]
 			convert = append(convert,
 				fmt.Sprintf("\tvar %s_ %s", pName, g.goType(info.named)),
@@ -1233,7 +1541,11 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 		} else {
 			body = append(body, "\tr0 := "+call)
 		}
-		body = append(body, g.resultReturn(*resultInfo, cName)...)
+		if tracked {
+			body = append(body, "\treturn C.uint64_t(newListenerHandle(r0, calls))")
+		} else {
+			body = append(body, g.resultReturn(*resultInfo, cName)...)
+		}
 	}
 
 	// These subscriptions own native user data until admitted callbacks return.
@@ -1302,6 +1614,15 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 			errorId:  errorId,
 		},
 	})
+}
+
+// Whether a function answers a subscription, which owns the listener it was given.
+func returnsSub(sig *types.Signature) bool {
+	if sig.Results().Len() == 0 {
+		return false
+	}
+	named, ok := types.Unalias(sig.Results().At(0).Type()).(*types.Named)
+	return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == sdkPath && named.Obj().Name() == "Sub"
 }
 
 // Reports whether a function's result is an error id: a lone string result
@@ -1443,6 +1764,17 @@ type callbackInfo struct {
 
 var callbackCache = map[string]*callbackInfo{}
 
+// The name a callback interface's c function pointers are made from: its own without the
+// suffix. A listener beside a callback of the same name keeps its suffix, or both would be
+// one c name with two signatures.
+func (g *gen) callbackBase(name string) string {
+	base := strings.TrimSuffix(strings.TrimSuffix(name, "Listener"), "Callback")
+	if base == "" || strings.HasSuffix(name, "Listener") && g.scope.Lookup(base+"Callback") != nil {
+		return name
+	}
+	return base
+}
+
 func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 	name := named.Obj().Name()
 	if info, ok := callbackCache[name]; ok {
@@ -1453,10 +1785,7 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 		return nil, fmt.Errorf("%s is not an interface", name)
 	}
 
-	base := strings.TrimSuffix(strings.TrimSuffix(name, "Listener"), "Callback")
-	if base == "" {
-		base = name
-	}
+	base := g.callbackBase(name)
 
 	info := &callbackInfo{
 		ifaceName:   name,
@@ -1478,6 +1807,10 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 		if iface.NumMethods() > 1 {
 			typedefName = "urnet_" + snake(base) + "_" + snake(m.Name()) + "_cb"
 		}
+		if other, ok := g.callbackTypedefs[typedefName]; ok && other != name {
+			panic(fmt.Sprintf("%s and %s are both %s in C: rename one", other, name, typedefName))
+		}
+		g.callbackTypedefs[typedefName] = name
 
 		cm := &callbackMethod{
 			name:        m.Name(),
@@ -1682,6 +2015,10 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 
 		var adapterBody []string
 		adapterBody = append(adapterBody, fmt.Sprintf("\tdefer cgoGuard(%q)", typedefName))
+		if results.Len() == 0 {
+			// a listener that ended gets no call, and its user data waits for this one
+			adapterBody = append(adapterBody, "\tif !self.calls.enter() {", "\t\treturn", "\t}", "\tdefer self.calls.leave()")
+		}
 		adapterBody = append(adapterBody, pre...)
 		adapterBody = append(adapterBody, post...)
 		adapterBody = append(adapterBody, ret...)
@@ -1945,7 +2282,7 @@ func (g *gen) write() error {
 			for _, m := range info.methods {
 				fields = append(fields, fmt.Sprintf("\t%s C.%s", m.fieldName, m.typedefName))
 			}
-			fields = append(fields, "\tuserData unsafe.Pointer")
+			fields = append(fields, "\tuserData unsafe.Pointer", "\tcalls *listenerCalls")
 			fmt.Fprintf(&b, "type %s struct {\n%s\n}\n\n", info.adapterName, strings.Join(fields, "\n"))
 			for _, m := range info.methods {
 				b.WriteString(m.adapter)
@@ -1982,6 +2319,7 @@ func (g *gen) write() error {
 		h.WriteString("/* Code generated by gen/gen.go. DO NOT EDIT. */\n")
 		h.WriteString("#ifndef URNETWORK_SDK_CALLBACKS_H\n#define URNETWORK_SDK_CALLBACKS_H\n\n")
 		h.WriteString("#include <stdint.h>\n#include <stdbool.h>\n\n")
+		h.WriteString(subDoneTypedef + "\n")
 		var c strings.Builder
 		c.WriteString("/* Code generated by gen/gen.go. DO NOT EDIT. */\n")
 		c.WriteString("#include \"callbacks.h\"\n\n")
@@ -2064,6 +2402,7 @@ func (g *gen) write() error {
 		b.WriteString("/* what a function whose result is an error id answers when the call could not run */\n")
 		fmt.Fprintf(&b, "#define URNET_ERROR_ID_INTERNAL %q\n\n", errorIdInternal)
 		b.WriteString(manualHeaderSection)
+		b.WriteString(subCloseThenHeader)
 
 		if 0 < len(g.constants) {
 			b.WriteString("/* ----- constants ----- */\n\n")
@@ -2308,6 +2647,12 @@ bool urnet_device_get_public_identity_key(uint64_t self, uint8_t* out, int32_t* 
  * caller's thread: empty (*inout_len 0) until rendered. The first ask queues
  * the render, and the controller's listener is told once it is ready. */
 bool urnet_post_quantum_identity_view_controller_get_identicon_png(uint64_t self, const uint8_t* public_key, int32_t public_key_len, int32_t size, uint8_t* out, int32_t* inout_len);
+
+/* the file editor's open picture or PDF file as it is drawn from, and a picture
+ * of a page by its row's key: empty (*inout_len 0) where there is none. Ask for
+ * them again when the view's file revision rises. */
+bool urnet_file_editor_view_controller_get_file(uint64_t self, uint8_t* out, int32_t* inout_len);
+bool urnet_file_editor_view_controller_get_picture(uint64_t self, const char* key, uint8_t* out, int32_t* inout_len);
 
 /* one borrowed packet from a receive batch */
 bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t* inout_len);

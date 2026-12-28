@@ -1,14 +1,21 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	"io"
 	"math"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"github.com/urnetwork/connect"
 )
@@ -34,10 +41,28 @@ type mobileMemorySample struct {
 	GoHeapUnusedByteCount int64 `json:"go_heap_unused_bytes"`
 	GoHeapFreeByteCount   int64 `json:"go_heap_free_bytes"`
 	GoStackInuseByteCount int64 `json:"go_stack_inuse_bytes"`
-	PhysicalByteCount     int64 `json:"physical_bytes"`
-	PhysicalPeakByteCount int64 `json:"physical_peak_bytes"`
-	PhysicalPressureCount int64 `json:"physical_pressure_signals"`
-	GoroutineCount        int64 `json:"goroutines"`
+	// The rest of the runtime's memory classes, so a sample names every byte
+	// of its total: the heap released to the system (not in the total), stacks
+	// the OS allocated, span and mcache metadata in use and free, other GC
+	// metadata, and the runtime's other off-heap structures. With the heap,
+	// stack and profiling bucket classes above, the classes less the released
+	// heap sum to go_total_bytes.
+	GoHeapReleasedByteCount     int64 `json:"go_heap_released_bytes"`
+	GoOsStackByteCount          int64 `json:"go_os_stacks_bytes"`
+	GoMspanInuseByteCount       int64 `json:"go_mspan_inuse_bytes"`
+	GoMspanFreeByteCount        int64 `json:"go_mspan_free_bytes"`
+	GoMcacheInuseByteCount      int64 `json:"go_mcache_inuse_bytes"`
+	GoMcacheFreeByteCount       int64 `json:"go_mcache_free_bytes"`
+	GoMetadataOtherByteCount    int64 `json:"go_metadata_other_bytes"`
+	GoOtherByteCount            int64 `json:"go_other_bytes"`
+	GoHeapObjectCount           int64 `json:"go_heap_objects"`
+	GoGcScanStackByteCount      int64 `json:"go_gc_scan_stack_bytes"`
+	GoGcCpuNanos                int64 `json:"go_gc_cpu_nanos"`
+	GoGcLimiterLastEnabledCycle int64 `json:"go_gc_limiter_last_enabled_cycle"`
+	PhysicalByteCount           int64 `json:"physical_bytes"`
+	PhysicalPeakByteCount       int64 `json:"physical_peak_bytes"`
+	PhysicalPressureCount       int64 `json:"physical_pressure_signals"`
+	GoroutineCount              int64 `json:"goroutines"`
 
 	PoolOutstandingCount                int64 `json:"pool_outstanding"`
 	PacketPoolOutstandingByteCount      int64 `json:"packet_pool_outstanding_bytes"`
@@ -58,6 +83,11 @@ type mobileMemorySample struct {
 	ReceiveQueueCapacityByteCount       int64 `json:"receive_queue_capacity_bytes"`
 	PackQueueUsedByteCount              int64 `json:"pack_queue_used_bytes"`
 	PackQueueCapacityByteCount          int64 `json:"pack_queue_capacity_bytes"`
+
+	// new flows' first packets the flow opener rate dropped, and admitted
+	// (device_local_flow_opener.go)
+	FlowOpenerDropCount  int64 `json:"flow_opener_drops"`
+	FlowOpenerAdmitCount int64 `json:"flow_opener_admits"`
 
 	QualityClientCount int64 `json:"quality_clients"`
 	SpeedClientCount   int64 `json:"speed_clients"`
@@ -155,6 +185,7 @@ type mobileMemoryRuntimeSnapshot struct {
 	heapUnusedByteCount                 int64
 	heapFreeByteCount                   int64
 	stackInuseByteCount                 int64
+	runtimeClasses                      mobileMemoryRuntimeClasses
 	physicalByteCount                   int64
 	physicalPeakByteCount               int64
 	physicalPressureCount               int64
@@ -194,9 +225,84 @@ type mobileMemoryRuntimeSnapshot struct {
 	lastIdleReclaimAfterByteCount       int64
 }
 
+// The reader's runtime/metrics, by index into its sample array. Every one is
+// a counter or gauge that runtime/metrics computes without stopping the world.
+const (
+	mobileMetricHeapLive = iota
+	mobileMetricHeapGoal
+	mobileMetricTotal
+	mobileMetricHeapReleased
+	mobileMetricGoroutines
+	mobileMetricForcedGcCycles
+	mobileMetricGcCycles
+	mobileMetricHeapAllocs
+	mobileMetricProfilingBuckets
+	mobileMetricHeapObjects
+	mobileMetricHeapUnused
+	mobileMetricHeapFree
+	mobileMetricHeapStacks
+	mobileMetricOsStacks
+	mobileMetricMspanInuse
+	mobileMetricMspanFree
+	mobileMetricMcacheInuse
+	mobileMetricMcacheFree
+	mobileMetricMetadataOther
+	mobileMetricOther
+	mobileMetricHeapObjectCount
+	mobileMetricGcScanStack
+	mobileMetricGcCpu
+	mobileMetricGcLimiterLastEnabled
+	mobileMetricCount
+)
+
+var mobileMemoryRuntimeMetricNames = [mobileMetricCount]string{
+	mobileMetricHeapLive:             "/gc/heap/live:bytes",
+	mobileMetricHeapGoal:             "/gc/heap/goal:bytes",
+	mobileMetricTotal:                "/memory/classes/total:bytes",
+	mobileMetricHeapReleased:         "/memory/classes/heap/released:bytes",
+	mobileMetricGoroutines:           "/sched/goroutines:goroutines",
+	mobileMetricForcedGcCycles:       "/gc/cycles/forced:gc-cycles",
+	mobileMetricGcCycles:             "/gc/cycles/total:gc-cycles",
+	mobileMetricHeapAllocs:           "/gc/heap/allocs:bytes",
+	mobileMetricProfilingBuckets:     "/memory/classes/profiling/buckets:bytes",
+	mobileMetricHeapObjects:          "/memory/classes/heap/objects:bytes",
+	mobileMetricHeapUnused:           "/memory/classes/heap/unused:bytes",
+	mobileMetricHeapFree:             "/memory/classes/heap/free:bytes",
+	mobileMetricHeapStacks:           "/memory/classes/heap/stacks:bytes",
+	mobileMetricOsStacks:             "/memory/classes/os-stacks:bytes",
+	mobileMetricMspanInuse:           "/memory/classes/metadata/mspan/inuse:bytes",
+	mobileMetricMspanFree:            "/memory/classes/metadata/mspan/free:bytes",
+	mobileMetricMcacheInuse:          "/memory/classes/metadata/mcache/inuse:bytes",
+	mobileMetricMcacheFree:           "/memory/classes/metadata/mcache/free:bytes",
+	mobileMetricMetadataOther:        "/memory/classes/metadata/other:bytes",
+	mobileMetricOther:                "/memory/classes/other:bytes",
+	mobileMetricHeapObjectCount:      "/gc/heap/objects:objects",
+	mobileMetricGcScanStack:          "/gc/scan/stack:bytes",
+	mobileMetricGcCpu:                "/cpu/classes/gc/total:cpu-seconds",
+	mobileMetricGcLimiterLastEnabled: "/gc/limiter/last-enabled:gc-cycle",
+}
+
+// The runtime's memory classes beyond the heap and its stacks, and the GC's
+// stack scan, CPU and limiter, from one read. A sample carries them so the
+// memory above the heap (span slack, metadata, OS stacks) has a name.
+type mobileMemoryRuntimeClasses struct {
+	heapReleasedByteCount     int64
+	osStackByteCount          int64
+	mspanInuseByteCount       int64
+	mspanFreeByteCount        int64
+	mcacheInuseByteCount      int64
+	mcacheFreeByteCount       int64
+	metadataOtherByteCount    int64
+	otherByteCount            int64
+	heapObjectCount           int64
+	gcScanStackByteCount      int64
+	gcCpuNanos                int64
+	gcLimiterLastEnabledCycle int64
+}
+
 type mobileMemoryRuntimeReader struct {
 	mutex   sync.Mutex
-	samples [13]metrics.Sample
+	samples [mobileMetricCount]metrics.Sample
 }
 
 func mobileMetricInt64(sample *metrics.Sample) int64 {
@@ -205,6 +311,21 @@ func mobileMetricInt64(sample *metrics.Sample) int64 {
 	}
 	value := sample.Value.Uint64()
 	if math.MaxInt64 < value {
+		return math.MaxInt64
+	}
+	return int64(value)
+}
+
+// A float64 seconds metric in whole nanoseconds; zero when the runtime lacks it.
+func mobileMetricNanos(sample *metrics.Sample) int64 {
+	if sample.Value.Kind() != metrics.KindFloat64 {
+		return 0
+	}
+	value := sample.Value.Float64() * 1e9
+	if !(0 < value) {
+		return 0
+	}
+	if float64(math.MaxInt64) <= value {
 		return math.MaxInt64
 	}
 	return int64(value)
@@ -220,20 +341,8 @@ func (self *mobileMemoryRuntimeReader) read(snapshot *mobileMemoryRuntimeSnapsho
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
 	if self.samples[0].Name == "" {
-		self.samples = [13]metrics.Sample{
-			{Name: "/gc/heap/live:bytes"},
-			{Name: "/gc/heap/goal:bytes"},
-			{Name: "/memory/classes/total:bytes"},
-			{Name: "/memory/classes/heap/released:bytes"},
-			{Name: "/sched/goroutines:goroutines"},
-			{Name: "/gc/cycles/forced:gc-cycles"},
-			{Name: "/gc/cycles/total:gc-cycles"},
-			{Name: "/gc/heap/allocs:bytes"},
-			{Name: "/memory/classes/profiling/buckets:bytes"},
-			{Name: "/memory/classes/heap/objects:bytes"},
-			{Name: "/memory/classes/heap/unused:bytes"},
-			{Name: "/memory/classes/heap/free:bytes"},
-			{Name: "/memory/classes/heap/stacks:bytes"},
+		for i, name := range mobileMemoryRuntimeMetricNames {
+			self.samples[i].Name = name
 		}
 	}
 	metrics.Read(self.samples[:])
@@ -247,19 +356,33 @@ func (self *mobileMemoryRuntimeReader) read(snapshot *mobileMemoryRuntimeSnapsho
 	*snapshot = mobileMemoryRuntimeSnapshot{
 		totalByteCount: max(
 			int64(0),
-			mobileMetricInt64(&self.samples[2])-mobileMetricInt64(&self.samples[3]),
+			mobileMetricInt64(&self.samples[mobileMetricTotal])-mobileMetricInt64(&self.samples[mobileMetricHeapReleased]),
 		),
-		liveByteCount:                  mobileMetricInt64(&self.samples[0]),
-		goalByteCount:                  mobileMetricInt64(&self.samples[1]),
-		limitByteCount:                 debug.SetMemoryLimit(-1),
-		heapAllocByteCount:             mobileMetricInt64(&self.samples[9]),
-		heapUnusedByteCount:            mobileMetricInt64(&self.samples[10]),
-		heapFreeByteCount:              mobileMetricInt64(&self.samples[11]),
-		stackInuseByteCount:            mobileMetricInt64(&self.samples[12]),
+		liveByteCount:       mobileMetricInt64(&self.samples[mobileMetricHeapLive]),
+		goalByteCount:       mobileMetricInt64(&self.samples[mobileMetricHeapGoal]),
+		limitByteCount:      debug.SetMemoryLimit(-1),
+		heapAllocByteCount:  mobileMetricInt64(&self.samples[mobileMetricHeapObjects]),
+		heapUnusedByteCount: mobileMetricInt64(&self.samples[mobileMetricHeapUnused]),
+		heapFreeByteCount:   mobileMetricInt64(&self.samples[mobileMetricHeapFree]),
+		stackInuseByteCount: mobileMetricInt64(&self.samples[mobileMetricHeapStacks]),
+		runtimeClasses: mobileMemoryRuntimeClasses{
+			heapReleasedByteCount:     mobileMetricInt64(&self.samples[mobileMetricHeapReleased]),
+			osStackByteCount:          mobileMetricInt64(&self.samples[mobileMetricOsStacks]),
+			mspanInuseByteCount:       mobileMetricInt64(&self.samples[mobileMetricMspanInuse]),
+			mspanFreeByteCount:        mobileMetricInt64(&self.samples[mobileMetricMspanFree]),
+			mcacheInuseByteCount:      mobileMetricInt64(&self.samples[mobileMetricMcacheInuse]),
+			mcacheFreeByteCount:       mobileMetricInt64(&self.samples[mobileMetricMcacheFree]),
+			metadataOtherByteCount:    mobileMetricInt64(&self.samples[mobileMetricMetadataOther]),
+			otherByteCount:            mobileMetricInt64(&self.samples[mobileMetricOther]),
+			heapObjectCount:           mobileMetricInt64(&self.samples[mobileMetricHeapObjectCount]),
+			gcScanStackByteCount:      mobileMetricInt64(&self.samples[mobileMetricGcScanStack]),
+			gcCpuNanos:                mobileMetricNanos(&self.samples[mobileMetricGcCpu]),
+			gcLimiterLastEnabledCycle: mobileMetricInt64(&self.samples[mobileMetricGcLimiterLastEnabled]),
+		},
 		physicalByteCount:              mobilePhysicalFootprintCurrent.Load(),
 		physicalPeakByteCount:          mobilePhysicalFootprintPeak.Load(),
 		physicalPressureCount:          mobilePhysicalPressureCount.Load(),
-		goroutineCount:                 mobileMetricInt64(&self.samples[4]),
+		goroutineCount:                 mobileMetricInt64(&self.samples[mobileMetricGoroutines]),
 		poolOutstandingCount:           max(int64(0), int64(poolStats.Taken)-int64(poolStats.Returned)),
 		packetPoolOutstandingByteCount: int64(connect.MessagePoolPacketOutstandingByteCount()),
 		deviceTunEgressOutstandingByteCount: int64(
@@ -287,10 +410,10 @@ func (self *mobileMemoryRuntimeReader) read(snapshot *mobileMemoryRuntimeSnapsho
 		transportBudgetHandoffToClass:     transportBudgetStats.ActiveHandoffToClass,
 		transportBudgetHandoffH1ByteCount: int64(transportBudgetStats.ActiveHandoffH1ByteCount),
 		idleReclaimCount:                  mobileIdleMemoryTrimCount.Load(),
-		forcedGCCount:                     mobileMetricInt64(&self.samples[5]),
-		gcCycleCount:                      mobileMetricInt64(&self.samples[6]),
-		totalAllocatedByteCount:           mobileMetricInt64(&self.samples[7]),
-		profilingBucketByteCount:          mobileMetricInt64(&self.samples[8]),
+		forcedGCCount:                     mobileMetricInt64(&self.samples[mobileMetricForcedGcCycles]),
+		gcCycleCount:                      mobileMetricInt64(&self.samples[mobileMetricGcCycles]),
+		totalAllocatedByteCount:           mobileMetricInt64(&self.samples[mobileMetricHeapAllocs]),
+		profilingBucketByteCount:          mobileMetricInt64(&self.samples[mobileMetricProfilingBuckets]),
 		memoryProfileRateByteCount:        int64(runtime.MemProfileRate),
 		idleReclaimDeferredCount:          mobileIdleMemoryTrimDeferred.Load(),
 		idleReclaimBelowTargetCount:       mobileIdleMemoryTrimBelow.Load(),
@@ -300,17 +423,45 @@ func (self *mobileMemoryRuntimeReader) read(snapshot *mobileMemoryRuntimeSnapsho
 	}
 }
 
+// A ring of the device's last mobileMemorySampleCapacity samples, and the
+// runtime reader they are read with. The device counts what it holds in its
+// memory (DeviceLocal.MemoryUsed, MemorySamplerByteCount): itself, its reader
+// with it, and its ring, about 64 KiB, made with it. When the device closes the
+// sampler stops and releases its ring, keeping the samples the ring held for
+// one more take, the drain an owner makes after the device's join. Safe for
+// concurrent use.
 type mobileMemorySampler struct {
 	stateLock     sync.Mutex
 	runtimeReader mobileMemoryRuntimeReader
-	samples       [mobileMemorySampleCapacity]mobileMemorySample
-	head          int
-	count         int
-	dropped       int64
+	// nil once the sampler has stopped
+	samples []mobileMemorySample
+	head    int
+	count   int
+	dropped int64
+	// the sampler has stopped, and the samples its ring held then, until taken
+	stopped      bool
+	stoppedBatch mobileMemorySampleBatch
+	// what the sampler holds now (countWithLock)
+	heldByteCount atomic.Int64
 }
 
+// A sampler with its ring made, counted from the start.
+func newMobileMemorySampler() *mobileMemorySampler {
+	sampler := &mobileMemorySampler{
+		samples: make([]mobileMemorySample, mobileMemorySampleCapacity),
+	}
+	sampler.countWithLock()
+	return sampler
+}
+
+// Keeps the sample in the ring, over the oldest when it is full. A stopped
+// sampler keeps nothing.
 func (self *mobileMemorySampler) record(sample mobileMemorySample) {
 	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if len(self.samples) == 0 {
+		return
+	}
 	if self.count < len(self.samples) {
 		tail := (self.head + self.count) % len(self.samples)
 		self.samples[tail] = sample
@@ -320,12 +471,25 @@ func (self *mobileMemorySampler) record(sample mobileMemorySample) {
 		self.head = (self.head + 1) % len(self.samples)
 		self.dropped += 1
 	}
-	self.stateLock.Unlock()
 }
 
+// The samples in the order recorded, and how many the ring dropped, since the
+// last take. A stopped sampler hands out the samples it stopped with, once.
 func (self *mobileMemorySampler) take() mobileMemorySampleBatch {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if self.stopped {
+		batch := self.stoppedBatch
+		self.stoppedBatch = mobileMemorySampleBatch{Schema: mobileMemorySampleSchema, Samples: []mobileMemorySample{}}
+		self.countWithLock()
+		return batch
+	}
+	return self.takeWithLock()
+}
+
+// Moves the ring's samples into a batch of their own, oldest first, and
+// empties the ring.
+func (self *mobileMemorySampler) takeWithLock() mobileMemorySampleBatch {
 	batch := mobileMemorySampleBatch{
 		Schema:  mobileMemorySampleSchema,
 		Dropped: self.dropped,
@@ -342,6 +506,43 @@ func (self *mobileMemorySampler) take() mobileMemorySampleBatch {
 	return batch
 }
 
+// Stops recording and releases the ring, keeping what it held for the next
+// take as a batch of those samples alone.
+func (self *mobileMemorySampler) stop() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.stopped {
+		return
+	}
+	if self.samples != nil {
+		self.stoppedBatch = self.takeWithLock()
+	} else {
+		self.stoppedBatch = mobileMemorySampleBatch{Schema: mobileMemorySampleSchema, Samples: []mobileMemorySample{}}
+	}
+	self.stopped = true
+	self.samples = nil
+	self.countWithLock()
+}
+
+// Counts again what the sampler holds, at each change: itself, its runtime
+// reader with it, its ring while it records, and the samples it stopped with
+// until they are taken, each object at the slot the heap gives it
+// (heapObjectByteCount).
+func (self *mobileMemorySampler) countWithLock() {
+	sampleByteCount := int(unsafe.Sizeof(mobileMemorySample{}))
+	self.heldByteCount.Store(heapObjectByteCount(int(unsafe.Sizeof(*self))) +
+		heapObjectByteCount(cap(self.samples)*sampleByteCount) +
+		heapObjectByteCount(cap(self.stoppedBatch.Samples)*sampleByteCount))
+}
+
+// What the sampler holds; 0 for none.
+func (self *mobileMemorySampler) byteCount() int64 {
+	if self == nil {
+		return 0
+	}
+	return self.heldByteCount.Load()
+}
+
 func (self *mobileMemorySampler) start(
 	ctx context.Context,
 	sample func() mobileMemorySample,
@@ -350,6 +551,8 @@ func (self *mobileMemorySampler) start(
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		// the device has closed: the ring is released before the join
+		defer self.stop()
 		ticker := time.NewTicker(mobileMemorySampleInterval)
 		defer ticker.Stop()
 		for {
@@ -424,6 +627,7 @@ func (self *DeviceLocal) memorySample() mobileMemorySample {
 			providerRecovery = providerClient.SendRecoveryStats()
 		}
 	}
+	flowOpenerAdmitCount, flowOpenerDropCount := self.flowOpenerLimiter.stats()
 	return mobileMemorySample{
 		UnixMillis:                             time.Now().UnixMilli(),
 		GoTotalByteCount:                       runtimeSnapshot.totalByteCount,
@@ -434,6 +638,18 @@ func (self *DeviceLocal) memorySample() mobileMemorySample {
 		GoHeapUnusedByteCount:                  runtimeSnapshot.heapUnusedByteCount,
 		GoHeapFreeByteCount:                    runtimeSnapshot.heapFreeByteCount,
 		GoStackInuseByteCount:                  runtimeSnapshot.stackInuseByteCount,
+		GoHeapReleasedByteCount:                runtimeSnapshot.runtimeClasses.heapReleasedByteCount,
+		GoOsStackByteCount:                     runtimeSnapshot.runtimeClasses.osStackByteCount,
+		GoMspanInuseByteCount:                  runtimeSnapshot.runtimeClasses.mspanInuseByteCount,
+		GoMspanFreeByteCount:                   runtimeSnapshot.runtimeClasses.mspanFreeByteCount,
+		GoMcacheInuseByteCount:                 runtimeSnapshot.runtimeClasses.mcacheInuseByteCount,
+		GoMcacheFreeByteCount:                  runtimeSnapshot.runtimeClasses.mcacheFreeByteCount,
+		GoMetadataOtherByteCount:               runtimeSnapshot.runtimeClasses.metadataOtherByteCount,
+		GoOtherByteCount:                       runtimeSnapshot.runtimeClasses.otherByteCount,
+		GoHeapObjectCount:                      runtimeSnapshot.runtimeClasses.heapObjectCount,
+		GoGcScanStackByteCount:                 runtimeSnapshot.runtimeClasses.gcScanStackByteCount,
+		GoGcCpuNanos:                           runtimeSnapshot.runtimeClasses.gcCpuNanos,
+		GoGcLimiterLastEnabledCycle:            runtimeSnapshot.runtimeClasses.gcLimiterLastEnabledCycle,
 		PhysicalByteCount:                      runtimeSnapshot.physicalByteCount,
 		PhysicalPeakByteCount:                  runtimeSnapshot.physicalPeakByteCount,
 		PhysicalPressureCount:                  runtimeSnapshot.physicalPressureCount,
@@ -450,6 +666,8 @@ func (self *DeviceLocal) memorySample() mobileMemorySample {
 		PacketPressureH1AckAdmitCount:          self.mobilePacketPressureAckAdmits.Load(),
 		PacketPressureAckDropCount:             self.mobilePacketPressureAckDrops.Load(),
 		PacketPressureOtherDropCount:           self.mobilePacketPressureOtherDrops.Load(),
+		FlowOpenerDropCount:                    flowOpenerDropCount,
+		FlowOpenerAdmitCount:                   flowOpenerAdmitCount,
 		DeviceTrackedByteCount:                 int64(trackedByteCount),
 		ResendQueueUsedByteCount:               int64(resendQueueUsedByteCount),
 		ResendQueueCapacityByteCount:           int64(resendQueueCapacityByteCount),
@@ -538,16 +756,23 @@ func (self *DeviceLocal) memorySample() mobileMemorySample {
 // TakeMemorySamplesJson returns and clears the bounded production sampler as
 // one JSON batch. The sampler itself records only primitives into a fixed ring;
 // allocation and gomobile string conversion happen here, once per requested
-// interval, instead of every second. An empty/non-mobile device returns a valid
-// empty batch.
+// interval, instead of every second. The json is one string of its size
+// (memoryJsonString). An empty/non-mobile device returns a valid empty batch.
 func (self *DeviceLocal) TakeMemorySamplesJson() string {
 	batch := mobileMemorySampleBatch{Schema: mobileMemorySampleSchema, Samples: []mobileMemorySample{}}
 	if self != nil && self.memorySampler != nil {
 		batch = self.memorySampler.take()
 	}
-	encoded, err := json.Marshal(batch)
+	encoded, err := memoryJsonString(jsontext.NewEncoder(io.Discard, json.DefaultOptionsV1()), batch)
 	if err != nil {
-		return `{"schema":12,"dropped":0,"samples":[]}`
+		return mobileMemorySampleEmptyBatchJson()
 	}
-	return string(encoded)
+	return encoded
+}
+
+// The empty batch at the current schema, which TakeMemorySamplesJson returns
+// when its batch does not encode: a reader that checks the schema still reads
+// it as a batch of this build.
+func mobileMemorySampleEmptyBatchJson() string {
+	return `{"schema":` + strconv.Itoa(mobileMemorySampleSchema) + `,"dropped":0,"samples":[]}`
 }

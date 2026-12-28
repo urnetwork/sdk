@@ -31,6 +31,10 @@ type testApprovalsBackend struct {
 	answered  bool
 	// the previews each read asked for
 	previews []bool
+	// the member's devices, nil where they can't be read
+	listed []*SidecarDevice
+	// what the read of the agents' requests met
+	requestsErr error
 	// what a revocation answers, nil for a refusal
 	revoked *sidecarRevokeOutcome
 	// the proposals that this device's act leaves waiting for others
@@ -56,12 +60,12 @@ func (self *testApprovalsBackend) reader() sidecarApprovalsReader {
 	return of
 }
 
-func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, []sidecarApprovalSource, error) {
+func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) (*sidecarApprovalsPending, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.previews = append(self.previews, preview)
 	if self.err != nil {
-		return nil, nil, self.err
+		return nil, self.err
 	}
 	if self.midRead != nil {
 		defer self.midRead()
@@ -75,7 +79,7 @@ func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]
 		copied := *item
 		items = append(items, &copied)
 	}
-	return items, slices.Clone(self.unread), nil
+	return &sidecarApprovalsPending{items: items, unread: slices.Clone(self.unread), requestsErr: self.requestsErr}, nil
 }
 
 func (self *testApprovalsBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error) {
@@ -89,7 +93,16 @@ func (self *testApprovalsBackend) decide(ctx context.Context, item *SidecarAppro
 }
 
 func (self *testApprovalsBackend) devices(ctx context.Context) ([]*SidecarDevice, error) {
-	return nil, sidecar.ErrSidecarDevicesPrecondition
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.listed == nil {
+		return nil, sidecar.ErrSidecarDevicesPrecondition
+	}
+	return slices.Clone(self.listed), nil
+}
+
+func (self *testApprovalsBackend) openAdmission(ctx context.Context, sidecarId sidecar.Id, memberId sidecar.Id) (sidecar.Id, error) {
+	return sidecar.Id{}, errSidecarApprovalUnknown
 }
 
 func (self *testApprovalsBackend) nameDevice(ctx context.Context, sidecarId sidecar.Id, name string) (string, error) {
@@ -100,7 +113,15 @@ func (self *testApprovalsBackend) previewRevoke(ctx context.Context, sidecarId s
 	return nil, sidecar.ErrSidecarDevicesPrecondition
 }
 
-func (self *testApprovalsBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
+func (self *testApprovalsBackend) previewAlarm(ctx context.Context, approvalId sidecar.Id) (*SidecarRevokePlan, error) {
+	return nil, sidecar.ErrSidecarDevicesPrecondition
+}
+
+func (self *testApprovalsBackend) revokeKeep(ctx context.Context, planId sidecar.Id) (*sidecarRevokeKeep, error) {
+	return nil, sidecar.ErrSidecarDevicesPrecondition
+}
+
+func (self *testApprovalsBackend) revoke(ctx context.Context, planId sidecar.Id, choice *sidecarRevokeChoice, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.revoked != nil {

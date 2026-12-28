@@ -97,6 +97,7 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarPrograms", "Share", "(reviewId string) (string, error)", "PROG-M13-15"},
 	{"SidecarPrograms", "Unshare", "(shareId string) error", "PROG-M13-15"},
 	{"SidecarPrograms", "UnshareAll", "(programId string) error", "PROG-M13-15"},
+	{"SidecarPrograms", "NarrowShare", "(shareId string) error", "PROG-M13-15"},
 
 	{"Sidecar", "Compute", "() *SidecarCompute", "CSURF-M11-01"},
 	{"SidecarCompute", "Balance", "() (string, error)", "BAL-M12-19"},

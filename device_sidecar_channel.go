@@ -1,13 +1,17 @@
+//go:build !sidecar_page
+
 // The device channel (§18.6's Setup and Mirror; D-SDK-1, D-SDK-3, D-SDK-13, D-SDK-32, DP1, owner decision 197;
 // SDK-M8-07): forwarding's four setup calls between the sidecar role and the app's VPN component, and the bridge
 // status mirror.
 //
 //	keys       ForwardingKeys(networkId): the component's public halves (C0), nothing else
 //	hand-off   ForwardingHandOff(bytes): the sidecar role's hand-off (S6 to C7), which the component checks itself
+//	names      ForwardingNameZones: the zones the component's names answer under (§12.9) once they differ from the
+//	           hand-off's, since the network's label may land, and its alias change, after a setup, and the labels that
+//	           the network's zone publishes (device_sidecar_channel_names.go)
 //	witness    ForwardingWitness(networkId, pin, fork): the app's witnessed pin, a hint the component's Forwarder
 //	           follows to and judges itself
-//	names      ForwardingNameZones(networkId, zones): the zones the component's names answer under (§12.9) once they
-//	           differ from the hand-off's, since the network's label may land, and its alias change, after a setup
+
 //	status     GetBridgeStatus and AddBridgeStatusChangeListener: the device role's state with each forwarding role's
 //	           fields, read-only; with them the device client's network's maps and the forwards the component runs,
 //	           each with its ports, target and end, which the sidecar role lists, since the component runs them and
@@ -87,22 +91,13 @@ type deviceForwardingChannel interface {
 	forwardingKeys(networkId connect.Id) (*bridge.ForwardingKeys, error)
 	// C7: the hand-off, which the component checks itself.
 	forwardingHandOff(handOff *bridge.ForwardingHandOff) error
-	// The app's witnessed pin and fork for networkId.
-	forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error
-}
-
-// What the sidecar role asks of the device for private names (§12.9), where a device answers it: one that does not keeps
-// the zones its hand-off named. Go only.
-type deviceForwardingNameZonesChannel interface {
-	// The zones networkId's names answer under from now on.
-	forwardingNameZones(networkId connect.Id, zones []string) error
+	// The app's witnessed pin and fork for networkId, and the base it refused where that is the fork, nil otherwise.
+	forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error
 }
 
 var (
-	_ deviceForwardingChannel          = (*DeviceLocal)(nil)
-	_ deviceForwardingChannel          = (*DeviceRemote)(nil)
-	_ deviceForwardingNameZonesChannel = (*DeviceLocal)(nil)
-	_ deviceForwardingNameZonesChannel = (*DeviceRemote)(nil)
+	_ deviceForwardingChannel = (*DeviceLocal)(nil)
+	_ deviceForwardingChannel = (*DeviceRemote)(nil)
 )
 
 // Why a device answers no forwarding call.
@@ -149,21 +144,12 @@ func (self *DeviceLocal) forwardingHandOff(handOff *bridge.ForwardingHandOff) er
 }
 
 // See deviceForwardingChannel.
-func (self *DeviceLocal) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
+func (self *DeviceLocal) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error {
 	host, err := self.forwardingChannelHost("forwardingWitness")
 	if err != nil {
 		return err
 	}
-	return host.witness(networkId, pin, fork)
-}
-
-// See deviceForwardingNameZonesChannel.
-func (self *DeviceLocal) forwardingNameZones(networkId connect.Id, zones []string) error {
-	host, err := self.forwardingChannelHost("forwardingNameZones")
-	if err != nil {
-		return err
-	}
-	return host.nameZones(networkId, zones)
+	return host.witness(networkId, pin, fork, refused)
 }
 
 // ForwardingKeys' argument and answer on the device RPC: the network, and the encoded bridge.ForwardingKeys. RPC
@@ -181,16 +167,13 @@ type DeviceRemoteForwardingHandOff struct {
 	HandOff []byte
 }
 
-// What the sidecar role tells the component of a network, ForwardingWitness's argument and ForwardingNameZones's. Each
-// call reads its own fields.
+// ForwardingWitness's argument: the network, the encoded bridge.AuthPin, whether the sidecar role found a fork, and the
+// encoded bridge.AuthPin of the base it refused, empty for any other fork.
 type DeviceRemoteForwardingWitness struct {
 	NetworkId connect.Id
-	// ForwardingWitness's: the encoded bridge.AuthPin, and whether the sidecar role found a fork.
-	Pin  []byte
-	Fork bool
-	// ForwardingNameZones's: the zones the component's names answer under. They hold the network's label, so no log
-	// names them (I-13).
-	NameZones []string
+	Pin       []byte
+	Fork      bool
+	Refused   []byte
 }
 
 // The device RPC's ForwardingKeys (the file's comment).
@@ -231,15 +214,23 @@ func (self *DeviceLocalRpc) ForwardingWitness(args *DeviceRemoteForwardingWitnes
 	if err := proto.Unmarshal(args.Pin, pin); err != nil {
 		return errors.New("the witnessed pin does not decode")
 	}
-	return self.deviceLocal.forwardingWitness(args.NetworkId, pin, args.Fork)
+	refused, err := forwardingRefusedPin(args.Refused)
+	if err != nil {
+		return err
+	}
+	return self.deviceLocal.forwardingWitness(args.NetworkId, pin, args.Fork, refused)
 }
 
-// The device RPC's ForwardingNameZones (the file's comment). A refusal names no zone.
-func (self *DeviceLocalRpc) ForwardingNameZones(args *DeviceRemoteForwardingWitness, _ RpcVoid) error {
-	if args == nil {
-		return errors.New("name zones name a network")
+// A witness's refused base, nil where it names none.
+func forwardingRefusedPin(encoded []byte) (*bridge.AuthPin, error) {
+	if len(encoded) == 0 {
+		return nil, nil
 	}
-	return self.deviceLocal.forwardingNameZones(args.NetworkId, args.NameZones)
+	refused := &bridge.AuthPin{}
+	if err := proto.Unmarshal(encoded, refused); err != nil {
+		return nil, errors.New("the refused base does not decode")
+	}
+	return refused, nil
 }
 
 // One call to the VPN component, which an older peer answers unknown without the RPC closing.
@@ -296,18 +287,18 @@ func (self *DeviceRemote) forwardingHandOff(handOff *bridge.ForwardingHandOff) e
 }
 
 // See deviceForwardingChannel.
-func (self *DeviceRemote) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
+func (self *DeviceRemote) forwardingWitness(networkId connect.Id, pin *bridge.AuthPin, fork bool, refused *bridge.AuthPin) error {
 	encoded, err := proto.MarshalOptions{Deterministic: true}.Marshal(pin)
 	if err != nil {
 		return err
 	}
-	_, err = deviceRemoteForwardingCall[RpcVoid](self, "DeviceLocalRpc.ForwardingWitness", &DeviceRemoteForwardingWitness{NetworkId: networkId, Pin: encoded, Fork: fork})
-	return err
-}
-
-// See deviceForwardingNameZonesChannel.
-func (self *DeviceRemote) forwardingNameZones(networkId connect.Id, zones []string) error {
-	_, err := deviceRemoteForwardingCall[RpcVoid](self, "DeviceLocalRpc.ForwardingNameZones", &DeviceRemoteForwardingWitness{NetworkId: networkId, NameZones: zones})
+	args := &DeviceRemoteForwardingWitness{NetworkId: networkId, Pin: encoded, Fork: fork}
+	if refused != nil {
+		if args.Refused, err = (proto.MarshalOptions{Deterministic: true}).Marshal(refused); err != nil {
+			return err
+		}
+	}
+	_, err = deviceRemoteForwardingCall[RpcVoid](self, "DeviceLocalRpc.ForwardingWitness", args)
 	return err
 }
 
@@ -1130,33 +1121,35 @@ func NewBridgeRouteList() *BridgeRouteList {
 
 // The prefixes the tun owner routes into the tun (§18.6, D-BRIDGE-12): the held bridge's, or the router's over every
 // forwarding role; per-peer /32s while SetBridgeLocalAddresses has given none; empty in legacy. Its listener is
-// AddBridgeStatusChangeListener's.
+// AddBridgeRoutesChangeListener's (device_bridge_routes.go).
 func (self *DeviceLocal) GetBridgeRoutes() *BridgeRouteList {
-	routes := NewBridgeRouteList()
-	for _, prefix := range self.bridgeRoutesSnapshot() {
-		routes.Add(&BridgeRoute{Prefix: prefix.String()})
-	}
-	return routes
+	return bridgeRouteListOf(self.bridgeRoutesSnapshot())
 }
 
 // The tun owner's interface, gateway and resolver addresses from the platform's routes and DNS settings, on each path
 // change (§18.6, §17.4), which every role's routes carve; nil or empty where enumeration is restricted, which keeps
-// per-peer /32s. An address that does not parse is dropped.
+// per-peer /32s, also after addresses that were known. An address that does not parse is dropped, and a list of which
+// none parses is empty.
 func (self *DeviceLocal) SetBridgeLocalAddresses(addresses *StringList) {
 	trace(func() {
 		if self.hostedIncompatibleGuarded("SetBridgeLocalAddresses") || self.bridgeOwner == nil {
 			return
 		}
-		parsed := []netip.Addr{}
-		if addresses != nil {
-			for _, address := range addresses.getAll() {
-				if addr, err := netip.ParseAddr(address); err == nil {
-					parsed = append(parsed, addr.Unmap())
-				}
-			}
-		}
-		self.bridgeOwner.setLocalAddresses(parsed)
+		self.bridgeOwner.setLocalAddresses(bridgeLocalAddressesOf(addresses))
 	})
+}
+
+// The addresses as a bridge takes them, where nil is not known and an empty list is known and none: nil for none.
+func bridgeLocalAddressesOf(addresses *StringList) (parsed []netip.Addr) {
+	if addresses == nil {
+		return nil
+	}
+	for _, address := range addresses.getAll() {
+		if addr, err := netip.ParseAddr(address); err == nil {
+			parsed = append(parsed, addr.Unmap())
+		}
+	}
+	return parsed
 }
 
 // Whether an app mints its device client acl_enforcing now (§18.6's Rules, AuthNetworkClientArgs.AclEnforcing): once

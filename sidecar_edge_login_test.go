@@ -103,13 +103,24 @@ func (self *testEdgeLoginAuthority) AddEntryCallback(callback sidecar.SidecarAut
 // An enrolled local Sidecar that dials nothing but its test servers.
 func newTestEnrolledSidecar(t *testing.T) *Sidecar {
 	t.Helper()
-	return newTestEnrolledSidecarWith(t, nil)
+	return newTestSidecarWorld(t).enrolled(t, nil)
 }
 
 // newTestEnrolledSidecar that calls built, when it is set, once the components that waited for the identity are built.
 func newTestEnrolledSidecarWith(t *testing.T, built func()) *Sidecar {
 	t.Helper()
-	world := newTestSidecarWorld(t)
+	return newTestSidecarWorld(t).enrolledWith(t, nil, built)
+}
+
+// The world's Sidecar, enrolled, whose core has the default settings after adjust, nil for none.
+func (self *testSidecarWorld) enrolled(t *testing.T, adjust func(settings *sidecar.SidecarSettings)) *Sidecar {
+	t.Helper()
+	return self.enrolledWith(t, adjust, nil)
+}
+
+// enrolled that calls built, when it is set, once the components that waited for the identity are built.
+func (self *testSidecarWorld) enrolledWith(t *testing.T, adjust func(settings *sidecar.SidecarSettings), built func()) *Sidecar {
+	t.Helper()
 	childClientId := sidecar.NewId()
 	coreUrl := newTestTlsCoreServer(t, childClientId.String())
 	child := testSidecarChildToken(t, credentialTestNetworkId, childClientId.String(), 0)
@@ -124,10 +135,13 @@ func newTestEnrolledSidecarWith(t *testing.T, built func()) *Sidecar {
 	})
 	ctx, deviceApi := newTestApi(t, deviceServer)
 	deviceApi.SetByJwt(dpopTestClientToken(t))
-	local := world.openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+	local := self.openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.ApiUrl = coreUrl
 			settings.PlatformUrl = "wss://127.0.0.1:1"
+			if adjust != nil {
+				adjust(settings)
+			}
 		},
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore {
 			return nil
@@ -544,6 +558,8 @@ func startTestEdgeLoginDaemon(t *testing.T, socketPath string, core *sidecar.Sid
 		Local:          sidecar.DefaultSidecarSettings().LocalSettings,
 		Version:        testRemoteDaemonVersion,
 		Log:            sidecar.NewNoopLogger(),
+		// a handler that keeps its params fails in every test here
+		EndedParamsFill: 0xff,
 	})
 	if err != nil {
 		t.Fatal(err)

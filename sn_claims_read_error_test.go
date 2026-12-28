@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // A failed v1 claims read says why by its error's kind (owner, 2026-12-08:

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The person's erasure of their own record of a support item they deleted (QD-1761; AN-48; DESIGN-COMPUTE §28.12;
 // RECORD.md section 8): Support()'s second act after Delete, over the local core's eraser (the root's

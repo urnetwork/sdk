@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's address book (DESIGN-UI.md's Burner screens B1, B2, B6, B8, B9 and B15 to B17; DESIGN.md §15.6, §15.7,
 // §15.8, §15.9, §18.5; UI-HANDOFF.md section 5.4's sdk-mail-wiring): the view controller those screens bind, made once
@@ -51,7 +51,9 @@
 //	                         (sidecar_mail_admin.go); State's admin_inbox says how far it is and whether it may be here
 //	Entry(entryId)           one vault entry with its password and notes, never its TOTP secret (B6's site card),
 //	                         and its passkey's public parts, {"credential_id", "rp_id", "user_handle", "user_name",
-//	                         "created_millis"}, never its private key
+//	                         "created_millis"}, never its private key. Where ur daemon holds the vault it says which of
+//	                         them the entry has, and one at a time comes after the computer's unlock
+//	                         (sidecar_mail_secret.go)
 //	PutEntry(json)           {"entry_id", "address", "title", "username", "password", "urls", "notes", "totp",
 //	                         "clear_totp", "rotate"}: only the fields given change, an empty one included; no entry_id
 //	                         makes an entry (B6's edits, B8's login for an existing category). totp is
@@ -60,14 +62,15 @@
 //	                         also written into the entry's notes, on a line of its own under today's date
 //	DeleteEntry(entryId)     shreds the entry's every version (owner decision 61)
 //	Codes(sinceMillis)       the one-time codes, newest first (B1's and B6's live code); the app reads them again at
-//	                         each one's expires_millis, since State does not change with them
+//	                         each one's expires_millis, since State does not change with them. ur daemon answers
+//	                         mail's alone: a login's own takes the computer's unlock
 //	UsedAt(entryId)          the domains the entry's address got mail from
 //	GeneratePassword(json)   {"policy": {"length", "classes"}}: {"password"}, a fresh draw from the system generator
 //	                         (B7's preview and redraw; AN-9), the classes from lowercase, uppercase, digits and
 //	                         symbols, each covered, within the core's MailSettings' Password bounds; the owner's
 //	                         consented device's alone, on the local backend only: the remote one answers
-//	                         unavailable until ur daemon has its method (sidecar_mail_book_password.go). It writes
-//	                         nothing, so no listener hears of it
+//	                         unavailable (sidecar_mail_book_password.go), and a desktop app's screens draw through
+//	                         the daemon (sidecar_mail_secret.go). It writes nothing, so no listener hears of it
 //	CreatePasskey(json)      a site's passkey and its WebAuthn registration, and GetPasskeyAssertion(json) its
 //	                         signature: sidecar_mail_passkeys.go (AN-8); State's sites say has_passkey
 //
@@ -149,8 +152,9 @@ func (self *SidecarMail) Book() *SidecarMailBook {
 }
 
 // The book's offers on a device the receiver's mail is not reachable from: Pair, Storage().Pairings()' (D-SDK-40),
-// and Set up a store indexer, Storage().SetStoreIndexer's, which the app shows an Owner alone, as the core refuses
-// anyone else (DESIGN-UI.md's B1, B2, B8; D-UI-14). Format values: apps read them.
+// and Set up a store indexer, where Storage().CanSetUpMailStore says that this device may (sidecarMailStoreOffer): an
+// Owner's, once the devices' files can move into it (DESIGN-UI.md's B1, B2, B8; D-UI-14; owner decision 1473). Format
+// values: apps read them.
 const (
 	sidecarMailBookOfferPair         = "pair"
 	sidecarMailBookOfferStoreIndexer = "store_indexer"
@@ -173,8 +177,8 @@ type sidecarMailBookPlace struct {
 	Offers []string `json:"offers,omitempty"`
 }
 
-// The book's place of place.
-func sidecarMailBookPlaceOf(place *SidecarMailPlace) *sidecarMailBookPlace {
+// The book's place of place; offersStore: this device may make another one the network's storage.
+func sidecarMailBookPlaceOf(place *SidecarMailPlace, offersStore bool) *sidecarMailBookPlace {
 	bound := &sidecarMailBookPlace{
 		Mode: place.Mode, ReceiverId: place.ReceiverId, ReceiverClientId: place.ReceiverClientId, Receiver: place.Receiver,
 		ReceiverOnline: place.ReceiverOnline, OfflineSinceMillis: place.OfflineSinceMillis,
@@ -194,7 +198,10 @@ func sidecarMailBookPlaceOf(place *SidecarMailPlace) *sidecarMailBookPlace {
 		if place.ReceiverId == nil {
 			bound.Copy = "Mail is on another of your devices, offline"
 		}
-		bound.Offers = []string{sidecarMailBookOfferPair, sidecarMailBookOfferStoreIndexer}
+		bound.Offers = []string{sidecarMailBookOfferPair}
+		if offersStore {
+			bound.Offers = append(bound.Offers, sidecarMailBookOfferStoreIndexer)
+		}
 	}
 	return bound
 }
@@ -313,9 +320,12 @@ type sidecarMailBookUnavailable struct {
 	Part    string `json:"part"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
+	// what Code and Message were made of, which is in no JSON
+	err error
 }
 
-// One vault entry with its password and notes, for Entry and PutEntry.
+// One vault entry for Entry and PutEntry, with its password and notes where the app holds the vault itself. ur daemon
+// says only that it has them (sidecar_mail_secret.go).
 type sidecarMailBookEntry struct {
 	EntryId       *Id      `json:"entry_id,omitempty"`
 	Address       string   `json:"address,omitempty"`
@@ -324,6 +334,8 @@ type sidecarMailBookEntry struct {
 	Password      string   `json:"password,omitempty"`
 	Urls          []string `json:"urls"`
 	Notes         string   `json:"notes,omitempty"`
+	HasPassword   bool     `json:"has_password"`
+	HasNotes      bool     `json:"has_notes"`
 	HasTotp       bool     `json:"has_totp"`
 	CreatedMillis int64    `json:"created_millis,omitempty"`
 	UpdatedMillis int64    `json:"updated_millis,omitempty"`
@@ -467,17 +479,22 @@ func (self *SidecarMailBook) State() (string, error) {
 			return "", err
 		}
 		defer cancel()
-		encoded, err := json.Marshal(self.read(ctx))
-		if err != nil {
-			return "", err
-		}
-		func() {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			self.stateSha256 = sha256.Sum256(encoded)
-		}()
-		return string(encoded), nil
+		_, encoded, err := self.answered(ctx)
+		return string(encoded), err
 	})
+}
+
+// The book now, and as JSON. It is the last one answered, so the refresh tells what changes from it.
+func (self *SidecarMailBook) answered(ctx context.Context) (*sidecarMailBookState, []byte, error) {
+	state := self.read(ctx)
+	encoded, err := json.Marshal(state)
+	if err != nil {
+		return nil, nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.stateSha256 = sha256.Sum256(encoded)
+	return state, encoded, nil
 }
 
 // Reads every part of the state, each part the backend refuses named in Unavailable rather than failing the rest.
@@ -506,14 +523,16 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	}
 	state := emptyState()
 	unavailable := func(part string, err error) {
-		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: part, Code: sidecarMailCodeOf(err), Message: err.Error()})
+		err = sidecarMailPartError(ctx, err)
+		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: part, Code: sidecarMailCodeOf(err), Message: err.Error(), err: err})
 	}
 
 	place, err := sidecarMailPlaceOf(ctx, backend)
 	var notLanded *sidecarMailNotLandedError
 	switch {
 	case err == nil:
-		state.Place = sidecarMailBookPlaceOf(place)
+		offer, ok := backend.(sidecarMailStoreOffer)
+		state.Place = sidecarMailBookPlaceOf(place, ok && place.Mode == SidecarMailPlaceElsewhere && offer.offersStore(ctx))
 	case errors.As(err, &notLanded):
 		// a backend that predates remote mail: its mail is where it always was
 	default:
@@ -780,7 +799,7 @@ func sidecarMailBookCategoriesOf(burners []*sidecarMailBurnerInfo, zone string) 
 func sidecarMailBookSiteOf(entry *SidecarVaultEntry) *sidecarMailBookSite {
 	site := &sidecarMailBookSite{
 		EntryId: entry.EntryId, Address: entry.Address, Title: entry.Title, Username: entry.Username, Urls: []string{},
-		HasPassword: entry.Password != "", HasNotes: entry.Notes != "", HasTotp: entry.HasTotp, HasPasskey: entry.HasPasskey,
+		HasPassword: entry.HasPassword, HasNotes: entry.HasNotes, HasTotp: entry.HasTotp, HasPasskey: entry.HasPasskey,
 		CreatedMillis: entry.CreatedMillis, UpdatedMillis: entry.UpdatedMillis, State: entry.State,
 	}
 	if entry.Urls != nil {
@@ -789,12 +808,12 @@ func sidecarMailBookSiteOf(entry *SidecarVaultEntry) *sidecarMailBookSite {
 	return site
 }
 
-// An entry with its password and notes.
+// An entry with its password and notes where it holds them.
 func sidecarMailBookEntryOf(entry *SidecarVaultEntry) *sidecarMailBookEntry {
 	bound := &sidecarMailBookEntry{
 		EntryId: entry.EntryId, Address: entry.Address, Title: entry.Title, Username: entry.Username, Password: entry.Password,
-		Urls: []string{}, Notes: entry.Notes, HasTotp: entry.HasTotp, CreatedMillis: entry.CreatedMillis,
-		UpdatedMillis: entry.UpdatedMillis, State: entry.State,
+		Urls: []string{}, Notes: entry.Notes, HasPassword: entry.HasPassword, HasNotes: entry.HasNotes, HasTotp: entry.HasTotp,
+		CreatedMillis: entry.CreatedMillis, UpdatedMillis: entry.UpdatedMillis, State: entry.State,
 	}
 	if entry.Urls != nil {
 		bound.Urls = append(bound.Urls, entry.Urls.getAll()...)
@@ -910,29 +929,35 @@ func (self *SidecarMailBook) CheckAddress(localPart string) (string, error) {
 			return sidecarMailBookJson(sidecarMailBookAnswerOf(err))
 		}
 		defer cancel()
-		aliases, err := self.mail.backend.aliases(ctx)
+		address, available, reason, err := self.checkAddress(ctx, localPart)
 		if err != nil {
 			return sidecarMailBookJson(sidecarMailBookAnswerOf(err))
 		}
-		zone := sidecarMailBookZoneOf(aliases)
-		answer := &sidecarMailBookAnswer{Ok: true}
-		if zone != "" {
-			answer.Address = localPart + "@" + zone
-		}
-		available, reason := true, ""
-		switch err := sidecar.ValidateNewMailLocalPart(localPart); {
-		case errors.Is(err, sidecar.ErrMailLocalPartReserved):
-			available, reason = false, "reserved"
-		case err != nil:
-			available, reason = false, "invalid"
-		case answer.Address == "":
-			// no address of the network to spell it under: mail is not on, which the creation itself answers
-		case slices.ContainsFunc(aliases, func(alias *SidecarAlias) bool { return strings.EqualFold(alias.Address, answer.Address) }):
-			available, reason = false, "taken"
-		}
-		answer.Available, answer.Reason = &available, reason
-		return sidecarMailBookJson(answer)
+		return sidecarMailBookJson(&sidecarMailBookAnswer{Ok: true, Address: address, Available: &available, Reason: reason})
 	})
+}
+
+// Whether an id may be made of localPart: its whole address, "" where the network has none to spell it under, and
+// taken, reserved or invalid where it may not.
+func (self *SidecarMailBook) checkAddress(ctx context.Context, localPart string) (address string, available bool, reason string, err error) {
+	aliases, err := self.mail.backend.aliases(ctx)
+	if err != nil {
+		return "", false, "", err
+	}
+	if zone := sidecarMailBookZoneOf(aliases); zone != "" {
+		address = localPart + "@" + zone
+	}
+	switch err := sidecar.ValidateNewMailLocalPart(localPart); {
+	case errors.Is(err, sidecar.ErrMailLocalPartReserved):
+		return address, false, "reserved", nil
+	case err != nil:
+		return address, false, "invalid", nil
+	case address == "":
+		// no address of the network to spell it under: mail is not on, which the creation itself answers
+	case slices.ContainsFunc(aliases, func(alias *SidecarAlias) bool { return strings.EqualFold(alias.Address, address) }):
+		return address, false, "taken", nil
+	}
+	return address, true, "", nil
 }
 
 // CreateAddress's request.

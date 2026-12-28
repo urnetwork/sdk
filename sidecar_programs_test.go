@@ -4,8 +4,8 @@ package sdk
 
 // Programs() for the apps (sidecar_programs.go; PROG-M13-06; DESIGN-COMPUTE §29.6, §15.3): the accessor is made once
 // and never answers nil; on the local backend List, Show, Stop and Favorite answer the root's ProgramList over fake
-// sources, a program's page carrying its graph with each agent's live state and no instruction text; Run answers
-// not built until PROG-M13-05 lands; on the remote backend the person's acts go confirmed and a refusal keeps its code;
+// sources, a program's page carrying its graph with each agent's live state and no instruction text; Run reaches the
+// Harness and a refusal keeps its code; on the remote backend the person's acts go confirmed and a refusal keeps its code;
 // a listener hears the list as it stands and then each change, never a read that failed; the later tasks' pairs stay
 // listed unbuilt in §15.3's table; and every exported signature is one gomobile binds.
 
@@ -457,7 +457,7 @@ func TestProgramsRunAndStop(t *testing.T) {
 	if _, err := programs.Run(program.Id.String(), ""); !errors.Is(err, harnessReached) {
 		t.Errorf("Run past its checks: %v", err)
 	}
-	if _, err := programs.Run(program.Id.String(), `{"enclave":"build-box","inputs":{}}`); !errors.Is(err, sidecar.ErrProgramRunNotBuilt) {
+	if _, err := programs.Run(program.Id.String(), `{"enclave":"build-box","inputs":{}}`); !errors.As(err, &refused) || refused.Code != sidecar.ProgramRunRefusedPlace {
 		t.Fatal("a missing management host fell back to the local Harness", err)
 	}
 	if _, err := programs.Run(program.Id.String(), `["repo"]`); !errors.Is(err, errSidecarProgramsRequest) {
@@ -574,7 +574,8 @@ func TestProgramsPairsListedUnbuilt(t *testing.T) {
 		"SidecarPrograms.Unschedule":  "PROG-M13-11",
 		"SidecarPrograms.ReviewShare": "PROG-M13-15", "SidecarPrograms.Share": "PROG-M13-15",
 		"SidecarPrograms.Unshare": "PROG-M13-15", "SidecarPrograms.UnshareAll": "PROG-M13-15",
-		"SidecarPrograms.Run": "PROG-M13-05",
+		"SidecarPrograms.NarrowShare": "PROG-M13-15",
+		"SidecarPrograms.Run":         "PROG-M13-05",
 	}
 	declared := reflect.TypeOf(&SidecarPrograms{})
 	for key, owner := range pairs {

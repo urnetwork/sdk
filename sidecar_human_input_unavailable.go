@@ -1,4 +1,4 @@
-//go:build !ios_extension && (sidecar_http || js)
+//go:build !ios_extension && (sidecar_http || js) && !sidecar_page
 
 // Only an enrolled native host can accept a private dialog.
 package sdk

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Which store proofs an app reports again when the server starts crediting

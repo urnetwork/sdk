@@ -674,14 +674,17 @@ func TestAppModelsGoldens(t *testing.T) {
 	listing.Entries[1].HarnessStrength = sidecar.HarnessStrengthWeak
 	listing.Entries[1].Measured = true
 	listing.Entries[1].MeasuredOn = "2026-12-14"
+	listing.Entries[1].Tier = sidecar.ModelTierLight
 	listing.Search = []sidecar.InferModelsSearchEntry{
-		{Name: "search/parallel/fast", Provider: "parallel", Label: sidecar.ComputeLabelNone, UsdPerSearch: "0.012",
+		{Name: "search/parallel/fast", Provider: "parallel", Label: sidecar.ComputeLabelNone, Tier: sidecar.ModelTierNotPrivate, UsdPerSearch: "0.012",
 			Disclosure: "A synthetic summary of the parallel search disclosure."},
 	}
 	none := testModelsListing()
 	none.Recommended = ""
 	settings := &sidecar.InferModelsSettings{
-		Default: "chutes-qwen3.8-27b-tee-high", Allow: []string{"chutes-*", "local-*"}, TeeOnly: true, SignInMail: "withhold",
+		Default: "chutes-qwen3.8-27b-tee-high", Allow: []string{"chutes-*", "local-*"}, SignInMail: "withhold", SearchEngine: "auto",
+		Tiers:   []sidecar.ModelTier{sidecar.ModelTierEnterprise, sidecar.ModelTierLight},
+		TeeOnly: true,
 		Harness: map[string]map[string]string{"pi": {"fast": "local-gemma-4-e2b-off", "smart": "chutes-qwen3.8-27b-tee-high"}},
 		Agents:  map[string]string{"planner": "chutes-qwen3.8-27b-tee-high"},
 	}
@@ -690,6 +693,7 @@ func TestAppModelsGoldens(t *testing.T) {
 		member.HarnessStrength = listing.Entries[i].HarnessStrength
 		member.Measured = listing.Entries[i].Measured
 		member.MeasuredOn = listing.Entries[i].MeasuredOn
+		member.Tier = listing.Entries[i].Tier
 	}
 	forFiles.Entries[1].Unavailable = "Unavailable under the current team policy"
 	var err error
@@ -745,14 +749,17 @@ func TestAppModelsGoldens(t *testing.T) {
 	}
 }
 
-// Harness's answers: the agents on the remote backend after NewAgent, as the daemon's harness.agent replied, and the
+// Harness's answers: the agents on the remote backend after NewAgent, as the daemon's harness.agents lists them, and the
 // run view with a run's tree on the local view over a run history with fixed ids. A filter the view does not read
 // answers an error and no JSON.
 func TestAppHarnessGoldens(t *testing.T) {
 	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodHarnessAgent: &sidecarControlHarnessAgentReply{
 		Agent: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d", Name: "planner", Run: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c3e",
 		Model: "chutes-qwen3.8-27b-tee-high", Strength: sidecar.HarnessStrengthStrong, Created: true,
-	}})
+	}, sidecar.HarnessDaemonMethodAgents: &sidecar.HarnessAgentsReply{Agents: []*sidecar.HarnessAgentState{{
+		Agent: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d", Name: "planner", Run: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c3e",
+		Model: "chutes-qwen3.8-27b-tee-high", Strength: sidecar.HarnessStrengthStrong,
+	}}}})
 	remote, err := newSidecarHarness(&sidecarComputeArgs{ctx: t.Context(), remote: daemon}, "{}")
 	if err != nil {
 		t.Fatal(err)
@@ -870,7 +877,7 @@ func TestAppComputeGoldens(t *testing.T) {
 	}}
 	indexerDaysLeft := int64(12)
 	balance.IndexerDaysLeft = &indexerDaysLeft
-	tiers := &sidecar.ComputeTiers{SalesOpen: true, NetworkPlan: "team", Paygo: &sidecar.ComputePaygo{State: "off"},
+	tiers := &sidecar.ComputeTiers{SalesOpen: true, CreditOpen: true, NetworkPlan: "team", Paygo: &sidecar.ComputePaygo{State: "off"},
 		Plans: []*sidecar.ComputePlan{
 			{Plan: "community", Name: "Community"}, {Plan: "network_pro", Name: "Pro", MonthNanoUsd: 5_000_000_000, YearNanoUsd: 40_000_000_000},
 			{Plan: "mini", Name: "Compute Mini", Tier: "mini", MonthNanoUsd: 14_990_000_000, ComputeCredits: 5},
@@ -944,7 +951,7 @@ func TestAppComputePlanGoldens(t *testing.T) {
 	}
 	plans = append(plans, &sidecar.ComputePlan{Plan: "team", Name: "Team", MonthNanoUsd: 10_000_000_000, YearNanoUsd: 80_000_000_000})
 	tiers := &sidecar.ComputeTiers{
-		Plans: plans, SalesOpen: true, NetworkPlan: "network_pro", MayBuy: true,
+		Plans: plans, SalesOpen: true, CreditOpen: true, NetworkPlan: "network_pro", MayBuy: true,
 		Period: &sidecar.ComputePeriod{
 			Tier: "mini", State: "active", Market: "google_play",
 			StartMs: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC).UnixMilli(),

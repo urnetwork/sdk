@@ -1,23 +1,27 @@
+//go:build !sidecar_page
+
 // The device role's bridge settings by platform, and §17.9's egress spec on app devices (BRIDGE-M8-02; R-BRIDGE-4,
 // R-BRIDGE-5, R-BRIDGE-7, D-BRIDGE-5, D-BRIDGE-13, §17.5's memory row, §18.17; owner decisions 100 and 197). Untagged,
 // as device_sidecar.go is.
 //
 //	pins, links   a phone's (device.MobileBridgeSettings) on iOS, on Android and on any low-memory device: 1,024 pin
 //	              slots and 8 links before an idle one closes for room; §17's desktop values elsewhere
-//	LinkCountMax  per platform: 0 in the iOS tunnel until §22.9 measures a link there (owner decision 100), so every
-//	              link entry and every exit answers with a reject and no window client is built; a phone's 8; a
-//	              desktop's 64. It is no cap: a busy link is never closed for room (R-BRIDGE-11)
+//	LinkCountMax  per platform: 2 in the iOS tunnel, a phone's 8, a desktop's 64. It is no cap: a busy link is never
+//	              closed for room (R-BRIDGE-11)
+//	LinkMemoryMax 4 in the iOS tunnel, no bound elsewhere. The system ends that process past about 50 MB, and the VPN
+//	              with it. It runs at 34 to 39 MiB (device_local_memory_profile.go), and a link holds 0.9 to 1.1 MiB
+//	              there and its direct connection 0.7 (sidecar_role_memory_t4_test.go, connect's
+//	              TestWebRtcLiveResourceMeasurement), so four end below 47 MiB. A fifth device takes the place of
+//	              the one quiet longest, or is refused while all four are in use (owner decision 1625)
 //	clock         on iOS and Android the waits are uncapped, the VPN component calling DeviceLocal.CheckClock at each
 //	              wake and clock change; elsewhere, a low-memory device included, a desktop's ClockCheckInterval caps them
 //	              (owner decision 789, sidecar_clock_check.go)
-//	egress spec   Controlled by the SDK's egress gate. The VPN component runs the device's IP and port forwarding alone
-//	              (owner decision 197), and §17.9's egress spec on app devices follows M8 (§18.17). Until the gate opens
-//	              a packet no entry holds takes the device's own route whatever the state's spec says
-//	              (BridgeSettings.EgressSpecOff). On, a subject's default route goes to an approved exit or nowhere:
-//	              under exits over the forwarding role's link to the exit, a fixed window of one Required window client
-//	              with PostQuantumEncryption in ProvideMode_Network, F's child under the forwarding key's
-//	              WindowDelegation (SDK-M8-08), which is §17.9's NetworkPeer with PostQuantumEncryption on an app; under
-//	              none a reject into the tun. With LinkCountMax 0 exits reject too
+//	egress spec   §17.9's, on in every app's device (owner decision 1593). A subject's default route goes to an approved
+//	              exit or nowhere: under exits over the forwarding role's link to the exit, a fixed window of one
+//	              Required window client with PostQuantumEncryption in ProvideMode_Network, F's child under the
+//	              forwarding key's WindowDelegation (SDK-M8-08), which is §17.9's NetworkPeer with PostQuantumEncryption
+//	              on an app; under none a reject into the tun. A device that a test builds without the spec
+//	              (BridgeSettings.EgressSpecOff) sends a packet no entry holds by its own route, whatever the state says
 //
 // A sidecar's own Public contracts stay §8.10's gate's to refuse under exits or none (D-BRIDGE-13), switch or none.
 
@@ -45,8 +49,9 @@ func deviceLocalBridgeSettingsFor(settings *DeviceLocalSettings, goos string) *s
 	}
 	bridgeSettings.PolicyProfile = sidecardevice.BridgePolicyProfileSdkProvider
 	if goos == "ios" {
-		bridgeSettings.LinkCountMax = 0
+		bridgeSettings.LinkCountMax = 2
+		bridgeSettings.LinkMemoryMax = 4
 	}
-	bridgeSettings.EgressSpecOff = !settings.enableBridgeEgress
+	bridgeSettings.EgressSpecOff = settings.bridgeWithout.egress
 	return bridgeSettings
 }

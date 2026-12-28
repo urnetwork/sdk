@@ -29,6 +29,11 @@ type testMailAct struct {
 	run    func(mail *SidecarMail) *SidecarResult
 }
 
+// Whether ur asks the person at the computer first, for which the app gives them longer than a call.
+func (self *testMailAct) asks() bool {
+	return self.method == sidecarControlMethodMailPasskeyCreate
+}
+
 // What an act's callback is told, as a result.
 func testMailActAnswered[T any](act func(mail *SidecarMail, callback *testEvsCallback[T]), resultOf func(answer T) *SidecarResult) func(mail *SidecarMail) *SidecarResult {
 	return func(mail *SidecarMail) *SidecarResult {
@@ -43,7 +48,7 @@ func testMailActAnswered[T any](act func(mail *SidecarMail, callback *testEvsCal
 }
 
 // Every way the screens have to each act.
-func testMailActs() []*testMailAct {
+func testMailWaitingActs() []*testMailAct {
 	const address = "synthetic@net.example"
 	sendId, messageId, entryId, credentialId := sidecar.NewId().String(), testMailInboxMessage(1).Id, sidecar.NewId().String(), sidecar.NewId()
 	draft := func() *SidecarDraft {
@@ -170,9 +175,11 @@ func testMailActs() []*testMailAct {
 		{"MarkSeen", sidecarControlMethodMailFlags, "{}", "", answered(func(mail *SidecarMail, callback SidecarResultCallback) {
 			mail.MarkSeen(messageIds(), callback)
 		})},
-		{"DisableNetworkMail", "mail.disable", `{"enabled":false}`, "off", answered(func(mail *SidecarMail, callback SidecarResultCallback) {
-			mail.DisableNetworkMail(callback)
-		})},
+		{name: "turnOffMail", method: sidecarControlMethodMailDisable, answer: `{"permission_stands":false}`, run: func(mail *SidecarMail) *SidecarResult {
+			ctx, cancel := sidecar.WithRequestTimeout(mail.ctx, nil, mail.settings.CallTimeout)
+			defer cancel()
+			return sidecarMailResultOf("", mail.backend.(sidecarMailOffBackend).turnOffMail(ctx))
+		}},
 		{"SetInboxSettings", sidecarControlMethodInboxSettingsSet, "{}", "", screen(func(mail *SidecarMail) (string, error) {
 			return mail.Book().SetInboxSettings(`{"address":"synthetic@net.example","notify":false}`)
 		})},
@@ -183,7 +190,8 @@ func testMailActs() []*testMailAct {
 			return mail.Book().DeleteEntry(entryId)
 		})},
 		{"CreatePasskey", sidecarControlMethodMailPasskeyCreate, registered, sidecarMailPasskeyText(credentialId[:]), screen(func(mail *SidecarMail) (string, error) {
-			return mail.Book().CreatePasskey(fmt.Sprintf("{\"entry_id\":%q,\"rp_id\":\"shop.example\",\"user_handle\":\"c3lu\",\"client_data_hash\":\"c3lu\"}", entryId))
+			return mail.Book().CreatePasskey(fmt.Sprintf("{\"entry_id\":%q,\"member_id\":%q,\"rp_id\":\"shop.example\",\"user_handle\":\"c3lu\",\"client_data_hash\":\"c3lu\"}",
+				entryId, sidecar.NewId()))
 		})},
 	}
 }
@@ -228,7 +236,7 @@ func startTestMailAct(t *testing.T, act *testMailAct, callTimeout time.Duration,
 func TestMailActsOutlastTheCallTimeoutWhileTheDaemonWaits(t *testing.T) {
 	callTimeout := testingScaled(2 * time.Second)
 	runs := []*testMailActRun{}
-	for _, act := range testMailActs() {
+	for _, act := range testMailWaitingActs() {
 		runs = append(runs, startTestMailAct(t, act, callTimeout, false))
 	}
 	reads := map[*testMailActRun]chan error{}
@@ -269,11 +277,14 @@ func TestMailActsOutlastTheCallTimeoutWhileTheDaemonWaits(t *testing.T) {
 // A daemon that neither answers nor says that it waits has CallTimeout, and the act then reads unavailable.
 func TestMailActsEndAtTheCallTimeoutWhenTheDaemonHangs(t *testing.T) {
 	runs := []*testMailActRun{}
-	for _, act := range testMailActs() {
+	for _, act := range testMailWaitingActs() {
 		runs = append(runs, startTestMailAct(t, act, testingScaled(200*time.Millisecond), true))
 	}
 	guard := time.After(testingWaitGuard(t, 30*time.Second))
 	for _, run := range runs {
+		if run.act.asks() {
+			continue
+		}
 		select {
 		case result := <-run.ended:
 			if result.Ok || result.Code != sidecarMailCodeUnavailable {
@@ -281,6 +292,16 @@ func TestMailActsEndAtTheCallTimeoutWhenTheDaemonHangs(t *testing.T) {
 			}
 		case <-guard:
 			t.Fatalf("%s waits for a daemon that hangs", run.act.name)
+		}
+	}
+	for _, run := range runs {
+		if !run.act.asks() {
+			continue
+		}
+		select {
+		case result := <-run.ended:
+			t.Errorf("%s was given up while ur may still ask the person: %+v", run.act.name, *result)
+		default:
 		}
 	}
 }

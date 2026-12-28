@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Decodes the server's decimal-string operator id without changing sdk fields.
 package sdk
 

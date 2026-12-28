@@ -1,37 +1,36 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 // The generated api client (src/generated/openapi.ts + client.ts) is
-// committed; it must equal a fresh generation from the spec of record,
-// connect/api/bringyour.yml, beside sdk in the monoroot. Without connect
-// (an npm consumer, a lone sdk checkout) there is nothing to compare to and
-// the check is skipped.
+// committed; it must equal a fresh generation from the sdk's pinned copies of
+// the specs of record, connect-spec-pin/bringyour.yml and sidecar.yml:
+// connect's api/bringyour.yml and sidecar's api/sidecar.yml at the commits in
+// connect-spec-pin/pin.txt, never a checkout, so a merge there alone does not
+// change the verdict (AUTHZ-CLIENT.md, "The connect spec pin").
 
 const jsDir = fileURLToPath(new URL("..", import.meta.url));
-const specUrl = new URL("../../../connect/api/bringyour.yml", import.meta.url);
-const specMissing = !existsSync(specUrl);
-const skip = specMissing ? "connect/api/bringyour.yml is not checked out beside sdk" : false;
+const specUrls = ["bringyour.yml", "sidecar.yml"].map(name => new URL(`../connect-spec-pin/${name}`, import.meta.url));
 
 const header = (relative: string) => readFileSync(new URL(relative, import.meta.url), "utf8").slice(0, 600);
 
-test("generated client was generated from the current spec", { skip }, () => {
-  const sha = createHash("sha256").update(readFileSync(specUrl)).digest("hex");
+test("generated client was generated from the pinned specs", () => {
+  const sha = createHash("sha256").update(Buffer.concat(specUrls.map(url => readFileSync(url)))).digest("hex");
   for (const file of ["../src/generated/openapi.ts", "../src/generated/client.ts"]) {
     const match = header(file).match(/^\/\/ spec sha256: ([0-9a-f]{64})$/m);
     assert.ok(match, `${file} has no spec sha256 header`);
     assert.equal(
       match[1],
       sha,
-      `${file} is stale: connect/api/bringyour.yml changed. Run \`make generate_openapi\` in sdk/js and commit the result.`,
+      `${file} is stale: a pinned spec (connect-spec-pin) changed. Run \`make generate_openapi\` in sdk/js and commit the result with the pin.`,
     );
   }
 });
 
-test("generated client equals a fresh generation", { skip, timeout: 180000 }, () => {
+test("generated client equals a fresh generation", { timeout: 180000 }, () => {
   try {
     execFileSync("go", ["run", "gen_openapi.go", "-check"], {
       cwd: jsDir,

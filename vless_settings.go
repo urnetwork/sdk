@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // vless_settings.go — the VLESS server of a network space (connect vless.go).

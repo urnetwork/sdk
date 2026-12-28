@@ -27,32 +27,11 @@ func (self *SidecarEnclaves) egressReview(name string, mode string) (*sidecar.En
 	if err != nil {
 		return nil, err
 	}
-	review := &sidecar.EnclaveEgressReview{}
-	if self.args.local != nil {
-		controller, err := self.args.local.EnclaveEgressChoices()
-		if err != nil {
-			return nil, err
-		}
-		review, err = controller.Plan(ctx, id, mode)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		request := &sidecarEnclaveChoice[sidecar.EnclaveEgressReview]{Network: sidecarSupportNetwork(self.args.remote), EnclaveId: id, Choice: mode}
-		if err := self.args.remote.call(ctx, "enclave.egress_plan", request, false, review); err != nil {
-			return nil, err
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if !review.Matches(name, id, mode) {
-		return nil, sidecar.ErrEnclaveSettingsConflict
-	}
-	return review, nil
+	return self.egressReviewOf(ctx, id, name, mode)
 }
 
-// Consume the displayed decision and request exactly one signed change.
+// Consume the displayed decision and request exactly one signed change. It comes back once the person answered the
+// request.
 func (self *SidecarEnclaves) Egress(name string, mode string) error {
 	return traceWithError(func() error {
 		review := self.egress.take(name, mode)
@@ -63,15 +42,6 @@ func (self *SidecarEnclaves) Egress(name string, mode string) error {
 		if err != nil {
 			return err
 		}
-		if self.args.local != nil {
-			controller, err := self.args.local.EnclaveEgressChoices()
-			if err != nil {
-				return err
-			}
-			return controller.Confirm(ctx, *review, sidecar.SidecarActConfirmed)
-		}
-		request := &sidecarEnclaveChoice[sidecar.EnclaveEgressReview]{Network: sidecarSupportNetwork(self.args.remote), EnclaveId: review.Target.EnclaveId, Choice: mode, Review: review}
-		// it waits for the person's approval for as long as they take, and the daemon goes on with it whoever gave it up
-		return sidecarCallApart(ctx, self.args.remote, "enclave.egress", request, true, &struct{}{})
+		return self.egressChange(ctx, review)
 	})
 }

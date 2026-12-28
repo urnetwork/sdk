@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The app's editor talks to its own network. Selection and platform
 // pickers are UI acts and never originate in an agent's messages.
@@ -82,32 +82,6 @@ func (self *SidecarFiles) notify(id, state string) {
 	}
 }
 
-// Dispatch after a UI action through the same confirmed control channel
-// as other person-only operations.
-func (self *SidecarFiles) call(method string, args *sidecar.FileEditorCall) (*sidecar.FileEditorAnswer, error) {
-	owner := self.owner
-	local, remote := owner.backends()
-	if owner.ctx.Err() != nil || local == nil && remote == nil {
-		return nil, errors.New("file editor unavailable")
-	}
-	var answer *sidecar.FileEditorAnswer
-	var err error
-	if local != nil {
-		answer, err = local.FileEditorCall(owner.ctx, method, args)
-	} else {
-		args.Network = (&sidecarSearchRemoteBackend{remote: remote}).network()
-		answer = &sidecar.FileEditorAnswer{}
-		err = remote.call(owner.ctx, method, args, true, answer)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if owner.ctx.Err() != nil || answer == nil {
-		return nil, errors.New("file editor closed")
-	}
-	return answer, nil
-}
-
 // The links of a run's nodes, for the chips a session draws on its own
 // text. A tap passes a link's run, node and place to Card.
 func (self *SidecarFiles) Mentions(runId string) (string, error) {
@@ -135,7 +109,7 @@ func (self *SidecarFiles) Card(requestJson string) (string, error) {
 		if err := sidecarComputeDecode(requestJson, &args); err != nil || !args.SelectsCard() || args.DraftId != "" || args.Restore {
 			return "", errors.New("invalid card selection")
 		}
-		answer, err := self.call("files.card", &sidecar.FileEditorCall{FileOpenArgs: args})
+		answer, err := self.call("files.card", &sidecar.FileEditorCall{FileOpenArgs: args, Documents: true})
 		if err != nil {
 			return "", err
 		}
@@ -145,6 +119,13 @@ func (self *SidecarFiles) Card(requestJson string) (string, error) {
 		data, err := json.Marshal(answer.Card)
 		return string(data), err
 	})
+}
+
+// The card of a path a run's message names, nil unless it names one file now. The
+// agent's folder is where a path that is no ur:// link starts. It asks the core, so
+// call it off the main thread.
+func (self *SidecarFiles) FileCard(path string, agentId string) *FileEditorCard {
+	return fileViewCardOf(self.Card, path, agentId)
 }
 
 // Start on the selected file’s current version or a retained draft.
@@ -163,6 +144,34 @@ func (self *SidecarFiles) Open(requestJson string) (string, error) {
 func (self *SidecarFiles) Save(sessionId, text, choice string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		return self.edit("files.save", &sidecar.FileEditorCall{SessionId: sessionId, Text: text, Choice: choice})
+	})
+}
+
+// Opens a file whatever it is, with its bytes where it isn't text.
+func (self *SidecarFiles) openDocument(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		var args sidecar.FileOpenArgs
+		if err := sidecarComputeDecode(requestJson, &args); err != nil || args.Path == "" || args.Query != "" {
+			return "", errors.New("invalid file selection")
+		}
+		return self.edit("files.open", &sidecar.FileEditorCall{FileOpenArgs: args, Documents: true})
+	})
+}
+
+func (self *SidecarFiles) draftDocument(sessionId string, change *fileViewChange) error {
+	_, err := traceWithReturnError(func() (string, error) {
+		_, err := self.call("files.draft", &sidecar.FileEditorCall{SessionId: sessionId, Documents: true, Steps: change.steps, Content: change.content})
+		if err == nil {
+			self.notify(sessionId, "draft")
+		}
+		return "", err
+	})
+	return err
+}
+
+func (self *SidecarFiles) saveDocument(sessionId string, change *fileViewChange, choice string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		return self.edit("files.save", &sidecar.FileEditorCall{SessionId: sessionId, Documents: true, Steps: change.steps, Content: change.content, Name: change.name, Choice: choice})
 	})
 }
 
@@ -238,7 +247,7 @@ func (self *SidecarFiles) Export(sessionId, action string) (string, error) {
 // An editor can bind its own picker without replacing another active screen's.
 func (self *SidecarFiles) exportWithHost(sessionId, action string, host SidecarFileHost) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		if host == nil || action != "share" && action != "export" {
+		if host == nil || action != "share" && action != "export" && action != "open" {
 			return "", sidecar.ErrFileExportCanceled
 		}
 		answer, err := self.call("files.export", &sidecar.FileEditorCall{SessionId: sessionId, Choice: action})

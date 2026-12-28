@@ -21,6 +21,7 @@ import (
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
+	"github.com/urnetwork/sidecar/storageengines"
 )
 
 // A Community network's api for one child: its binding and limits, and every other request it was sent.
@@ -51,9 +52,8 @@ func newTestIslandApi(networkId sidecar.Id, childId sidecar.Id, childToken strin
 	routes.Handle("GET /sidecar/limits", newTestSessionServer(func(request testSessionRequest) (int, any) {
 		return http.StatusOK, &sidecar.QuotaLimits{Tier: "free", Limits: map[string]int64{}}
 	}))
-	// format 2 is open in api's own stores, which an island's store does not follow
 	routes.Handle("GET /sidecar/sync/core", newTestSessionServer(func(request testSessionRequest) (int, any) {
-		return http.StatusOK, map[string]any{"version": "1", "gates": []string{sidecar.EvsFormat2GateName}, "min_secure_version": 0, "revoked": false}
+		return http.StatusOK, map[string]any{"version": "1", "gates": []string{}, "min_secure_version": 0, "revoked": false}
 	}))
 	self.Handler = http.HandlerFunc(func(reply http.ResponseWriter, request *http.Request) {
 		_, pattern := routes.Handler(request)
@@ -101,6 +101,8 @@ func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
 			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 				settings.Connect.Platform = testStorageLimitsPlatform{api: api}
 			},
+			// an app's build links them by itself (sidecar_storage_engines_app.go), and this test's build is no app's
+			storageEngines:       storageengines.New,
 			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 		})
 	}
@@ -202,9 +204,6 @@ func testSdkIslandFindsItsOwnNote(t *testing.T, hostClass string) {
 	core := phone.Core()
 	phone.GetSearch().SetConditions(true, true, false)
 	phone.GetSearch().SetForeground(true)
-	requireTestIslandResult(t, ctx, "turn on storage format 2", func(callback SidecarResultCallback) {
-		phone.Storage().SetFormat2(true, false, false, callback)
-	})
 	repo := requireTestIslandResult(t, ctx, "create a repo", func(callback SidecarResultCallback) {
 		phone.GetEvs().CreateRepo("general", "notes", false, callback)
 	})
@@ -229,11 +228,10 @@ func testSdkIslandFindsItsOwnNote(t *testing.T, hostClass string) {
 		if 0 < len(hits) {
 			return
 		}
-		admitted, known := core.EvsClient().Format2Gate()
 		noteRepoId := sidecar.Id(repoId.Bytes())
 		status, err := core.GetSearchStatus(&noteRepoId)
-		said = fmt.Sprintf("%d hits, %+v, of the note's repo %s, whose index is %+v (%v), with format 2 admitted %t, known %t",
-			len(hits), progress, noteRepoId, status, err, admitted, known)
+		said = fmt.Sprintf("%d hits, %+v, of the note's repo %s, whose index is %+v (%v)",
+			len(hits), progress, noteRepoId, status, err)
 		select {
 		case <-time.After(100 * time.Millisecond):
 		case <-ctx.Done():
@@ -255,6 +253,7 @@ func newTestIslandApp(t *testing.T, ctx context.Context, hostClass string) *Side
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.Connect.Platform = testStorageLimitsPlatform{api: api}
 		},
+		storageEngines:       storageengines.New,
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 	})
 	awaitTestSidecarState(t, app, sidecar.SidecarStateUnenrolled, "")

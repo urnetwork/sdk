@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Persistent tier ratchet for peer identity keys.
 //
 // Verifying a peer's signed key-registration history is only half the defence.

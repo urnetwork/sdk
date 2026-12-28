@@ -233,6 +233,7 @@ func testingDeviceRoleDnsQuery(t *testing.T, destination netip.Addr, id uint16, 
 type testingDnsReply struct {
 	source  netip.Addr
 	id      uint16
+	rcode   dnsmessage.RCode
 	answers []netip.Addr
 }
 
@@ -251,7 +252,7 @@ func testingParseDnsReply(packet []byte) (testingDnsReply, bool) {
 	if err := parser.SkipAllQuestions(); err != nil {
 		return testingDnsReply{}, false
 	}
-	reply := testingDnsReply{source: source.Unmap(), id: header.ID}
+	reply := testingDnsReply{source: source.Unmap(), id: header.ID, rcode: header.RCode}
 	for {
 		answerHeader, err := parser.AnswerHeader()
 		if err != nil {
@@ -592,12 +593,11 @@ func testingEnforcingBridge(t *testing.T, vectors *testingPostureVectors, store 
 	return bridge
 }
 
-// With the release gates closed, a device opens no posture, makes no directory, holds no bridge even over a
-// stored enforcing posture, and refuses every bridge call.
-func TestEnableBridgeOffChangesNothing(t *testing.T) {
-	defaults := DefaultDeviceLocalSettings()
-	if defaults.enableBridge || defaults.enableBridgeHosting || defaults.enableBridgeEgress {
-		t.Fatal("a bridge release gate is on by default")
+// Every app's device is built with the whole role. One built without it opens no posture, makes no directory, holds no
+// bridge even over a stored enforcing posture, and refuses every bridge call.
+func TestDeviceWithoutTheRoleChangesNothing(t *testing.T) {
+	if (DefaultDeviceLocalSettings().bridgeWithout != deviceBridgeParts{} || (&DeviceLocalSettings{}).bridgeWithout != deviceBridgeParts{}) {
+		t.Fatal("a device is built without a part of the role by default")
 	}
 	role := newTestingDeviceRole(t)
 	fresh := role.device(t, func(settings *DeviceLocalSettings) {

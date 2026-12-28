@@ -101,6 +101,8 @@ func sidecarEdgeLoginNonceOf(text string, settings *sidecarEdgeLoginSettings) ([
 // Only a member's consented device signs; every other answers a refusal, with nothing signed. On a remote-mode
 // Sidecar the daemon signs, taking this call as the person's confirmed act (D-CORE-13), so an app calls it only for a
 // login the person asked for in its UI.
+// No app calls it yet. The confirmed flag is any program's of the person to set, so the first app that calls this must
+// settle how the person confirms (owner decision 489).
 func (self *Sidecar) SignEdgeLogin(origin string, nonceBase64 string, callback SidecarResultCallback) {
 	go func() {
 		result, err := traceWithReturnError(func() (*SidecarResult, error) {

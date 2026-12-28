@@ -18,7 +18,7 @@ import (
 // A daemon's reply to a list, in the core's shape: what the daemon answers beside it is left out.
 func readRemoteSidecarConnections[T any](ctx context.Context, remote sidecarBackend, method string, params any) (string, error) {
 	rows := []T{}
-	refusal, err := sidecarConnectionsCall(ctx, remote, method, params, false, &rows)
+	refusal, err := sidecarConnectionsCallInto(ctx, remote, method, params, false, &rows)
 	if err != nil {
 		return "", err
 	}
@@ -35,7 +35,7 @@ func readRemoteSidecarConnections[T any](ctx context.Context, remote sidecarBack
 // The member's connection labeled label, as the daemon reads it.
 func sidecarRemoteConnectionView(ctx context.Context, remote sidecarBackend, label string) (*sidecar.ConnectionView, error) {
 	view := &sidecar.ConnectionView{}
-	refusal, err := sidecarConnectionsCall(ctx, remote, sidecar.DaemonMethodConnectionsShow,
+	refusal, err := sidecarConnectionsCallInto(ctx, remote, sidecar.DaemonMethodConnectionsShow,
 		&sidecar.DaemonConnectionLabelParams{Network: sidecarSupportNetwork(remote), Label: label}, false, view)
 	if err != nil {
 		return nil, err
@@ -46,7 +46,7 @@ func sidecarRemoteConnectionView(ctx context.Context, remote sidecarBackend, lab
 	return view, nil
 }
 
-// sidecarConnectionsCall for an act the daemon does at once, the person's confirmed one, on a session of its own: it may
+// sidecarConnectionsCallInto for an act the daemon does at once, the person's confirmed one, on a session of its own: it may
 // ask a provider first.
 func sidecarConnectionsCallApart(ctx context.Context, remote sidecarBackend, method string, params any, result any) (*sidecar.DaemonConnectionRefusalReply, error) {
 	return sidecarConnectionsCallBy(ctx, func(ctx context.Context, method string, params any, confirmed bool, result any) error {
@@ -106,7 +106,7 @@ func (self *SidecarConnections) connectRemote(remote sidecarBackend, requestJson
 func (self *SidecarConnections) disconnectRemote(remote sidecarBackend, label string) error {
 	ctx, network := self.ctx(), sidecarSupportNetwork(remote)
 	plan := &sidecar.ConnectionDisconnectPlan{}
-	refusal, err := sidecarConnectionsCall(ctx, remote, sidecar.DaemonMethodConnectionsDisconnectPlan,
+	refusal, err := sidecarConnectionsCallInto(ctx, remote, sidecar.DaemonMethodConnectionsDisconnectPlan,
 		&sidecar.DaemonConnectionLabelParams{Network: network, Label: label}, false, plan)
 	if err != nil {
 		return err

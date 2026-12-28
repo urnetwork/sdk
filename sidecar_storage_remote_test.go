@@ -21,54 +21,55 @@ import (
 	"testing"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
 func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
 	for local, root := range map[string]string{
-		sidecarControlMethodStorageStatus:       sidecar.DaemonMethodStorageStatus,
-		sidecarControlMethodStorageCache:        sidecar.DaemonMethodStorageCache,
-		sidecarControlMethodStorageKeep:         sidecar.DaemonMethodStorageKeep,
-		sidecarControlStorageKeepOn:             sidecar.DaemonStorageKeepOn,
-		sidecarControlStorageKeepOff:            sidecar.DaemonStorageKeepOff,
-		sidecarControlMethodStorageCap:          sidecar.DaemonMethodStorageCap,
-		sidecarControlMethodStorageFormat2:      sidecar.DaemonMethodStorageFormat2,
-		sidecarControlMethodStorageDesignate:    sidecar.DaemonMethodStorageDesignate,
-		sidecarControlMethodStorageExport:       sidecar.DaemonMethodStorageExport,
-		sidecarControlMethodStorageImport:       sidecar.DaemonMethodStorageImport,
-		sidecarControlMethodStorageLeftExport:   sidecar.DaemonMethodStorageLeftExport,
-		sidecarControlMethodStorageJoinStatus:   sidecar.DaemonMethodStorageJoinStatus,
-		sidecarControlMethodStorageJoin:         sidecar.DaemonMethodStorageJoin,
-		sidecarControlMethodStorageMigrations:   sidecar.DaemonMethodStorageMigrations,
-		sidecarControlMethodStorageMigrate:      sidecar.DaemonMethodStorageMigrate,
-		sidecarControlMethodStoragePause:        sidecar.DaemonMethodStoragePause,
-		sidecarControlMethodStorageResume:       sidecar.DaemonMethodStorageResume,
-		sidecarControlMethodStoragePairings:     sidecar.DaemonMethodStoragePairings,
-		sidecarControlMethodStoragePair:         sidecar.DaemonMethodStoragePair,
-		sidecarControlMethodStoragePairBegin:    sidecar.DaemonMethodStoragePairBegin,
-		sidecarControlMethodStoragePairFinish:   sidecar.DaemonMethodStoragePairFinish,
-		sidecarControlMethodStorageUnpair:       sidecar.DaemonMethodStorageUnpair,
-		sidecarControlMethodStorageUnpairBegin:  sidecar.DaemonMethodStorageUnpairBegin,
-		sidecarControlMethodStorageUnpairFinish: sidecar.DaemonMethodStorageUnpairFinish,
-		sidecarControlStoragePairMatch:          sidecar.DaemonStoragePairMatch,
-		sidecarControlStoragePairMismatch:       sidecar.DaemonStoragePairMismatch,
-		sidecarStorageExportRunning:             sidecar.DaemonStorageExportRunning,
-		sidecarStorageExportDone:                sidecar.DaemonStorageExportDone,
-		sidecarStorageExportFailed:              sidecar.DaemonStorageExportFailed,
-		sidecarStorageRefused:                   sidecar.StorageRefusalRefused,
-		sidecarStorageNotDriver:                 sidecar.StorageRefusalNotDriver,
-		sidecarStorageFolder:                    sidecar.StorageRefusalFolder,
-		sidecarStorageModeHosted:                string(sidecar.StorageModeHosted),
-		sidecarStorageModeIsland:                string(sidecar.StorageModeIsland),
+		sidecarControlMethodStorageStatus:        sidecar.DaemonMethodStorageStatus,
+		sidecarControlMethodStorageCache:         sidecar.DaemonMethodStorageCache,
+		sidecarControlMethodStorageCap:           sidecar.DaemonMethodStorageCap,
+		sidecarControlMethodStorageDesignate:     sidecar.DaemonMethodStorageDesignate,
+		sidecarControlMethodMailStoreAllowed:     sidecar.DaemonMethodMailStoreAllowed,
+		sidecarControlMethodStorageExport:        sidecar.DaemonMethodStorageExport,
+		sidecarControlMethodStorageImport:        sidecar.DaemonMethodStorageImport,
+		sidecarControlMethodStorageMigrations:    sidecar.DaemonMethodStorageMigrations,
+		sidecarControlMethodStorageMigrate:       sidecar.DaemonMethodStorageMigrate,
+		sidecarControlMethodStoragePause:         sidecar.DaemonMethodStoragePause,
+		sidecarControlMethodStorageResume:        sidecar.DaemonMethodStorageResume,
+		sidecarControlMethodStorageLookForTeam:   sidecar.DaemonMethodStorageLookForTeam,
+		sidecarControlMethodStorageLookHome:      sidecar.DaemonMethodStorageLookHome,
+		sidecarControlMethodStorageCancelMove:    sidecar.DaemonMethodStorageCancelMove,
+		sidecarControlMethodStorageGoOnWithout:   sidecar.DaemonMethodStorageGoOnWithout,
+		sidecarControlMethodStorageAnswerGone:    sidecar.DaemonMethodStorageAnswerRemoved,
+		sidecarControlMethodStoragePauseSession:  sidecar.DaemonMethodStoragePauseSession,
+		sidecarControlMethodStorageApproveSecond: sidecar.DaemonMethodStorageApproveSecond,
+		sidecarControlMethodStoragePairings:      sidecar.DaemonMethodStoragePairings,
+		sidecarControlMethodStoragePair:          sidecar.DaemonMethodStoragePair,
+		sidecarControlMethodStoragePairBegin:     sidecar.DaemonMethodStoragePairBegin,
+		sidecarControlMethodStoragePairFinish:    sidecar.DaemonMethodStoragePairFinish,
+		sidecarControlMethodStorageUnpair:        sidecar.DaemonMethodStorageUnpair,
+		sidecarControlMethodStorageUnpairBegin:   sidecar.DaemonMethodStorageUnpairBegin,
+		sidecarControlMethodStorageUnpairFinish:  sidecar.DaemonMethodStorageUnpairFinish,
+		sidecarControlStoragePairMatch:           sidecar.DaemonStoragePairMatch,
+		sidecarControlStoragePairMismatch:        sidecar.DaemonStoragePairMismatch,
+		sidecarStorageExportRunning:              sidecar.DaemonStorageExportRunning,
+		sidecarStorageExportDone:                 sidecar.DaemonStorageExportDone,
+		sidecarStorageExportFailed:               sidecar.DaemonStorageExportFailed,
+		sidecarStorageRefused:                    sidecar.StorageRefusalRefused,
+		sidecarStorageNotDriver:                  sidecar.StorageRefusalNotDriver,
+		sidecarStorageFolder:                     sidecar.StorageRefusalFolder,
+		sidecarStorageModeHosted:                 string(sidecar.StorageModeHosted),
+		sidecarStorageModeIsland:                 string(sidecar.StorageModeIsland),
+		sidecarMethodStorageKeepOffline:          sidecar.DaemonMethodStorageKeepOffline,
+		sidecarControlMethodStorageLeftExport:    sidecar.DaemonMethodStorageLeftExport,
+		sidecarControlMethodStorageJoinStatus:    sidecar.DaemonMethodStorageJoinStatus,
+		sidecarControlMethodStorageJoin:          sidecar.DaemonMethodStorageJoin,
 	} {
 		if local != root {
 			t.Errorf("the sdk says %q where the root says %q", local, root)
 		}
-	}
-	// the words of format 2's switch are those of keep's, which the rows above hold once
-	if sidecarControlStorageFormat2On != sidecar.DaemonStorageFormat2On || sidecarControlStorageFormat2Off != sidecar.DaemonStorageFormat2Off {
-		t.Errorf("the sdk switches format 2 with %q and %q, the root with %q and %q", sidecarControlStorageFormat2On, sidecarControlStorageFormat2Off,
-			sidecar.DaemonStorageFormat2On, sidecar.DaemonStorageFormat2Off)
 	}
 }
 
@@ -194,27 +195,6 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	if result := act(func(callback SidecarResultCallback) { storage.SetCap(0, callback) }); result.Ok || result.Code != sidecar.StorageRefusalNotDriver {
 		t.Fatalf("a refused cap: %+v", result)
 	}
-	// format 2: confirmed, the whole choice in each call
-	for _, c := range []struct {
-		on, purge, drop bool
-		want            sidecar.DaemonStorageFormat2Params
-	}{
-		{on: true, want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2On}},
-		{on: true, purge: true, want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2On, Purge: true}},
-		{on: true, drop: true, want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2On, Drop: true}},
-		{want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2Off}},
-	} {
-		daemon.on(sidecar.DaemonMethodStorageFormat2, &sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "island"}})
-		if result := act(func(callback SidecarResultCallback) { storage.SetFormat2(c.on, c.purge, c.drop, callback) }); !result.Ok {
-			t.Fatalf("format 2 %+v: %+v", c.want, result)
-		}
-		format2Params := &sidecar.DaemonStorageFormat2Params{}
-		daemon.last(t, sidecar.DaemonMethodStorageFormat2, true, format2Params)
-		format2Params.Network = ""
-		if *format2Params != c.want {
-			t.Fatalf("format 2 params %+v, want %+v", format2Params, c.want)
-		}
-	}
 	daemon.on(sidecar.DaemonMethodStorageCache, &sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "network"}})
 	if result := act(func(callback SidecarResultCallback) { storage.SetCacheCap(-1, callback) }); !result.Ok {
 		t.Fatalf("cache: %+v", result)
@@ -227,15 +207,15 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 
 	// a repo kept offline: plain, the reply saying whether it is
 	repoId := NewId()
-	daemon.on(sidecar.DaemonMethodStorageKeep,
-		&sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "network"}, KeptOffline: true},
+	daemon.on(sidecar.DaemonMethodStorageKeepOffline,
+		&sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "network"}, KeptOffline: []sidecar.Id{sidecar.NewId(), sidecar.Id(repoId.id)}},
 		&sidecar.DaemonStorageReply{Refusal: &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalRefused, Message: "no such repo"}})
 	if result := act(func(callback SidecarResultCallback) { storage.SetKeepOffline(repoId, true, callback) }); !result.Ok || result.Value != "true" {
 		t.Fatalf("keep offline: %+v", result)
 	}
-	keepParams := &sidecar.DaemonStorageKeepParams{}
-	daemon.last(t, sidecar.DaemonMethodStorageKeep, false, keepParams)
-	if keepParams.RepoId != sidecar.Id(repoId.id) || keepParams.Keep != sidecar.DaemonStorageKeepOn {
+	keepParams := &sidecar.DaemonStorageKeepOfflineParams{}
+	daemon.last(t, sidecar.DaemonMethodStorageKeepOffline, false, keepParams)
+	if keepParams.RepoId != sidecar.Id(repoId.id) || keepParams.Keep == nil || !*keepParams.Keep {
 		t.Fatalf("keep params %+v", keepParams)
 	}
 	if result := act(func(callback SidecarResultCallback) { storage.KeepsOffline(repoId, callback) }); result.Ok || result.Code != sidecar.StorageRefusalRefused {
@@ -412,6 +392,80 @@ func TestSidecarStorageRemoteJoinsThroughTheDaemon(t *testing.T) {
 	}
 }
 
+// The second device's yes says whom the person read, and what comes back still asking
+// names whom it asks for now. Going on without a device names what can't be kept, and the
+// next call gives up just that.
+func TestSidecarStorageRemoteCarriesWhatThePersonRead(t *testing.T) {
+	storage, daemon := openTestStorageRemote(t)
+	backend, migrationId := storage.backend, sidecar.NewId()
+	asks := func(readers ...string) *sidecar.DaemonStorageMigrateReply {
+		return &sidecar.DaemonStorageMigrateReply{Migration: &sidecar.DaemonStorageMigration{
+			MigrationId: migrationId, Reason: string(sidecar.SidecarMigrationUpgrade), State: string(sidecar.SidecarMigrationRunning), Running: true,
+			Stage: string(sidecar.StorageMoveStageAsk), ReaderNames: readers, DepositingNames: []string{"scanner"},
+		}}
+	}
+	daemon.on(sidecar.DaemonMethodStorageApproveSecond, asks("backup agent"), asks("backup agent"))
+	read := &SidecarMigration{MigrationId: newId(migrationId), depositingNames: []string{"scanner"}}
+	for _, readers := range [][]string{nil, {"backup agent"}} {
+		answered, err := backend.approveSecond(t.Context(), read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		params := &sidecar.DaemonStorageApproveSecondParams{}
+		daemon.last(t, sidecar.DaemonMethodStorageApproveSecond, true, params)
+		connect.AssertEqual(t, []any{params.Migration, params.ReaderNames, params.DepositingNames}, []any{migrationId.String(), readers, []string{"scanner"}})
+		connect.AssertEqual(t, []any{answered.PartId, answered.readerNames, answered.depositingNames}, []any{sidecarMigrationPartAsk, []string{"backup agent"}, []string{"scanner"}})
+		read = answered
+	}
+
+	brokenId, keylessId := sidecar.NewId(), sidecar.NewId()
+	daemon.on(sidecar.DaemonMethodStorageGoOnWithout, &sidecar.DaemonStorageMigrateReply{
+		Refusal: &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalRefused, Message: "not everything can be kept"},
+		Left:    []*sidecar.DaemonStorageLeft{{RepoId: keylessId, Keyless: true}, {RepoId: brokenId}},
+	}, &sidecar.DaemonStorageMigrateReply{})
+	_, err := backend.goOnWithout(t.Context(), newId(migrationId), nil)
+	var refusal *sidecarStorageRefusal
+	if !errors.As(err, &refusal) || refusal.left == nil {
+		t.Fatalf("the first yes: %v", err)
+	}
+	connect.AssertEqual(t, []any{len(refusal.left.repoIds), len(refusal.left.keylessIds)}, []any{1, 1})
+	if _, err := backend.goOnWithout(t.Context(), newId(migrationId), refusal.left.all()); err != nil {
+		t.Fatalf("the second yes: %v", err)
+	}
+	params := &sidecar.DaemonStorageGoOnWithoutParams{}
+	daemon.last(t, sidecar.DaemonMethodStorageGoOnWithout, true, params)
+	connect.AssertEqual(t, params.Leave, []sidecar.Id{brokenId, keylessId})
+}
+
+// The daemon's names reach the page's result: what can't be kept, or the computers that have
+// to be on before that can be said, and then nothing to give up.
+func TestSidecarStorageRemoteResultNamesWhatStandsAgainstGoingOn(t *testing.T) {
+	storage, daemon := openTestStorageRemote(t)
+	repoId, nasId, phoneId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	refusal := &sidecar.DaemonStorageRefusal{Code: sidecar.StorageRefusalRefused, Message: "not yet"}
+	daemon.on(sidecar.DaemonMethodStorageGoOnWithout,
+		&sidecar.DaemonStorageMigrateReply{Refusal: refusal, Left: []*sidecar.DaemonStorageLeft{{RepoId: repoId}}},
+		&sidecar.DaemonStorageMigrateReply{Refusal: refusal, TurnOn: []*sidecar.DaemonStorageTurnOn{
+			{SidecarId: nasId, Name: "nas", HeardAtMs: 7}, {SidecarId: phoneId, Phone: true},
+		}})
+	refused := func() *sidecarStorageLeftRepos {
+		t.Helper()
+		callback := newTestEvsCallback[*SidecarResult]()
+		storage.Migrations().goOnWithout(NewId(), nil, callback)
+		result, err := callback.await(t)
+		if err != nil || result == nil || result.Ok || result.left == nil {
+			t.Fatalf("%+v %v", result, err)
+		}
+		return result.left
+	}
+	left := refused()
+	connect.AssertEqual(t, []any{len(left.all()), len(left.turnOn)}, []any{1, 0})
+	left = refused()
+	connect.AssertEqual(t, []any{len(left.all()), len(left.turnOn)}, []any{0, 2})
+	connect.AssertEqual(t, *left.turnOn[0], SidecarStorageMoveTurnOnRow{Key: nasId.String(), Name: "nas", HeardAtMillis: 7})
+	connect.AssertEqual(t, *left.turnOn[1], SidecarStorageMoveTurnOnRow{Key: phoneId.String(), Phone: true})
+}
+
 func TestSidecarStorageRemoteMigrationsDecodeTheDaemons(t *testing.T) {
 	storage, daemon := openTestStorageRemote(t)
 	migrationId, repoId, clashId, driverId, destinationId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
@@ -586,6 +640,22 @@ func TestSidecarStorageRemotePairingsTakeTwoCallsToSign(t *testing.T) {
 	if finishParams.ActId != actId || len(finishParams.Evidence) == 0 || len(signer.messages) != 1 ||
 		string(signer.messages[0]) != "the act's countersigned bytes" {
 		t.Fatalf("finish %+v, signed %d", finishParams, len(signer.messages))
+	}
+
+	// a computer that wasn't unlocked for the match says why, as an app that holds the core does
+	for reason, code := range map[sidecar.PersonUnlockReason]string{
+		sidecar.PersonUnlockDeclined: sidecar.StorageRefusalNotUnlocked, sidecar.PersonUnlockNoDisplay: sidecar.StorageRefusalNoUnlock,
+		sidecar.PersonUnlockTooMany: sidecar.StorageRefusalRefused,
+	} {
+		daemon.on(sidecar.DaemonMethodStoragePairBegin, &sidecar.DaemonPresenceBeginReply{ActId: &actId})
+		daemon.on(sidecar.DaemonMethodStoragePairFinish, &sidecar.DaemonStoragePairReply{Refusal: &sidecar.DaemonStorageRefusal{
+			Code: sidecar.DaemonRecoveryUnlockPrefix + string(reason), Message: "this computer wasn't unlocked for it",
+		}})
+		locked := newTestEvsCallback[*SidecarResult]()
+		storage.Pairings().Confirm(newId(pairingId), true, locked)
+		if result, err := locked.await(t); err != nil || result.Ok || result.Code != code {
+			t.Errorf("%s: %+v %v", reason, result, err)
+		}
 	}
 
 	// a refused presence check signs nothing: no second call

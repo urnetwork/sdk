@@ -20,7 +20,9 @@
 //   answer was too large to keep, which IdempotentOperation hands back as
 //   the key's answer) or idempotency_outcome_unknown (a copy ended without an
 //   answer, met without an operation) "outcome_unknown", since the request
-//   may have run and must not simply be tried again (owner 2026-12-15);
+//   may have run and must not simply be tried again (owner 2026-12-15); a 403
+//   sign_in_again (the act asks for a recent sign-in) "not_sent", since the
+//   server refused it before any of it ran and signs nobody out;
 //   anything else "failed", a call without a key that got no answer included
 //   (apiErrorKindOfCallFailure);
 // - a client's own token source that refused (a session guard): the call was
@@ -35,20 +37,27 @@
 //   tell;
 // - in_progress: the same, while its first copy may still run: wait, then
 //   re-check;
-// - not_sent: refused before it was sent: nothing ran; sign in again;
+// - not_sent: refused before it was sent, or until the person signs in again:
+//   nothing ran; sign in again;
 // - retry_shortly: the server could not take it now: nothing ran; try again
 //   after apiErrorRetryAfterMillisFor;
+// - list_too_long: a list the Go sdk reads a page at a time (the wasm's
+//   getNetworkClients) is longer than it keeps in one list, so it refused the
+//   whole list rather than hand on part of it; reading again refuses the same
+//   while the list is that long: say the list is too long to show here. Only
+//   the wasm makes it; this package's own client never does;
 // - failed: any other failure.
 //
 // This module imports nothing, so the error classes can use its rules.
 
 /** The kind of a failure (sdk ApiErrorKind* constants). */
-export type ApiErrorKind = "outcome_unknown" | "in_progress" | "not_sent" | "retry_shortly" | "failed";
+export type ApiErrorKind = "outcome_unknown" | "in_progress" | "not_sent" | "retry_shortly" | "list_too_long" | "failed";
 
 export const ApiErrorKindOutcomeUnknown = "outcome_unknown";
 export const ApiErrorKindInProgress = "in_progress";
 export const ApiErrorKindNotSent = "not_sent";
 export const ApiErrorKindRetryShortly = "retry_shortly";
+export const ApiErrorKindListTooLong = "list_too_long";
 export const ApiErrorKindFailed = "failed";
 
 const apiErrorKinds: readonly string[] = [
@@ -56,6 +65,7 @@ const apiErrorKinds: readonly string[] = [
   ApiErrorKindInProgress,
   ApiErrorKindNotSent,
   ApiErrorKindRetryShortly,
+  ApiErrorKindListTooLong,
   ApiErrorKindFailed,
 ];
 
@@ -63,6 +73,9 @@ const apiErrorKinds: readonly string[] = [
 const idempotencyErrorCodeInProgress = "idempotency_in_progress";
 const idempotencyErrorCodeAnswerNotRetained = "idempotency_answer_not_retained";
 const idempotencyErrorCodeOutcomeUnknown = "idempotency_outcome_unknown";
+
+/** The code of the server's 403 to an act that asks for a recent sign-in (server session/limited_sign_in.go). */
+const signInAgainErrorCode = "sign_in_again";
 
 /** The `code` a JSON refusal body carries, "" for none. */
 function refusalCode(body: unknown): string {
@@ -94,6 +107,9 @@ export function apiErrorKindOfOperationFailure(last: { status?: number; code?: s
 export function apiErrorKindOfCallFailure(kind: string, status: number, body: unknown): ApiErrorKind {
   if (kind === "http" && status === 503) {
     return ApiErrorKindRetryShortly;
+  }
+  if (kind === "http" && status === 403 && refusalCode(body) === signInAgainErrorCode) {
+    return ApiErrorKindNotSent;
   }
   if (kind === "http" && status === 409) {
     switch (refusalCode(body)) {

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
@@ -212,6 +214,9 @@ type CryptoPaymentIntentResult struct {
 	ItemId      string `json:"item_id,omitempty"`
 	Delivery    string `json:"delivery,omitempty"`
 	NetworkName string `json:"network_name,omitempty"`
+	// when that name went to another network, for the 90 days after: show
+	// name_changed_hands beside it before anything is paid. 0 for any other
+	NameChangedMs int64 `json:"name_changed_ms,omitempty"`
 	// the regional tier the price came from, and whether the welcome offer
 	// was applied
 	Tier            string  `json:"tier,omitempty"`

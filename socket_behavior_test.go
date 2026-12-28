@@ -124,8 +124,12 @@ func TestSocketUDPRaceDeadlineRecoveryAndClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(20 * time.Millisecond))
-	_, _ = c.Write(nil)
+	if _, err := c.Write(nil); err != nil {
+		t.Fatal(err)
+	}
+	// no family has answered: a passed deadline ends the wait for one, however
+	// busy the machine is
+	_ = c.SetDeadline(time.Unix(1, 0))
 	p := make([]byte, 1)
 	if _, err := c.Read(p); !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatal(err)
@@ -133,7 +137,7 @@ func TestSocketUDPRaceDeadlineRecoveryAndClose(t *testing.T) {
 	if _, err := c.Write([]byte("wait")); !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatal(err)
 	}
-	_ = c.SetDeadline(time.Now().Add(time.Second))
+	_ = c.SetDeadline(time.Time{})
 	_, addr, err := pc.ReadFrom(p)
 	if err != nil {
 		t.Fatal(err)

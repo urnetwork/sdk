@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
@@ -80,11 +81,13 @@ func TestExplicitSessionSignOutRemovesDeviceClientFirst(t *testing.T) {
 		path    string
 		byJwt   string
 		removed *Id
+		revoked *Id
 	}
+	sessionId := NewId()
 	signOut := func(t *testing.T, deviceByJwt string, removeFails bool) (*SessionSignOutResult, []post, string) {
 		api := newApi(t.Context(), nil, "https://api.test")
 		defer testingCloseAndJoin(t, "api", api)
-		networkByJwt := taggedSessionTestJwt(t, NewId().String(), "")
+		networkByJwt := taggedSessionTestJwt(t, sessionId.String(), "")
 		api.SetByJwt(networkByJwt)
 		if deviceByJwt != "" {
 			// a device installs its client token beside the kept network credential
@@ -108,6 +111,13 @@ func TestExplicitSessionSignOutRemovesDeviceClientFirst(t *testing.T) {
 					return nil, err
 				}
 				p.removed = args.ClientId
+			}
+			if path == "/network/revoke-session" {
+				var args RevokeNetworkSessionArgs
+				if err := json.Unmarshal(body, &args); err != nil {
+					return nil, err
+				}
+				p.revoked = args.SessionId
 			}
 			func() {
 				postsLock.Lock()
@@ -149,7 +159,7 @@ func TestExplicitSessionSignOutRemovesDeviceClientFirst(t *testing.T) {
 
 	t.Run("device client", func(t *testing.T) {
 		clientId := NewId()
-		result, posts, networkByJwt := signOut(t, taggedSessionTestJwt(t, NewId().String(), clientId.String()), false)
+		result, posts, networkByJwt := signOut(t, taggedSessionTestJwt(t, sessionId.String(), clientId.String()), false)
 		if len(posts) != 2 || posts[0].path != "/network/remove-client" || posts[1].path != "/network/revoke-session" {
 			t.Fatal("sign-out did not remove the device's client before the cutoff", posts)
 		}
@@ -160,8 +170,22 @@ func TestExplicitSessionSignOutRemovesDeviceClientFirst(t *testing.T) {
 			t.Fatal(result)
 		}
 	})
+	t.Run("client of an earlier sign-in", func(t *testing.T) {
+		// its session ends too, by the sign-in that then ends itself
+		deviceSessionId := NewId()
+		result, posts, networkByJwt := signOut(t, taggedSessionTestJwt(t, deviceSessionId.String(), NewId().String()), false)
+		if len(posts) != 3 || posts[0].path != "/network/remove-client" || posts[1].revoked == nil || posts[2].revoked == nil {
+			t.Fatal("sign-out left one of this device's two sessions", posts)
+		}
+		if posts[1].revoked.Cmp(deviceSessionId) != 0 || posts[2].revoked.Cmp(sessionId) != 0 || posts[1].byJwt != networkByJwt {
+			t.Fatal("sign-out ended the sessions in the wrong order", posts)
+		}
+		if !result.ClientRemoved || !result.RevocationConfirmed || !result.CredentialCleared {
+			t.Fatal(result)
+		}
+	})
 	t.Run("removal fails", func(t *testing.T) {
-		result, posts, _ := signOut(t, taggedSessionTestJwt(t, NewId().String(), NewId().String()), true)
+		result, posts, _ := signOut(t, taggedSessionTestJwt(t, sessionId.String(), NewId().String()), true)
 		if len(posts) != 2 || posts[1].path != "/network/revoke-session" {
 			t.Fatal("a failed removal held up the cutoff", posts)
 		}
@@ -188,6 +212,53 @@ func TestExplicitSessionSignOutRemovesDeviceClientFirst(t *testing.T) {
 			t.Fatal("sign-out removed a client the API does not serve", posts, result)
 		}
 	})
+}
+
+// After a restart of an app that keeps no sign-in to the account
+// (api_account_sign_in.go), a sign-out has only the device's client, which
+// removes itself. No session is asked to end: only a sign-in may.
+func TestExplicitSessionSignOutWithoutTheAccountsSignInRemovesTheClient(t *testing.T) {
+	api := newApi(t.Context(), nil, "https://api.test")
+	defer testingCloseAndJoin(t, "api", api)
+	clientId := NewId()
+	deviceByJwt := taggedSessionTestJwt(t, NewId().String(), clientId.String())
+	func() {
+		api.authMutationLock.Lock()
+		defer api.authMutationLock.Unlock()
+		api.mutex.Lock()
+		defer api.mutex.Unlock()
+		api.byJwt = deviceByJwt
+	}()
+	posts := make(chan string, 4)
+	api.setHttpPostRaw(func(_ context.Context, url string, body []byte, byJwt string) ([]byte, error) {
+		var args RemoveNetworkClientArgs
+		if err := json.Unmarshal(body, &args); err != nil {
+			return nil, err
+		}
+		if byJwt != deviceByJwt || args.ClientId == nil || args.ClientId.Cmp(clientId) != 0 {
+			t.Error("the removal of", args.ClientId, "carries another credential")
+		}
+		posts <- strings.TrimPrefix(url, "https://api.test")
+		return json.Marshal(&RemoveNetworkClientResult{})
+	})
+	done := make(chan *SessionSignOutResult, 1)
+	api.SignOut(sessionSignOutCallbackFunc(func(result *SessionSignOutResult, _ error) { done <- result }))
+	select {
+	case result := <-done:
+		if !result.ClientRemoved || result.RevocationConfirmed {
+			t.Fatal(result)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("sign-out not completed")
+	}
+	close(posts)
+	sent := []string{}
+	for path := range posts {
+		sent = append(sent, path)
+	}
+	if !slices.Equal(sent, []string{"/network/remove-client"}) {
+		t.Fatal(sent)
+	}
 }
 
 func TestExplicitSessionSignOutConfirmsServerCutoff(t *testing.T) {
@@ -222,64 +293,69 @@ func TestExplicitSessionSignOutConfirmsServerCutoff(t *testing.T) {
 // the cutoff its own (S1 W14). The two shared one 2 s budget, so a removal
 // that did not answer spent the cutoff's time too: the session stayed
 // unrevoked, listed and accepted on the server, after a sign-out that cleared
-// the local login. The removal waits for its own budget to end, not a sleep.
+// the local login. The removal waits for its own budget to end, not a sleep,
+// and the budget runs on the bubble's clock, so it cannot end before the
+// removal has been sent.
 func TestExplicitSessionSignOutRevokesAfterAnUnansweredClientRemoval(t *testing.T) {
-	api := newApi(t.Context(), nil, "https://api.test")
-	defer api.Close()
-	api.signOutSettings = &apiSignOutSettings{removeClientTimeout: 20 * time.Millisecond, revokeTimeout: time.Minute}
-	api.SetByJwt(taggedSessionTestJwt(t, NewId().String(), ""))
-	func() {
-		api.authMutationLock.Lock()
-		defer api.authMutationLock.Unlock()
-		api.mutex.Lock()
-		defer api.mutex.Unlock()
-		api.byJwt = taggedSessionTestJwt(t, NewId().String(), NewId().String())
-	}()
-	var pathsLock sync.Mutex
-	paths := []string{}
-	api.setHttpPostRaw(func(ctx context.Context, url string, body []byte, _ string) ([]byte, error) {
-		path := strings.TrimPrefix(url, "https://api.test")
+	synctest.Test(t, func(t *testing.T) {
+		api := newApi(t.Context(), nil, "https://api.test")
+		defer api.Close()
+		api.signOutSettings = &apiSignOutSettings{removeClientTimeout: 20 * time.Millisecond, revokeTimeout: time.Minute}
+		sessionId := NewId().String()
+		api.SetByJwt(taggedSessionTestJwt(t, sessionId, ""))
 		func() {
+			api.authMutationLock.Lock()
+			defer api.authMutationLock.Unlock()
+			api.mutex.Lock()
+			defer api.mutex.Unlock()
+			api.byJwt = taggedSessionTestJwt(t, sessionId, NewId().String())
+		}()
+		var pathsLock sync.Mutex
+		paths := []string{}
+		api.setHttpPostRaw(func(ctx context.Context, url string, body []byte, _ string) ([]byte, error) {
+			path := strings.TrimPrefix(url, "https://api.test")
+			func() {
+				pathsLock.Lock()
+				defer pathsLock.Unlock()
+				paths = append(paths, path)
+			}()
+			switch path {
+			case "/network/remove-client":
+				// never answers within its budget
+				<-ctx.Done()
+				return nil, ctx.Err()
+			case "/network/revoke-session":
+				if err := ctx.Err(); err != nil {
+					// the cutoff was sent without any time left
+					return nil, err
+				}
+				var args RevokeNetworkSessionArgs
+				if err := json.Unmarshal(body, &args); err != nil {
+					return nil, err
+				}
+				return json.Marshal(&SessionOperationResult{OperationId: args.OperationId, State: "enforced", Status: "revoked"})
+			}
+			return nil, errors.New("unexpected post " + path)
+		})
+		done := make(chan *SessionSignOutResult, 1)
+		api.SignOut(sessionSignOutCallbackFunc(func(result *SessionSignOutResult, err error) {
+			if err != nil {
+				t.Error(err)
+			}
+			done <- result
+		}))
+		select {
+		case result := <-done:
 			pathsLock.Lock()
 			defer pathsLock.Unlock()
-			paths = append(paths, path)
-		}()
-		switch path {
-		case "/network/remove-client":
-			// never answers within its budget
-			<-ctx.Done()
-			return nil, ctx.Err()
-		case "/network/revoke-session":
-			if err := ctx.Err(); err != nil {
-				// the cutoff was sent without any time left
-				return nil, err
+			if strings.Join(paths, " ") != "/network/remove-client /network/revoke-session" {
+				t.Fatal(paths)
 			}
-			var args RevokeNetworkSessionArgs
-			if err := json.Unmarshal(body, &args); err != nil {
-				return nil, err
+			if result.ClientRemoved || !result.RevocationConfirmed || !result.CredentialCleared {
+				t.Fatalf("the unanswered removal spent the cutoff's budget: %+v", result)
 			}
-			return json.Marshal(&SessionOperationResult{OperationId: args.OperationId, State: "enforced", Status: "revoked"})
+		case <-time.After(10 * time.Second):
+			t.Fatal("sign-out not completed")
 		}
-		return nil, errors.New("unexpected post " + path)
 	})
-	done := make(chan *SessionSignOutResult, 1)
-	api.SignOut(sessionSignOutCallbackFunc(func(result *SessionSignOutResult, err error) {
-		if err != nil {
-			t.Error(err)
-		}
-		done <- result
-	}))
-	select {
-	case result := <-done:
-		pathsLock.Lock()
-		defer pathsLock.Unlock()
-		if strings.Join(paths, " ") != "/network/remove-client /network/revoke-session" {
-			t.Fatal(paths)
-		}
-		if result.ClientRemoved || !result.RevocationConfirmed || !result.CredentialCleared {
-			t.Fatalf("the unanswered removal spent the cutoff's budget: %+v", result)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("sign-out not completed")
-	}
 }

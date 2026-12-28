@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The exit timers of an app's windows (owner, 2026-11-14: "go ahead and fix

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Checked FFI boundaries expose a stable stage, never a filesystem path or

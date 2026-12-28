@@ -1,310 +1,418 @@
-// A fake origin private file system for Node, beside fake_indexeddb.mjs: the calls the page Worker's island uses
-// (cmd/sidecarwasm/storage_opfs_js.go; sidecar DESIGN §18.8's Islands, D-SDK-36), with the rules of the browser's that
-// the island's files depend on. Each call answers by a promise, as the browser's does, but a sync access handle's own.
+// A small in-memory origin private file system for sidecar.wasm's island tests in Node: the subset cmd/sidecarwasm's
+// store_opfs.go calls (directory and file handles by path, a file's move, sync access handles, a directory's entries,
+// the quota's estimate), with the semantics those tests lean on. A handle names a path and not what stood there when
+// it was made. A file with an open access handle can be neither moved, replaced nor removed, and has one such handle
+// at a time. A move takes an existing file's place in one step. A write past the quota throws and writes nothing. The
+// conformance tests are to pass in Chromium too (test/sidecarwasm_opfs_chromium.mjs), which keeps this fake honest.
 //
-//   names    getFileHandle and getDirectoryHandle answer NotFoundError for none and TypeMismatchError for the other
-//            kind; removeEntry refuses a directory that holds names with InvalidModificationError
-//   locks    a file has one FileSystemSyncAccessHandle in the whole origin. While it is open a second, a move of the
-//            file or over it, and its removal are NoModificationAllowedError
-//   move     puts a file in its new name's place at once, and refuses a directory that stands there
-//   room     quota and usage as navigator.storage.estimate() tells them; a write past the quota is QuotaExceededError
-//   clear    takes every file, as an eviction of the origin's bucket does: a handle made before it finds nothing
-//
-// installFakeOpfs(target) puts navigator.storage and FileSystemFileHandle on target, Node's global or a test's, and the
-// control as target.fakeOpfs. The tree is the control's, so an island outlives a Worker the way the browser's does:
-// snapshot() is its files by path, and restore() makes one of them.
+// globalThis.fakeOpfs is the test's control: the quota, a cleared origin, another Worker's hold on a file, a call that the
+// browser fails, a Worker that ends in the middle of its work, and what is stored, which snapshot() copies and restore()
+// makes the origin's again. It is test code only.
 
-const domError = (name) => new DOMException("fake OPFS: " + name, name);
+class FakeDomException extends Error {
+  constructor(name) {
+    super(name);
+    this.name = name;
+  }
+}
 
-class FakeFile {
+function newDirectory() {
+  return {kind: "directory", entries: new Map()};
+}
+
+class FakeDisk {
   constructor() {
-    this.bytes = new Uint8Array(0);
-    this.locked = false;
-  }
-}
-
-class FakeDirectory {
-  constructor() {
-    this.entries = new Map();
-  }
-}
-
-// The bytes the files below directory hold.
-function usage(directory) {
-  let count = 0;
-  for (const entry of directory.entries.values()) {
-    count += entry instanceof FakeDirectory ? usage(entry) : entry.bytes.byteLength;
-  }
-  return count;
-}
-
-export class FakeOpfs {
-  constructor(options = {}) {
-    this.quota = options.quota ?? 1024 * 1024 * 1024;
-    this.persistGranted = options.persisted ?? true;
+    this.quota = 1024 * 1024 * 1024;
+    this.reset();
+    this.stepsLeft = Infinity;
+    this.stepNames = [];
+    this.stopped = null;
+    // which Worker runs, from 1
+    this.life = 1;
+    // whether the browser keeps the origin's storage under pressure, and whether it says so once it is asked to
     this.isPersisted = false;
-    this.root = new FakeDirectory();
-    // each call made, by name, and the errors armed for the next of one: failNext("move", "UnknownError")
+    this.persistGranted = true;
+    // each call made, by name, and the errors armed for the next of one
     this.calls = new Map();
     this.armed = new Map();
   }
 
-  // Fails the next call of name with a DOMException of that error.
-  failNext(name, error) {
-    this.armed.set(name, error);
-  }
-
-  callCount(name) {
-    return this.calls.get(name) ?? 0;
-  }
-
   // Counts a call of name, and throws the error armed for it.
   called(name) {
-    this.calls.set(name, this.callCount(name) + 1);
+    this.calls.set(name, (this.calls.get(name) ?? 0) + 1);
     const error = this.armed.get(name);
     if (error !== undefined) {
       this.armed.delete(name);
-      throw domError(error);
+      throw new FakeDomException(error);
     }
   }
 
-  // Takes the origin's files, as an eviction does: every handle made before finds nothing.
-  clear() {
-    const drop = (directory) => {
-      for (const entry of directory.entries.values()) {
-        if (entry instanceof FakeDirectory) drop(entry);
-      }
-      directory.entries.clear();
-    };
-    drop(this.root);
+  reset() {
+    this.root = newDirectory();
   }
 
-  // Lets go of every lock, as the end of the Worker that holds them does.
-  unlock() {
-    const visit = (directory) => {
-      for (const entry of directory.entries.values()) {
-        if (entry instanceof FakeDirectory) visit(entry);
-        else entry.locked = false;
-      }
-    };
-    visit(this.root);
+  // Whether the Worker "ended", which the first call after its last step is told.
+  ended(name) {
+    if (0 < this.stepsLeft) return false;
+    this.stopped?.(name);
+    return true;
   }
 
-  // Every file by its path, "/" at a directory's end for one that holds nothing.
-  snapshot() {
-    const files = {};
-    const visit = (directory, path) => {
-      if (directory.entries.size === 0 && path !== "") files[path] = null;
-      for (const [name, entry] of directory.entries) {
-        if (entry instanceof FakeDirectory) visit(entry, path + name + "/");
-        else files[path + name] = entry.bytes.slice();
-      }
-    };
-    visit(this.root, "");
-    return files;
+  // One call of the browser's that changes something: refused forever once the Worker ended.
+  step(name) {
+    if (this.ended(name)) return false;
+    this.stepsLeft -= 1;
+    this.stepNames.push(name);
+    return true;
   }
 
-  // Makes the tree a snapshot's.
-  restore(files) {
-    this.root = new FakeDirectory();
-    for (const [path, bytes] of Object.entries(files)) {
-      const parts = path.split("/");
-      const name = parts.pop();
-      let directory = this.root;
-      for (const part of parts) {
-        if (!directory.entries.has(part)) directory.entries.set(part, new FakeDirectory());
-        directory = directory.entries.get(part);
-      }
-      if (name !== "") {
-        const file = new FakeFile();
-        file.bytes = new Uint8Array(bytes);
-        directory.entries.set(name, file);
-      }
+  find(path) {
+    let node = this.root;
+    for (const part of path) {
+      if (node.kind !== "directory") return undefined;
+      node = node.entries.get(part);
+      if (node === undefined) return undefined;
     }
+    return node;
   }
+
+  directory(path) {
+    const node = this.find(path);
+    if (node === undefined) throw new FakeDomException("NotFoundError");
+    if (node.kind !== "directory") throw new FakeDomException("TypeMismatchError");
+    return node;
+  }
+
+  usage(node = this.root) {
+    if (node.kind === "file") return node.bytes.length;
+    let total = 0;
+    for (const entry of node.entries.values()) total += this.usage(entry);
+    return total;
+  }
+}
+
+const disk = new FakeDisk();
+
+// Answers the result of work, the browser's call of name, on a later task, as a browser does, or never once the Worker that
+// asked ended, which its handles' life says: Go's goroutines of an ended Worker are still there in a test. changes names a
+// step.
+function answer(life, name, work, changes) {
+  return new Promise((resolve, reject) => {
+    setImmediate(() => {
+      if (life !== disk.life) return;
+      if (changes === undefined ? disk.ended("read") : !disk.step(changes)) return;
+      try {
+        disk.called(name);
+        resolve(work());
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
 }
 
 // Whether name is one a directory may hold; the browser throws a TypeError otherwise.
 function checkName(name) {
-  if (typeof name !== "string" || name === "" || name === "." || name === ".." || /[/\\]/.test(name)) {
-    throw new TypeError("Name is not allowed.");
+  if (typeof name !== "string" || name === "" || name === "." || name === ".." || /[\/\\]/.test(name)) {
+    throw new TypeError("a name that is not allowed");
   }
 }
 
 class FakeSyncAccessHandle {
-  constructor(opfs, file) {
-    this.opfs = opfs;
-    this.file = file;
+  constructor(node) {
+    this.node = node;
     this.open = true;
   }
 
   check() {
-    if (!this.open) throw domError("InvalidStateError");
+    if (!this.open || this.node.handle !== this) throw new FakeDomException("InvalidStateError");
   }
 
-  read(buffer, options = {}) {
+  read(view, {at = 0} = {}) {
     this.check();
-    this.opfs.called("read");
-    const at = options.at ?? 0;
-    const part = this.file.bytes.subarray(Math.min(at, this.file.bytes.byteLength), at + buffer.byteLength);
-    buffer.set(part);
-    return part.byteLength;
+    disk.called("read");
+    const part = this.node.bytes.subarray(at, at + view.length);
+    view.set(part);
+    return part.length;
   }
 
-  write(buffer, options = {}) {
+  write(view, {at = 0} = {}) {
     this.check();
-    this.opfs.called("write");
-    const at = options.at ?? 0;
-    const end = at + buffer.byteLength;
-    const grown = Math.max(0, end - this.file.bytes.byteLength);
-    if (this.opfs.quota < usage(this.opfs.root) + grown) {
-      throw domError("QuotaExceededError");
+    disk.called("write");
+    const end = at + view.length;
+    const grows = Math.max(0, end - this.node.bytes.length);
+    if (disk.quota < disk.usage() + grows) throw new FakeDomException("QuotaExceededError");
+    // a Worker that ended wrote nothing more, and nobody hears of it
+    if (!disk.step("write")) return view.length;
+    if (0 < grows) {
+      const grown = new Uint8Array(end);
+      grown.set(this.node.bytes);
+      this.node.bytes = grown;
     }
-    if (grown !== 0) {
-      const bytes = new Uint8Array(end);
-      bytes.set(this.file.bytes);
-      this.file.bytes = bytes;
-    }
-    this.file.bytes.set(buffer, at);
-    return buffer.byteLength;
+    this.node.bytes.set(view, at);
+    return view.length;
   }
 
-  truncate(size) {
+  truncate(byteCount) {
     this.check();
-    const bytes = new Uint8Array(size);
-    bytes.set(this.file.bytes.subarray(0, size));
-    this.file.bytes = bytes;
+    disk.called("truncate");
+    if (!disk.step("truncate")) return;
+    const bytes = new Uint8Array(byteCount);
+    bytes.set(this.node.bytes.subarray(0, byteCount));
+    this.node.bytes = bytes;
   }
 
   getSize() {
     this.check();
-    return this.file.bytes.byteLength;
+    return this.node.bytes.length;
   }
 
   flush() {
     this.check();
-    this.opfs.called("flush");
+    disk.called("flush");
+    disk.step("flush");
   }
 
   close() {
-    if (this.open) {
-      this.open = false;
-      this.file.locked = false;
-    }
+    if (this.open && this.node.handle === this) this.node.handle = null;
+    this.open = false;
   }
 }
 
-// A handle names an entry by its directory and name, as the browser's does, and finds what stands there at each call.
-class FakeFileHandle {
-  constructor(opfs, directory, name) {
-    Object.assign(this, {kind: "file", opfs, directory, name});
+class FakeHandle {
+  constructor(path, life) {
+    this.path = path;
+    this.life = life;
   }
 
-  file() {
-    const file = this.directory.entries.get(this.name);
-    if (!(file instanceof FakeFile)) throw domError("NotFoundError");
-    return file;
+  get name() {
+    return this.path.at(-1) ?? "";
+  }
+}
+
+class FakeFileHandle extends FakeHandle {
+  get kind() {
+    return "file";
   }
 
-  async getFile() {
-    this.opfs.called("getFile");
-    return new File([this.file().bytes.slice()], this.name);
+  node() {
+    const node = disk.find(this.path);
+    if (node === undefined) throw new FakeDomException("NotFoundError");
+    if (node.kind !== "file") throw new FakeDomException("TypeMismatchError");
+    return node;
   }
 
-  async createSyncAccessHandle() {
-    this.opfs.called("createSyncAccessHandle");
-    const file = this.file();
-    if (file.locked) throw domError("NoModificationAllowedError");
-    file.locked = true;
-    return new FakeSyncAccessHandle(this.opfs, file);
+  // The file as it is now, as a File is a snapshot of the one it was taken from.
+  getFile() {
+    return answer(this.life, "getFile", () => {
+      const node = this.node();
+      if (node.unreadable) throw new FakeDomException("NotReadableError");
+      return new File([node.bytes], this.name, {lastModified: node.writtenAt ?? 0});
+    });
+  }
+
+  createSyncAccessHandle() {
+    return answer(this.life, "createSyncAccessHandle", () => {
+      const node = this.node();
+      if (node.handle) throw new FakeDomException("NoModificationAllowedError");
+      node.handle = new FakeSyncAccessHandle(node);
+      return node.handle;
+    });
   }
 
   // move(name), move(directory) or move(directory, name)
-  async move(first, second) {
-    this.opfs.called("move");
-    const directory = first instanceof FakeDirectoryHandle ? first.directory : this.directory;
-    const name = first instanceof FakeDirectoryHandle ? second ?? this.name : first;
-    checkName(name);
-    const file = this.file();
-    const replaced = directory.entries.get(name);
-    if (file.locked || replaced?.locked) throw domError("NoModificationAllowedError");
-    if (replaced instanceof FakeDirectory) throw domError("InvalidModificationError");
-    this.directory.entries.delete(this.name);
-    directory.entries.set(name, file);
-    Object.assign(this, {directory, name});
+  move(first, second) {
+    return answer(this.life, "move", () => {
+      const [directory, name] = first instanceof FakeDirectoryHandle ?
+        [first, second ?? this.name] : [{path: this.path.slice(0, -1)}, first];
+      checkName(name);
+      const node = this.node();
+      const target = disk.directory(directory.path);
+      const replaced = target.entries.get(name);
+      if (node.handle || replaced?.handle) throw new FakeDomException("NoModificationAllowedError");
+      if (replaced?.kind === "directory") throw new FakeDomException("InvalidModificationError");
+      disk.directory(this.path.slice(0, -1)).entries.delete(this.name);
+      target.entries.set(name, node);
+      this.path = [...directory.path, name];
+    }, "move");
   }
 }
 
-class FakeDirectoryHandle {
-  constructor(opfs, directory, name) {
-    Object.assign(this, {kind: "directory", opfs, directory, name});
+class FakeDirectoryHandle extends FakeHandle {
+  get kind() {
+    return "directory";
   }
 
-  // The entry at name of the wanted kind, made where create asks.
-  entry(name, Kind, create) {
+  child(name, kind, create) {
     checkName(name);
-    let entry = this.directory.entries.get(name);
-    if (entry === undefined && create) {
-      entry = new Kind();
-      this.directory.entries.set(name, entry);
+    const entries = disk.directory(this.path).entries;
+    let node = entries.get(name);
+    if (node === undefined) {
+      if (!create) throw new FakeDomException("NotFoundError");
+      node = kind === "file" ? {kind, bytes: new Uint8Array(0), handle: null} : newDirectory();
+      entries.set(name, node);
     }
-    if (entry === undefined) throw domError("NotFoundError");
-    if (!(entry instanceof Kind)) throw domError("TypeMismatchError");
-    return entry;
+    if (node.kind !== kind) throw new FakeDomException("TypeMismatchError");
+    const path = [...this.path, name];
+    return kind === "file" ? new FakeFileHandle(path, this.life) : new FakeDirectoryHandle(path, this.life);
   }
 
-  async getFileHandle(name, options = {}) {
-    this.opfs.called("getFileHandle");
-    this.entry(name, FakeFile, options.create === true);
-    return new FakeFileHandle(this.opfs, this.directory, name);
+  getFileHandle(name, {create = false} = {}) {
+    return answer(this.life, "getFileHandle", () => this.child(name, "file", create), create ? "create" : undefined);
   }
 
-  async getDirectoryHandle(name, options = {}) {
-    this.opfs.called("getDirectoryHandle");
-    return new FakeDirectoryHandle(this.opfs, this.entry(name, FakeDirectory, options.create === true), name);
+  getDirectoryHandle(name, {create = false} = {}) {
+    return answer(this.life, "getDirectoryHandle", () => this.child(name, "directory", create), create ? "make" : undefined);
   }
 
-  async removeEntry(name, options = {}) {
-    this.opfs.called("removeEntry");
-    checkName(name);
-    const entry = this.directory.entries.get(name);
-    if (entry === undefined) throw domError("NotFoundError");
-    const locked = (at) => at instanceof FakeDirectory ? [...at.entries.values()].some(locked) : at.locked;
-    if (entry instanceof FakeDirectory && entry.entries.size !== 0 && options.recursive !== true) {
-      throw domError("InvalidModificationError");
-    }
-    if (locked(entry)) throw domError("NoModificationAllowedError");
-    this.directory.entries.delete(name);
+  removeEntry(name, {recursive = false} = {}) {
+    return answer(this.life, "removeEntry", () => {
+      checkName(name);
+      const entries = disk.directory(this.path).entries;
+      const node = entries.get(name);
+      if (node === undefined) throw new FakeDomException("NotFoundError");
+      const open = (entry) => entry.kind === "file" ? Boolean(entry.handle) : [...entry.entries.values()].some(open);
+      if (open(node)) throw new FakeDomException("NoModificationAllowedError");
+      if (node.kind === "directory" && 0 < node.entries.size && !recursive) throw new FakeDomException("InvalidModificationError");
+      entries.delete(name);
+    }, "remove");
   }
 
+  entries() {
+    const {path, life} = this;
+    let names = null;
+    return {
+      next: () => answer(life, "entries", () => {
+        names ??= [...disk.directory(path).entries].map(([name, node]) => [name, {kind: node.kind}]);
+        const pair = names.shift();
+        return pair === undefined ? {done: true, value: undefined} : {done: false, value: pair};
+      }),
+    };
+  }
+
+  // Each entry's handle, by the names that stood at the first.
   async *values() {
-    this.opfs.called("values");
-    for (const name of [...this.directory.entries.keys()]) {
-      const entry = this.directory.entries.get(name);
-      if (entry instanceof FakeDirectory) yield new FakeDirectoryHandle(this.opfs, entry, name);
-      else if (entry !== undefined) yield new FakeFileHandle(this.opfs, this.directory, name);
+    const names = this.entries();
+    for (let next = await names.next(); !next.done; next = await names.next()) {
+      const [name, {kind}] = next.value;
+      const path = [...this.path, name];
+      yield kind === "file" ? new FakeFileHandle(path, this.life) : new FakeDirectoryHandle(path, this.life);
     }
   }
 }
 
-// Puts the fake on target and answers its control. opfs is one made before, whose files stand.
-export function installFakeOpfs(target, opfs = new FakeOpfs()) {
-  const storage = {
-    getDirectory: async () => {
-      opfs.called("getDirectory");
-      return new FakeDirectoryHandle(opfs, opfs.root, "");
+// Every file handle of the disk ends, as the end of the Worker that holds them has it.
+function endHandles(node) {
+  if (node.kind === "file") node.handle = null;
+  else node.entries.forEach(endHandles);
+}
+
+// Puts the fake on scope, Node's global or a test's, and answers its control.
+export function installFakeOpfs(scope) {
+  scope.FileSystemFileHandle = FakeFileHandle;
+  Object.defineProperty(scope.navigator, "storage", {
+    configurable: true,
+    value: {
+      getDirectory: () => answer(disk.life, "getDirectory", () => new FakeDirectoryHandle([], disk.life)),
+      estimate: () => answer(disk.life, "estimate", () => ({quota: disk.quota, usage: disk.usage()})),
+      persisted: () => answer(disk.life, "persisted", () => disk.isPersisted),
+      persist: () => answer(disk.life, "persist", () => {
+        disk.isPersisted = disk.persistGranted;
+        return disk.isPersisted;
+      }),
     },
-    estimate: async () => ({quota: opfs.quota, usage: usage(opfs.root)}),
-    persisted: async () => opfs.isPersisted,
-    persist: async () => {
-      opfs.isPersisted = opfs.persistGranted;
-      return opfs.isPersisted;
+  });
+  const control = {
+    // The origin's quota from now on.
+    setQuota: (byteCount) => {
+      disk.quota = byteCount;
+    },
+    get quota() {
+      return disk.quota;
+    },
+    set quota(byteCount) {
+      disk.quota = byteCount;
+    },
+    // Fails the browser's next call of name with an error of that name: failNext("move", "UnknownError").
+    failNext: (name, error) => {
+      disk.armed.set(name, error);
+    },
+    callCount: (name) => disk.calls.get(name) ?? 0,
+    usage: () => disk.usage(),
+    // The person clears the site's data. Handles still open end with their files.
+    clear: () => {
+      endHandles(disk.root);
+      disk.reset();
+    },
+    // Another Worker opens the file, or lets it go.
+    hold: (path) => {
+      disk.find(path.split("/")).handle = {};
+    },
+    release: (path) => {
+      disk.find(path.split("/")).handle = null;
+    },
+    // Lets go of every file, as the end of the Workers that hold them does.
+    unlock: () => endHandles(disk.root),
+    // When the file was written last, and whether the browser can read it.
+    setFile: (path, writtenAt, unreadable) => {
+      Object.assign(disk.find(path.split("/")), {writtenAt, unreadable});
+    },
+    // The Worker ends once it changed count more things: every later call never answers. The promise resolves at the
+    // first such call, with its name.
+    stopAfter: (count) => new Promise((resolve) => {
+      disk.stepsLeft = count;
+      disk.stepNames = [];
+      disk.stopped = resolve;
+    }),
+    // The next Worker: the last one's file handles are gone, no call by what it had open is answered, and calls answer
+    // again.
+    restart: () => {
+      endHandles(disk.root);
+      disk.life += 1;
+      disk.stepsLeft = Infinity;
+      disk.stopped = null;
+    },
+    stepNames: () => disk.stepNames.join(","),
+    // Every file under path, by its path from there, in order.
+    files: (path) => {
+      const found = [];
+      const walk = (node, name) => {
+        if (node.kind === "file") found.push(name);
+        else for (const [entry, child] of node.entries) walk(child, name === "" ? entry : name + "/" + entry);
+      };
+      const top = disk.find(path === "" ? [] : path.split("/"));
+      if (top !== undefined) walk(top, "");
+      return found.sort();
+    },
+    // Every file's bytes by its path, and null by a path that ends in "/" for a directory that holds nothing.
+    snapshot: () => {
+      const files = {};
+      const walk = (directory, path) => {
+        if (directory.entries.size === 0 && path !== "") files[path] = null;
+        for (const [name, node] of directory.entries) {
+          if (node.kind === "directory") walk(node, path + name + "/");
+          else files[path + name] = node.bytes.slice();
+        }
+      };
+      walk(disk.root, "");
+      return files;
+    },
+    // Makes the origin a snapshot's. Handles still open end with their files.
+    restore: (files) => {
+      endHandles(disk.root);
+      disk.reset();
+      for (const [path, bytes] of Object.entries(files)) {
+        const parts = path.split("/");
+        const name = parts.pop();
+        let directory = disk.root;
+        for (const part of parts) {
+          if (!directory.entries.has(part)) directory.entries.set(part, newDirectory());
+          directory = directory.entries.get(part);
+        }
+        if (name !== "") directory.entries.set(name, {kind: "file", bytes: new Uint8Array(bytes), handle: null});
+      }
     },
   };
-  // Node's own navigator is a getter, so its storage is put on what it answers
-  if (target.navigator === undefined) target.navigator = {};
-  Object.defineProperty(target.navigator, "storage", {value: storage, configurable: true});
-  Object.defineProperty(target, "FileSystemFileHandle", {value: FakeFileHandle, configurable: true, writable: true});
-  target.fakeOpfs = opfs;
-  return opfs;
+  scope.fakeOpfs = control;
+  return control;
 }

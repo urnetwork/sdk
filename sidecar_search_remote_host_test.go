@@ -45,7 +45,7 @@ func (self *testRecordingDaemon) refresh(ctx context.Context) error {
 	return nil
 }
 
-func (self *testRecordingDaemon) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
+func (self *testRecordingDaemon) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
 	return nil, errors.New("a recording daemon pairs nothing")
 }
 

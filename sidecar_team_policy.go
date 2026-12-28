@@ -17,15 +17,19 @@
 //	SavePolicy(json)      {"source", "digest"}, the person having confirmed what the plan showed: signs and saves it as
 //	                      the network's. Refused, to be planned again, once the policy or the config changed since
 //
-// The members of the document's emails are read from the server's member list as an own role's are
-// (sidecar_team_own_roles.go), and the signing device holds each to the verified log, so an app shows the plan's
-// resolutions before the person confirms.
+// The members of the document's emails are read from the server's member list (Owners and Admins read it), and the signing
+// device holds each to the verified log. The server says which member an email is, so an app shows the plan's resolutions,
+// each new or changed one with its member, before the person confirms: a signature under an email alone would let the server
+// choose whom the rules mean.
 
 package sdk
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -148,11 +152,62 @@ type sidecarTeamPolicyPlanAnswer struct {
 	Plan *sidecar.AclPolicyPlanAnswer `json:"plan,omitempty"`
 }
 
+// The members of emails, from the server's member list, read on once it holds them all: a later page may hold a second
+// member of one of the emails, and neither is then this device's to choose. A person with no membership yet is a refusal
+// that names them, and so is one on none of the pages read of a list that goes on, who may well be a member.
+func (self *SidecarTeam) policyMembers(ctx context.Context, emails []string) (map[string]sidecar.Id, *sidecarTeamRefusal) {
+	members := map[string]sidecar.Id{}
+	missing := func() []string {
+		return slices.DeleteFunc(slices.Clone(emails), func(email string) bool {
+			_, found := members[email]
+			return found
+		})
+	}
+	after := ""
+	for range self.settings.PolicyMemberPageCount {
+		page := &sidecarTeamMembersPage{}
+		if _, refusal := self.callMemberRoute(ctx, nil, func(ctx context.Context, api *Api, session *apiTeamMemberSession) ([]byte, error) {
+			return api.teamMembersFor(ctx, after, session)
+		}, page); refusal != nil {
+			return nil, refusal
+		}
+		for _, member := range page.Members {
+			if member == nil || member.MemberId == nil {
+				continue
+			}
+			after = member.MemberId.String()
+			if member.Email == nil || member.Pending {
+				continue
+			}
+			email, memberId := strings.ToLower(*member.Email), sidecar.Id(member.MemberId.id)
+			if !slices.Contains(emails, email) {
+				continue
+			}
+			if other, found := members[email]; found && other != memberId {
+				// taking either would sign for a person nobody chose
+				return nil, sidecarTeamRequestRefusal("the team's member list holds more than one member as " + email + ", so which of them is meant is not known")
+			}
+			members[email] = memberId
+		}
+		if !page.More || len(page.Members) == 0 {
+			if len(missing()) == 0 {
+				return members, nil
+			}
+			return nil, sidecarTeamRequestRefusal("the team has no member " + strings.Join(missing(), ", ") + ": invite them first")
+		}
+	}
+	if len(missing()) == 0 {
+		return members, nil
+	}
+	return nil, sidecarTeamRequestRefusal(fmt.Sprintf("the first %d pages of the team's member list, the most a change of its rules reads, do not hold %s",
+		self.settings.PolicyMemberPageCount, strings.Join(missing(), ", ")))
+}
+
 // The document's plan, the members its emails are looked up where the signing device asks for them.
 func (self *SidecarTeam) planPolicy(ctx context.Context, request *sidecar.AclPolicyRequest) (*sidecar.AclPolicyPlanAnswer, *sidecarTeamRefusal) {
 	plan, err := self.core.planPolicy(ctx, request)
 	if err == nil && 0 < len(plan.NeedMembers) {
-		members, refusal := self.ownRoleMembers(ctx, plan.NeedMembers)
+		members, refusal := self.policyMembers(ctx, plan.NeedMembers)
 		if refusal != nil {
 			return nil, refusal
 		}

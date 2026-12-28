@@ -54,7 +54,7 @@ func TestApiAccountEpochsDecodesServedBytesAndTheRunningFigures(t *testing.T) {
 		t.Fatalf("epochs = %+v", result.Epochs)
 	}
 	epoch := result.Epochs.Get(0)
-	want := AccountEpoch{Epoch: 6, StartMillis: 1794938940000, EndMillis: 1795543740000, Points: 12.5, ShareBps: 40, ServedByteCount: 9007199254740993}
+	want := AccountEpoch{Epoch: 6, StartMillis: 1794938940000, EndMillis: 1795543740000, Points: 12.5, ShareBps: 40, AmountRao: 700, ServedByteCount: 9007199254740993}
 	if *epoch != want {
 		t.Fatalf("epoch = %+v, want %+v", *epoch, want)
 	}

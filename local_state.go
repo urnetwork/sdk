@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
@@ -13,7 +15,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/urnetwork/connect"
 )
@@ -22,6 +26,23 @@ const AsyncQueueSize = 32
 
 const LocalStorageDirectoryPermissions = 0700
 const LocalStorageFilePermissions = 0600
+
+// Writes data to the local state file at path, unless the file already holds
+// exactly data.
+//
+// The apps mirror the device's settings into their own local state on every
+// read and report: each listener report (provide mode, the rating and
+// referral flags, the default location, ...), each re-read of a connected
+// device's dns settings, each split rule report. Most of these carry the value
+// the file already holds, and each rewrite is a disk write for nothing. iOS
+// 2026.11.28 wrote 1.1 GB in 24 hours on three iPhones in the app's Go code
+// (Apple's DISK_WRITES diagnostics: open, write, close and rename).
+func writeLocalStateFile(path string, data []byte) error {
+	if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, data) {
+		return nil
+	}
+	return os.WriteFile(path, data, LocalStorageFilePermissions)
+}
 
 type ByJwt struct {
 	UserId      *Id
@@ -46,6 +67,9 @@ type LocalState struct {
 	// Set at construction.
 	authSettings  localAuthSettings
 	authStateLock sync.Mutex
+	// the device-less split rule store (split_rule_store.go), made on first use
+	splitRuleStoreLock sync.Mutex
+	splitRuleStore     *localStateSplitRuleStore
 	// Serializes this process's reads and writes of `.extender_network_keys`
 	// (local_state_extender.go), whose write replaces the whole document.
 	extenderNetworkKeysLock sync.Mutex
@@ -68,6 +92,15 @@ type LocalState struct {
 	// credential clears it. Credential renewal changes neither.
 	signInGeneration uint64
 	signedOut        bool
+	// The stored sign-in is from an earlier run and nothing has said yet that its
+	// account has a sign-in method, so a session-only store keeps it
+	// (persistedAuthState, endStoredNetworkCredential). Guarded by authStateLock.
+	signInMethodUnknown bool
+	// One read at a time asks for it (Api.settleStoredSignIn).
+	storedSignInSettling atomic.Bool
+	// The two as one number, for a reader that must not wait for the lock, which
+	// is held across file writes (setSignInMarkWithLock).
+	signInMark atomic.Uint64
 	// Tests hold a non-mutating preparation before final API publication.
 	// Installed before constructors start; invoked without either auth lock.
 	testingAfterDeviceAuthPrepare func(*deviceAuthPublicationGate)
@@ -131,6 +164,9 @@ type LocalState struct {
 	measurementsEnabledLoaded bool
 	measurementsEnabledStored bool
 	measurementsEnabled       bool
+	// whose purchases are kept no more, since their network was deleted; guarded by
+	// authStateLock (local_state_kept_purchases.go)
+	keptPurchasesEnded []keptPurchaseOwner
 }
 
 // One immutable read generation of the persisted
@@ -262,6 +298,7 @@ func newLocalStateWithAuthSettings(ctx context.Context, localStorageHome string,
 		cancel:                  cancel,
 		localStorageDir:         localStorageDir,
 		authSettings:            authSettings,
+		signInMethodUnknown:     authSettings.sessionOnlyNetworkCredential,
 		providerPriorsRetention: providerPriorsStaleAfter,
 
 		provideControlModeAutoCarried: provideControlModeAutoCarriedOnPlatform(runtime.GOOS),
@@ -308,6 +345,10 @@ func (self *LocalState) SetByJwt(byJwt string) error {
 		if state.ByJwt == byJwt {
 			return false, nil
 		}
+		if byJwt != "" {
+			// a sign-in of now went through a sign-in method
+			self.signInMethodUnknown = false
+		}
 		state.ByJwt = byJwt
 		state.ByClientJwt = ""
 		state.InstanceId = ""
@@ -328,7 +369,8 @@ func (self *LocalState) dismissAccountSignInNotice() error {
 	if err != nil {
 		return err
 	}
-	if !state.AccountSignInRequired || state.AccountSignInNoticeDismissed {
+	required := state.AccountSignInRequired || state.accountSignInOverwritten()
+	if !required || state.AccountSignInNoticeDismissed {
 		return nil
 	}
 	state.AccountSignInNoticeDismissed = true
@@ -442,7 +484,7 @@ func (self *LocalState) SetProvideMode(provideMode ProvideMode) error {
 func (self *LocalState) setProvideModeWithLock(provideMode ProvideMode) error {
 	path := filepath.Join(self.localStorageDir, ".provide_mode")
 	provideModeBytes := []byte(fmt.Sprintf("%d", provideMode))
-	return os.WriteFile(path, provideModeBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, provideModeBytes)
 }
 
 func (self *LocalState) GetProvideMode() ProvideMode {
@@ -464,7 +506,7 @@ func (self *LocalState) SetProvideNetworkMode(provideNetworkMode ProvideNetworkM
 	path := filepath.Join(self.localStorageDir, ".provide_network_mode")
 	provideNetworkModeBytes := []byte(fmt.Sprintf("%s", provideNetworkMode))
 	return self.writeSignedIn(func() error {
-		return os.WriteFile(path, provideNetworkModeBytes, LocalStorageFilePermissions)
+		return writeLocalStateFile(path, provideNetworkModeBytes)
 	})
 }
 
@@ -483,7 +525,7 @@ func (self *LocalState) SetRouteLocal(routeLocal bool) error {
 	path := filepath.Join(self.localStorageDir, ".route_local-2")
 	routeLocalBytes := []byte(fmt.Sprintf("%t", routeLocal))
 	return self.writeSignedIn(func() error {
-		return os.WriteFile(path, routeLocalBytes, LocalStorageFilePermissions)
+		return writeLocalStateFile(path, routeLocalBytes)
 	})
 }
 
@@ -526,7 +568,7 @@ func (self *LocalState) routeLocalIfSet() (bool, bool) {
 func (self *LocalState) SetLogVerbosity(level int) error {
 	path := filepath.Join(self.localStorageDir, ".log_verbosity")
 	levelBytes := []byte(fmt.Sprintf("%d", clampLogVerbosity(level)))
-	return os.WriteFile(path, levelBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, levelBytes)
 }
 
 // GetLogVerbosity reads back the persisted level. Unset or unreadable (fresh
@@ -584,7 +626,7 @@ const controlIpFamilyPolicyFileName = ".control_ip_family_policy"
 func (self *LocalState) SetControlIpFamilyPolicy(policy int) error {
 	path := filepath.Join(self.localStorageDir, controlIpFamilyPolicyFileName)
 	policyBytes := []byte(fmt.Sprintf("%d", clampIpFamilyPolicy(policy)))
-	return os.WriteFile(path, policyBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, policyBytes)
 }
 
 // GetControlIpFamilyPolicy reads back the persisted policy. Unset or
@@ -617,7 +659,7 @@ func (self *LocalState) SetBlockerEnabled(blockerEnabled bool) error {
 	path := filepath.Join(self.localStorageDir, ".blocker_enabled")
 	blockerEnabledBytes := []byte(fmt.Sprintf("%t", blockerEnabled))
 	return self.writeSignedIn(func() error {
-		return os.WriteFile(path, blockerEnabledBytes, LocalStorageFilePermissions)
+		return writeLocalStateFile(path, blockerEnabledBytes)
 	})
 }
 
@@ -667,7 +709,7 @@ func (self *LocalState) SetBlockActionOverrides(blockActionOverrides *BlockActio
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(path, blockActionOverridesBytes, LocalStorageFilePermissions)
+		return writeLocalStateFile(path, blockActionOverridesBytes)
 	}
 }
 
@@ -731,7 +773,7 @@ func encodeDnsResolverSettingsRecord(dnsResolverSettings *DnsResolverSettings) (
 }
 
 // Applies the fallback opt-in, default server list and selection migrations to records written
-// by older sdks.
+// by older sdks, and loads custom settings that name no resolver as URnetwork's default.
 func decodeDnsResolverSettingsRecord(data []byte) (*DnsResolverSettings, error) {
 	var record dnsResolverSettingsRecord
 	if err := json.Unmarshal(data, &record); err != nil {
@@ -765,7 +807,9 @@ func decodeDnsResolverSettingsRecord(data []byte) (*DnsResolverSettings, error) 
 		// the release that wrote it derived these lists; derive them again
 		return ownDnsResolverSettings(&dnsResolverSettings), nil
 	}
-	return &dnsResolverSettings, nil
+	// custom settings an editor saved with no resolver load as URnetwork's
+	// default (dnsResolverSettingsWithResolver)
+	return dnsResolverSettingsWithResolver(&dnsResolverSettings), nil
 }
 
 // A record from before the presets selects URnetwork's default (DnsPresetIdDefault) when its
@@ -1213,7 +1257,7 @@ func (self *LocalState) SetDnsResolverSettings(dnsResolverSettings *DnsResolverS
 			return err
 		}
 		return self.writeSignedIn(func() error {
-			return os.WriteFile(path, dnsResolverSettingsBytes, LocalStorageFilePermissions)
+			return writeLocalStateFile(path, dnsResolverSettingsBytes)
 		})
 	}
 }
@@ -1230,7 +1274,7 @@ func (self *LocalState) setTransportSettings(filename string, settings *Transpor
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, settingsBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, settingsBytes)
 }
 
 func (self *LocalState) getTransportSettings(filename string, provider bool) *TransportSettings {
@@ -1311,7 +1355,7 @@ func (self *LocalState) setDohServerScores(scores map[string]float64) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, scoresBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, scoresBytes)
 }
 
 // providerPriorsStaleAfter discards a persisted provider-priors snapshot
@@ -1384,7 +1428,7 @@ func (self *LocalState) setProviderPriors(priors map[string]connect.ProviderPrio
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, priorsBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, priorsBytes)
 }
 
 // localStatePriorsStore implements connect.PriorsStore by delegating to the
@@ -1457,7 +1501,7 @@ func (self *LocalState) SetProvideSecretKeys(provideSecretKeyList *ProvideSecret
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(path, provideSecretKeysBytes, LocalStorageFilePermissions)
+		return writeLocalStateFile(path, provideSecretKeysBytes)
 	}
 }
 
@@ -1529,7 +1573,7 @@ func (self *LocalState) setDeviceLocalKeyMaterialWithLock(keyMaterial *DeviceLoc
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, keyMaterialBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, keyMaterialBytes)
 }
 
 func (self *LocalState) GetDeviceLocalKeyMaterial() *DeviceLocalKeyMaterial {
@@ -1553,7 +1597,7 @@ func (self *LocalState) SetCanShowRatingDialog(canShowRatingDialog bool) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, canShowRatingDialogBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, canShowRatingDialogBytes)
 }
 
 func (self *LocalState) GetCanShowRatingDialog() bool {
@@ -1576,7 +1620,7 @@ func (self *LocalState) SetIntroFunnelLastPrompted() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, lastPromptedBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, lastPromptedBytes)
 }
 
 func (self *LocalState) SetCanPromptIntroFunnel(canPrompt bool) error {
@@ -1585,7 +1629,7 @@ func (self *LocalState) SetCanPromptIntroFunnel(canPrompt bool) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, canPromptBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, canPromptBytes)
 }
 
 func (self *LocalState) GetCanPromptIntroFunnel() bool {
@@ -1617,7 +1661,7 @@ func (self *LocalState) SetCanRefer(canRefer bool) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, canReferBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, canReferBytes)
 }
 
 func (self *LocalState) GetCanRefer() bool {
@@ -1639,7 +1683,7 @@ func (self *LocalState) SetVpnInterfaceWhileOffline(vpnInterfaceWhileOffline boo
 		return err
 	}
 	return self.writeSignedIn(func() error {
-		return os.WriteFile(path, vpnInterfaceWhileOfflineBytes, LocalStorageFilePermissions)
+		return writeLocalStateFile(path, vpnInterfaceWhileOfflineBytes)
 	})
 }
 
@@ -1666,7 +1710,7 @@ func (self *LocalState) SetProvideControlMode(mode ProvideControlMode) error {
 	}
 	return self.writeSignedIn(func() error {
 		return saveProvideControlModeRecord(provideControlModeBytes, func(name string, data []byte) error {
-			return os.WriteFile(filepath.Join(self.localStorageDir, name), data, LocalStorageFilePermissions)
+			return writeLocalStateFile(filepath.Join(self.localStorageDir, name), data)
 		})
 	})
 }
@@ -1718,7 +1762,7 @@ func (self *LocalState) SetPerformanceProfile(profile *PerformanceProfile) error
 				bytes.Equal(currentBytes, profileBytes) {
 				return nil
 			}
-			return os.WriteFile(path, profileBytes, LocalStorageFilePermissions)
+			return writeLocalStateFile(path, profileBytes)
 		})
 	}
 }
@@ -1747,7 +1791,7 @@ func (self *LocalState) SetRoutingTier(tier int) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, tierBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, tierBytes)
 }
 
 // GetRoutingTier reads back the persisted tier. Unset or unreadable (fresh
@@ -1770,7 +1814,7 @@ func (self *LocalState) SetAllowForeground(allowForeground bool) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, allowForegroundBytes, LocalStorageFilePermissions)
+	return writeLocalStateFile(path, allowForegroundBytes)
 }
 
 func (self *LocalState) GetAllowForeground() bool {
@@ -1822,6 +1866,10 @@ func (self *LocalState) logoutWithLock() error {
 // every build and the mobile builds carry no connect/extender.
 const extenderMeasurementKeyFileName = "extender-measurement-key.pem"
 
+const sidecarLeftFileName = ".sidecar_left"
+
+const sidecarDeletedFileName = ".sidecar_deleted_networks"
+
 // What a sign-out keeps of a space's local state: all of the extender state
 // (owner, 2026-10-05: a sign-out leaves extender state alone, including what
 // was entered under the old account; local accounts on a device are trusted to
@@ -1845,7 +1893,21 @@ const extenderMeasurementKeyFileName = "extender-measurement-key.pem"
 // Also the app's appearance (.appearance, local_state_appearance.go): a
 // device-level display preference that identifies nobody, which the sign-in
 // screens draw with.
+//
+// And that this app once held an ur of its own on a Mac (.sidecar_left,
+// sidecar_left_data_ur.go), which says neither whose nor of what network: the
+// signed-out app asks that ur what is left only where it ever had one.
+//
+// And the purchases that are under way (.kept_purchase.*,
+// local_state_kept_purchases.go): one that may have charged is not sold again
+// after the next sign-in. Each is its person's alone.
+//
+// And which networks were deleted while this computer still has something of
+// them (sidecar_desktop_host_deleted.go), whose erase follows the sign-out.
 func keptAcrossSignOut(name string) bool {
+	if strings.HasPrefix(name, keptPurchaseFilePrefix) {
+		return true
+	}
 	switch name {
 	case appearanceFileName,
 		extenderStoreFileName,
@@ -1855,7 +1917,9 @@ func keptAcrossSignOut(name string) bool {
 		extenderNetworkKeysFileName,
 		provideExtenderFileName,
 		measurementsEnabledFileName,
-		extenderMeasurementKeyFileName:
+		extenderMeasurementKeyFileName,
+		sidecarLeftFileName,
+		sidecarDeletedFileName:
 		return true
 	default:
 		return false

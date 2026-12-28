@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Network payout consent (CONSENT.md): the network owner signs once with the
@@ -8,7 +10,8 @@ package sdk
 // the range and check every answer before an app shows or signs it.
 //
 // The errors an app shows its own words for are in the SDK's "code: message"
-// form: SnErrorCodeNetworkOwnerOnly and SnErrorCodeChallengeExpired. A
+// form: SnErrorCodeNetworkOwnerOnly, SnErrorCodeChallengeExpired, and
+// SnErrorCodeNotSent where the server asks for a recent sign-in. A
 // signature from another account is the submission result's
 // SnErrorCodeSignatureMismatch.
 
@@ -362,6 +365,9 @@ func decodeSnNetworkConsentStatement(message string) (*snNetworkConsentStatement
 func snNetworkConsentError(err error) error {
 	var statusErr *connect.HttpStatusError
 	switch {
+	case errors.As(err, &statusErr) && sidecarTeamAsksSignIn(statusErr):
+		// the owner's own, but too old for this: nothing was done
+		return fmt.Errorf("%s: %w", SnErrorCodeNotSent, err)
 	case errors.Is(err, ErrNetworkCredentialRequired) || errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusForbidden:
 		return fmt.Errorf("%s: %w", SnErrorCodeNetworkOwnerOnly, err)
 	case errors.As(err, &statusErr) && strings.TrimSpace(string(statusErr.Body)) == snNetworkConsentExpiredRefusal:

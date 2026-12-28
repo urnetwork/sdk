@@ -1,10 +1,11 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
 	"bytes"
 	"cmp"
 	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 
 	// "hash/fnv"
@@ -290,6 +291,13 @@ func setLogDirWithRoot(logDir string, root string) error {
 	}
 	glog.Infof("New glog initialized")
 	clearOldLogs(logDir)
+	if err == nil {
+		// how often this process kind started lately (process_starts.go)
+		noteProcessStartOnce(logDir)
+		// glog's files every second in the process's first seconds, so a
+		// process killed then keeps its lines (startup_trace.go)
+		startStartupGlogFlush()
+	}
 
 	return err
 }
@@ -576,65 +584,31 @@ func applyPersistedControlIpFamilyPolicy(localState *LocalState, log connect.Log
 	return clampIpFamilyPolicy(policy), true
 }
 
-// memory target ratio: how SetMemoryLimit divides the process budget into
-// the global message pool bounds, in parts of `memoryTargetRatioParts`. at
-// the reference 34 MB budget this lands on 12 MB packet pool / 2 MB large
-// object pools. Pool retention is live heap against the go soft memory
-// limit, so oversized pool caps squeeze the collector into assist mode near
-// the limit (measured as an ios throughput regression at 22 MB of caps) —
-// the caps only need to cover the in-flight high-water. The remaining 20
-// parts are the reference per-device 20 MB memory target: DNS 2, one shared
-// 13-part transfer/topology root with overlapping client/provider/NAT
-// children, and platform carriers 5. Each device's target is set
-// explicitly where the device is created (see
-// DeviceLocalSettings.MemoryTargetByteCount and
-// NewDeviceLocalWithMemoryTarget), not by this call.
-const (
-	memoryTargetRatioPacketPool      = 12
-	memoryTargetRatioLargeObjectPool = 2
-	memoryTargetRatioParts           = 34
-)
-
-// Derives free-list capacities from the process limit while applying the
-// tighter mobile returned-buffer ceiling. Servers retain the historical
-// proportional sizing; live/in-flight allocations are not governed here.
-func messagePoolMemoryTargetsForPlatform(
-	limit int64,
-	mobile bool,
-) (packetPoolByteCount int64, largeObjectPoolByteCount int64) {
-	packetPoolByteCount = limit * memoryTargetRatioPacketPool / memoryTargetRatioParts
-	largeObjectPoolByteCount = limit * memoryTargetRatioLargeObjectPool / memoryTargetRatioParts
-	if mobile {
-		packetPoolByteCount = min(
-			packetPoolByteCount,
-			int64(mobilePacketPoolCapacityByteCount),
-		)
-		largeObjectPoolByteCount = min(
-			largeObjectPoolByteCount,
-			int64(mobileLargeObjectPoolCapacityByteCount),
-		)
-	}
-	return
-}
-
 // SetMemoryLimit tunes the sdk to a process memory budget. the app-facing
 // process-level knob:
-//   - bounds the global message pool free lists by ratio (packet pool 12 :
-//     large object pools 2, of 34 parts) via SetMessagePoolMemoryTargets
+//   - bounds the global message pool free lists to a sixteenth of the budget,
+//     the same rule on every platform (setMessagePoolsForMemoryLimit)
 //   - scales the remaining memory-dominant connect defaults (receive
 //     windows, socket buffers, cache bounds) for objects constructed after
 //     this call
-//   - sets the go runtime soft memory limit
+//   - sets the go runtime soft memory limit, which is lifted while a desktop
+//     app runs ur's daemon in its process (go_memory_limit.go)
 //
 // call this at process start. It deliberately does NOT size per-device
 // memory: each DeviceLocal's target is passed explicitly where the device
 // is created, so a multi-device process bounds every device independently.
+//
+// The limit it sets is the device's own: a process that hands the sdk its
+// limit here runs one device under it, as the phone and desktop apps do, and
+// that device's memory brake keeps its transfer root under the measured
+// headroom after its startup window too (memory_brake_headroom.go). A host of
+// many devices sets the Go limit itself (runtime/debug.SetMemoryLimit), and
+// its devices cap their roots in their startup windows only.
 func SetMemoryLimit(limit int64) {
-	packetPoolByteCount, largeObjectPoolByteCount :=
-		messagePoolMemoryTargetsForPlatform(limit, mobileRuntime())
-	SetMessagePoolMemoryTargets(packetPoolByteCount, largeObjectPoolByteCount)
+	appMemoryLimitByteCount.Store(limit)
+	setMessagePoolsForMemoryLimit(limit)
 	// Pre-warm a bounded part of the packet class so the first traffic burst
-	// skips the cold allocation storm. Mobile retains 512 KiB; desktop/server
+	// skips the cold allocation storm. Mobile retains 256 KiB; desktop/server
 	// preserve the historical 1 MiB.
 	// Startup only — the pressure path (FreeMemory) deliberately leaves pools
 	// cold.
@@ -644,8 +618,35 @@ func SetMemoryLimit(limit int64) {
 		connect.WarmMessagePools()
 	}
 	connect.SetMemoryBudget(limit)
-	debug.SetMemoryLimit(limit)
+	setGoMemoryLimit(limit)
 	startMobileIdleMemoryTrimmer()
+}
+
+// The message pools' part of the process budget, and what SetMemoryLimit
+// sizes them to: their free lists together retain at most a sixteenth of the
+// limit (connect ResizeMessagePoolsForMemoryBudget), 2 MiB at the iOS packet
+// tunnel's 32 MiB, 4 MiB at Android's 64 MiB and 24 MiB at the macOS
+// tunnel's 384 MiB, split among the size classes by what the transfer path
+// takes in a start's burst. The same rule on every platform: the budget is the
+// only difference.
+//
+// Pool retention is live heap the go soft limit counts, and no device ledger
+// charges it: the startup brake counts it as untracked memory against its
+// headroom (memory_brake_headroom.go), and the rest of the limit backs the
+// device targets, each set where its device is created (see
+// DeviceLocalSettings.MemoryTargetByteCount and NewDeviceLocalWithMemoryTarget).
+// The caps only need to cover the in-flight high-water: oversized caps squeeze
+// the collector into assist mode near the limit (measured as an ios throughput
+// regression at 22 MB of caps), and undersized ones drop every root a burst
+// returns past them. Until 2026-12-17 the generic split gave the pools 14 of 34
+// parts of the limit (41%) and mobile capped them at 256 KiB of packet classes
+// and 512 KiB of large classes, which the 4- and 8-KiB floors took whole: at
+// 32/32 the 12-KiB class kept no free list, so each coalesced 8-frame Pack
+// received dropped a fresh 12-KiB root (sdk memory_bound_scratch_transfer_test.go).
+//
+// Returns the bytes the pools may retain.
+func setMessagePoolsForMemoryLimit(limit int64) ByteCount {
+	return connect.ResizeMessagePoolsForMemoryBudget(ByteCount(limit))
 }
 
 // SetMessagePoolMemoryTargets bounds the global message pool free lists:
@@ -878,168 +879,6 @@ func MessagePoolReturn(b []byte) {
 // build_android. The cgo C ABI is unaffected either way: exports_core.go reads
 // the var directly at runtime.
 var Version string = ""
-
-type Id struct {
-	id [16]byte
-	// store this on the object to support gomobile "equals" and "hashCode"
-	IdStr string
-}
-
-func newId(id [16]byte) *Id {
-	return &Id{
-		id:    id,
-		IdStr: encodeUuid(id),
-	}
-}
-
-func NewId() *Id {
-	return newId(connect.NewId())
-}
-
-func IdFromBytes(idBytes []byte) (*Id, error) {
-	if len(idBytes) != 16 {
-		return nil, fmt.Errorf("Id bytes must be length 16")
-	}
-	return newId([16]byte(idBytes)), nil
-}
-
-func RequireIdFromBytes(idBytes []byte) *Id {
-	id, err := IdFromBytes(idBytes)
-	if err != nil {
-		panic(err)
-	}
-	return id
-}
-
-func ParseId(src string) (*Id, error) {
-	dst, err := parseUuid(src)
-	if err != nil {
-		return nil, err
-	}
-	return newId(dst), nil
-}
-
-func (self *Id) Bytes() []byte {
-	return self.id[:]
-}
-
-func (self *Id) String() string {
-	return self.IdStr
-}
-
-/*
-func (self *Id) StringForConsole() string {
-	// the macOS console shows <private> for ids which makes them hard to debug
-	// https://mjtsai.com/blog/2019/11/21/catalinas-log-cant-be-unprivatised/
-	// note this can be decoded with `echo -n "obase=16;<id>" | bc | xxd -r -p`
-	i := &big.Int{}
-	i.SetBytes([]byte(self.String()))
-	return i.Text(10)
-}
-*/
-
-func (self *Id) Cmp(b *Id) int {
-	for i, v := range self.id {
-		if v < b.id[i] {
-			return -1
-		}
-		if b.id[i] < v {
-			return 1
-		}
-	}
-	return 0
-}
-
-func (self *Id) toConnectId() connect.Id {
-	return self.id
-}
-
-func (self *Id) MarshalJSON() ([]byte, error) {
-	var buf [16]byte
-	copy(buf[0:16], self.id[0:16])
-	var buff bytes.Buffer
-	buff.WriteByte('"')
-	buff.WriteString(encodeUuid(buf))
-	buff.WriteByte('"')
-	b := buff.Bytes()
-	// gmLog("MARSHAL ID TO: %s", string(b))
-	return b, nil
-}
-
-func (self *Id) UnmarshalJSON(src []byte) error {
-	if len(src) != 38 {
-		return fmt.Errorf("invalid length for UUID: %v", len(src))
-	}
-	buf, err := parseUuid(string(src[1 : len(src)-1]))
-	if err != nil {
-		return err
-	}
-	self.id = buf
-	self.IdStr = encodeUuid(buf)
-	return nil
-}
-
-// Android support
-
-// func (self *Id) IdEquals(b *Id) bool {
-// 	if b == nil {
-// 		return false
-// 	}
-// 	return self.id == b.id
-// }
-
-// func (self *Id) IdHashCode() int32 {
-// 	h := fnv.New32()
-// 	h.Write(self.id[:])
-// 	return int32(h.Sum32())
-// }
-
-// parseUuid converts a string UUID in standard form to a byte array.
-func parseUuid(src string) (dst [16]byte, err error) {
-	switch len(src) {
-	case 36:
-		src = src[0:8] + src[9:13] + src[14:18] + src[19:23] + src[24:]
-	case 32:
-		// dashes already stripped, assume valid
-	default:
-		// assume invalid.
-		return dst, fmt.Errorf("cannot parse UUID %v", src)
-	}
-
-	buf, err := hex.DecodeString(src)
-	if err != nil {
-		return dst, err
-	}
-
-	copy(dst[:], buf)
-	return dst, err
-}
-
-// The canonical text form, lowercase hex in 8-4-4-4-12 groups, as
-// fmt's %x-%x-%x-%x-%x of the five byte ranges writes it. Encoded in place,
-// it allocates only the string: the contract stats tracker encodes ids for
-// every contract on every stats epoch, where fmt allocated each boxed slice,
-// its buffer and the string.
-func encodeUuid(src [16]byte) string {
-	var dst [36]byte
-	encodeUuidTo(&dst, src)
-	return string(dst[:])
-}
-
-// The canonical text form (encodeUuid) written into dst, allocating nothing:
-// for a caller that hashes the text rather than keeping it
-// (logRedactor.idToken).
-func encodeUuidTo(dst *[36]byte, src [16]byte) {
-	hex.Encode(dst[0:8], src[0:4])
-	dst[8] = '-'
-	hex.Encode(dst[9:13], src[4:6])
-	dst[13] = '-'
-	hex.Encode(dst[14:18], src[6:8])
-	dst[18] = '-'
-	hex.Encode(dst[19:23], src[8:10])
-	dst[23] = '-'
-	hex.Encode(dst[24:36], src[10:16])
-}
 
 type TransferPath struct {
 	SourceId      *Id

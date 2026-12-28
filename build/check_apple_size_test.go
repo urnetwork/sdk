@@ -95,24 +95,24 @@ func runAppleSizeFixture(t *testing.T, fixture appleSizeFixture) (string, error)
 
 func TestAppleSizeExtensionDefaultCeiling(t *testing.T) {
 	t.Parallel()
-	const ceiling int64 = 54 << 20
+	const ceiling int64 = 60 << 20
 	for _, test := range []struct {
 		name   string
 		bytes  int64
 		bundle bool
 		fails  bool
 	}{
-		{name: "above_previous_ceiling", bytes: (50 << 20) + 1},
-		{name: "exactly_54_mib", bytes: ceiling},
-		{name: "exactly_54_mib_bundle", bytes: ceiling, bundle: true},
+		{name: "above_previous_ceiling", bytes: (54 << 20) + 1},
+		{name: "exactly_60_mib", bytes: ceiling},
+		{name: "exactly_60_mib_bundle", bytes: ceiling, bundle: true},
 		{name: "one_byte_over", bytes: ceiling + 1, bundle: true, fails: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			output, err := runAppleSizeFixture(t, appleSizeFixture{
 				flag: "--extension", bytes: test.bytes, bundle: test.bundle, metadata: syntheticIOSBuildMetadata,
 			})
-			if !strings.Contains(output, "ceiling="+strconv.FormatInt(ceiling, 10)+" bytes (54.000 MiB)") {
-				t.Fatalf("extension ceiling is not 54 MiB:\n%s", output)
+			if !strings.Contains(output, "ceiling="+strconv.FormatInt(ceiling, 10)+" bytes (60.000 MiB)") {
+				t.Fatalf("extension ceiling is not 60 MiB:\n%s", output)
 			}
 			if test.fails {
 				var exitError *exec.ExitError
@@ -139,6 +139,7 @@ func TestAppleSizePreservesOtherCeilingsAndExplicitOverride(t *testing.T) {
 	}{
 		{name: "full_sdk_unchanged", flag: "--sdk", bytes: 1, ceiling: "100663296"},
 		{name: "extension_sdk_unchanged", flag: "--extension-sdk", bytes: 1, ceiling: "96468992"},
+		{name: "fill_sdk", flag: "--fill-sdk", bytes: 1, ceiling: "16777216"},
 		{name: "explicit_extension_override", flag: "--extension", bytes: 8, ceiling: "8",
 			override: map[string]string{"URNETWORK_IOS_EXTENSION_MAX_BYTE_COUNT": "8"}},
 		{name: "explicit_override_is_enforced", flag: "--extension", bytes: 9, ceiling: "8", fails: true,
@@ -217,6 +218,7 @@ func TestAppleSizeRejectsABinaryThatLostMethodPruning(t *testing.T) {
 	}{
 		{name: "sdk", flag: "--sdk"},
 		{name: "extension_sdk", flag: "--extension-sdk"},
+		{name: "fill_sdk", flag: "--fill-sdk"},
 		{name: "extension", flag: "--extension", bundle: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {

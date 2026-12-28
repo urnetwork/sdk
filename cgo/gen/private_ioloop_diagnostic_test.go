@@ -68,7 +68,7 @@ func TestPrivateIoLoopDiagnosticSessionIsExcludedFromCAbi(t *testing.T) {
 	}{
 		{artifact: "exports_gen_unix.go", symbol: "//export urnet_new_io_loop\n"},
 		{artifact: filepath.Join("include", "urnetwork_sdk.h"), symbol: "uint64_t urnet_new_io_loop("},
-		{artifact: filepath.Join("include", "urnetwork_sdk.hpp"), symbol: "inline IoLoop newIoLoop("},
+		{artifact: filepath.Join("include", "urnetwork_sdk.hpp"), symbol: "URNETWORK_SDK_INLINE IoLoop newIoLoop("},
 		{artifact: "exports_gen.go", symbol: "//export urnet_new_device_local\n"},
 		{artifact: filepath.Join("include", "urnetwork_sdk.def"), symbol: "\n\turnet_new_device_local\n"},
 		{artifact: "exports_gen.go", symbol: "//export urnet_device_local_begin_memory_teardown_observation\n"},

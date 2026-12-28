@@ -52,14 +52,19 @@ type sidecarBackend interface {
 	// Reads the daemon's status now.
 	refresh(ctx context.Context) error
 	// §5.8's pairing: gives the daemon the child's token, and answers the network and generation it bound.
-	// joins the Team by invite, "" for none, where the daemon enrolls by this pairing
-	pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error)
+	pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error)
 	// One control call for a wrapper, the paired network named where the method takes one. confirmed says a person
 	// confirmed it in the app's UI (D-CORE-13).
 	call(ctx context.Context, method string, params any, confirmed bool, result any) error
 	// Ends the control session.
 	close()
 }
+
+// The pair reply's refusals: another member's child, and the first device of a Team that isn't paid for yet.
+const (
+	sidecarControlPairRefusedOtherMember = "other_member"
+	sidecarControlPairRefusedTeamUnpaid  = "team_unpaid"
+)
 
 // The control methods the remote backend calls, as their owners named them.
 const (
@@ -75,6 +80,12 @@ const (
 
 // The kind of the event that carries a state (§5.4's state kind).
 const sidecarControlEventKindState = "state"
+
+// The kinds that say only that a status row's network_start, or its only_device, is another one now.
+const (
+	sidecarControlEventKindNetworkStart = "network_start"
+	sidecarControlEventKindOnlyDevice   = "only_device"
+)
 
 // §18.5's states, as the daemon names them.
 const (
@@ -93,11 +104,22 @@ const sidecarRemoteReasonRefused = "refused"
 
 // status's reply, as far as the backend reads it.
 type sidecarControlStatus struct {
+	// the daemon's release, which is this build's: another is refused at the hello
+	Version    string                        `json:"version,omitempty"`
 	State      string                        `json:"state"`
 	Reason     string                        `json:"reason"`
 	Generation int64                         `json:"generation"`
+	IdleLocked bool                          `json:"idle_locked"`
 	Networks   []sidecarControlNetworkStatus `json:"networks"`
 	NoSidecar  string                        `json:"no_sidecar,omitempty"`
+	// Which store holds the daemon's key.
+	KeyStore string `json:"key_store,omitempty"`
+	// What keeps the daemon from that store: unreached, closed, failed or unknown.
+	KeyStoreWait string `json:"key_store_wait,omitempty"`
+	// The key store was tried and could not open the keychain, and a pass is set, which would.
+	PassOpens bool `json:"pass_opens,omitempty"`
+	// How long no other pass is taken, after too many wrong ones.
+	PassRetryAfterMs int64 `json:"pass_retry_after_ms,omitempty"`
 	// The backend stamps the reply before releasing its control session.
 	sequence uint64
 }
@@ -109,20 +131,73 @@ type sidecarControlNetworkStatus struct {
 	State      string `json:"state"`
 	Reason     string `json:"reason"`
 	Generation int64  `json:"generation"`
+	// locked by the idle time alone (sidecarRemoteIdle)
+	IdleLocked bool `json:"idle_locked"`
+	// the old devices a start over kept there (sidecar_start_over_back.go); none from an older daemon
+	KeptDevices []*sidecarControlKeptDevice `json:"kept_devices"`
+	// how far a new device's check of the network's log is, nil for none (sidecar_team_checking_source.go)
+	ConfigChecking *sidecarControlConfigChecking `json:"config_checking,omitempty"`
+	// Whether the network has been started, one of SidecarDaemonNetworkStart's, "" while the daemon has not read it.
+	NetworkStart string `json:"network_start,omitempty"`
+	// The sidecar_id of the device that started it, nil while that is not known.
+	NetworkStarter *Id `json:"network_starter,omitempty"`
+	// The hash of the recovery code that counts now, in hex, none, or "" while that is not known.
+	RecoveryKeyHash string `json:"recovery_key_hash,omitempty"`
+	// The hash of a newer one that others still have to sign, in hex, "" for none and from an older daemon.
+	RecoveryKeyWaiting string `json:"recovery_key_waiting,omitempty"`
+	// When the one that counts was made, in ms since the epoch, 0 for none, where that is not known and from an older daemon.
+	RecoveryKeyMadeMs int64 `json:"recovery_key_made_ms,omitempty"`
+	// Where the first record would go: hosted, own, or "" while that is not known.
+	NetworkStartStore string `json:"network_start_store,omitempty"`
+	// What is lost with this computer alone: access, store, or "" for nothing known.
+	OnlyDevice string `json:"only_device,omitempty"`
+	// The server refused the first record this computer last asked for.
+	NetworkStartRefused bool `json:"network_start_refused,omitempty"`
+	// why none of them can come back now, "" where one can: the daemon's own word (sidecarDaemonTakeBackRefusal)
+	TakeBackState string `json:"take_back_state"`
+	// which storage it goes on in after a start over, a SidecarStorageStart* value or ""
+	StorageStart string `json:"storage_start,omitempty"`
+	// where it stands while it isn't in the network's log, and who can let it in (sidecar_waiting_view_source.go)
+	WaitState    string `json:"wait_state,omitempty"`
+	WaitBy       string `json:"wait_by,omitempty"`
+	WaitRecovers bool   `json:"wait_recovers,omitempty"`
+	LogUnread    bool   `json:"log_unread,omitempty"`
 	// since when the network's K_sock is overdue to change, unix milliseconds; 0 while it is not
 	SocketKeyOverdueSinceMs int64 `json:"socket_key_overdue_since_ms,omitempty"`
 }
 
-// pair's params: the child's token, which the app minted and gives up, and the invite its person joined the Team by.
+// One of them: sidecar's DaemonKeptDevice, which a page's build doesn't have.
+type sidecarControlKeptDevice struct {
+	SidecarId        *Id   `json:"sidecar_id"`
+	RetainedAtMillis int64 `json:"retained_at_ms"`
+	CodeOpens        bool  `json:"code_opens"`
+	PassOpens        bool  `json:"pass_opens"`
+	Opens            bool  `json:"opens"`
+	SetAside         bool  `json:"set_aside"`
+}
+
+type sidecarControlConfigChecking struct {
+	Done  int64 `json:"done"`
+	Total int64 `json:"total"`
+	// since when the network's K_sock is overdue to change, unix milliseconds; 0 while it is not
+	SocketKeyOverdueSinceMs int64 `json:"socket_key_overdue_since_ms,omitempty"`
+}
+
+// pair's params: the child's token, which the app minted and gives up.
 type sidecarControlPairParams struct {
 	ChildJwt string `json:"child_jwt"`
-	Invite   string `json:"invite,omitempty"`
 }
 
 // pair's reply: no token.
 type sidecarControlPairReply struct {
 	NetworkId  *Id   `json:"network_id"`
 	Generation int64 `json:"generation"`
+}
+
+// pair's reply where the daemon took no child: "" where it did.
+type sidecarControlPairRefusal struct {
+	// sidecarControlPairRefused*
+	Refused string `json:"refused"`
 }
 
 // bridge.forwarding.setup's params: the component's bridge.ForwardingKeys, encoded, public halves only.
@@ -148,6 +223,8 @@ type sidecarControlForwardingWitnessReply struct {
 	Pin       []byte `json:"pin"`
 	Witnessed bool   `json:"witnessed"`
 	Fork      bool   `json:"fork"`
+	// The bridge.AuthPin of the base the daemon's sidecar refused, encoded; absent for any other fork.
+	Refused []byte `json:"refused,omitempty"`
 	// Why a setup is due, empty when none is.
 	SetupDue string `json:"setup_due,omitempty"`
 	// The zones the component's names answer under (§12.9), empty before the network's label is known.
@@ -181,6 +258,7 @@ type sidecarControlEvent struct {
 	Generation        int64                       `json:"generation"`
 	State             string                      `json:"state,omitempty"`
 	Reason            string                      `json:"reason,omitempty"`
+	IdleLocked        bool                        `json:"idle_locked,omitempty"`
 	GroupId           *Id                         `json:"group_id,omitempty"`
 	SidecarId         *Id                         `json:"sidecar_id,omitempty"`
 	RepoId            *Id                         `json:"repo_id,omitempty"`
@@ -220,6 +298,7 @@ type sidecarControlEventErasure struct {
 	State       string `json:"state"`
 	ObjectsLeft int64  `json:"objects_left,omitempty"`
 	BytesLeft   int64  `json:"bytes_left,omitempty"`
+	UnreachedMs int64  `json:"unreached_ms,omitempty"`
 	NextTryMs   int64  `json:"next_try_ms,omitempty"`
 	FinishMs    int64  `json:"finish_ms,omitempty"`
 }
@@ -232,6 +311,7 @@ func (self *sidecarControlEvent) boundEvent() *SidecarEvent {
 		Generation:          self.Generation,
 		State:               self.State,
 		Reason:              self.Reason,
+		IdleLocked:          self.IdleLocked,
 		GroupId:             sidecarControlIdOf(self.GroupId),
 		SidecarId:           sidecarControlIdOf(self.SidecarId),
 		RepoId:              sidecarControlIdOf(self.RepoId),
@@ -265,12 +345,13 @@ func (self *sidecarControlEvent) boundEvent() *SidecarEvent {
 	}
 	if erasure := self.Erasure; erasure != nil {
 		bound.Erasure = &SidecarErasure{
-			ErasureId:     sidecarControlIdOf(erasure.ErasureId),
-			State:         erasure.State,
-			ObjectsLeft:   erasure.ObjectsLeft,
-			BytesLeft:     erasure.BytesLeft,
-			NextTryMillis: erasure.NextTryMs,
-			FinishMillis:  erasure.FinishMs,
+			ErasureId:       sidecarControlIdOf(erasure.ErasureId),
+			State:           erasure.State,
+			ObjectsLeft:     erasure.ObjectsLeft,
+			BytesLeft:       erasure.BytesLeft,
+			UnreachedMillis: erasure.UnreachedMs,
+			NextTryMillis:   erasure.NextTryMs,
+			FinishMillis:    erasure.FinishMs,
 		}
 	}
 	return bound
@@ -307,10 +388,41 @@ const sidecarControlCodeConfirmationRequired = -32001
 // !ios && !android, so phones' builds, which link no daemon client, read the number here.
 const sidecarControlCodeTimeout = -32003
 
+// The daemon's FAILED_PRECONDITION, §5.8's network-scoped call with no network to act on.
+const sidecarControlCodeFailedPrecondition = -32004
+
+// JSON-RPC's method not found: a daemon from before a method.
+const sidecarControlCodeMethodNotFound = -32601
+
+// The daemon's codes for a refusal a screen tells apart (the root's DaemonRpcNotAllowed, DaemonRpcNotAvailable and
+// DaemonRpcWaiting): the person or this device may not have it, this device has no such thing, and it waits for another
+// of the person's devices.
+const (
+	sidecarControlCodeNotAllowed   = -32020
+	sidecarControlCodeNotAvailable = -32021
+	sidecarControlCodeWaiting      = -32022
+)
+
 // The daemon's refusal of one call: its JSON-RPC error.
 type sidecarControlError struct {
 	Code    int
 	Message string
+	// a fixed id for what an app words itself, "" for none
+	Reason string
+	// the device the reason is about, by its id, "" for none
+	HolderId string
+	// how many devices the plan lets connect at once, for the reason that says they are
+	// all in use
+	Limit int64
+	// the disclosure that is to be accepted first, for the reason that asks for one
+	DisclosureId string
+	// where the daemon's Sidecar is with its start, a sidecarStart* value
+	Start string
+	// why a program's run did not start, the core's own error, nil for any other
+	// refusal
+	ProgramRun error
+	// why a repository gets no plan of a template, likewise
+	TemplateRepository error
 }
 
 // The daemon's message, which it writes knowing a same-user agent may read it.
@@ -318,13 +430,25 @@ func (self *sidecarControlError) Error() string {
 	return self.Message
 }
 
+// Whether err is told, or a daemon's answer in its words.
+func sidecarControlErrorIs(err error, told error) bool {
+	var control *sidecarControlError
+	return errors.Is(err, told) || errors.As(err, &control) && control.Message == told.Error()
+}
+
 var (
 	// No daemon answers: the backend is offline and starts none (R-SDK-9).
 	errSidecarRemoteOffline = errors.New("no ur daemon answers this instance's control socket")
+	// The same, for a call that never left: a write whose session ends under it may have been made, and this one was not.
+	errSidecarRemoteNotSent = errors.Join(errSidecarRemoteOffline)
 	// The Sidecar closed.
 	errSidecarRemoteClosed = errors.New("the remote-mode sidecar is closed")
 	// A pairing the daemon answered without a network or a generation.
 	errSidecarRemotePairReply = errors.New("the daemon answered the pairing with no binding")
+	// The daemon's sidecar of the network is another member's, so no pairing of this person's takes.
+	errSidecarRemotePairOtherMember = errors.New("the daemon's sidecar of this network is another member's")
+	// The network is a Team that isn't paid for yet: the same pairing works once it is.
+	errSidecarRemotePairTeamUnpaid = errors.New("this team isn't paid for yet")
 	// The daemon accepted the child's binding; the SDK has not observed that identity yet.
 	errSidecarRemotePairNotReady   = errors.New("the daemon paired but did not publish its sidecar identity")
 	errSidecarRemotePairSuperseded = errors.New("the daemon's pairing was superseded before its identity became visible")
@@ -351,6 +475,8 @@ type sidecarRemoteSettings struct {
 	CallTimeout time.Duration
 	// The bound of a pairing, which binds on the server.
 	PairTimeout time.Duration
+	// How long what the person sends right after an idle lock waits for the daemon's client to come back.
+	IdleUseTimeout time.Duration
 	// js: the longest reply joined from a native host's chunks, the bound the root's DaemonClient reads a line to.
 	AnswerMaxByteCount int64
 	// js: how many events wait for the listeners before one is dropped.
@@ -366,13 +492,14 @@ type sidecarRemoteSettings struct {
 	EventReconnectMaxTimeout time.Duration
 }
 
-// The defaults: a status read every 2 s, 30 s a call, 60 s a pairing, a 64 MiB reply, 256 queued events, and events
-// polled 20 s at a time and dialed again from 250 ms to 10 s apart.
+// The defaults: a status read every 2 s, 30 s a call, 60 s a pairing, 5 s after an idle lock, a 64 MiB reply, 256 queued
+// events, and events polled 20 s at a time and dialed again from 250 ms to 10 s apart.
 func defaultSidecarRemoteSettings() *sidecarRemoteSettings {
 	return &sidecarRemoteSettings{
 		StatusPollInterval:       2 * time.Second,
 		CallTimeout:              30 * time.Second,
 		PairTimeout:              60 * time.Second,
+		IdleUseTimeout:           5 * time.Second,
 		AnswerMaxByteCount:       64 * 1024 * 1024,
 		EventQueueSize:           256,
 		EventWaitTimeout:         20 * time.Second,
@@ -387,6 +514,31 @@ type sidecarRemoteStatus struct {
 	reason     string
 	generation int64
 	sidecarId  *Id
+	// its daemon's keychain was closed by the idle time alone, which reads as offline
+	idleLocked bool
+}
+
+// Where the daemon's keychain is after its ten idle minutes (DESIGN.md §5.9's auto-lock). They move no state here: what
+// an app shows stays, and the next request that somebody asked for opens it.
+type sidecarRemoteIdle string
+
+const (
+	sidecarRemoteIdleNone   sidecarRemoteIdle = ""
+	sidecarRemoteIdleLocked sidecarRemoteIdle = "locked"
+	// open again, its client not online yet
+	sidecarRemoteIdleResuming sidecarRemoteIdle = "resuming"
+)
+
+type sidecarQuietKey struct{}
+
+// The ctx of what nobody asked for, such as a timed look: the daemon takes it for no use of the keychain.
+func sidecarQuiet(ctx context.Context) context.Context {
+	return context.WithValue(ctx, sidecarQuietKey{}, true)
+}
+
+func isSidecarQuiet(ctx context.Context) bool {
+	quiet, _ := ctx.Value(sidecarQuietKey{}).(bool)
+	return quiet
 }
 
 // The remote backend over a control channel. Safe for concurrent use.
@@ -401,7 +553,10 @@ type sidecarRemoteBackend struct {
 	// called with each event of the followed network the events long-poll takes, in order, fresh as above; it must
 	// not block
 	eventReceived func(event *sidecarControlEvent, fresh bool)
-	pollDone      chan struct{}
+	// nil, or called each time the events long-poll begins or stops answering, which is whether the daemon is there;
+	// it must not block. Set before followEvents starts.
+	carryChanged func()
+	pollDone     chan struct{}
 	// closed once followEvents has returned, its session closed
 	eventsDone chan struct{}
 
@@ -416,6 +571,14 @@ type sidecarRemoteBackend struct {
 
 	stateLock sync.Mutex
 	status    sidecarRemoteStatus
+	// under stateLock, idleMonitor telling of each change
+	idle        sidecarRemoteIdle
+	idleMonitor *connect.Monitor
+	// The daemon's answer after something that somebody asked for and that the idle lock stayed shut for, nil for none:
+	// its key store was closed meanwhile, or only a pass opens it. With idle locked alone.
+	idleShut *sidecarControlStatus
+	// a read for idleShut is under way
+	idleShutLooks bool
 	// the newest generation taken for status's sidecar_id, from a status or a pairing: nothing older is taken
 	generationFloor int64
 	// A status read that crosses a pairing or state event must not clear the resulting identity.
@@ -463,7 +626,138 @@ func newSidecarRemoteBackend(ctx context.Context, dial sidecarControlDial, setti
 		pollDone:      make(chan struct{}),
 		eventsDone:    make(chan struct{}),
 		status:        sidecarRemoteStatus{state: sidecarRemoteStateOffline},
+		idleMonitor:   connect.NewMonitor(),
 	}
+}
+
+// Notes what the daemon says of its keychain, with the state it says.
+func (self *sidecarRemoteBackend) noteIdleWithLock(state string, idleLocked bool) {
+	switch {
+	case idleLocked:
+		self.setIdleWithLock(sidecarRemoteIdleLocked)
+	case state != sidecarRemoteStateOffline:
+		self.setIdleWithLock(sidecarRemoteIdleNone)
+	case self.idle != sidecarRemoteIdleNone:
+		self.setIdleWithLock(sidecarRemoteIdleResuming)
+	}
+}
+
+func (self *sidecarRemoteBackend) setIdleWithLock(idle sidecarRemoteIdle) {
+	if self.idle != idle {
+		self.idle, self.idleShut = idle, nil
+		self.idleMonitor.NotifyAll()
+	}
+}
+
+// See idleShut.
+func (self *sidecarRemoteBackend) idleShutNow() *sidecarControlStatus {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.idleShut
+}
+
+// The person opened the keychain: the daemon's event of it may be a moment behind.
+func (self *sidecarRemoteBackend) forgetIdleShut() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.idleShut != nil {
+		self.idleShut = nil
+		self.idleMonitor.NotifyAll()
+	}
+}
+
+// Takes a status that the daemon answered after a use: one that still names the idle lock says that the use didn't open it.
+func (self *sidecarRemoteBackend) noteUse(reply *sidecarControlStatus) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if row, hosted := self.statusOf(reply, self.networkId); !hosted || !row.idleLocked || self.idle != sidecarRemoteIdleLocked || self.closed {
+		return
+	}
+	told := self.idleShut != nil
+	self.idleShut = reply
+	if !told {
+		self.idleMonitor.NotifyAll()
+	}
+}
+
+// After a call that somebody asked for: whether the idle lock is still shut, which its answer alone doesn't say. The call
+// doesn't wait for it, and nothing is read where the keychain wasn't locked or is known to stay shut.
+func (self *sidecarRemoteBackend) lookAfterUse(ctx context.Context, method string, err error) {
+	var refusal *sidecarControlError
+	if isSidecarQuiet(ctx) || method == sidecarControlMethodStatus || err != nil && !errors.As(err, &refusal) {
+		return
+	}
+	looks := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.idle != sidecarRemoteIdleLocked || self.idleShut != nil || self.idleShutLooks || self.closed {
+			return false
+		}
+		self.idleShutLooks = true
+		return true
+	}()
+	if !looks {
+		return
+	}
+	go connect.HandleError(func() {
+		defer func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			self.idleShutLooks = false
+		}()
+		if reply, err := self.refreshStatus(sidecarQuiet(self.ctx)); err == nil {
+			self.noteUse(reply)
+		}
+	})
+}
+
+func (self *sidecarRemoteBackend) idleNow() sidecarRemoteIdle {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.idle
+}
+
+// Waits until done answers for where the keychain is.
+func (self *sidecarRemoteBackend) awaitIdle(ctx context.Context, done func(idle sidecarRemoteIdle) bool) error {
+	for {
+		changed := self.idleMonitor.NotifyChannel()
+		if done(self.idleNow()) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-self.ctx.Done():
+			return errSidecarRemoteClosed
+		case <-changed:
+		}
+	}
+}
+
+// See sidecarViewUser. Each request opens the daemon's keychain by itself, so only what sends waits: for the client,
+// and one time only, since after ctx the network itself is what keeps it away.
+func (self *sidecarRemoteBackend) use(ctx context.Context, sends bool) {
+	if !sends || self.idleNow() == sidecarRemoteIdleNone {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, self.settings.IdleUseTimeout)
+	defer cancel()
+	if self.refresh(ctx) != nil {
+		return
+	}
+	// one that stays shut waits for the person, and the call says so
+	if self.awaitIdle(ctx, func(idle sidecarRemoteIdle) bool { return idle == sidecarRemoteIdleNone || self.idleShutNow() != nil }) != nil {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.idle == sidecarRemoteIdleResuming {
+			self.setIdleWithLock(sidecarRemoteIdleNone)
+		}
+	}
+}
+
+// See sidecarViewUser.
+func (self *sidecarRemoteBackend) awaitUse(ctx context.Context) {
+	self.awaitIdle(ctx, func(idle sidecarRemoteIdle) bool { return idle != sidecarRemoteIdleLocked })
 }
 
 // Reads the daemon's status at once and then every StatusPollInterval until the backend closes, a turn passing while
@@ -471,7 +765,8 @@ func newSidecarRemoteBackend(ctx context.Context, dial sidecarControlDial, setti
 // dials again.
 func (self *sidecarRemoteBackend) run() {
 	defer close(self.pollDone)
-	self.refresh(self.ctx)
+	ctx := sidecarQuiet(self.ctx)
+	self.refresh(ctx)
 	ticker := time.NewTicker(self.settings.StatusPollInterval)
 	defer ticker.Stop()
 	for {
@@ -479,7 +774,7 @@ func (self *sidecarRemoteBackend) run() {
 		case <-self.ctx.Done():
 			return
 		case <-ticker.C:
-			self.pollStatus(self.ctx)
+			self.pollStatus(ctx)
 		}
 	}
 }
@@ -501,9 +796,16 @@ func (self *sidecarRemoteBackend) eventsCarry() bool {
 
 // Notes whether the events long-poll answers.
 func (self *sidecarRemoteBackend) setEventsCarry(carry bool) {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.eventsCarryState = carry
+	changed := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		changed := self.eventsCarryState != carry
+		self.eventsCarryState = carry
+		return changed
+	}()
+	if changed && self.carryChanged != nil {
+		self.carryChanged()
+	}
 }
 
 // Keeps one events long-poll open on a session of its own until the backend closes (QD-821; see the file's comment):
@@ -512,6 +814,7 @@ func (self *sidecarRemoteBackend) setEventsCarry(carry bool) {
 // after a backoff, dialing again where the session ended.
 func (self *sidecarRemoteBackend) followEvents() {
 	defer close(self.eventsDone)
+	ctx := sidecarQuiet(self.ctx)
 	var channel sidecarControlChannel
 	defer func() {
 		if channel != nil {
@@ -552,7 +855,7 @@ func (self *sidecarRemoteBackend) followEvents() {
 		// waits for this, so none of them turns the loop hot
 		paced := connect.NewPacedReconnect(self.settings.EventReconnectMinTimeout)
 		reply := &sidecarControlEventsReply{}
-		callCtx, cancel := context.WithTimeout(self.ctx, self.settings.EventWaitTimeout+self.settings.CallTimeout)
+		callCtx, cancel := context.WithTimeout(ctx, self.settings.EventWaitTimeout+self.settings.CallTimeout)
 		err := channel.call(callCtx, sidecarControlMethodEvents, params, false, reply)
 		cancel()
 		if err == nil && reply.Cursor == "" {
@@ -571,7 +874,7 @@ func (self *sidecarRemoteBackend) followEvents() {
 			}
 			// the poll reads status again, and this reads it now, offline among what it may find
 			self.setEventsCarry(false)
-			self.refreshFromEvents(self.ctx, false)
+			self.refreshFromEvents(ctx, false)
 			failureCount += 1
 			continue
 		}
@@ -583,7 +886,7 @@ func (self *sidecarRemoteBackend) followEvents() {
 			gap := cursor != ""
 			cursor = reply.Cursor
 			self.setEventsCarry(true)
-			self.refreshFromEvents(self.ctx, gap)
+			self.refreshFromEvents(ctx, gap)
 		default:
 			cursor = reply.Cursor
 			self.setEventsCarry(true)
@@ -602,17 +905,18 @@ func (self *sidecarRemoteBackend) followEvents() {
 // Takes a reply's events in order. Each of the followed network reaches eventReceived, a state one first moving the
 // backend's state, and one of an older generation of the same sidecar is dropped (D-SDK-14). One naming a network the
 // last status did not list reads status first, once a reply, so the network an enrollment or a pairing just added is
-// followed from its first event.
+// followed from its first event; one whose news is in status does too, so who hears it finds it in networkRow.
 func (self *sidecarRemoteBackend) applyEvents(events []*sidecarControlEvent) {
 	refreshed := false
 	for _, event := range events {
 		if event == nil {
 			continue
 		}
-		if !refreshed && !self.knowsNetwork(event.NetworkId) {
+		inStatus := event.Kind == sidecarControlEventKindNetworkStart || event.Kind == sidecarControlEventKindOnlyDevice
+		if !refreshed && (inStatus || !self.knowsNetwork(event.NetworkId)) {
 			// for the networks: the state stays the events', unless the read moves the network followed
 			refreshed = true
-			self.refresh(self.ctx)
+			self.refresh(sidecarQuiet(self.ctx))
 		}
 		if taken, fresh := self.takeEvent(event); taken {
 			self.eventReceived(event, fresh)
@@ -681,6 +985,10 @@ func (self *sidecarRemoteBackend) takeEvent(event *sidecarControlEvent) (bool, b
 	}
 	if event.Kind == sidecarControlEventKindState {
 		self.identityRevision++
+		self.noteIdleWithLock(event.State, event.IdleLocked)
+		if event.IdleLocked {
+			return false, false
+		}
 		event.State, event.Reason = sidecarRemoteStateOf(event.State, event.Reason)
 		self.status.state, self.status.reason, self.status.generation = event.State, event.Reason, event.Generation
 	}
@@ -755,26 +1063,39 @@ func (self *sidecarRemoteBackend) network() string {
 // See sidecarBackend. While the events long-poll carries the state, a read from here moves the sidecar_id and the
 // networks and leaves the state to the events, so an answer that crossed an event cannot undo it.
 func (self *sidecarRemoteBackend) refresh(ctx context.Context) error {
+	_, err := self.refreshStatus(ctx)
+	return err
+}
+
+// refresh, with the daemon's whole answer, which says more than the state this backend keeps of it.
+func (self *sidecarRemoteBackend) refreshStatus(ctx context.Context) (*sidecarControlStatus, error) {
 	revision := self.revision()
 	reply := &sidecarControlStatus{}
 	if err := self.callBounded(ctx, self.settings.CallTimeout, sidecarControlMethodStatus, nil, false, reply); err != nil {
-		return err
+		return nil, err
 	}
 	self.applyStatusAt(reply, false, false, revision)
-	return nil
+	if !isSidecarQuiet(ctx) {
+		self.noteUse(reply)
+	}
+	return reply, nil
 }
 
 // A status read by the events long-poll, between its calls, so no event of its own crosses it: it moves the state as
 // a read with no long-poll does, and with always it emits the state even unchanged, as after a gap, whose lost events
 // may have moved it and back.
 func (self *sidecarRemoteBackend) refreshFromEvents(ctx context.Context, always bool) error {
-	revision := self.revision()
-	reply := &sidecarControlStatus{}
-	if err := self.callBounded(ctx, self.settings.CallTimeout, sidecarControlMethodStatus, nil, false, reply); err != nil {
-		return err
+	for {
+		revision := self.revision()
+		reply := &sidecarControlStatus{}
+		if err := self.callBounded(ctx, self.settings.CallTimeout, sidecarControlMethodStatus, nil, false, reply); err != nil {
+			return err
+		}
+		if self.applyStatusAt(reply, true, always, revision) {
+			return nil
+		}
+		// another read named the sidecar meanwhile and left the state to this one: no later event would bring it
 	}
-	self.applyStatusAt(reply, true, always, revision)
-	return nil
 }
 
 // See sidecarBackend.
@@ -857,6 +1178,13 @@ func (self *sidecarRemoteBackend) callBoundedThen(ctx context.Context, timeout t
 // A held UI can require the exact original session before sending. The
 // condition runs under the call lock, before any attempt to reconnect.
 func (self *sidecarRemoteBackend) callBoundedWhile(ctx context.Context, timeout time.Duration, method string, params any, confirmed bool, result any, beforeSend func() error, onAnswer func() error) error {
+	err := self.callInTurn(ctx, timeout, method, params, confirmed, result, beforeSend, onAnswer)
+	self.lookAfterUse(ctx, method, err)
+	return err
+}
+
+// callBoundedWhile's call.
+func (self *sidecarRemoteBackend) callInTurn(ctx context.Context, timeout time.Duration, method string, params any, confirmed bool, result any, beforeSend func() error, onAnswer func() error) error {
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	// a close ends a call in flight
@@ -883,7 +1211,7 @@ func (self *sidecarRemoteBackend) callBoundedWhile(ctx context.Context, timeout 
 		if err != nil {
 			self.statusUnreachable = true
 			self.applyOffline()
-			return errors.Join(errSidecarRemoteOffline, err)
+			return errors.Join(errSidecarRemoteNotSent, err)
 		}
 		self.channel = channel
 		self.channelEpoch++
@@ -909,6 +1237,8 @@ func (self *sidecarRemoteBackend) callBoundedWhile(ctx context.Context, timeout 
 	}
 	var refusal *sidecarControlError
 	if errors.As(err, &refusal) {
+		// here too, since a source may answer with what it has, or make another error of it
+		sidecarViewStartOf(ctx).note(refusal)
 		return refusal
 	}
 	self.channel.close()
@@ -921,16 +1251,26 @@ func (self *sidecarRemoteBackend) callBoundedWhile(ctx context.Context, timeout 
 	return errors.Join(errSidecarRemoteOffline, err)
 }
 
-// See sidecarBackend. The token and the invite are in the request alone: the reply names the binding, and a refusal
-// that repeats either is replaced.
-func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
+// See sidecarBackend. The token is in the request alone: the reply names the binding, and a refusal that repeats it is
+// replaced.
+func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
 	if childJwt == "" {
 		return nil, errors.New("a pairing needs the child's token")
 	}
-	reply := &sidecarControlPairReply{}
+	answer := &struct {
+		sidecarControlPairReply
+		sidecarControlPairRefusal
+	}{}
+	reply := &answer.sidecarControlPairReply
 	err := self.callBoundedThen(
-		ctx, self.settings.PairTimeout, sidecarControlMethodPair, &sidecarControlPairParams{ChildJwt: childJwt, Invite: invite}, false, reply,
+		ctx, self.settings.PairTimeout, sidecarControlMethodPair, &sidecarControlPairParams{ChildJwt: childJwt}, true, answer,
 		func() error {
+			if answer.Refused == sidecarControlPairRefusedOtherMember {
+				return errSidecarRemotePairOtherMember
+			}
+			if answer.Refused == sidecarControlPairRefusedTeamUnpaid {
+				return errSidecarRemotePairTeamUnpaid
+			}
 			if reply.NetworkId == nil || reply.Generation <= 0 {
 				return errSidecarRemotePairReply
 			}
@@ -951,7 +1291,7 @@ func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string, inv
 		},
 	)
 	if err != nil {
-		if strings.Contains(err.Error(), childJwt) || invite != "" && strings.Contains(err.Error(), invite) {
+		if strings.Contains(err.Error(), childJwt) {
 			return nil, errSidecarRemotePairRefused
 		}
 		return nil, err
@@ -1079,7 +1419,11 @@ func (self *sidecarRemoteBackend) close() {
 // a pairing the daemon's only network, else its first, which the reply's own fields name.
 func (self *sidecarRemoteBackend) statusOf(reply *sidecarControlStatus, networkId *Id) (sidecarRemoteStatus, bool) {
 	rowStatus := func(row *sidecarControlNetworkStatus) sidecarRemoteStatus {
-		return sidecarRemoteStatus{state: row.State, reason: row.Reason, generation: row.Generation, sidecarId: row.SidecarId}
+		status := sidecarRemoteStatus{state: row.State, reason: row.Reason, generation: row.Generation, sidecarId: row.SidecarId}
+		if row.IdleLocked {
+			status.state, status.reason, status.idleLocked = sidecarRemoteStateOffline, "", true
+		}
+		return status
 	}
 	if networkId != nil {
 		for i := range reply.Networks {
@@ -1092,7 +1436,26 @@ func (self *sidecarRemoteBackend) statusOf(reply *sidecarControlStatus, networkI
 	if len(reply.Networks) == 1 {
 		return rowStatus(&reply.Networks[0]), true
 	}
-	return sidecarRemoteStatus{state: reply.State, reason: reply.Reason, generation: reply.Generation}, true
+	return rowStatus(&sidecarControlNetworkStatus{
+		State: reply.State, Reason: reply.Reason, Generation: reply.Generation, IdleLocked: reply.IdleLocked,
+	}), true
+}
+
+// The followed network's row in the last status, as the daemon sent it, but for a state an event moved since; false
+// where the last status named none.
+func (self *sidecarRemoteBackend) networkRow() (sidecarControlNetworkStatus, bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	networkId := self.followedWithLock()
+	if self.acceptedStatus == nil || networkId == nil {
+		return sidecarControlNetworkStatus{}, false
+	}
+	for i := range self.acceptedStatus.Networks {
+		if row := &self.acceptedStatus.Networks[i]; sidecarControlSameId(row.NetworkId, networkId) {
+			return *row, true
+		}
+	}
+	return sidecarControlNetworkStatus{}, false
 }
 
 // Which pairing or state event was current when a status request started.
@@ -1102,13 +1465,18 @@ func (self *sidecarRemoteBackend) revision() uint64 {
 	return self.identityRevision
 }
 
-// Applies an authoritative response for the same selection that issued the request.
-func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fromEvents bool, always bool, revision uint64) {
-	fresh := false
+// Applies an authoritative response for the same selection that issued the request. False where that selection changed
+// meanwhile, so that nothing of reply was looked at.
+func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fromEvents bool, always bool, revision uint64) bool {
+	fresh, same := false, true
 	emitted, next := func() (bool, sidecarRemoteStatus) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if self.closed || revision != self.identityRevision {
+		if self.closed {
+			return false, self.status
+		}
+		if revision != self.identityRevision {
+			same = false
 			return false, self.status
 		}
 		if accepted := self.acceptedStatus; accepted != nil && reply.sequence != 0 && reply.sequence <= accepted.sequence {
@@ -1120,6 +1488,7 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 		}
 		// A daemon with no running core cannot report which enrollments still exist.
 		if reply.NoSidecar != "" {
+			self.setIdleWithLock(sidecarRemoteIdleNone)
 			if reply.sequence != 0 {
 				self.acceptedStatus = reply
 			}
@@ -1181,6 +1550,7 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 		self.statusFirstNetwork = first
 		next.state, next.reason = sidecarRemoteStateOf(next.state, next.reason)
 		if !hosted {
+			self.setIdleWithLock(sidecarRemoteIdleNone)
 			if current.sidecarId != nil {
 				self.loggedOutSidecarId = current.sidecarId
 			}
@@ -1205,6 +1575,10 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 			return false, self.status
 		}
 		self.generationFloor = generation
+		self.noteIdleWithLock(next.state, next.idleLocked)
+		if next.idleLocked && sameSidecar && current.state == sidecarRemoteStateOnline {
+			next.state = current.state
+		}
 		self.status = next
 		changed := next.state != current.state || next.reason != current.reason || next.generation != current.generation || !sidecarControlSameId(current.sidecarId, next.sidecarId)
 		if changed {
@@ -1219,6 +1593,7 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 	if emitted {
 		self.stateChanged(next.generation, next.state, next.reason, fresh)
 	}
+	return same
 }
 
 // No daemon answers: offline, the sidecar_id and generation kept for when one does. While the events long-poll
@@ -1232,6 +1607,7 @@ func (self *sidecarRemoteBackend) applyOffline() {
 			return false, self.status
 		}
 		self.status.state, self.status.reason = sidecarRemoteStateOffline, ""
+		self.setIdleWithLock(sidecarRemoteIdleNone)
 		fresh = self.takeFreshWithLock(false)
 		return true, self.status
 	}()

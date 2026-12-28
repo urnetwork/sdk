@@ -12,7 +12,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -115,13 +114,6 @@ func (self *testStorageBackend) status(ctx context.Context) (*SidecarStorageStat
 
 func (self *testStorageBackend) setCap(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error) {
 	if err := self.record("cap " + choice + " " + testStorageCount(byteCount)); err != nil {
-		return nil, err
-	}
-	return self.currentStatus(), nil
-}
-
-func (self *testStorageBackend) setFormat2(ctx context.Context, format2 sidecarStorageFormat2) (*SidecarStorageStatus, error) {
-	if err := self.record(fmt.Sprintf("format2 %t purge %t drop %t", format2.on, format2.purge, format2.drop)); err != nil {
 		return nil, err
 	}
 	return self.currentStatus(), nil
@@ -232,6 +224,34 @@ func (self *testStorageBackend) pause(ctx context.Context, migrationId *Id) (*Si
 
 func (self *testStorageBackend) resume(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
 	return self.migrateAct("resume", &sidecarStorageMigrateArgs{migrationId: migrationId})
+}
+
+func (self *testStorageBackend) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
+	return nil, self.record("look " + directionId)
+}
+
+func (self *testStorageBackend) cancelMove(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return self.migrateAct("cancel move", &sidecarStorageMigrateArgs{migrationId: migrationId})
+}
+
+func (self *testStorageBackend) useMobileData(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return self.migrateAct("mobile data", &sidecarStorageMigrateArgs{migrationId: migrationId})
+}
+
+func (self *testStorageBackend) goOnWithout(ctx context.Context, migrationId *Id, leave []*Id) (*SidecarMigration, error) {
+	return self.migrateAct("go on without", &sidecarStorageMigrateArgs{migrationId: migrationId})
+}
+
+func (self *testStorageBackend) answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error) {
+	return self.migrateAct("removed device", &sidecarStorageMigrateArgs{migrationId: migrationId})
+}
+
+func (self *testStorageBackend) approveSecond(ctx context.Context, migration *SidecarMigration) (*SidecarMigration, error) {
+	return self.migrateAct("approve second", &sidecarStorageMigrateArgs{migrationId: migration.MigrationId})
+}
+
+func (self *testStorageBackend) pauseSession(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return self.migrateAct("pause session", &sidecarStorageMigrateArgs{migrationId: migrationId})
 }
 
 func (self *testStorageBackend) pairingsRead() (*sidecarStoragePairings, error) {
@@ -449,7 +469,7 @@ func TestSidecarStorageExportLeftSaysWhatIsNotThere(t *testing.T) {
 
 // The store of this device's own core says it as a daemon's reply does.
 func TestSidecarStorageLeftOfTheCoreSaysWhatIsNotThere(t *testing.T) {
-	left := sidecarStorageLeftOf(&sidecar.StorageLeftExport{Dir: "/x/kept", UnwrittenCount: 2})
+	left := sidecarStorageLeftExportOf(&sidecar.StorageLeftExport{Dir: "/x/kept", UnwrittenCount: 2})
 	if left.dir != "/x/kept" || left.message() != "2 items could not be read and are not in the folder. Its index.jsonl says why." {
 		t.Errorf("the core's export of what is left: %+v, %q", left, left.message())
 	}
@@ -477,10 +497,6 @@ func TestSidecarStorageActsMapCountsAndRefusals(t *testing.T) {
 	}{
 		{act: func(callback SidecarResultCallback) { storage.SetCap(0, callback) }, call: "cap none 0"},
 		{act: func(callback SidecarResultCallback) { storage.SetCap(5<<30, callback) }, call: "cap bytes 5368709120"},
-		{act: func(callback SidecarResultCallback) { storage.SetFormat2(true, false, false, callback) }, call: "format2 true purge false drop false"},
-		{act: func(callback SidecarResultCallback) { storage.SetFormat2(true, true, false, callback) }, call: "format2 true purge true drop false"},
-		{act: func(callback SidecarResultCallback) { storage.SetFormat2(true, false, true, callback) }, call: "format2 true purge false drop true"},
-		{act: func(callback SidecarResultCallback) { storage.SetFormat2(false, false, false, callback) }, call: "format2 false purge false drop false"},
 		{act: func(callback SidecarResultCallback) { storage.SetCacheCap(0, callback) }, call: "cache none 0"},
 		{act: func(callback SidecarResultCallback) { storage.SetCacheCap(-1, callback) }, call: "cache default 0"},
 		{act: func(callback SidecarResultCallback) { storage.SetCacheCap(1<<30, callback) }, call: "cache bytes 1073741824"},
@@ -498,8 +514,6 @@ func TestSidecarStorageActsMapCountsAndRefusals(t *testing.T) {
 	sent := len(backend.acts())
 	for _, act := range []func(callback SidecarResultCallback){
 		func(callback SidecarResultCallback) { storage.SetCap(-1, callback) },
-		func(callback SidecarResultCallback) { storage.SetFormat2(false, true, false, callback) },
-		func(callback SidecarResultCallback) { storage.SetFormat2(false, false, true, callback) },
 		func(callback SidecarResultCallback) { storage.SetCacheCap(-2, callback) },
 		func(callback SidecarResultCallback) { storage.SetKeepOffline(nil, true, callback) },
 		func(callback SidecarResultCallback) { storage.SetStoreIndexer(NewId(), NewId(), callback) },
@@ -653,7 +667,7 @@ func requireTestStorageFault[T any](t *testing.T, name string, act func(callback
 func TestSidecarStorageAnswersEveryCallThatPanics(t *testing.T) {
 	backend := newTestStorageBackend()
 	for _, name := range []string{
-		"status", "cap", "format2", "cache", "keep", "kept", "backup", "designate", "give",
+		"status", "cap", "cache", "keep", "kept", "backup", "designate", "give",
 		"migrations", "migrate", "pause", "resume", "pairings", "open", "start", "confirm", "unpair",
 	} {
 		backend.setErr(name, testStoragePanic{})
@@ -663,7 +677,6 @@ func TestSidecarStorageAnswersEveryCallThatPanics(t *testing.T) {
 	migrations, pairings, id := storage.Migrations(), storage.Pairings(), NewId()
 	for name, act := range map[string]func(callback SidecarResultCallback){
 		"cap":               func(callback SidecarResultCallback) { storage.SetCap(1<<20, callback) },
-		"format 2":          func(callback SidecarResultCallback) { storage.SetFormat2(true, false, false, callback) },
 		"cache cap":         func(callback SidecarResultCallback) { storage.SetCacheCap(1<<20, callback) },
 		"keep offline":      func(callback SidecarResultCallback) { storage.SetKeepOffline(id, true, callback) },
 		"kept offline":      func(callback SidecarResultCallback) { storage.KeepsOffline(id, callback) },
@@ -837,10 +850,10 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 		t.Fatalf("Storage() %v", storage)
 	}
 
-	// the core's status, as its storage event would carry it
+	// the core's status, as its storage event would carry it: no plan is known here, so it names no mode
 	status := newTestEvsCallback[*SidecarStorageStatus]()
 	storage.Status(status)
-	if answered, err := status.await(t); err != nil || answered == nil || answered.Mode != string(local.Core().StorageMode()) {
+	if answered, err := status.await(t); err != nil || answered == nil || answered.Mode != "" {
 		t.Fatalf("status: %+v %v", answered, err)
 	}
 	// a desktop holds no island in an app's backup: the core refuses the switch, keeping nothing
@@ -849,18 +862,8 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 	if result, err := backup.await(t); err != nil || result.Ok || result.Code != sidecarStorageRefused {
 		t.Fatalf("a desktop's backup switch: %+v %v", result, err)
 	}
-	// format 2 is the act of whoever holds a store: a desktop that holds none yet, whose store reads as the hosted one
-	// before enrollment, turns nothing on
-	format2 := newTestEvsCallback[*SidecarResult]()
-	storage.SetFormat2(true, true, true, format2)
-	if result, err := format2.await(t); err != nil || result.Ok || result.Code != sidecarStorageRefused {
-		t.Fatalf("format 2 on a desktop that holds no store: %+v %v", result, err)
-	}
-	if state := local.Core().StorageStatus(); state.Format2 || state.Format2Purge || state.Format2Drop {
-		t.Fatalf("a refused act turned format 2 on: %+v", state)
-	}
 	// a choice the core does not take is the caller's
-	if _, err := (&sidecarStorageLocalBackend{local: local.Core()}).setCache(context.Background(), "lots", 0); !sidecarStorageIsRefusal(err, SidecarCodeInvalidArgument) {
+	if _, err := (&sidecarStorageLocalBackend{sidecarStorageMoveRunner: sidecarStorageMoveRunner{local: local.Core()}}).setCache(context.Background(), "lots", 0); !sidecarStorageIsRefusal(err, SidecarCodeInvalidArgument) {
 		t.Fatalf("a choice the core does not take: %v", err)
 	}
 	// before enrollment the core holds no migration record: an empty list, never a fault

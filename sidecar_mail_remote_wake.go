@@ -131,6 +131,9 @@ func (self *SidecarMailInbox) wake(pinned *sidecarMailRemoteBackend) *SidecarRes
 			return sidecarMailResultOf("", sidecar.ErrEvsHolderOffline)
 		}
 	}
+	if sidecarVaultWaiting(readErr) != "" {
+		return sidecarMailResultOf("", readErr)
+	}
 	switch sidecarMailCodeOf(readErr) {
 	case sidecarMailCodeHolderOffline, sidecarMailCodeOnReceiver, sidecarMailCodeUnavailable:
 		return sidecarMailResultOf("", readErr)

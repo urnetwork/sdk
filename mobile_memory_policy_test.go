@@ -57,27 +57,15 @@ func TestMobilePackQueueBudgetUsesProviderOffHeadroomWithinHardBounds(t *testing
 		t.Fatalf("tiny-share pack budget = %d, want floor %d", got, mobilePackQueueBudgetMinByteCount)
 	}
 
-	budget := mobilePackQueueBudgetForPlatform(
-		mobileSteadyMemoryTargetByteCount,
-		providerOffShare,
-		true,
-	)
+	budget := packQueueBudgetForTarget(mobileSteadyMemoryTargetByteCount, providerOffShare)
 	if budget == nil || budget.TotalByteCount() != mobilePackQueueBudgetMaxByteCount {
 		t.Fatalf("mobile pack budget = %v, want %d bytes", budget, mobilePackQueueBudgetMaxByteCount)
 	}
-	if desktop := mobilePackQueueBudgetForPlatform(
-		mobileSteadyMemoryTargetByteCount,
-		providerOffShare,
-		false,
-	); desktop != nil {
-		t.Fatal("desktop/server settings unexpectedly gained a pack queue budget")
+	if targetless := packQueueBudgetForTarget(0, providerOffShare); targetless != nil {
+		t.Fatal("settings without a memory target unexpectedly gained a pack queue budget")
 	}
 	// A raised target keeps the budget and scales its ceiling with the target.
-	aboveTarget := mobilePackQueueBudgetForPlatform(
-		2*mobileSteadyMemoryTargetByteCount,
-		providerOffShare,
-		true,
-	)
+	aboveTarget := packQueueBudgetForTarget(2*mobileSteadyMemoryTargetByteCount, providerOffShare)
 	want := mobilePackQueueBudgetByteCountForTarget(
 		providerOffShare,
 		2*mobileSteadyMemoryTargetByteCount,
@@ -353,25 +341,6 @@ func TestMobileLowMemoryPlatformTransportAddsOnlyBoundedH1AckLane(t *testing.T) 
 	}
 }
 
-func TestMessagePoolMemoryTargetsCapOnlyMobileReturnedBuffers(t *testing.T) {
-	const limit = int64(32 * 1024 * 1024)
-	packetBytes, largeBytes := messagePoolMemoryTargetsForPlatform(limit, true)
-	if packetBytes != int64(mobilePacketPoolCapacityByteCount) {
-		t.Fatalf("mobile packet pool capacity = %d, want %d", packetBytes, mobilePacketPoolCapacityByteCount)
-	}
-	if largeBytes != int64(mobileLargeObjectPoolCapacityByteCount) {
-		t.Fatalf("mobile large-object pool capacity = %d, want %d", largeBytes, mobileLargeObjectPoolCapacityByteCount)
-	}
-
-	packetBytes, largeBytes = messagePoolMemoryTargetsForPlatform(limit, false)
-	if want := limit * memoryTargetRatioPacketPool / memoryTargetRatioParts; packetBytes != want {
-		t.Fatalf("server packet pool capacity = %d, want %d", packetBytes, want)
-	}
-	if want := limit * memoryTargetRatioLargeObjectPool / memoryTargetRatioParts; largeBytes != want {
-		t.Fatalf("server large-object pool capacity = %d, want %d", largeBytes, want)
-	}
-}
-
 func TestMobileLowMemoryMultiClientProfileBoundsLiveSet(t *testing.T) {
 	settings := connect.DefaultMultiClientSettings()
 	applyMobileLowMemoryMultiClientSettingsForPlatform(
@@ -553,8 +522,10 @@ func TestMobileRetainedByteBudgetsFitTheSteadyMemoryTarget(t *testing.T) {
 		{"mobileResendQueueMaxByteCount", mobileResendQueueMaxByteCount},
 		{"mobileReceiveQueueMaxByteCount", mobileReceiveQueueMaxByteCount},
 		{"mobileUnreliableFlightMaxByteCount", mobileUnreliableFlightMaxByteCount},
-		{"mobilePacketPoolCapacityByteCount", mobilePacketPoolCapacityByteCount},
-		{"mobileLargeObjectPoolCapacityByteCount", mobileLargeObjectPoolCapacityByteCount},
+		{
+			"message pool free lists at the iOS packet tunnel's 32-MiB limit (setMessagePoolsForMemoryLimit)",
+			connect.MessagePoolMemoryBudgetShareByteCount(32 * 1024 * 1024),
+		},
 		{"mobilePacketPoolWarmByteCount", mobilePacketPoolWarmByteCount},
 		{
 			"removal receive queue (mobileClientSequenceBufferMaxCount at one MTU)",
@@ -684,7 +655,7 @@ func mobileMemoryPolicySnapshotForTarget(target ByteCount) mobileMemoryPolicySna
 	// measures the share rather than the policy
 	clientShareByteCount := ByteCount(1) << 30
 	packBudget := ByteCount(0)
-	if budget := mobilePackQueueBudgetForPlatform(target, clientShareByteCount, true); budget != nil {
+	if budget := packQueueBudgetForTarget(target, clientShareByteCount); budget != nil {
 		packBudget = budget.TotalByteCount()
 	}
 
@@ -910,7 +881,7 @@ func TestMobileReceiveHoldIsTheAttachedPool(t *testing.T) {
 			}
 			_, clientShare, _, providerShare := deviceMemoryShares(deviceSettings)
 			settings := connect.DefaultClientSettingsWithBufferSize(256)
-			_, pool := deviceLocalTransferBudgets(clientShare)
+			_, pool := deviceLocalTransferBudgets(connect.DefaultSendBufferSettings(), clientShare)
 			settings.ReceiveBufferSettings.ReceiveQueueBudget = pool
 			applyMobileLowMemoryClientSettingsForPlatform(settings, shape.target, true)
 			pool.SetTotalByteCount(

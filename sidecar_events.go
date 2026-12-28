@@ -14,7 +14,6 @@ package sdk
 import (
 	"context"
 	"sync/atomic"
-	"time"
 
 	"github.com/urnetwork/connect"
 
@@ -35,6 +34,8 @@ type SidecarEvent struct {
 	State string `json:"state,omitempty"`
 	// state: the reason of an unenrolled or revoked state.
 	Reason string `json:"reason,omitempty"`
+	// state locked: the idle time alone locked it, and the next thing the person does opens it.
+	IdleLocked bool `json:"idle_locked,omitempty"`
 	// member_added, member_removed: the group.
 	GroupId *Id `json:"group_id,omitempty"`
 	// The sidecar its kind names: a group's member, an admitted, recovered or rebinding device, key_changed's sidecar,
@@ -47,7 +48,8 @@ type SidecarEvent struct {
 	RepoId *Id `json:"repo_id,omitempty"`
 	// Index alarms, history_drop and the evs kinds.
 	RefId *Id `json:"ref_id,omitempty"`
-	// Index alarms: the path; history_drop: its first listed path; evs_conflict: the local conflict ref; evs_alarm:
+	// Index alarms: the path; history_drop: its first listed path; evs_conflict: the local conflict ref,
+	// or the file whose change wasn't saved (SidecarStorageConflictsViewController); evs_alarm:
 	// the path, where one is named. Local to this device: never log it (I-13).
 	Path string `json:"path,omitempty"`
 	// history_drop.
@@ -126,6 +128,9 @@ type SidecarErasure struct {
 	ObjectsLeft int64 `json:"objects_left,omitempty"`
 	// Their closure bytes.
 	BytesLeft int64 `json:"bytes_left,omitempty"`
+	// The last try that couldn't read a path's oldest versions, in unix milliseconds: a part is left that no erasure
+	// can name yet; 0 where the last try read all of them.
+	UnreachedMillis int64 `json:"unreached_millis,omitempty"`
 	// The last 429's retry, in unix milliseconds; 0 when none waits.
 	NextTryMillis int64 `json:"next_try_millis,omitempty"`
 	// The bound on its finish, in unix milliseconds; 0 below the limit.
@@ -168,133 +173,6 @@ func NewSidecarErasureHolderList() *SidecarErasureHolderList {
 // App-implemented: called on a Go thread with each event, in order.
 type SidecarEventListener interface {
 	SidecarEventReceived(event *SidecarEvent)
-}
-
-// The bound event of a core event.
-func newSidecarEventOf(event *sidecar.SidecarEvent) *SidecarEvent {
-	bound := &SidecarEvent{
-		Kind:                string(event.Kind),
-		Generation:          event.Generation,
-		State:               string(event.State),
-		Reason:              string(event.Reason),
-		GroupId:             sidecarIdOf(event.GroupId),
-		SidecarId:           sidecarIdOf(event.SidecarId),
-		RepoId:              sidecarIdOf(event.RepoId),
-		RefId:               sidecarIdOf(event.RefId),
-		Path:                event.Path,
-		DropId:              sidecarIdOf(event.DropId),
-		DropState:           string(event.DropState),
-		NotBeforeMillis:     sidecarMillisOf(event.NotBefore),
-		SearchAlarm:         string(event.SearchAlarm),
-		RequestId:           sidecarIdOf(event.RequestId),
-		Outcome:             event.Outcome,
-		SendId:              sidecarIdOf(event.SendId),
-		ApprovalId:          sidecarIdOf(event.ApprovalId),
-		HeadAlarm:           string(event.HeadAlarm),
-		FirstEvidence:       sidecarBytesOf(event.Evidence[0]),
-		SecondEvidence:      sidecarBytesOf(event.Evidence[1]),
-		EvsAlarm:            string(event.EvsAlarm),
-		EvsAlarmDetail:      string(event.EvsAlarmDetail),
-		Version:             int64(event.Version),
-		PushId:              sidecarIdOf(event.PushId),
-		Count:               int64(event.Count),
-		VerifiedSinceMillis: sidecarMillisOf(event.VerifiedSince),
-		RecordAlarm:         string(event.RecordAlarm),
-		BridgeAlarm:         string(event.BridgeAlarm),
-		DnsAlarm:            string(event.DnsAlarm),
-		CtAlarm:             string(event.CtAlarm),
-		MailReceiverAlarm:   string(event.MailReceiverAlarm),
-		AuthFeatures:        event.AuthFeatures.String(),
-		DisclosureId:        event.DisclosureId,
-		Storage:             sidecarStorageStatusOf(event.Storage),
-	}
-	if erasure := event.Erasure; erasure != nil {
-		bound.Erasure = sidecarErasureOf(erasure)
-	}
-	return bound
-}
-
-// Use the same field and count conversions for local, remote and JS listeners.
-func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageStatus {
-	if state == nil {
-		return nil
-	}
-	storage := &sidecarControlEventStorage{
-		Mode:            state.Mode,
-		Holder:          state.Holder,
-		HolderId:        sidecarIdOf(state.HolderId),
-		HolderThis:      state.HolderThis,
-		HolderEnclave:   state.HolderEnclave,
-		HolderProvider:  state.HolderProvider,
-		HolderEndMs:     sidecarMillisOf(state.HolderEnd),
-		HolderCloud:     state.HolderCloud,
-		HolderAccount:   state.HolderAccount,
-		GraceKind:       state.GraceKind,
-		GraceReason:     state.GraceReason,
-		GraceEndMs:      sidecarMillisOf(state.GraceEnd),
-		GraceWarningMs:  sidecarMillisOf(state.GraceWarning),
-		Clearable:       state.Clearable,
-		Backup:          state.Backup,
-		BackupRecovery:  state.BackupRecovery,
-		StoreBytes:      state.StoreBytes,
-		CapBytes:        state.CapBytes,
-		DiskBytes:       state.DiskBytes,
-		FreeBytes:       state.FreeBytes,
-		Full:            state.Full,
-		Format2:         state.Format2,
-		Format2Purge:    state.Format2Purge,
-		Format2Drop:     state.Format2Drop,
-		CacheBytes:      state.CacheBytes,
-		CacheCapBytes:   state.CacheCapBytes,
-		Queued:          state.Queued,
-		Left:            state.Left,
-		Refused:         state.Refused,
-		RefusedRepo:     state.RefusedRepo,
-		RefusedPath:     state.RefusedPath,
-		RefusedCode:     state.RefusedCode,
-		MovingRepo:      state.MovingRepo,
-		MovingWait:      state.MovingWait,
-		ImportExportMs:  sidecarMillisOf(state.ImportExport),
-		ImportKept:      state.ImportKept,
-		ImportUnkept:    state.ImportUnkept,
-		NotOpen:         state.NotOpen,
-		HolderReachable: state.HolderReachable,
-		HolderUnasked:   state.HolderUnasked,
-		MigrationBytes:  state.MigrationBytes,
-		Migrations:      state.Migrations,
-		Migration:       state.Migration,
-		Paired:          state.Paired,
-		PairingPending:  state.PairingPending,
-		Restored:        state.Restored,
-	}
-	if !state.RestoredExport.IsZero() {
-		storage.RestoredMs = state.RestoredExport.UnixMilli()
-	}
-	return storage.boundStatus()
-}
-
-// The bound id of a core id, nil for nil.
-func sidecarIdOf(id *sidecar.Id) *Id {
-	if id == nil {
-		return nil
-	}
-	return newId([16]byte(*id))
-}
-
-// Unix milliseconds, 0 for the zero time.
-func sidecarMillisOf(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.UnixMilli()
-}
-
-// A copy, nil for none.
-func sidecarBytesOf(value []byte) []byte {
-	if len(value) == 0 {
-		return nil
-	}
-	return append([]byte{}, value...)
 }
 
 // The tunables of a Sidecar's event delivery.
@@ -425,6 +303,15 @@ func (self *sidecarEventDispatch) deliver(event *sidecar.SidecarEvent, fresh boo
 			listener.SidecarEventReceived(bound)
 		})
 	}
+}
+
+// The ctx of what follows the core's events: they end first at the Sidecar's
+// Close. Nil for a Sidecar without them.
+func (self *Sidecar) eventsCtx() context.Context {
+	if self.events == nil {
+		return nil
+	}
+	return self.events.ctx
 }
 
 // Adds listener, until the answer is called.

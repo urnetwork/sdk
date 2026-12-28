@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The claim dialogs' gas (owner, 2026-12-08: "Hold only if one claim can't be

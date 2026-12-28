@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Conversation's paged form and MarkRead (AN-46, AN-47) read or mark the same person's enrolled support view.
 // A Support handle keeps the original reading scope after its first page. Once that scope ends, the screen opens
@@ -87,13 +87,12 @@ func (self *SidecarSupport) readingBackend() *sidecarComputeArgs {
 	owner := self.sidecar
 	owner.stateLock.Lock()
 	defer owner.stateLock.Unlock()
-	if owner.closed {
-		return &sidecarComputeArgs{}
-	}
-	return &sidecarComputeArgs{local: owner.local, remote: owner.remote}
+	local, remote := owner.openBackendsWithLock()
+	return &sidecarComputeArgs{local: local, remote: remote}
 }
 
-// Returns a stable reference to the screen's original reading. A mark always requires a page the screen owns.
+// Returns a stable reference to the screen's original reading. A mark always requires a page the screen owns. ctx ends
+// the calls it makes alone: whether the reading is still the screen's is asked under the owner's.
 func (self *SidecarSupport) startReading(ctx context.Context, allowOpen bool) (*sidecarSupportReading, error) {
 	self.readingLock.Lock()
 	reading, retired := self.reading, self.readingRetired
@@ -102,7 +101,7 @@ func (self *SidecarSupport) startReading(ctx context.Context, allowOpen bool) (*
 		return nil, sidecar.ErrSupportUnavailable
 	}
 	if reading != nil {
-		if !self.readingCurrent(ctx, reading) {
+		if !self.readingCurrent(self.ctx(), reading) {
 			self.retireReading(reading)
 			return nil, sidecar.ErrSupportUnavailable
 		}
@@ -201,17 +200,11 @@ func (self *SidecarSupport) commitReadingWithOwner(ctx context.Context, reading 
 		return sidecar.ErrSupportUnavailable
 	}
 	defer owner.stateLock.Unlock()
-	if owner.closed || owner.local != reading.local || ctx.Err() != nil {
+	if local, _ := owner.openBackendsWithLock(); local == nil || local != reading.local || ctx.Err() != nil {
 		return sidecar.ErrSupportUnavailable
 	}
-	if reading.account == nil && owner.forwarding != nil {
-		if !owner.forwarding.stateLock.TryLock() {
-			return sidecar.ErrSupportUnavailable
-		}
-		defer owner.forwarding.stateLock.Unlock()
-		if owner.forwarding.device != nil {
-			return sidecar.ErrSupportUnavailable
-		}
+	if reading.account == nil {
+		return owner.withoutDeviceWithLock(commit)
 	}
 	return commit()
 }
@@ -229,21 +222,31 @@ func (self *SidecarSupport) conversationPage(request *sidecarSupportConversation
 			return "", err
 		}
 	}
-	ctx := self.ctx()
-	reading, err := self.startReading(ctx, true)
+	page, err := self.readPage(self.ctx(), after, limit, request.Status)
 	if err != nil {
 		return "", err
 	}
-	var encoded []byte
+	encoded, err := json.Marshal(page)
+	return string(encoded), err
+}
+
+// Reads a page of the person's conversation and marks nothing read: the items after the cursor after, empty for the
+// newest, at most limit of them, of status where one is named.
+func (self *SidecarSupport) readPage(ctx context.Context, after string, limit int, status string) (*sidecar.SupportPage, error) {
+	reading, err := self.startReading(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	page := &sidecar.SupportPage{}
 	if err := reading.account.withDevice(func() error {
-		page := &sidecar.SupportPage{}
+		var err error
 		if reading.local != nil {
 			page, err = reading.local.SupportPageForNetwork(ctx, reading.networkId, &sidecar.SupportPageArgs{
-				After: after, Limit: limit, Status: request.Status, ReadingScope: reading.binding,
+				After: after, Limit: limit, Status: status, ReadingScope: reading.binding,
 			})
 		} else {
 			params := &sidecarControlSupportParams{
-				Network: reading.selection.network, Status: request.Status, After: after, Limit: limit, ReadingScope: reading.binding,
+				Network: reading.selection.network, Status: status, After: after, Limit: limit, ReadingScope: reading.binding,
 			}
 			err = reading.remote.call(ctx, sidecarControlMethodSupportPage, params, false, page)
 		}
@@ -253,12 +256,8 @@ func (self *SidecarSupport) conversationPage(request *sidecarSupportConversation
 		if page == nil || page.V != 1 || page.Items == nil {
 			return sidecar.ErrSupportUnavailable
 		}
-		encoded, err = json.Marshal(page)
-		if err != nil {
-			return err
-		}
 		return reading.account.withCurrentAtDevice(func() error {
-			if err := self.checkReadingBackend(ctx, reading); err != nil {
+			if err := self.checkReadingBackend(self.ctx(), reading); err != nil {
 				return err
 			}
 			self.readingLock.Lock()
@@ -272,12 +271,13 @@ func (self *SidecarSupport) conversationPage(request *sidecarSupportConversation
 			return nil
 		})
 	}); err != nil {
-		if !self.readingCurrent(ctx, reading) {
+		// a read that ctx ended says nothing of the reading
+		if !self.readingCurrent(self.ctx(), reading) {
 			self.retireReading(reading)
 		}
-		return "", err
+		return nil, err
 	}
-	return string(encoded), nil
+	return page, nil
 }
 
 // Marks the person's read through seq on the item shown by this Support handle. A seq past the newest marks through

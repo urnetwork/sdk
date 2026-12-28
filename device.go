@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
@@ -217,10 +219,23 @@ type BlockActionOverride struct {
 	// a host can be 1. an exact hostname 2. a wildcard host name (*.H matches subdomains of H,
 	// **.H matches H and subdomains) 3. an ipv4 or ipv6 subnet 4. an ipv4 or ipv6
 	Hosts *StringList
-	// on android these are package names
+	// the apps, in the identity AppIdKind names: package names on android,
+	// signing identifiers on macOS, exe paths on windows, desktop ids on linux
 	AppIds        *StringList
 	BlockOverride *BlockOverride
 	RouteOverride *RouteOverride
+	// The fields below make a rule mean the same on any device, so the rules
+	// can sync network-wide later with no format change (SPLIT-TUNNEL.md).
+	// Each is empty or zero on a rule stored before it, which reads as before.
+
+	// the identity AppIds are in, a SplitAppIdKind* value; "" is this
+	// device's own platform's
+	AppIdKind string
+	// where the rule came from, a SplitRuleOrigin* value; "" is the user
+	Origin string
+	// when the rule was last made or changed, unix epoch milliseconds; 0 is
+	// before this field
+	ModifiedTime int64
 }
 
 type OverrideLocalAppIds struct {
@@ -259,8 +274,16 @@ type BlockAction struct {
 	// renders these distinctly (green) at the front of the row.
 	MatchedIps   *StringList
 	MatchedHosts *StringList
-	Block        bool
-	Local        bool
+	// the cluster's addresses and names the action does not list: past the
+	// device's per-action bound, 16 of each on iOS, matched values first
+	// (DeviceLocalSettings.blockActionMaxIpCount, blockActionMaxHostCount).
+	// Zero when the lists hold the whole cluster. A row can show them as "and
+	// N more"; a rule made from a row ("Route locally") names only the listed
+	// hosts
+	OmittedIpCount   int
+	OmittedHostCount int
+	Block            bool
+	Local            bool
 	// the applied overrides, when an override determined the decision.
 	// `OverrideId` is the deciding override (see `BlockActionOverride.OverrideId`);
 	// the block override's id when the block and route decisions came from
@@ -473,8 +496,12 @@ type WindowStatus struct {
 	LimitedWindowSize int
 	// StallReason is the machine-readable diagnosis while the window is still
 	// forming: evaluating | platform-unreachable | providers-unresponsive |
-	// rate-limited | auth-failing (the connect WindowStall* constants).
-	// Empty when the source predates the field; treat as evaluating.
+	// rate-limited | auth-failing | device-clock-wrong (the connect
+	// WindowStall* constants). device-clock-wrong is platform-unreachable on a
+	// device whose clock is measured wrong (DeviceClockWrong): the app shows
+	// the device clock message, not the connection region picker
+	// (DeviceClockWrongOnStall, CantReachOnStall). Empty when the source
+	// predates the field; treat as evaluating.
 	StallReason string
 	// Failed is the terminal presentation-state latch: the window hit its
 	// outcome deadline twice with zero providers Added (see the connect
@@ -483,6 +510,17 @@ type WindowStatus struct {
 	// connect view controller mirrors it as the CONNECT_FAILED connection
 	// status while the retries continue underneath.
 	Failed bool
+	// DeviceClockWrong is true while the device's clock is measured more than
+	// 5 minutes off URnetwork's (device_clock.go). The app shows the device
+	// clock message: the clock is wrong, and how to set it right. URnetwork
+	// itself corrects for the clock, so the connection may well work; other
+	// checks and apps do not. False while nothing is measured, and when the
+	// source predates the field.
+	DeviceClockWrong bool
+	// DeviceClockSkewMillis is how far the device's clock is off while
+	// DeviceClockWrong, to the minute: positive when the device clock is
+	// ahead of URnetwork's, negative when it is behind. 0 otherwise.
+	DeviceClockSkewMillis int64
 }
 
 type NetworkPeers struct {
@@ -513,6 +551,8 @@ type DnsResolverSettings struct {
 	// The selection: DnsPresetIdDefault for URnetwork's built-in resolver,
 	// a catalog preset id, "regional-<cc>" for a country's regional
 	// recommendation, or empty for the explicit lists below (Custom).
+	// Custom settings that name no resolver, no toggle on with a server in
+	// its list, apply as DnsPresetIdDefault (DnsResolverSettingsHasResolver).
 	PresetId string
 	// The user's configuration id of a personal preset, else empty. It
 	// travels only in the DoH path and is never logged or sent to URnetwork.
@@ -701,8 +741,16 @@ type Device interface {
 	GetProvideShareLimits() *ProvideShareLimits
 
 	// applied at once and kept across restarts; queued while the device
-	// cannot be reached and replayed at the next sync, as the provide mode is
+	// cannot be reached and replayed at the next sync, as the provide mode is.
+	// It replaces both limits: a screen that changes one uses the setters
+	// below, which leave the other as the device has it
 	SetProvideShareLimits(limits *ProvideShareLimits)
+
+	// the sharing speed alone, zero for none
+	SetProvideShareMaxBytesPerSecond(maxBytesPerSecond int64)
+
+	// the monthly data budget alone, zero for none
+	SetProvideShareMonthlyByteCount(monthlyByteCount int64)
 
 	// GetProvideShareStatus is this month's sharing against the limits: the
 	// data shared, when the month ends, and whether the budget paused
@@ -1206,8 +1254,9 @@ type Device interface {
 
 	// Why the server ended this device's sign-in when its AuthLogout fired:
 	// AuthLogoutCauseSessionRevoked when the server confirmed the session was
-	// revoked (signed out from another device), else "". It is set before the
-	// listeners run.
+	// revoked (signed out from another device), AuthLogoutCauseNetworkDeleted
+	// when it confirmed that the account or the team was deleted, else "". It is
+	// set before the listeners run.
 	GetAuthLogoutCause() string
 
 	GetWindowStatus() *WindowStatus

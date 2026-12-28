@@ -17,7 +17,6 @@ import (
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // A daemon whose signing calls all wait until the test lets them go on, each session told so, as ur daemon tells it
@@ -105,7 +104,8 @@ func (self *testWaitingDaemon) serve(conn net.Conn) {
 		result := "{}"
 		switch request.Method {
 		case "synthetic.read":
-		case sidecarControlMethodDevicesRevokeBegin, sidecarControlMethodApprovalsDecideBegin, sidecarControlMethodStoragePairBegin:
+		case sidecarControlMethodDevicesRevokeBegin, sidecarControlMethodApprovalsDecideBegin, sidecarControlMethodStoragePairBegin,
+			sidecarControlMethodTeamRolesChangeBegin, sidecarControlMethodTeamChangesSignBegin:
 			result = fmt.Sprintf("{\"act_id\":%q}", sidecar.NewId())
 		default:
 			switch request.Method {
@@ -233,28 +233,32 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 	memory.idShowns["synthetic"] = &sidecarDisclosureShown{version: 1, locale: "en"}
 
 	saves := map[string]func() error{
+		sidecarControlMethodAdminMemberHold: signing(func(ctx context.Context) error {
+			_, err := teamCore.holdMemberRemoval(ctx, sidecar.NewId(), "", false)
+			return err
+		}),
 		sidecarControlMethodAdminMemberAct: signing(func(ctx context.Context) error {
-			_, err := teamCore.signMemberRevoke(ctx, sidecar.NewId(), false)
+			_, err := teamCore.fileMemberRemoval(ctx, &sidecarControlMemberRevokeParams{HoldId: "held"})
+			return err
+		}),
+		sidecarControlMethodAdminMemberStatement: signing(func(ctx context.Context) error {
+			_, err := teamCore.signMemberAct(ctx, sidecarTeamActSuspend, sidecar.NewId(), nil)
 			return err
 		}),
 		sidecarControlMethodAdminDelegationRevoke: signing(func(ctx context.Context) error {
 			_, err := teamCore.endPreApproval(ctx, []byte("a pre-approval"))
 			return err
 		}),
-		sidecarControlMethodAdminMemberRole: signing(func(ctx context.Context) error {
-			_, err := teamCore.changeMemberRole(ctx, sidecar.NewId(), bridge.MemberRole_MEMBER_ROLE_MEMBER, false)
+		sidecarControlMethodTeamRolesChangeFinish: signing(func(ctx context.Context) error {
+			_, err := teamCore.signRole(ctx, sidecar.NewId(), SidecarTeamRoleMember, "", "a plan", false)
 			return err
 		}),
-		sidecarControlMethodAdminMemberCosign: signing(func(ctx context.Context) error {
-			_, err := teamCore.cosignMemberProposal(ctx, "a proposal", "an effect")
-			return err
-		}),
-		sidecarControlMethodAdminRolesSave: inTeam(func(ctx context.Context) error {
-			_, err := teamCore.saveOwnRole(ctx, &sidecar.TeamRoleRequest{})
+		sidecarControlMethodTeamChangesSignFinish: signing(func(ctx context.Context) error {
+			_, err := teamCore.signTeamChange(ctx, "a proposal", SidecarTeamChangeRoles, nil, "what it says")
 			return err
 		}),
 		sidecarControlMethodAdminAuthKeyName: inTeam(func(ctx context.Context) error {
-			return teamCore.nameAuthKey(ctx, sidecar.NewId(), "CI runners")
+			return teamCore.nameAuthKey(ctx, sidecar.NewId(), nil, "CI runners")
 		}),
 		sidecarControlMethodAclPush: inTeam(func(ctx context.Context) error {
 			_, err := teamCore.savePolicy(ctx, &sidecar.AclPolicyRequest{})

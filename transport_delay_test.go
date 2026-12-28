@@ -1255,9 +1255,9 @@ func TestDeviceRemoteTransportDelay(t *testing.T) {
 	connect.AssertEqual(t, delay, testTransportDelayBad)
 	connect.AssertEqual(t, deviceRemote.GetTransportDelay(), testTransportDelayBad)
 
-	// a resync rebuilds the rpc session with no change on the device, and
-	// the sync reverse replays the level
-	deviceRemote.Sync()
+	// a change the live session lacks rebuilds it with no change on the
+	// device, and the sync reverse replays the level
+	deviceRemote.resync()
 	connect.AssertEqual(t, listener.next(t, "the reconnect replayed no level"), testTransportDelayBad)
 	if !deviceRemote.waitForSync(30 * time.Second) {
 		t.Fatal("the device remote did not sync again")

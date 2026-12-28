@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Packet batches amortize the Go/native boundary while retaining ordinary IP
 // packet framing. Every packet exposed to a receive callback is borrowed for
 // that callback only.

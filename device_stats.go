@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
@@ -117,4 +119,55 @@ func (self *DeviceStats) UpdateRemoteSend(remoteSendByteCount ByteCount) {
 	defer self.stateLock.Unlock()
 
 	self.netRemoteSendByteCount += remoteSendByteCount
+}
+
+// DeviceStatsRpc is the explicit gob mirror of DeviceStats, whose fields are
+// unexported: gob has nothing to send for it.
+//
+//gomobile:noexport
+type DeviceStatsRpc struct {
+	ConnectEnabled     bool
+	ConnectStartTime   time.Time
+	ConnectCount       int
+	NetConnectDuration time.Duration
+	MaxConnectDuration time.Duration
+	// spelled int64, not ByteCount: gobind sees an alias here and makes Java that doesn't compile
+	NetRemoteSendByteCount    int64
+	NetRemoteReceiveByteCount int64
+
+	SuccessConnectDuration time.Duration
+	SuccessByteCount       int64
+}
+
+func newDeviceStatsRpc(stats *DeviceStats) *DeviceStatsRpc {
+	stats.stateLock.Lock()
+	defer stats.stateLock.Unlock()
+
+	return &DeviceStatsRpc{
+		ConnectEnabled:            stats.connectEnabled,
+		ConnectStartTime:          stats.connectStartTime,
+		ConnectCount:              stats.connectCount,
+		NetConnectDuration:        stats.netConnectDuration,
+		MaxConnectDuration:        stats.maxConnectDuration,
+		NetRemoteSendByteCount:    stats.netRemoteSendByteCount,
+		NetRemoteReceiveByteCount: stats.netRemoteReceiveByteCount,
+
+		SuccessConnectDuration: stats.successConnectDuration,
+		SuccessByteCount:       stats.successByteCount,
+	}
+}
+
+func (self *DeviceStatsRpc) toDeviceStats() *DeviceStats {
+	return &DeviceStats{
+		connectEnabled:            self.ConnectEnabled,
+		connectStartTime:          self.ConnectStartTime,
+		connectCount:              self.ConnectCount,
+		netConnectDuration:        self.NetConnectDuration,
+		maxConnectDuration:        self.MaxConnectDuration,
+		netRemoteSendByteCount:    self.NetRemoteSendByteCount,
+		netRemoteReceiveByteCount: self.NetRemoteReceiveByteCount,
+
+		successConnectDuration: self.SuccessConnectDuration,
+		successByteCount:       self.SuccessByteCount,
+	}
 }

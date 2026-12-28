@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_network_retry.go -- the device's retry of a failed connect when

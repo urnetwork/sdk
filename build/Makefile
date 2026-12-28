@@ -4,19 +4,25 @@
 # private diagnostic artifact. Preserve any compatibility defaults selected by
 # the module's Go version when adding the mobile-specific setting.
 MOBILE_MEMORY_PROFILE_RATE ?= 0
-# A private surrogate artifact may add one reviewed runtime setting at link
-# time, after the profile rate: adaptivestackstart=0 starts every goroutine at
-# the minimum stack (the Android iOS surrogate's debug ios-memory-audit-v5,
-# whose app build passes it). A Go runtime reads it only at its own start, and
-# an app process is forked from zygote with no launch environment of its own,
-# so a link-time default is the only way to set it for the app. Empty for every
-# release library; any other value stops the build.
+# Every mobile library (Android, the iOS app and the iOS packet tunnel
+# extension) starts each goroutine at the minimum stack, adaptivestackstart=0
+# (owner 2026-12-17). Go's default sizes a new goroutine's first stack from the
+# average it has seen, up to 32 KiB, and the extension, killed by iOS at 50 MB,
+# starts a few hundred goroutines in the second after its tunnel starts (about
+# 19 KiB of stack each on the owner's phone). A goroutine that needs more grows
+# its stack by copying. A Go runtime reads the setting only at its own start,
+# and an app process is forked from zygote with no launch environment of its
+# own, so a link-time default is the only way to set it.
+MOBILE_RUNTIME_STACK_START := adaptivestackstart=0
+# The Android app's build still passes adaptivestackstart=0 for its debug
+# ios-memory-audit-v5 profile (empty for the others); every library links it
+# now, so the extra adds nothing. Any other value stops the build.
 MOBILE_RUNTIME_GODEBUG_EXTRA ?=
 ifneq ($(filter-out adaptivestackstart=0,$(MOBILE_RUNTIME_GODEBUG_EXTRA)),)
 $(error MOBILE_RUNTIME_GODEBUG_EXTRA may only be adaptivestackstart=0, not "$(MOBILE_RUNTIME_GODEBUG_EXTRA)")
 endif
 MOBILE_RUNTIME_GODEBUG_COMMA := ,
-MOBILE_RUNTIME_GODEBUG_SUFFIX := $(if $(strip $(MOBILE_RUNTIME_GODEBUG_EXTRA)),$(MOBILE_RUNTIME_GODEBUG_COMMA)$(strip $(MOBILE_RUNTIME_GODEBUG_EXTRA)))
+MOBILE_RUNTIME_GODEBUG_SUFFIX := $(MOBILE_RUNTIME_GODEBUG_COMMA)$(MOBILE_RUNTIME_STACK_START)
 MOBILE_RUNTIME_GODEBUG_COMMAND = mobile_default_godebug="$$(go list -f '{{.DefaultGODEBUG}}' .)" && \
 	printf '%smemprofilerate=%s%s' "$${mobile_default_godebug:+$$mobile_default_godebug,}" "$(MOBILE_MEMORY_PROFILE_RATE)" "$(MOBILE_RUNTIME_GODEBUG_SUFFIX)"
 MOBILE_RUNTIME_GODEBUG = $(shell $(MOBILE_RUNTIME_GODEBUG_COMMAND) || printf 'memprofilerate=%s%s' "$(MOBILE_MEMORY_PROFILE_RATE)" "$(MOBILE_RUNTIME_GODEBUG_SUFFIX)")
@@ -191,12 +197,11 @@ build_apple:
 	# note the extension's binding also binds the hotspot proxy (../hotspot), which runs next to the
 	# device in the packet tunnel extension; the app reaches it through the device rpc, so the app's
 	# binding does not link the proxy repo
+	# note the AutoFill extension has a binding of its own, of ../fillkit alone: the system gives it little
+	# memory, so nothing else of the sdk may come along (APPLE_FILL_MEMORY.md)
 	# gomobile sets CGO_CFLAGS and CGO_CXXFLAGS to Apple platform flags.
 	# Pass -Oz through CGO_CPPFLAGS to optimize the generated bindings for size.
 	# Build the pinned Apple binder without the obsolete LLVM bitcode flag.
-	# Disable inlining within the SDK package for the tunnel binding to limit
-	# duplicated Go code and metadata in the signed extension. Its transport
-	# dependencies and the full app binding use their usual optimization.
 	set -e; \
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	export GOEXPERIMENT=greenteagc; \
@@ -219,21 +224,30 @@ build_apple:
 		-o "$$BUILD_DIR/URnetworkSdk.xcframework" \
 		"github.com/urnetwork/sdk"; \
 	test -d "$$BUILD_DIR/URnetworkSdk.xcframework"; \
-	sdk_package="github.com/urnetwork/sdk"; \
 	"$(GOMOBILE_BIND_RETRY)" gomobile bind \
 		-target ios/arm64,iossimulator/arm64,macos/arm64,macos/amd64 -iosversion 16.0 \
 		-bundleid network.ur \
 		-tags sdk_mobile_bind,ios_extension \
 		-trimpath \
-		-gcflags "$$sdk_package=-l -dwarf=false" \
+		-gcflags "-dwarf=false" \
 		-ldflags "-s -w -X github.com/urnetwork/sdk.Version=$${WARP_VERSION} $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid=" \
 		-o "$$BUILD_DIR/URnetworkExtensionSdk.xcframework" \
-		"$$sdk_package" \
+		"github.com/urnetwork/sdk" \
 		"github.com/urnetwork/sdk/hotspot"; \
 	test -d "$$BUILD_DIR/URnetworkExtensionSdk.xcframework"; \
+	"$(GOMOBILE_BIND_RETRY)" gomobile bind \
+		-target ios/arm64,iossimulator/arm64,macos/arm64,macos/amd64 -iosversion 16.0 \
+		-bundleid network.ur \
+		-trimpath \
+		-gcflags "-dwarf=false" \
+		-ldflags "-s -w $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid=" \
+		-o "$$BUILD_DIR/URnetworkFillSdk.xcframework" \
+		"github.com/urnetwork/sdk/fillkit"; \
+	test -d "$$BUILD_DIR/URnetworkFillSdk.xcframework"; \
 	./check_apple_size.sh \
 		--sdk "$$BUILD_DIR/URnetworkSdk.xcframework" \
-		--extension-sdk "$$BUILD_DIR/URnetworkExtensionSdk.xcframework"; \
+		--extension-sdk "$$BUILD_DIR/URnetworkExtensionSdk.xcframework" \
+		--fill-sdk "$$BUILD_DIR/URnetworkFillSdk.xcframework"; \
 	rm -rf "$$BUILD_DIR/bin"; \
 	(cd "$$BUILD_DIR" && zip -r URnetworkSdk.xcframework.zip URnetworkSdk.xcframework); \
 	test -s "$$BUILD_DIR/URnetworkSdk.xcframework.zip"; \
@@ -245,7 +259,7 @@ build_apple:
 .PHONY: check_mobile_runtime_policy
 check_mobile_runtime_policy:
 	SDK_EXPECT_MEMORY_PROFILE_RATE="$(MOBILE_MEMORY_PROFILE_RATE)" \
-	SDK_EXPECT_ADAPTIVE_STACK_START="$(if $(strip $(MOBILE_RUNTIME_GODEBUG_EXTRA)),0,1)" \
+	SDK_EXPECT_ADAPTIVE_STACK_START=0 \
 	go test \
 		-ldflags "$(MOBILE_RUNTIME_LDFLAG)" \
 		-run '^TestMobileBuild(MemoryProfileRate|AdaptiveStackStart)$$' \
@@ -255,7 +269,8 @@ check_mobile_runtime_policy:
 check_apple_size:
 	./check_apple_size.sh \
 		--sdk apple/URnetworkSdk.xcframework \
-		--extension-sdk apple/URnetworkExtensionSdk.xcframework
+		--extension-sdk apple/URnetworkExtensionSdk.xcframework \
+		--fill-sdk apple/URnetworkFillSdk.xcframework
 
 # Build the JavaScript/WASM version of the SDK in the js dir
 build_js:

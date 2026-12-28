@@ -9,12 +9,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // ur daemon as a policy's person asks it: a plan without its emails' members answers which it needs.
@@ -133,25 +131,78 @@ func TestSidecarTeamPolicyIsTheDaemonsAnswer(t *testing.T) {
 	}
 }
 
+// The rules' people who are on none of the member pages read, of a list that goes on, may well be members: the refusal names
+// them and does not say that they are none, and no more pages are read than the settings allow. Two members under one email,
+// on one page or on two, are nobody's to choose between, and the signing device is not told the one that came last.
+func TestSidecarTeamPolicyLookupOfPeople(t *testing.T) {
+	const more = "GET /network/members?after=" + teamTestMemberId
+	for name, trial := range map[string]struct {
+		pages map[string]string
+		says  string
+		asked int
+	}{
+		"further down the list": {pages: map[string]string{
+			"GET /network/members": `{"members":[{"member_id":"` + teamTestMemberId + `","email":"sam@team-test.example","role":"admin"}],"more":true}`,
+			more:                   `{"members":[{"member_id":"` + teamTestMemberId + `","email":"sam@team-test.example","role":"admin"}],"more":true}`,
+		}, says: "the first 2 pages", asked: 2},
+		"two on one page": {pages: map[string]string{
+			"GET /network/members": `{"members":[{"member_id":"` + teamTestMemberId + `","email":"lena@team-test.example","role":"admin"},` +
+				`{"member_id":"` + teamTestOtherMemberId + `","email":"Lena@team-test.example","role":"member"}]}`,
+		}, says: "more than one member as lena@team-test.example", asked: 1},
+		"two on two pages": {pages: map[string]string{
+			"GET /network/members": `{"members":[{"member_id":"` + teamTestMemberId + `","email":"lena@team-test.example","role":"admin"}],"more":true}`,
+			more:                   `{"members":[{"member_id":"` + teamTestOtherMemberId + `","email":"Lena@team-test.example","role":"member"}]}`,
+		}, says: "more than one member as lena@team-test.example", asked: 2},
+		"nobody": {pages: map[string]string{"GET /network/members": `{"members":[]}`}, says: "no member lena@team-test.example", asked: 1},
+	} {
+		daemon := &testPolicyDaemon{needs: []string{"lena@team-test.example"}, testAuthFeaturesDaemon: testAuthFeaturesDaemon{replies: map[string]any{
+			sidecarControlMethodAclPushPlan: &sidecar.AclPolicyPlanAnswer{Digest: strings.Repeat("ab", 32)},
+		}}}
+		server := newTeamTestServer()
+		for route, page := range trial.pages {
+			server.set(route, 0, page)
+		}
+		team, _, _ := newTestTeamWithApi(t, server, &sidecarTeamRemoteCore{remote: daemon}, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+		team.settings.PolicyMemberPageCount = 2
+		server.take()
+		answer := teamTestAnswerOf(t)(team.PlanPolicy(`{"source":"{\"grants\":[]}"}`))
+		message, _ := answer["message"].(string)
+		if answer["ok"] == true || answer["code"] != sidecarTeamCodeRequest || !strings.Contains(message, trial.says) || !strings.Contains(message, "lena@team-test.example") {
+			t.Errorf("%s: %v", name, answer)
+		}
+		if name == "further down the list" && (strings.Contains(message, "no member") || strings.Contains(message, "invite")) {
+			t.Errorf("the refusal says that a person nobody looked up is no member: %s", message)
+		}
+		asked := 0
+		for _, request := range server.seen() {
+			if request.path == "/network/members" {
+				asked += 1
+			}
+		}
+		if calls := daemon.taken(); asked != trial.asked || len(calls) != 1 {
+			t.Errorf("%s: %d pages were read, and the signing device was asked %d times", name, asked, len(calls))
+		}
+	}
+}
+
 // ur daemon may host several networks and refuses a call that names none of them, so each of the Team page's calls for
-// its policy, its own roles and its people names the network this Sidecar follows, whatever the app's own JSON said.
+// its policy and its people names the network this Sidecar follows, whatever the app's own JSON said.
 func TestSidecarTeamNamesItsNetworkToTheDaemon(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	methods := map[string]any{
-		sidecarControlMethodAclShow:        &sidecar.AclPolicyDocument{Source: "{}"},
-		sidecarControlMethodAclPushPlan:    &sidecar.AclPolicyPlanAnswer{Digest: digest, Tests: &sidecar.AclPolicyTestAnswer{}},
-		sidecarControlMethodAclPush:        &sidecar.AclPolicySaveAnswer{EntryVersion: 12},
-		sidecarControlMethodAdminRolesList: &sidecar.TeamRolesAnswer{},
-		sidecarControlMethodAdminRolesPlan: &sidecar.TeamRolePlanAnswer{Digest: digest, Rules: &sidecar.AclSavePreviewAnswer{}},
-		sidecarControlMethodAdminRolesSave: &sidecar.TeamRoleSaveAnswer{EntryVersion: 13},
+		sidecarControlMethodAclShow:     &sidecar.AclPolicyDocument{Source: "{}"},
+		sidecarControlMethodAclPushPlan: &sidecar.AclPolicyPlanAnswer{Digest: digest, Tests: &sidecar.AclPolicyTestAnswer{}},
+		sidecarControlMethodAclPush:     &sidecar.AclPolicySaveAnswer{EntryVersion: 12},
 
 		sidecarControlMethodAdminMemberPlan:       map[string]any{"member_id": teamTestOtherMemberId, "role": "member", "signatures": 1},
+		sidecarControlMethodAdminMemberHold:       map[string]any{"hold_id": "held", "statement": []byte("signed")},
 		sidecarControlMethodAdminMemberAct:        map[string]any{"entry_version": 14},
-		sidecarControlMethodAdminMemberInviteLink: map[string]any{"link": "https://team-test.example/join"},
-		sidecarControlMethodAdminMemberRolePlan:   map[string]any{"member_id": teamTestOtherMemberId, "role": "member", "new_role": "admin"},
-		sidecarControlMethodAdminMemberRole:       map[string]any{"entry_version": 15},
-		sidecarControlMethodAdminMemberProposals:  map[string]any{"proposals": []map[string]any{}},
-		sidecarControlMethodAdminMemberCosign:     map[string]any{"entry_version": 16},
+		sidecarControlMethodAdminMemberStatement:  map[string]any{"statement": []byte("signed")},
+		sidecarControlMethodTeamRolesPlan:         &sidecar.SidecarRolePlan{},
+		sidecarControlMethodTeamRolesChangeBegin:  map[string]any{"act_id": sidecar.Id{9}},
+		sidecarControlMethodTeamRolesChangeFinish: map[string]any{"position": 15},
+		sidecarControlMethodTeamChangesSignBegin:  map[string]any{"act_id": sidecar.Id{9}},
+		sidecarControlMethodTeamChangesSignFinish: map[string]any{"position": 16},
 		sidecarControlMethodAdminDelegationRevoke: map[string]any{},
 	}
 	daemon := &testTeamPairedDaemon{testAuthFeaturesDaemon: &testAuthFeaturesDaemon{replies: methods}}
@@ -159,10 +210,8 @@ func TestSidecarTeamNamesItsNetworkToTheDaemon(t *testing.T) {
 	team := newTestTeam(t, core)
 	answerOf := teamTestAnswerOf(t)
 	policy := `{"source":"{\"grants\":[{\"src\":[\"autogroup:member\"],\"dst\":[\"*\"],\"allow\":[\"dial\"]}]}","digest":"` + digest + `","network":"another"}`
-	role := `{"name":"contractors","new":true,"digest":"` + digest + `","network":"another"}`
 	for name, answer := range map[string]map[string]any{
 		"Policy": answerOf(team.Policy()), "PlanPolicy": answerOf(team.PlanPolicy(policy)), "SavePolicy": answerOf(team.SavePolicy(policy)),
-		"OwnRoles": answerOf(team.OwnRoles()), "PlanOwnRole": answerOf(team.PlanOwnRole(role)), "SaveOwnRole": answerOf(team.SaveOwnRole(role)),
 	} {
 		if answer["ok"] != true {
 			t.Errorf("%s: %v", name, answer)
@@ -174,28 +223,27 @@ func TestSidecarTeamNamesItsNetworkToTheDaemon(t *testing.T) {
 			_, err := core.planMemberRevoke(t.Context(), memberId)
 			return err
 		},
-		"signMemberRevoke": func() error {
-			_, err := core.signMemberRevoke(t.Context(), memberId, false)
+		"holdMemberRemoval": func() error {
+			held, err := core.holdMemberRemoval(t.Context(), memberId, "", false)
+			if err == nil {
+				_, err = held.file(t.Context())
+			}
 			return err
 		},
-		"inviteLink": func() error {
-			_, err := core.inviteLink(t.Context(), &sidecar.MemberInviteIssue{Bearer: "synthetic-bearer", ExpireTime: time.UnixMilli(1_900_000_000_000)}, "member")
+		"signMemberAct": func() error {
+			_, err := core.signMemberAct(t.Context(), sidecarTeamActSuspend, memberId, nil)
 			return err
 		},
-		"planMemberRole": func() error {
-			_, err := core.planMemberRole(t.Context(), memberId, bridge.MemberRole_MEMBER_ROLE_ADMIN)
+		"planRole": func() error {
+			_, err := core.planRole(t.Context(), memberId, SidecarTeamRoleAdmin, "")
 			return err
 		},
-		"changeMemberRole": func() error {
-			_, err := core.changeMemberRole(t.Context(), memberId, bridge.MemberRole_MEMBER_ROLE_ADMIN, false)
+		"signRole": func() error {
+			_, err := core.signRole(t.Context(), memberId, SidecarTeamRoleAdmin, "", "a plan", false)
 			return err
 		},
-		"memberProposals": func() error {
-			_, err := core.memberProposals(t.Context())
-			return err
-		},
-		"cosignMemberProposal": func() error {
-			_, err := core.cosignMemberProposal(t.Context(), strings.Repeat("0c", 32), "synthetic-effect")
+		"signTeamChange": func() error {
+			_, err := core.signTeamChange(t.Context(), strings.Repeat("0c", 32), SidecarTeamChangeRoles, nil, "what it says")
 			return err
 		},
 		"endPreApproval": func() error {

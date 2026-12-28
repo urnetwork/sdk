@@ -11,6 +11,7 @@
 //	  genesis, compiled, log/<n>, rows/<sha256>,   the Forwarder's records (sidecar.ForwarderStore)
 //	  head/<version>-<sha256>, gen/<g>
 //	  setup                                        the ForwardingHandOff without its token
+//	  name-zones                                   the zones the private names answer under, as the app last handed them
 //	  stores                                       once the component moved between a Community network's stores: the
 //	                                               genesis hashes of those it followed, the first's records named as above
 //	  at-<genesis8>-posture/<name>,                another store's posture and Forwarder's records
@@ -44,7 +45,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -64,13 +64,14 @@ const (
 	deviceForwardNetworksFileName = "networks"
 	deviceForwardPosturePrefix    = "posture/"
 	deviceForwardSetupName        = "setup"
+	deviceForwardNameZonesName    = "name-zones"
 	deviceForwardStoresName       = "stores"
 	deviceForwardStorePrefix      = "at-"
 	deviceForwardTempPrefix       = ".tmp-"
 )
 
 // What one segment of a record's name may be: lowercase letters, digits and dashes, starting with a letter or digit.
-var deviceForwardSegmentPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,127}$`)
+var deviceForwardSegmentPattern = &lazyRegexp{expression: `^[a-z0-9][a-z0-9-]{0,127}$`}
 
 type deviceForwardFileOps struct {
 	open      func(string) (*os.File, error)

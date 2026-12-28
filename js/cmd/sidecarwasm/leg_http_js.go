@@ -26,6 +26,22 @@ func newPageSettings() *sidecar.SidecarSettings {
 func applyPageComputeUrl(settings *sidecar.SidecarSettings, computeUrl string) {
 }
 
+// This leg sets up nothing in a cloud.
+func applyPageCloud(settings *sidecar.SidecarSettings, database *indexedDb) {
+}
+
+// Nothing: this leg runs no storage service, so its device holds no store.
+func applyPageStore(settings *sidecar.SidecarSettings, instance string, memberDevice bool) {
+}
+
+// This program moves no storage.
+func setPageMetered(*sidecar.Sidecar, bool) {}
+
+// Nothing: there is none to remove.
+func removePageStores(instance string) error {
+	return nil
+}
+
 // The network's Sidecar on host, this leg's, behind no TLS group gate: ur.io's page Worker reads the browser's TLS
 // group on the sidecar_page leg (leg_page_js.go), and the extension's Worker, Later, reads none yet.
 func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sidecar.SidecarSettings) (*sidecar.Sidecar, *sidecarworker.TlsGroupGate, error) {

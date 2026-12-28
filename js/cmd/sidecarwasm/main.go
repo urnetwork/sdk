@@ -9,7 +9,7 @@
 // imported package's init, connect's IP stack included. The module requires both, and sdk/dependency_boundary_test.go's
 // leg for this main fails on any connect, gVisor, sdk, net/rpc or template package in its closure. On the sidecar_page
 // leg, ur.io's page Worker's from M13a (DESIGN-COMPUTE §7.5, D-HARN-15), it links the apps' leg of the root with its
-// compute families and the full connect client, the server engines' hosts left out, under the gate sidecar's make size
+// compute families, the full connect client and the storage service with its engines, under the gate sidecar's make size
 // holds (check/size_page_test.go). The leg's own files say what differs (leg_http_js.go, leg_page_js.go), and each part
 // a leg adds to an opened network registers from its own file (components_js.go), so main.go is the same on both.
 //
@@ -21,8 +21,8 @@
 // -ldflags "-s -w" into wasm/sidecar_page.wasm. The loader serves only what its signed sums name, so the page leg's
 // build ships only once a release names it (M13a).
 //
-// The main is a thin shell (SDK-M4-04): it opens one network's state, from that network's own IndexedDB database,
-// urnetwork-sidecar-v1-<network_id> (store_indexeddb.go), its store and its WebCrypto root key, an instance on them and
+// The main is a thin shell (SDK-M4-04): it opens one person's state in one network, from their own IndexedDB database,
+// urnetwork-sidecar-v1-<instance> (store_indexeddb.go), its store and its WebCrypto root key, an instance on them and
 // this leg's sidecar.Sidecar, with no host component and no TokenSource, so §5.6's sidecarTokenManager refreshes over
 // POST /sidecar/bind, GET /auth/refresh with the ClientKey's DPoP proof and the token exchange for evs and gkm
 // (§18.10's leg row), and then starts the parts its leg registers. It runs no HeadCheck and raises no unwitnessed
@@ -32,11 +32,12 @@
 // The same member replica as the native SDK checks config bases, group keys and EVS pushes. Views
 // become available once this browser's own read-only admission and authorization are published.
 //
-// worker.js opens the network only while it holds the network's Web Lock, urnetwork-sidecar-<network_id> (SDK-M4-05),
-// so one Worker a network ever loads its keychain, token and MLS state, and, each network being its own database and
-// instance, that lock covers everything the Worker writes (owner decision 217). The lock is named by the id worker.js
-// was given, so open takes a network id only in its canonical text: a Worker under a lock that names the id another
-// way could open the same database beside its holder.
+// worker.js opens a person's sidecar only while it holds their Web Lock, urnetwork-sidecar-<network_id>-<member_id>
+// (SDK-M4-05), so one Worker a person ever loads their keychain, token and repo keys, and, each person having their own
+// database and instance, that lock covers everything the Worker writes (owner decision 217). Who it is comes from the
+// frame, which read it from a sign-in the API accepted, never from the page. The lock is named by the ids worker.js was
+// given, so open takes an id only in its canonical text: a Worker under a lock that names one another way could open the
+// same database beside its holder.
 
 package main
 
@@ -45,6 +46,8 @@ import (
 	"errors"
 	"net/url"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 	_ "github.com/urnetwork/sidecar/protocol"
@@ -65,11 +68,14 @@ func main() {
 	select {}
 }
 
-// What open takes from worker.js: the network this Worker serves, and the environment's service urls, §18.9's table's
-// where absent. worker.js reads them from the frame's staged config, never from a page.
+// What open takes from worker.js: whose sidecar this Worker serves, and the environment's service urls, §18.9's table's
+// where absent. worker.js has the urls from the frame's staged config and the person from the frame's check of the
+// sign-in, neither from a page.
 type pageOpenConfig struct {
-	NetworkId string           `json:"network_id"`
-	Urls      *pageServiceUrls `json:"urls,omitempty"`
+	NetworkId string `json:"network_id"`
+	// the person in that network; none for a quick burner
+	MemberId string           `json:"member_id,omitempty"`
+	Urls     *pageServiceUrls `json:"urls,omitempty"`
 	// The promoted loader enables member actions only for a protected page origin.
 	MemberDevice bool `json:"member_device,omitempty"`
 	// A quick burner (§18.8, SDK-M8-14): memory only, on newBurnerInstance, with no Web Lock and no IndexedDB, its
@@ -106,11 +112,15 @@ type pageStatusView struct {
 // The page Worker: at most one opened network. Safe for concurrent use.
 type pageWorker struct {
 	ctx context.Context
-	// what a network's database is named under, before its id: indexedDbNamePrefix, or a test's own
+	// what a person's database is named under, before its instance: indexedDbNamePrefix, or a test's own
 	databaseNamePrefix string
 
 	stateLock sync.Mutex
 	opened    *pageNetwork
+
+	// one remove at a time, and what it still has to delete (remove_js.go)
+	removeLock sync.Mutex
+	removal    *pageRemoval
 }
 
 // A page Worker that opens nothing until worker.js asks.
@@ -124,19 +134,30 @@ type pageNetwork struct {
 	ephemeral    bool
 	memberDevice bool
 	networkId    sidecar.Id
-	settings     *sidecar.SidecarSettings
-	instance     *sidecar.SidecarInstance
-	local        *sidecar.Sidecar
-	// local's SidecarHost; nil for a quick burner's
-	host       *pageHost
+	// whose sidecar it is; zero for a quick burner
+	memberId sidecar.Id
+	settings *sidecar.SidecarSettings
+	// the person's database; nil for a quick burner
+	database *indexedDb
+	instance *sidecar.SidecarInstance
+	// local's host; nil in a test of a part that asks it nothing
+	host  *pageHost
+	local *sidecar.Sidecar
+	// what signs local out, which is local but in a test
+	signsOut   pageSignsOut
 	worker     *sidecarworker.Worker
 	supportLog *pageSupportLog
 	tlsGroup   *sidecarworker.TlsGroupGate
 	unlockOnce sync.Once
+	// its core was told that the network was deleted
+	deleted atomic.Bool
 	// a quick burner's, which answers in place of worker; nil for a page Worker
 	burner *sidecarworker.QuickBurner
 	// the parts the leg registers, started once the network opened; for a quick burner, those that name it alone
 	components []*pageComponentEntry
+
+	// held by the export whose parts are in the network's directory for them (storage_export_js.go, storage_acts_js.go)
+	exportRoomLock sync.Mutex
 
 	replicaLock sync.Mutex
 	replica     *sidecar.MemberReplica
@@ -146,15 +167,29 @@ type pageNetwork struct {
 	cardsEvs    *sidecar.EvsClient
 }
 
+// How long an operation waits for a keychain that auto-lock closed. Past it the operation says itself what is wrong.
+const pageUseTimeout = 5 * time.Second
+
 // Checks the browser's TLS group before creating or reopening the network's
 // keychain. An unread answer leaves it locked for the next operation to retry.
+// Each operation of the page counts as a use, and opens a keychain that the
+// idle time closed (§5.9's auto-lock); the Worker's own traffic asks the gate.
 func (self *pageNetwork) Ready(ctx context.Context) error {
 	if self.tlsGroup != nil {
 		if err := self.tlsGroup.Ready(ctx); err != nil {
 			return err
 		}
 	}
-	self.unlockOnce.Do(self.unlock)
+	first := false
+	self.unlockOnce.Do(func() {
+		first = true
+		self.unlock()
+	})
+	if !first {
+		ctx, cancel := context.WithTimeout(ctx, pageUseTimeout)
+		defer cancel()
+		self.local.Use(ctx)
+	}
 	return nil
 }
 
@@ -170,21 +205,27 @@ func (self *pageWorker) current() *pageNetwork {
 	return self.opened
 }
 
-// Opens config's network, or answers the one already open: the network's own IndexedDB database, its WebCrypto root
+// Opens the sidecar of config's person, or answers the one already open: their own IndexedDB database, its WebCrypto root
 // key, an instance on them and this leg's Sidecar, unlocked by the key store's wrap as an app's is at start. A network
-// the instance holds no record of opens unenrolled. Another network than the one open is refused, since a Worker
-// serves one (§18.8's instance row). The id must be a network's, in its canonical text, the spelling worker.js names
-// the network's lock by, and the database's name is built from the parsed id, never from the string given.
+// the instance holds no record of opens unenrolled. Another person or network than the one open is refused, since a
+// Worker serves one (§18.8's instance row). An id must be in its canonical text, the spelling worker.js names the lock
+// by, and the database's name is built from the parsed ids, never from the strings given.
 func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
-	networkId, err := sidecar.ParseId(config.NetworkId)
-	if err != nil || networkId == (sidecar.Id{}) || config.NetworkId != networkId.String() {
+	networkId, err := parsePageId(config.NetworkId)
+	if err != nil {
 		return nil, errors.New("open needs the network's id")
+	}
+	memberId := sidecar.Id{}
+	if !config.Burner {
+		if memberId, err = parsePageId(config.MemberId); err != nil {
+			return nil, errors.New("open needs the id of the person signed in")
+		}
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.opened != nil {
-		if self.opened.networkId != networkId {
-			return nil, errors.New("this Worker serves another network")
+		if self.opened.networkId != networkId || self.opened.memberId != memberId {
+			return nil, errors.New("this Worker serves somebody else")
 		}
 		return self.opened.status(), nil
 	}
@@ -215,7 +256,14 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		self.opened = network
 		return network.status(), nil
 	}
-	database, err := openIndexedDb(indexedDbNetworkName(self.databaseNamePrefix, networkId))
+	database, err := openMemberIndexedDb(self.databaseNamePrefix, networkId, memberId)
+	if err == nil {
+		// nothing opens what the person was taking out when their last page went away
+		var isRemoved bool
+		if isRemoved, err = finishRemoval(self.ctx, database, sidecar.SidecarInstanceForMember(networkId, memberId)); isRemoved {
+			database, err = openMemberIndexedDb(self.databaseNamePrefix, networkId, memberId)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -230,6 +278,10 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 			hostNetworkId = &networkId
 		}
 	}
+	applyPageStore(settings, sidecar.SidecarInstanceForMember(networkId, memberId), memberDevice)
+	if memberDevice {
+		applyPageCloud(settings, database)
+	}
 	supportLog := newPageSupportLog(settings, memberDevice)
 	host := &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}
 	local, tlsGroup, err := newPageSidecar(self.ctx, host, settings)
@@ -241,11 +293,14 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	network := &pageNetwork{
 		ctx:          self.ctx,
 		networkId:    networkId,
+		memberId:     memberId,
 		memberDevice: memberDevice,
 		settings:     settings,
+		database:     database,
 		instance:     instance,
-		local:        local,
 		host:         host,
+		local:        local,
+		signsOut:     local,
 		supportLog:   supportLog,
 		tlsGroup:     tlsGroup,
 	}
@@ -279,11 +334,21 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		return nil, err
 	}
 	network.worker = worker
+	network.followConnection()
 	// A refused probe leaves the shell available to report the reason or retry.
 	network.Ready(self.ctx)
 	network.components = startPageComponents(pageComponentRegistrations, network)
 	self.opened = network
 	return network.status(), nil
+}
+
+// An id in its canonical text, and not the zero one.
+func parsePageId(text string) (sidecar.Id, error) {
+	id, err := sidecar.ParseId(text)
+	if err == nil && (id == (sidecar.Id{}) || text != id.String()) {
+		err = errors.New("not an id")
+	}
+	return id, err
 }
 
 // Answers requestJson with its reply's JSON: a part's where its registration names the operation
@@ -313,9 +378,11 @@ func (self *pageWorker) conditions(conditions *sidecarworker.WorkerConditions) {
 		return
 	}
 	network.worker.SetConditions(conditions)
+	setPageMetered(network.local, conditions.Metered)
 }
 
-// Ends the opened network's Sidecar and closes its instance once the Sidecar's run loop has ended.
+// Ends the opened network's Sidecar and closes its instance once the Sidecar's run loop has ended, then its database. A
+// run loop that did not end by ctx writes nothing more, for the database closes under it.
 func (self *pageWorker) close(ctx context.Context) error {
 	network := func() *pageNetwork {
 		self.stateLock.Lock()
@@ -334,6 +401,9 @@ func (self *pageWorker) close(ctx context.Context) error {
 	network.closeReplica()
 	err := network.local.CloseAndWait(ctx)
 	network.instance.Close()
+	if network.database != nil {
+		network.database.close()
+	}
 	return err
 }
 

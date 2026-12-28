@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The person's imports from public sources. A write carries the exact
 // preview, update, removal or warning they reviewed in the app.

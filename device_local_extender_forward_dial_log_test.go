@@ -96,6 +96,42 @@ func TestExtenderForwardDialErrorLogLogsEachKindOnceAnInterval(t *testing.T) {
 	})
 }
 
+// A dial that ran out of time is logged, and one that ended because its client
+// left is not, on its own or in the count: a line shows one error of its
+// interval, so a client that left could hide why the dials of the others failed.
+func TestExtenderForwardDialErrorLogLeavesOutADialItsClientLeft(t *testing.T) {
+	timedOutCtx, timedOutCancel := context.WithDeadline(context.Background(), time.Unix(0, 0))
+	defer timedOutCancel()
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	// the errors net gives, from a dial that never starts
+	dialErr := func(ctx context.Context) error {
+		_, err := (&net.Dialer{}).DialContext(ctx, "tcp4", "127.0.0.1:9")
+		return err
+	}
+	for _, c := range []struct {
+		name   string
+		err    error
+		expect []string
+	}{
+		{"timed out", dialErr(timedOutCtx), []string{
+			"[extender]provide forward dial err = dial tcp4 127.0.0.1:9: i/o timeout\n",
+			"[extender]provide datagram forward dial err = dial tcp4 127.0.0.1:9: i/o timeout\n",
+		}},
+		{"client left", dialErr(canceledCtx), nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			log := newTestingForwardDialLogger()
+			errorLog := newExtenderForwardDialErrorLog(log, time.Now, time.Minute)
+			errorLog.report(extender.ExtenderErrorStageForwardDial, c.err)
+			errorLog.report(extender.ExtenderErrorStageDatagramForwardDial, c.err)
+			if lines := log.forwardDialLines(); !slices.Equal(lines, c.expect) {
+				t.Fatalf("logged %q, expected %q", lines, c.expect)
+			}
+		})
+	}
+}
+
 // A non-positive interval logs every failure.
 func TestExtenderForwardDialErrorLogWithoutAnIntervalLogsEveryFailure(t *testing.T) {
 	log := newTestingForwardDialLogger()

@@ -1,10 +1,10 @@
 //go:build js && wasm && sidecar_page
 
-// The main on the sidecar_page leg, ur.io's page Worker's from M13a (DESIGN §18.10, owner decision 794): the apps' leg
-// of the root, its compute families, the storage service's hosts and the full connect client among it. The Sidecar is
-// the apps' NewSidecar, its compute components constructed as it starts (compute_sidecar.go). It takes no host
-// component: the Harness's joins at first use (compute_js.go), and a member browser's stores and sockets are
-// storage_engines_js.go's.
+// The main on the sidecar_page leg, ur.io's page Worker's from M13a (DESIGN §18.10, owner decisions 794 and 816): the
+// apps' leg of the root, its compute families, the full connect client and the storage service among it
+// (leg_page_store_js.go). The Sidecar is the apps' NewSidecar, its compute components constructed as it
+// starts (compute_sidecar.go). It takes no host component: the Harness's joins at first use (compute_js.go), and its
+// network's sockets are sockets_js.go's.
 //
 // URnetwork's own hosts it reaches over HTTPS as the sidecar_http leg does (DESIGN-COMPUTE §7.5): api through the
 // browser's fetch, net/http's js transport, since connect's client strategy dials sockets a page cannot open. Everything
@@ -29,9 +29,14 @@ import (
 	"strings"
 	"syscall/js"
 
+	// The web's certificate authorities, which a page's own TLS through the egress checks a site against: a browser gives
+	// its page none. A mail sender's fetch of another domain's MTA-STS policy is one (the core's smtp_mtasts_egress.go).
+	_ "golang.org/x/crypto/x509roots/fallback"
+
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/filedoc"
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
 )
@@ -46,15 +51,23 @@ var (
 	errPageNoApiTransport = errors.New("this network's platform carries no api transport")
 )
 
+// The session text a browser keeps of its own (SessionSettings.LocalCopyByteCount): 128 MiB and not a computer's 512,
+// since a browser lets go of all that a site keeps once it is too much, the search index and the person's sign-in too.
+const pageSessionCopyByteCount = 128 * 1024 * 1024
+
 // This leg's settings: the root's defaults, which are the apps' connect legs', with the pass at §5.9's wasm cost, as an
-// app's host adjusts its own (settings_pass_wasm.go), since js/wasm runs one thread in a Worker's working set.
+// app's host adjusts its own (settings_pass_wasm.go), since js/wasm runs one thread in a Worker's working set, and less
+// of the sessions' text kept.
 func newPageSettings() *sidecar.SidecarSettings {
 	settings := sidecar.DefaultSidecarSettings()
 	settings.KeychainSettings.ApplyWasmPassCost()
+	settings.Session.LocalCopyByteCount = min(settings.Session.LocalCopyByteCount, pageSessionCopyByteCount)
 	// the picker says of a local model that the person's computers run it (DESIGN-COMPUTE §40.16)
 	infer := *settings.Infer
 	infer.BrowserTab = true
 	settings.Infer = &infer
+	// the page's launches, as every app's: once the server sells a cloud computer and the signed policy pins its image
+	settings.Enclave.Client.Provision = sidecar.EnclaveBrokerProvision
 	applyPageComputePolicyOrigin(settings, pageWorkerOrigin())
 	return settings
 }
@@ -132,6 +145,7 @@ func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sid
 		connectSettings.ClientStrategySettings = &gated
 	}
 	settings.Connect = &connectSettings
+	settings.FileDocuments = filedoc.NewTools(nil)
 	local, err := sidecar.NewSidecar(ctx, host, nil, settings)
 	if err != nil {
 		return nil, nil, err

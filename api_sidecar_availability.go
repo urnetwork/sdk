@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Reads the signed-in network's rollout before a sidecar is enrolled.
 package sdk
 
@@ -57,7 +59,57 @@ func (self *Api) sidecarAvailabilityFor(ctx context.Context, target networkRenew
 	if err != nil {
 		return nil, err
 	}
+	result, err := parseSidecarAvailability(raw)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !self.networkTargetCurrent(target) {
+		return nil, fmt.Errorf("%w: GET %s", ErrNetworkCredentialRequired, sidecarAvailabilityPath)
+	}
+	return result, nil
+}
 
+// The same question by this device's own client, where that is all that is kept of a sign-in over a restart
+// (api_client_sign_in.go). Dispatch and delivery belong to the sign-in of that generation, whose token may be renewed
+// meanwhile.
+func (self *Api) sidecarAvailabilityForClient(ctx context.Context, generation uint64) (*SidecarAvailabilityResult, error) {
+	held := func() (string, error) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		signedIn := self.signedIn()
+		if !signedIn.byClient || signedIn.generation != generation {
+			return "", fmt.Errorf("%w: GET %s", ErrNetworkCredentialRequired, sidecarAvailabilityPath)
+		}
+		return signedIn.byJwt, nil
+	}
+	clientByJwt, err := held()
+	if err != nil {
+		return nil, err
+	}
+	admit := func(context.Context) error {
+		_, err := held()
+		return err
+	}
+	requestUrl := strings.TrimRight(self.apiUrl, "/") + sidecarAvailabilityPath
+	raw, err := self.getHttpGetRawWithAdmission(admit)(ctx, requestUrl, clientByJwt)
+	if err != nil {
+		return nil, err
+	}
+	result, err := parseSidecarAvailability(raw)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := held(); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func parseSidecarAvailability(raw []byte) (*SidecarAvailabilityResult, error) {
 	// Pointers distinguish required values from absent or null fields.
 	var wire struct {
 		Version    int32     `json:"v"`
@@ -86,13 +138,6 @@ func (self *Api) sidecarAvailabilityFor(ctx context.Context, target networkRenew
 			return nil, errSidecarAvailabilityResponse
 		}
 		components.Add(*component)
-	}
-
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if !self.networkTargetCurrent(target) {
-		return nil, fmt.Errorf("%w: GET %s", ErrNetworkCredentialRequired, sidecarAvailabilityPath)
 	}
 	return &SidecarAvailabilityResult{
 		Version:    wire.Version,

@@ -1,6 +1,6 @@
 //go:build !ios_extension && !js
 
-// Network instances keep the same names as already-installed apps and cannot be selected by a mobile environment.
+// An app person's instance keeps its name and cannot be selected by a mobile environment.
 
 package sdk
 
@@ -11,22 +11,26 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-func TestSidecarInstanceForNetworkUsesExistingDirectoryName(t *testing.T) {
+func TestSidecarInstanceForMemberNamesOnePersonOfOneNetwork(t *testing.T) {
 	networkId, err := ParseId("12ABCDEF-2ABC-3ABC-4ABC-123456789ABC")
 	if err != nil {
 		t.Fatal(err)
 	}
-	const expected = "12abcdef2abc3abc4abc123456789abc"
-	for _, id := range []*Id{networkId, newId(networkId.id)} {
-		if name := SidecarInstanceForNetwork(id); name != expected {
-			t.Fatalf("got %q instead of %q", name, expected)
-		}
-		if name, err := sidecar.SidecarInstanceName(SidecarInstanceForNetwork(id)); err != nil || name != expected {
-			t.Fatalf("the core refused the SDK's network instance: %v", err)
+	memberId := NewId()
+	name := SidecarInstanceForMember(networkId, memberId)
+	if checked, err := sidecar.SidecarInstanceName(name); err != nil || checked != name {
+		t.Fatalf("the core refused the SDK's instance %q: %v", name, err)
+	}
+	if SidecarInstanceForMember(newId(networkId.id), newId(memberId.id)) != name {
+		t.Fatal("one person has two instances")
+	}
+	for _, other := range []string{SidecarInstanceForMember(networkId, NewId()), SidecarInstanceForMember(NewId(), memberId)} {
+		if other == name || other == "" {
+			t.Fatal("another person or network named this one's instance")
 		}
 	}
-	if SidecarInstanceForNetwork(NewId()) == expected || SidecarInstanceForNetwork(nil) != "" {
-		t.Fatal("different or absent networks named this network's instance")
+	if SidecarInstanceForMember(nil, memberId) != "" || SidecarInstanceForMember(networkId, nil) != "" {
+		t.Fatal("somebody without an id has an instance")
 	}
 }
 
@@ -39,7 +43,7 @@ func TestLocalMobileSidecarRequiresAnExplicitInstance(t *testing.T) {
 		if local != nil || err == nil || !strings.Contains(err.Error(), "explicit instance name") {
 			t.Fatalf("%s: an empty instance read the environment: %v", class, err)
 		}
-		settings.Instance = SidecarInstanceForNetwork(NewId())
+		settings.Instance = SidecarInstanceForMember(NewId(), NewId())
 		local = world.openWith(t, settings, &sidecarLocalOptions{})
 		if local.settings.Instance != settings.Instance {
 			t.Fatalf("%s: the SDK did not use the explicit instance", class)

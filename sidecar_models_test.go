@@ -37,6 +37,8 @@ type testModelsDaemon struct {
 	scripts   map[string][]any
 	// the models key models.set changed, confirmed
 	key *sidecar.InferModelsSettings
+	// it is from before the privacy tiers, and passes over a change of them
+	beforeTiers bool
 }
 
 func newTestModelsDaemon(scripts map[string][]any) *testModelsDaemon {
@@ -59,7 +61,7 @@ func (self *testModelsDaemon) refresh(ctx context.Context) error {
 	return nil
 }
 
-func (self *testModelsDaemon) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
+func (self *testModelsDaemon) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
 	return nil, errors.New("this daemon pairs nothing")
 }
 
@@ -81,8 +83,8 @@ func (self *testModelsDaemon) call(ctx context.Context, method string, params an
 			return &sidecarControlError{Code: -32001, Message: "models.set is a person's act, confirmed on /dev/tty or in an app"}
 		}
 		change := &sidecar.InferModelsChange{}
-		if err := json.Unmarshal(paramsJson, change); err == nil && change.TeeOnly != nil {
-			self.key.TeeOnly = *change.TeeOnly
+		if err := json.Unmarshal(paramsJson, change); err == nil && change.Tiers != nil && !self.beforeTiers {
+			self.key.Tiers = *change.Tiers
 		}
 		reply = self.key
 	} else {
@@ -219,8 +221,8 @@ func TestModelsCatalogSearchRows(t *testing.T) {
 	const sampleDisclosure = "A synthetic summary of the sample search disclosure."
 	listing := testModelsListing()
 	listing.Search = []sidecar.InferModelsSearchEntry{
-		{Name: "search/parallel/fast", Provider: "parallel", Label: sidecar.ComputeLabelNone, UsdPerSearch: "0.012", Disclosure: parallelDisclosure},
-		{Name: "search/sample/fast", Provider: "sample", Label: sidecar.ComputeLabelNone, UsdPerSearch: "9223372036.854775807", Disclosure: sampleDisclosure},
+		{Name: "search/parallel/fast", Provider: "parallel", Label: sidecar.ComputeLabelNone, Tier: sidecar.ModelTierNotPrivate, UsdPerSearch: "0.012", Disclosure: parallelDisclosure},
+		{Name: "search/sample/fast", Provider: "sample", Label: sidecar.ComputeLabelNone, Tier: sidecar.ModelTierNotPrivate, UsdPerSearch: "9223372036.854775807", Disclosure: sampleDisclosure},
 	}
 	models := testModelsRemote(t, newTestModelsDaemon(map[string][]any{sidecarControlMethodModelsList: {listing, listing}}))
 	catalogJson, err := models.Catalog()
@@ -231,8 +233,8 @@ func TestModelsCatalogSearchRows(t *testing.T) {
 	if err := json.Unmarshal([]byte(catalogJson), &wire); err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"name":"search/parallel/fast","provider":"parallel","label":"none","usd_per_search":0.012,"disclosure":"` + parallelDisclosure + `"},` +
-		`{"name":"search/sample/fast","provider":"sample","label":"none","usd_per_search":9223372036.854775807,"disclosure":"` + sampleDisclosure + `"}]`
+	want := `[{"name":"search/parallel/fast","provider":"parallel","label":"none","tier":"not_private","usd_per_search":0.012,"disclosure":"` + parallelDisclosure + `"},` +
+		`{"name":"search/sample/fast","provider":"sample","label":"none","tier":"not_private","usd_per_search":9223372036.854775807,"disclosure":"` + sampleDisclosure + `"}]`
 	if string(wire["search"]) != want {
 		t.Errorf("the remote search rows %s, want %s", wire["search"], want)
 	}
@@ -317,9 +319,13 @@ func TestModelsRecommended(t *testing.T) {
 			t.Errorf("the phone's recommendation %s, the catalog's %q", recommendedJson, wantName)
 		}
 	default:
-		// this build's manifest lists no local model yet: none, with the catalog's reason
-		if read.Name != "" || read.Model != nil || read.Reason != catalog.LocalUnavailable() || read.Reason == "" {
-			t.Errorf("the phone's recommendation %s, the catalog's none: %q", recommendedJson, catalog.LocalUnavailable())
+		// none, with the catalog's reason, or that none fits this device where it lists some
+		reason := catalog.LocalUnavailable()
+		if reason == "" {
+			reason = sidecarModelsNoneFits
+		}
+		if read.Name != "" || read.Model != nil || read.Reason != reason {
+			t.Errorf("the phone's recommendation %s, the catalog's none: %q", recommendedJson, reason)
 		}
 	}
 

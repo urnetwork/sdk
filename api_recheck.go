@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Account changes that re-check the state when their answer was lost (owner

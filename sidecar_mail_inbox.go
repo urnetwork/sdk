@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's inbox (DESIGN-UI.md's Burner screens B1, B3, B4, B12, B14 and B20; DESIGN.md §15.7, §15.9, §18.5; R-MAIL-13,
 // R-MAIL-16; UI-HANDOFF.md section 5.4's sdk-mail-read): the view controller the mail screens bind, made once per
@@ -30,7 +30,9 @@
 //	                     parts per thousand). archive is the Archive folder of B4, B14 and B20 (QD-1477): the
 //	                     messages carrying the archive label, which inbox leaves out, trash and spam keeping their
 //	                     precedence over it; each message's "archived" says it carries the label. Answers {"ok": true,
-//	                     "messages", "next_cursor", "unreadable"}
+//	                     "messages", "next_cursor", "unreadable"}, and on the first page "waiting" and "waiting_more":
+//	                     the mail that has arrived while a downgrade's grace holds the mailbox read-only (D-MAIL-21),
+//	                     with no text and no code, which Read and Flag don't know until it was let in
 //	Read(id)             one message, its id as a list names it (B12): {"ok": true, "read": {...}} with its headers,
 //	                     its text alone, never an HTML part, so no remote image loads (Q-UI-21), its attachments as
 //	                     links, its label's stated basis ("tls_statement"), its code and "reply_from", the address a
@@ -39,11 +41,11 @@
 //	                     this device reads the text it shows: {"start", "end"} in UTF-16 units, "url" as written and
 //	                     "host" in ASCII; an address that hides whose it is has none and stays text
 //	Search(json)         {"text", "spam", "trash", "older", "limit"}: the messages a search finds (B3, B4, B5), spam and
-//	                     trash left out unless asked, over the latest months, or with "older" the whole mailbox, which
-//	                     the network's indexer may answer. A device paired with the network's mail receiver searches
-//	                     there, and while that is away over what it kept. Answers {"ok": true, "messages", "complete",
-//	                     "kept"}: each message as a list's with "match", confirmed, near for a typo's or possible;
-//	                     complete, every message searched and named; kept, the receiver was away (GetMailPlace has its
+//	                     trash left out unless asked, over the latest months, or with "older" the whole mailbox. A
+//	                     device paired with the network's mail receiver searches there, and while that is away over
+//	                     what it kept. Answers {"ok": true, "hits", "limited", "left_out", "kept"}: each hit's "id" as
+//	                     a list names it with its sender, subject, snippet and state; limited, there may be more;
+//	                     left_out, what of the mail wasn't searched; kept, the receiver was away (GetMailPlace has its
 //	                     line). A blank text is MAIL_INVALID
 //	Sends(json)          {"open", "cursor", "limit"}: the person's sends and what became of each (QD-1749, QD-1750),
 //	                     newest first: the Sent folder's copies a page at a time, for the outcomes on the copy in Sent
@@ -171,14 +173,18 @@ type sidecarMailInboxPageAnswer struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 	// Records the core passed over as unreadable, never shown.
 	Unreadable int `json:"unreadable"`
+	// sidecar.MailInboxPage's: what has arrived and is not let in yet, and whether more waits than it names.
+	Waiting     []*sidecar.MailInboxMessage `json:"waiting,omitempty"`
+	WaitingMore bool                        `json:"waiting_more,omitempty"`
 }
 
-// Search's answer, its messages named even when there are none.
+// Search's answer, its hits named even when there are none.
 type sidecarMailInboxSearchAnswer struct {
-	Ok       bool                         `json:"ok"`
-	Messages []*sidecar.MailSearchMessage `json:"messages"`
-	Complete bool                         `json:"complete"`
-	Kept     bool                         `json:"kept,omitempty"`
+	Ok      bool                   `json:"ok"`
+	Hits    []*sidecar.MailFindHit `json:"hits"`
+	Limited bool                   `json:"limited"`
+	LeftOut *sidecar.SearchLeftOut `json:"left_out,omitempty"`
+	Kept    bool                   `json:"kept,omitempty"`
 }
 
 // Sends' answer, its sends named even when there are none.
@@ -262,17 +268,22 @@ func (self *SidecarMailInbox) State() (string, error) {
 		}
 		ctx, cancel := context.WithTimeout(self.mail.ctx, self.mail.settings.CallTimeout)
 		defer cancel()
-		encoded, err := json.Marshal(self.read(ctx))
-		if err != nil {
-			return "", err
-		}
-		func() {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			self.stateSha256 = sha256.Sum256(encoded)
-		}()
-		return string(encoded), nil
+		_, encoded, err := self.answered(ctx)
+		return string(encoded), err
 	})
+}
+
+// The counts now, and as JSON. They are the last ones answered, so the refresh tells what changes from them.
+func (self *SidecarMailInbox) answered(ctx context.Context) (*sidecarMailInboxState, []byte, error) {
+	state := self.read(ctx)
+	encoded, err := json.Marshal(state)
+	if err != nil {
+		return nil, nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.stateSha256 = sha256.Sum256(encoded)
+	return state, encoded, nil
 }
 
 // Reads the counts, a refusal named in Unavailable rather than failing the state.
@@ -281,7 +292,11 @@ func (self *SidecarMailInbox) read(ctx context.Context) *sidecarMailInboxState {
 	if err != nil {
 		return sidecarMailInboxStateOf(nil, err)
 	}
-	return sidecarMailInboxStateOf(backend.unread(ctx))
+	unread, err := backend.unread(ctx)
+	if err != nil {
+		err = sidecarMailPartError(ctx, err)
+	}
+	return sidecarMailInboxStateOf(unread, err)
 }
 
 // Renders the same counts and refusal details for a state read and a wake.
@@ -290,7 +305,7 @@ func sidecarMailInboxStateOf(unread *sidecar.MailInboxUnread, err error) *sideca
 		Addresses: []*sidecar.MailInboxUnreadAddress{}, Burners: []*sidecar.MailInboxUnreadBurner{},
 	}}
 	unavailable := func(err error) {
-		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: "unread", Code: sidecarMailCodeOf(err), Message: err.Error()})
+		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: "unread", Code: sidecarMailCodeOf(err), Message: err.Error(), err: err})
 	}
 	if err != nil {
 		unavailable(err)
@@ -442,7 +457,10 @@ func (self *SidecarMailInbox) List(requestJson string) (string, error) {
 			if err != nil {
 				return sidecarMailInboxRefusal(err), false
 			}
-			answer := &sidecarMailInboxPageAnswer{Ok: true, Messages: page.Messages, NextCursor: page.NextCursor, Unreadable: page.Unreadable}
+			answer := &sidecarMailInboxPageAnswer{
+				Ok: true, Messages: page.Messages, NextCursor: page.NextCursor, Unreadable: page.Unreadable,
+				Waiting: page.Waiting, WaitingMore: page.WaitingMore,
+			}
 			if answer.Messages == nil {
 				answer.Messages = []*sidecar.MailInboxMessage{}
 			}
@@ -476,15 +494,15 @@ func (self *SidecarMailInbox) Search(requestJson string) (string, error) {
 			return "", err
 		}
 		return self.answer(false, func(ctx context.Context, backend sidecarMailReadBackend) (any, bool) {
-			page, err := backend.searchMessages(ctx, request)
+			result, err := backend.find(ctx, &sidecar.MailFindArgs{
+				Text: request.Text, Spam: request.Spam, Trash: request.Trash, Older: request.Older, Limit: request.Limit,
+			})
 			if err != nil {
 				return sidecarMailInboxRefusal(err), false
 			}
-			answer := &sidecarMailInboxSearchAnswer{Ok: true, Messages: page.Messages, Complete: page.Complete, Kept: page.Kept}
-			if answer.Messages == nil {
-				answer.Messages = []*sidecar.MailSearchMessage{}
-			}
-			return answer, true
+			return &sidecarMailInboxSearchAnswer{
+				Ok: true, Hits: append([]*sidecar.MailFindHit{}, result.Hits...), Limited: result.Limited, LeftOut: result.LeftOut, Kept: result.Kept,
+			}, true
 		})
 	})
 }

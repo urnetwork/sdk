@@ -34,12 +34,24 @@ func TestSidecarConnectionsSignInOverTheSocket(t *testing.T) {
 		{Name: sidecarControlMethodStatus, Handler: func(context.Context, *sidecar.DaemonCall) (any, error) {
 			return map[string]any{"instance": "default", "state": "online", "generation": 1}, nil
 		}},
-		{Name: sidecar.DaemonMethodConnectionsLs, Handler: func(context.Context, *sidecar.DaemonCall) (any, error) {
+		{Name: sidecar.DaemonMethodConnectionsStatuses, Handler: func(context.Context, *sidecar.DaemonCall) (any, error) {
 			return []*sidecar.ConnectionView{}, nil
 		}},
 		{Name: sidecar.DaemonMethodConnectionsConnect, Confirm: true, Handler: func(ctx context.Context, call *sidecar.DaemonCall) (any, error) {
+			params := &sidecar.DaemonConnectionConnectParams{}
+			if err := json.Unmarshal(call.Params, params); err != nil {
+				return nil, err
+			}
 			if err := page(call); err != nil {
 				return nil, err
+			}
+			if params.Purpose == sidecar.ConnectPurposeReplace {
+				select {
+				case <-call.SessionDone:
+					close(left)
+				case <-ctx.Done():
+				}
+				return nil, errors.New("the caller left")
 			}
 			select {
 			case <-finish:
@@ -48,17 +60,6 @@ func TestSidecarConnectionsSignInOverTheSocket(t *testing.T) {
 			}
 			return &sidecar.DaemonConnectionConnected{Connection: &sidecar.ConnectionView{ConnectionStatus: sidecar.ConnectionStatus{Label: "personal"}},
 				FeaturesOff: []string{}}, nil
-		}},
-		{Name: sidecar.DaemonMethodConnectionsReplace, Confirm: true, Handler: func(ctx context.Context, call *sidecar.DaemonCall) (any, error) {
-			if err := page(call); err != nil {
-				return nil, err
-			}
-			select {
-			case <-call.SessionDone:
-				close(left)
-			case <-ctx.Done():
-			}
-			return nil, errors.New("the caller left")
 		}},
 	} {
 		if err := daemon.RegisterMethod(method); err != nil {

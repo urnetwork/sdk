@@ -155,11 +155,16 @@ func TestRouteLocallyRuleUnblocksOnlyItsDestinationWithTheKillSwitchOn(t *testin
 	}
 }
 
-// A route-local rule made any other way, without the offer's allow, keeps
-// today's behavior: it changes the route and un-blocks nothing.
-func TestRouteLocalRuleWithoutTheOfferDoesNotUnblock(t *testing.T) {
+// A host bypass stored as a plain local route, as every app wrote bypass rules
+// before the shared model, lets its hosts out with the kill switch on (owner,
+// 2026-12-21: "Kill switch ON: excluded apps and hosts GO OUT"): the
+// translation gives it the allow the canonical bypass carries, so a safety
+// drop of its destination routes locally. Before, the kill switch held it.
+// Other destinations stay blocked, and the stored rule is not changed.
+func TestSplitTunnelKillSwitchLetsLegacyBypassHostOut(t *testing.T) {
 	ruleIp := net.ParseIP("203.0.113.44")
-	multi := testing_routeLocallyMulti(t, ruleIp)
+	otherIp := net.ParseIP("203.0.113.45")
+	multi := testing_routeLocallyMulti(t, ruleIp, otherIp)
 
 	plain := &BlockActionOverride{
 		OverrideId:    NewId(),
@@ -167,8 +172,39 @@ func TestRouteLocalRuleWithoutTheOfferDoesNotUnblock(t *testing.T) {
 		RouteOverride: &RouteOverride{Local: true},
 	}
 	multi.SetBlockActionOverrides(connectBlockActionOverrides([]*BlockActionOverride{plain}, false))
+	if local, blocked := testing_routeLocallySend(t, multi, ruleIp); !local || blocked {
+		t.Fatalf("a plain route-local rule: local %t, blocked %t; want allowed and routed locally", local, blocked)
+	}
+	if local, blocked := testing_routeLocallySend(t, multi, otherIp); local || !blocked {
+		t.Fatalf("another destination: local %t, blocked %t; want still blocked", local, blocked)
+	}
+	if plain.BlockOverride != nil {
+		t.Fatal("the translation changed the stored rule")
+	}
+	// a hosted device still never routes it locally, nor un-blocks it
+	hosted := connectBlockActionOverrides([]*BlockActionOverride{plain}, true)
+	if hosted[0].BlockOverride != nil || hosted[0].RouteOverride.Local {
+		t.Fatalf("hosted translation = %+v, want a remote route and no allow", hosted[0])
+	}
+}
+
+// The canonical bypass the shared model makes (NewSplitHostRule) lets its
+// hosts out with the kill switch on, and an explicit block rule over the same
+// host still wins over it.
+func TestSplitTunnelKillSwitchLetsBypassHostOutAndBlockWins(t *testing.T) {
+	ruleIp := net.ParseIP("203.0.113.46")
+	multi := testing_routeLocallyMulti(t, ruleIp)
+
+	bypass := NewSplitHostRule(testing_routeLocallyHosts(ruleIp.String()), SplitModeBypass)
+	multi.SetBlockActionOverrides(connectBlockActionOverrides([]*BlockActionOverride{bypass}, false))
+	if local, blocked := testing_routeLocallySend(t, multi, ruleIp); !local || blocked {
+		t.Fatalf("a bypass rule: local %t, blocked %t; want allowed and routed locally", local, blocked)
+	}
+
+	block := NewSplitHostRule(testing_routeLocallyHosts(ruleIp.String()), SplitModeBlock)
+	multi.SetBlockActionOverrides(connectBlockActionOverrides([]*BlockActionOverride{bypass, block}, false))
 	if local, blocked := testing_routeLocallySend(t, multi, ruleIp); local || !blocked {
-		t.Fatalf("a plain route-local rule: local %t, blocked %t; want blocked", local, blocked)
+		t.Fatalf("a bypass and a block rule: local %t, blocked %t; want blocked", local, blocked)
 	}
 }
 

@@ -1,19 +1,22 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Why the server ended a sign-in, for apps that explain a logout
 // (server session/REVOKE-FINAL.md §9-§10, REVOKE-UI-FINAL.md §5).
 //
 // A confirmed rejection (an all-leaf HTTP 401, ConfirmedClientRefreshRejection)
-// signs the API out. Only the server's structured refusal of a revoked session,
-// a 401 whose JSON body is {"code":"session_revoked",...} (server
-// session.SessionError), is a trusted cause. A generic 401, any other code, a
-// body that is not exactly that JSON, and any other status carry no cause, so
-// apps fall back to generic sign-in-required wording.
+// signs the API out. Only two of the server's structured refusals are trusted
+// causes, a 401 whose JSON body is {"code":"session_revoked",...} or
+// {"code":"network_deleted",...} (server session.SessionError). A generic 401,
+// any other code, a body that is not exactly that JSON, and any other status
+// carry no cause, so apps fall back to generic sign-in-required wording.
 //
 // A session this API asked the server to revoke itself (Api.SignOut, or a
 // revoke of its own current session) answers later requests with the same
 // code. That cutoff is this sign-out, not another device's, so it carries no
-// cause either.
+// cause either. Nor does the end of a network whose deletion this API asked for
+// and saw confirmed (Api.NetworkDelete, Api.TeamDelete).
 //
 // The cause travels with the rejection: rejectByJwt and rejectNetworkCredential
 // record it with the rejected credential, under the same generation check that
@@ -21,6 +24,7 @@ package sdk
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/urnetwork/connect"
 )
@@ -30,11 +34,17 @@ import (
 // cause "".
 const AuthLogoutCauseSessionRevoked = "session_revoked"
 
-// AuthLogoutCauseSessionRevoked when every leaf of the error is a 401 whose
-// body is the server's structured session_revoked refusal, and "" otherwise.
-// The body must be one JSON object with exactly one canonical "code" string
-// field (decodeClientControlJson), so a duplicated, case-folded or trailing
-// field cannot introduce the code.
+// The AuthLogout cause of a sign-in whose network the server confirmed as
+// deleted: the person's account, or a team by one of its owners. The app says
+// so and offers to erase what the device keeps of it; the cause alone erases
+// nothing (sidecar_deleted_network.go; owner decisions 1170, 1172, 1181).
+const AuthLogoutCauseNetworkDeleted = "network_deleted"
+
+// The trusted cause that every leaf of the error agrees on, a 401 whose body is
+// the server's structured refusal with that code, and "" otherwise. The body
+// must be one JSON object with exactly one canonical "code" string field
+// (decodeClientControlJson), so a duplicated, case-folded or trailing field
+// cannot introduce the code.
 func confirmedRejectionCause(err error) string {
 	if clientControlErrorIsNil(err) {
 		return ""
@@ -47,22 +57,25 @@ func confirmedRejectionCause(err error) string {
 			Code  string `json:"code"`
 			Error string `json:"error"`
 		}
-		if decodeClientControlJson(status.Body, &refusal) != nil || refusal.Code != AuthLogoutCauseSessionRevoked {
+		if decodeClientControlJson(status.Body, &refusal) != nil {
 			return ""
 		}
-		return AuthLogoutCauseSessionRevoked
+		switch refusal.Code {
+		case AuthLogoutCauseSessionRevoked, AuthLogoutCauseNetworkDeleted:
+			return refusal.Code
+		}
+		return ""
 	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
-		causes := joined.Unwrap()
-		if len(causes) == 0 {
-			return ""
-		}
-		for _, cause := range causes {
-			if confirmedRejectionCause(cause) == "" {
+		agreed := ""
+		for i, leaf := range joined.Unwrap() {
+			cause := confirmedRejectionCause(leaf)
+			if cause == "" || 0 < i && cause != agreed {
 				return ""
 			}
+			agreed = cause
 		}
-		return AuthLogoutCauseSessionRevoked
+		return agreed
 	}
 	if wrapped, ok := err.(interface{ Unwrap() error }); ok {
 		return confirmedRejectionCause(wrapped.Unwrap())
@@ -82,8 +95,9 @@ func credentialSessionId(byJwt string) *connect.Id {
 
 // Why the server ended the sign-in that the last AuthLogout reported:
 // AuthLogoutCauseSessionRevoked when it confirmed the session was revoked,
-// which apps show as "This session was signed out from another device.", else
-// "". A new login clears this mutable state, even before an older callback
+// which apps show as "This session was signed out from another device.",
+// AuthLogoutCauseNetworkDeleted when it confirmed that the account or the team
+// is gone, else "". A new login clears this mutable state, even before an older callback
 // runs. AddAuthLogoutEventListener carries the original cause and owner.
 func (self *Api) GetAuthLogoutCause() string {
 	self.mutex.Lock()
@@ -110,45 +124,75 @@ func (self *Api) GetAccountSignInRequiredCause() string {
 }
 
 // Records that a request asks the server to revoke the session of the
-// credential it carries, before the request is sent: the server may enforce
-// it even when the answer is lost. The record names only that session, so it
-// can only withhold a cause from that session's rejections, and it is kept.
+// credential it carries, or that of this device's client (deviceSessionId),
+// before the request is sent: the server may enforce it even when the answer
+// is lost. The record names only that session, so it can only withhold a cause
+// from that session's rejections, and it is kept.
 func (self *Api) noteSelfRevocation(sentByJwt string, sessionId *Id) {
 	if sessionId == nil {
 		return
 	}
-	sentSessionId := credentialSessionId(sentByJwt)
-	if sentSessionId == nil || *sentSessionId != sessionId.toConnectId() {
-		return
+	revoked := sessionId.toConnectId()
+	names := func(byJwt string) bool {
+		named := credentialSessionId(byJwt)
+		return named != nil && *named == revoked
 	}
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
-	self.selfRevokedSessionId = sentSessionId
+	if !names(sentByJwt) && !(names(self.byJwt) && samePerson(sentByJwt, self.byJwt)) || slices.Contains(self.selfRevokedSessionIds, revoked) {
+		return
+	}
+	self.selfRevokedSessionIds = append(self.selfRevokedSessionIds, revoked)
 }
 
-// Withholds the session_revoked cause from the rejection of a session this API
-// revoked itself. Callers hold mutex.
+// Records that the server confirmed the deletion of a network this API asked
+// for. No id is used again, so the record can only withhold a cause from that
+// network's rejections, and it is kept.
+func (self *Api) noteSelfDeletion(networkId connect.Id) {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	self.selfDeletedNetworkId = &networkId
+}
+
+// Withholds the cause from the rejection of a session this API revoked itself,
+// and of a network it deleted itself. Callers hold mutex.
 func (self *Api) trustedRejectionCauseWithLock(rejectedByJwt string, cause string) string {
-	if cause != AuthLogoutCauseSessionRevoked {
-		return ""
-	}
-	if self.selfRevokedWithLock(rejectedByJwt) {
+	switch cause {
+	case AuthLogoutCauseSessionRevoked:
+		if self.selfRevokedWithLock(rejectedByJwt) {
+			return ""
+		}
+	case AuthLogoutCauseNetworkDeleted:
+		networkId, ok := credentialNetworkId(rejectedByJwt)
+		if !ok || self.selfDeletedNetworkId != nil && *self.selfDeletedNetworkId == networkId {
+			return ""
+		}
+	default:
 		return ""
 	}
 	return cause
 }
 
-// Whether rejectedByJwt carries the session this API asked the server to
+// Whether the rejection of rejectedByJwt says that the network this API's own
+// credential is of is gone. That credential is then of no use either, whichever
+// session it carries. Callers hold mutex.
+func (self *Api) networkEndedWithLock(rejectedByJwt string, cause string) bool {
+	if cause != AuthLogoutCauseNetworkDeleted {
+		return false
+	}
+	rejected, rejectedOk := credentialNetworkId(rejectedByJwt)
+	held, heldOk := credentialNetworkId(self.byJwt)
+	return rejectedOk && heldOk && rejected == held
+}
+
+// Whether rejectedByJwt carries a session this API asked the server to
 // revoke itself (noteSelfRevocation). Its rejection is that sign-out,
 // whichever answer comes first: a rejection of another request can land after
 // the server enforced the revoke and before the revoke's own answer. Callers
 // hold mutex.
 func (self *Api) selfRevokedWithLock(rejectedByJwt string) bool {
-	if self.selfRevokedSessionId == nil {
-		return false
-	}
 	sessionId := credentialSessionId(rejectedByJwt)
-	return sessionId != nil && *sessionId == *self.selfRevokedSessionId
+	return sessionId != nil && slices.Contains(self.selfRevokedSessionIds, *sessionId)
 }
 
 // The cause a confirmed rejection of the sent credential carries, for a caller

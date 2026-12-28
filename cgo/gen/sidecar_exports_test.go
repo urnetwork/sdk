@@ -84,6 +84,11 @@ var sidecarAppHostMethods = []string{
 	"Sidecar.SetConnectHost",
 	"Sidecar.SetLocalInferenceHost",
 	"Sidecar.SetSafetyClassifierHost",
+	// the app's web engines for Go apps (DESIGN-COMPUTE §58.4)
+	"Sidecar.SetGoAppEngineHost",
+	"Sidecar.SetGoAppEngineHostWithDownload",
+	"Sidecar.GoToolchainPackPath",
+	"Sidecar.SetGivenFolderHost",
 }
 
 var sidecarAppHostTypes = []string{
@@ -92,11 +97,16 @@ var sidecarAppHostTypes = []string{
 	"SidecarLocalInferenceHost",
 	"SidecarLocalInferenceListener",
 	"SidecarSafetyClassifierHost",
+	"GoAppEngineHost",
+	"GoAppEngine",
+	"GoAppEngineListener",
+	"SidecarGivenFolderHost",
 }
 
-// Storage()'s host seams (§18.7's storage hosts), a phone's: each setter skipped by name with its reason, and each
+// The storage hosts' seams (§18.7), a phone's: each setter skipped by name with its reason, and each
 // seam's interface, which no export takes.
 var sidecarStorageHostMethods = []string{
+	"Sidecar.SetStorageFolders",
 	"SidecarStorage.SetFolders",
 	"SidecarStorage.SetBackupHost",
 }
@@ -184,7 +194,7 @@ func TestSidecarConnectedAppsListenerTransfersNativeCapture(t *testing.T) {
 	var wrapper strings.Builder
 	g.hppCallable(&wrapper, add, controller)
 	for _, want := range []string{
-		"inline Sub SidecarConnectedApps::addListener(SidecarConnectedAppsListener listener) const",
+		"URNETWORK_SDK_INLINE Sub SidecarConnectedApps::addListener(SidecarConnectedAppsListener listener) const",
 		"&detail::retained_sidecar_connected_apps, listener_fn.release()",
 		"delete static_cast<SidecarConnectedAppsListener*>(user_data)",
 	} {
@@ -228,7 +238,7 @@ func TestSidecarTlsSignInListenerTransfersNativeCapture(t *testing.T) {
 	var wrapper strings.Builder
 	g.hppCallable(&wrapper, add, controller)
 	for _, want := range []string{
-		"inline Sub SidecarTlsSignIn::addListener(SidecarTlsSignInListener listener) const",
+		"URNETWORK_SDK_INLINE Sub SidecarTlsSignIn::addListener(SidecarTlsSignInListener listener) const",
 		"&detail::retained_sidecar_tls_sign_in, listener_fn.release()",
 		"delete static_cast<SidecarTlsSignInListener*>(user_data)",
 	} {
@@ -304,7 +314,7 @@ func TestSidecarHarnessWorkTransfersNativeCapture(t *testing.T) {
 		t.Errorf("Work.Subscribe does not guard the receiver and transfer the capture:\n%s", cpp)
 	}
 	for _, want := range []string{
-		"inline Sub SidecarHarnessWork::subscribe(SidecarHarnessWorkListener listener) const",
+		"URNETWORK_SDK_INLINE Sub SidecarHarnessWork::subscribe(SidecarHarnessWorkListener listener) const",
 		"&detail::owned_sidecar_harness_work",
 		"&detail::release_sidecar_harness_work",
 		"detail::throwError(err_c)",
@@ -326,7 +336,7 @@ func TestSidecarHarnessWorkCallbackHasOnlyItsPrivateAdapter(t *testing.T) {
 	g.hppTrampolines(&output, callback)
 	trampoline := output.String()
 	for _, fragment := range []string{
-		"inline void owned_sidecar_harness_work(void* user_data, const char* state_json) noexcept",
+		"URNETWORK_SDK_INLINE void owned_sidecar_harness_work(void* user_data, const char* state_json) noexcept",
 		"std::string(state_json ? state_json : \"\")",
 		"catch (...)",
 		"delete static_cast<SidecarHarnessWorkListener*>(user_data)",
@@ -524,11 +534,13 @@ func TestSidecarAppHostsAreSkippedByName(t *testing.T) {
 	}
 }
 
-// Storage()'s host seams do not cross: each setter is skipped by name with §18.7's reason, never as unmappable, and
+// The storage hosts' seams do not cross: each setter, Storage()'s and the Sidecar's own, is skipped by name with §18.7's reason, never as unmappable, and
 // each seam's interface is skipped too, so no export takes one.
 func TestSidecarStorageHostsAreSkippedByName(t *testing.T) {
 	g := testingPreferenceGenerator(t)
-	g.emitType(testingPreferenceType(t, g, "SidecarStorage"))
+	for _, name := range []string{"Sidecar", "SidecarStorage"} {
+		g.emitType(testingPreferenceType(t, g, name))
+	}
 	for _, qualified := range sidecarStorageHostMethods {
 		reason := skipMethods[qualified]
 		if !strings.Contains(reason, "sidecar §18.7") {
@@ -546,9 +558,9 @@ func TestSidecarStorageHostsAreSkippedByName(t *testing.T) {
 		if !found {
 			t.Errorf("%s is not in the generator's skips", qualified)
 		}
-		_, method, _ := strings.Cut(qualified, ".")
+		receiver, method, _ := strings.Cut(qualified, ".")
 		for _, export := range g.exports {
-			if export.sig.recvName == "SidecarStorage" && export.sig.goName == method {
+			if export.sig.recvName == receiver && export.sig.goName == method {
 				t.Errorf("%s is exported", qualified)
 			}
 		}
@@ -687,13 +699,13 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 // shared result callbacks, its generated trampoline must not echo exceptions.
 func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
 	hpp := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.hpp")
-	_, trampoline, found := strings.Cut(hpp, "inline void private_oneshot_sidecar_result(")
+	_, trampoline, found := strings.Cut(hpp, "URNETWORK_SDK_INLINE void private_oneshot_sidecar_result(")
 	trampoline, _, closed := strings.Cut(trampoline, "\n}\n")
 	if !found || !closed || !strings.Contains(trampoline, "delete f;") ||
 		!strings.Contains(trampoline, "urnet callback failed") || strings.Contains(trampoline, "e.what()") {
 		t.Fatal("the private one-shot trampoline must release the callback without echoing the exception")
 	}
-	_, method, found := strings.Cut(hpp, "inline void SidecarApprovals::createRecoveryCode(")
+	_, method, found := strings.Cut(hpp, "URNETWORK_SDK_INLINE void SidecarApprovals::createRecoveryCode(")
 	method, _, closed = strings.Cut(method, "\n}\n")
 	if !found || !closed || !strings.Contains(method, "&detail::private_oneshot_sidecar_result") ||
 		!strings.Contains(method, "nullptr") {
@@ -727,6 +739,8 @@ func TestSidecarMailApprovalBindings(t *testing.T) {
 // Only the native picker overload is a platform-specific host entry.
 func TestFileEditorViewCrossesWithEveryMethod(t *testing.T) {
 	g := testingPreferenceGenerator(t)
+	g.emitType(testingPreferenceType(t, g, "Sidecar"))
+	_ = testingPreferenceExport(t, g, "Sidecar", "OpenFileEditorViewController")
 	for _, name := range []string{"DeviceLocal", "DeviceRemote", "FileEditorViewController"} {
 		object := testingPreferenceType(t, g, name)
 		g.emitType(object)

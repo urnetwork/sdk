@@ -13,8 +13,8 @@ import (
 	"github.com/urnetwork/sidecar/protocol"
 )
 
-// A member's own device reads its network's label under the host list's user root, as the apps do, once. A page that is
-// no device of the member's reads none.
+// A page reads its network's label under the host list's user root, as the apps do, once: the member's own device, and one
+// with no member operations, whose addresses are spelled under it too (network_label_js.go).
 func TestPageNetworkLabelIsReadByTheMembersDevice(t *testing.T) {
 	list, err := sidecar.SidecarHostListV1()
 	if err != nil {
@@ -23,7 +23,7 @@ func TestPageNetworkLabelIsReadByTheMembersDevice(t *testing.T) {
 	for _, memberDevice := range []bool{true, false} {
 		installTestPageWebSocket(t)
 		worker := testPageWorker(t)
-		if _, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), Urls: testPageServiceUrls(), MemberDevice: memberDevice}); err != nil {
+		if _, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), MemberId: testMemberId.String(), Urls: testPageServiceUrls(), MemberDevice: memberDevice}); err != nil {
 			t.Fatal(err)
 		}
 		network := worker.current()
@@ -34,8 +34,8 @@ func TestPageNetworkLabelIsReadByTheMembersDevice(t *testing.T) {
 		if err == nil {
 			remove()
 		}
-		if reads := err != nil; reads != memberDevice {
-			t.Fatalf("a page with member device %v reads the label: %v (%v)", memberDevice, reads, err)
+		if err == nil {
+			t.Fatalf("a page with member device %v reads no label", memberDevice)
 		}
 	}
 }

@@ -7,12 +7,7 @@
 package sdk
 
 import (
-	"errors"
-	"fmt"
-
 	"github.com/urnetwork/connect"
-
-	"github.com/urnetwork/sidecar"
 )
 
 // A component the core attaches by name (§5.4).
@@ -54,6 +49,9 @@ type SidecarSettings struct {
 	// The process's budget for this Sidecar, §6's caps and search memory inside it (§18.4): 0 takes the host class's,
 	// and a negative value is refused.
 	MemoryBudgetByteCount int64 `json:"memory_budget_byte_count,omitempty"`
+	// The most this Sidecar keeps on disk of the text of runs, so that a thread opens without the network: the runs used
+	// longest ago go first. 0 takes the core's 512 MiB, more than that is taken as that, and a negative value is refused.
+	SessionCopyByteCount int64 `json:"session_copy_byte_count,omitempty"`
 	// §18.4's host class: ios, android or desktop. Empty is this build's platform's: ios and android on those, desktop
 	// everywhere else.
 	HostClass string `json:"host_class,omitempty"`
@@ -85,36 +83,12 @@ type SidecarResult struct {
 	// What went wrong, or, for an act that waits, what it waits for and until when, for a person. Never a token, a key or
 	// a secret (I-7).
 	Message string `json:"message,omitempty"`
+
+	// why the person's check did not pass, for the screens' controllers: a SidecarPresenceKey* value, "" for none
+	presenceId string
+	// what can't be kept, or has to be on first, beside the refusal to go on without the device of a move
+	left *sidecarStorageLeftRepos
 }
 
 // Answers once, with a result or an error (sdk/api.go's callbacks).
 type SidecarResultCallback connect.ApiCallback[*SidecarResult]
-
-// The prefix of a result's Value while an outward action waits for a decision, before the approval's id (§18.5's
-// gate). A format value: apps read it.
-const sidecarApprovalPendingPrefix = "approval_pending:"
-
-// A call's result from what the core answered: value on success; approval_pending:<id> when the core's gate
-// (Sidecar.Authorize) holds the action for a person, so no wrapper adds a second check; a refusal's code where it
-// has one. A pending action is not Ok: it has not happened.
-func sidecarResultOf(value string, err error) *SidecarResult {
-	if err == nil {
-		return &SidecarResult{Ok: true, Value: value}
-	}
-	var pending *sidecar.ApprovalPendingError
-	if errors.As(err, &pending) {
-		return &SidecarResult{
-			Value:   sidecarApprovalPendingPrefix + pending.ApprovalId.String(),
-			Message: fmt.Sprintf("approval %s is pending", pending.ApprovalId),
-		}
-	}
-	var revokeErr *sidecar.DeviceRevokeError
-	if errors.As(err, &revokeErr) {
-		return &SidecarResult{Code: revokeErr.Code, Message: revokeErr.Error()}
-	}
-	var mintRefusal *sidecarChildMintRefusal
-	if errors.As(err, &mintRefusal) {
-		return &SidecarResult{Code: mintRefusal.code, Message: mintRefusal.message}
-	}
-	return &SidecarResult{Message: err.Error()}
-}

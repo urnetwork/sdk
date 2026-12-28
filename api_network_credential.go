@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Which credential an API request carries (AUTHZ-CLIENT.md).
@@ -21,6 +23,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
@@ -50,12 +53,12 @@ const (
 	apiRouteAccessNetwork
 )
 
-// The App admin and Network only classes of server api/route_authz.go, keyed
-// the same way ("METHOD pattern"). Every other route takes any credential.
-// TestApiAdminRoutesMatchTheServer compares the two tables when the server
-// checkout is beside the sdk, so a route the server adds to either class fails
-// there until it is listed here. A route no sdk call sends yet is listed too,
-// so a later call to it carries the network credential from its first request.
+// apiAdminRouteAccess is the App admin and Network only classes of server
+// api/route_authz.go, keyed the same way ("METHOD pattern"). Every other route
+// takes any credential. TestApiAdminRoutesMatchTheServer compares the two
+// tables at the pinned server commit (testdata/server-route-pin.txt). A route
+// no sdk call sends yet is listed too, so a later call to it carries the
+// network credential from its first request.
 var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"GET /lag/drift-test":                     apiRouteAccessNetwork,
 	"POST /lag/drift-test":                    apiRouteAccessNetwork,
@@ -63,15 +66,13 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/revoke-session":            apiRouteAccessNetwork,
 	"POST /network/revoke-other-sessions":     apiRouteAccessNetwork,
 	"GET /network/session-operations/([^/]+)": apiRouteAccessNetwork,
-	"POST /early-access/request":              apiRouteAccessNetwork,
-	"POST /early-access/leave":                apiRouteAccessNetwork,
-	"GET /sidecar/availability":               apiRouteAccessNetwork,
 	// account deletion and the sign-in method routes: network only on the
 	// server since decision 1, step 1 (AUTHZ-CLIENT.md, Transition). The sdk
 	// sends the network credential on both classes, so a device's client token
 	// never reaches them from here either way.
 	"POST /auth/network-delete":               apiRouteAccessNetwork,
 	"POST /auth/code-create":                  apiRouteAccessNetwork,
+	"POST /auth/terminal-sign-in":             apiRouteAccessNetwork,
 	"POST /auth/add-auth":                     apiRouteAccessNetwork,
 	"POST /auth/remove-auth":                  apiRouteAccessNetwork,
 	"POST /auth/regenerate-seedphrase":        apiRouteAccessNetwork,
@@ -85,13 +86,6 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/unblock-location":          apiRouteAccessAppAdmin,
 	"POST /preferences/set-preferences":       apiRouteAccessAppAdmin,
 	"POST /stripe/customer-portal":            apiRouteAccessAppAdmin,
-	// The Stripe intents issue ephemeral keys for the network's customer.
-	// The Gamma orders spend the network's deposit.
-	"POST /stripe/payment-intent":             apiRouteAccessAppAdmin,
-	"POST /subscription/stripe/payment-sheet": apiRouteAccessAppAdmin,
-	"POST /pay/gamma/intent":                  apiRouteAccessAppAdmin,
-	"POST /pay/gift/gamma-intent":             apiRouteAccessAppAdmin,
-	"GET /pay/gift/gamma-orders":              apiRouteAccessAppAdmin,
 	// the epoch earnings email setting (api.go EpochEarningsEmailUpdate)
 	"POST /preferences/set-epoch-earnings-email": apiRouteAccessAppAdmin,
 	// the server's class for the USDC payout wallet routes, which the sdk no
@@ -109,6 +103,15 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /account/change-name":            apiRouteAccessAppAdmin,
 	"POST /account/claim-name":             apiRouteAccessAppAdmin,
 	"GET /account/balance-codes":           apiRouteAccessAppAdmin,
+	// purchases paid with the network's own money: an ephemeral key of the
+	// network's Stripe customer, which uses its saved payment methods, and the
+	// network's Gamma deposit. App admin on the server since 2026-12-15
+	// (server AUTHZ1.md section 12)
+	"POST /stripe/payment-intent":             apiRouteAccessAppAdmin,
+	"POST /subscription/stripe/payment-sheet": apiRouteAccessAppAdmin,
+	"POST /pay/gamma/intent":                  apiRouteAccessAppAdmin,
+	"POST /pay/gift/gamma-intent":             apiRouteAccessAppAdmin,
+	"GET /pay/gift/gamma-orders":              apiRouteAccessAppAdmin,
 
 	"POST /auth/network-refresh":            apiRouteAccessNetwork,
 	"GET /stats/providers":                  apiRouteAccessNetwork,
@@ -137,15 +140,19 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"GET /subscription/details":             apiRouteAccessNetwork,
 	"POST /subscription/cancel":             apiRouteAccessNetwork,
 	"POST /subscription/resume":             apiRouteAccessNetwork,
-	"POST /device/add":                      apiRouteAccessNetwork,
-	"POST /device/create-share-code":        apiRouteAccessNetwork,
-	"GET /device/share-code/([^/]+)/qr.png": apiRouteAccessNetwork,
-	"POST /device/share-status":             apiRouteAccessNetwork,
-	"POST /device/confirm-share":            apiRouteAccessNetwork,
-	"GET /device/associations":              apiRouteAccessNetwork,
-	"POST /device/remove-association":       apiRouteAccessNetwork,
-	"POST /device/set-association-name":     apiRouteAccessNetwork,
-	"POST /sn/wallet/network-consent":       apiRouteAccessNetwork,
+	// the change of a monthly card plan to yearly: what it costs, and the
+	// charge (plan_change_api.go)
+	"POST /subscription/stripe/plan-change/preview": apiRouteAccessNetwork,
+	"POST /subscription/stripe/plan-change":         apiRouteAccessNetwork,
+	"POST /device/add":                              apiRouteAccessNetwork,
+	"POST /device/create-share-code":                apiRouteAccessNetwork,
+	"GET /device/share-code/([^/]+)/qr.png":         apiRouteAccessNetwork,
+	"POST /device/share-status":                     apiRouteAccessNetwork,
+	"POST /device/confirm-share":                    apiRouteAccessNetwork,
+	"GET /device/associations":                      apiRouteAccessNetwork,
+	"POST /device/remove-association":               apiRouteAccessNetwork,
+	"POST /device/set-association-name":             apiRouteAccessNetwork,
+	"POST /sn/wallet/network-consent":               apiRouteAccessNetwork,
 	// a proxy's OpenVPN profiles, as its WireGuard config above (api.go
 	// CreateProxyOpenVpnProfile, RevokeProxyOpenVpnProfiles)
 	"POST /network/proxy/openvpn-profile":        apiRouteAccessNetwork,
@@ -167,14 +174,21 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /account/api-key":             apiRouteAccessNetwork,
 	"POST /account/api-key/remove":      apiRouteAccessNetwork,
 	"GET /account/api-keys":             apiRouteAccessNetwork,
-	"POST /oauth/authorize":             apiRouteAccessNetwork,
-	"POST /oauth/consent":               apiRouteAccessNetwork,
+	// agent keys: the one-switch revoke, the caps, and each key's usage
+	"POST /account/api-key/revoke": apiRouteAccessNetwork,
+	"POST /account/api-key/policy": apiRouteAccessNetwork,
+	"GET /account/usage":           apiRouteAccessNetwork,
+	"POST /oauth/authorize":        apiRouteAccessNetwork,
+	"POST /oauth/consent":          apiRouteAccessNetwork,
 	// Pay with Gamma's automatic charge switches
 	"GET /pay/gamma/settings":       apiRouteAccessNetwork,
 	"POST /pay/gamma/settings":      apiRouteAccessNetwork,
 	"GET /network/auth-keys":        apiRouteAccessNetwork,
 	"POST /network/auth-keys":       apiRouteAccessNetwork,
 	"POST /network/auth-key-revoke": apiRouteAccessNetwork,
+	// names an auth key in bytes only the network's devices read, which a
+	// device or ur.io sends with the network credential
+	"POST /network/auth-key-name": apiRouteAccessNetwork,
 	// ur.io's consent page reads and answers ur-cli's device grant with the
 	// person's sign-in, as it does the two routes above (§7.8)
 	"POST /oauth/device_consent": apiRouteAccessNetwork,
@@ -195,31 +209,46 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	// RolePermissionRefused, a 403 that leaves the person signed in. The sdk
 	// holds one network credential, the person's own, and never picks another
 	// member's
-	"POST /network/team-create":         apiRouteAccessNetwork,
-	"POST /network/team-delete":         apiRouteAccessNetwork,
-	"GET /network/members":              apiRouteAccessNetwork,
-	"POST /network/member-invite":       apiRouteAccessNetwork,
-	"POST /network/member-remove":       apiRouteAccessNetwork,
-	"POST /network/idp":                 apiRouteAccessNetwork,
-	"POST /network/idp-remove":          apiRouteAccessNetwork,
-	"POST /network/domain-add":          apiRouteAccessNetwork,
-	"POST /network/domain-verify":       apiRouteAccessNetwork,
-	"POST /network/domain-remove":       apiRouteAccessNetwork,
-	"POST /network/scim-token":          apiRouteAccessNetwork,
-	"POST /network/sso-required":        apiRouteAccessNetwork,
-	"GET /network/scim-changes":         apiRouteAccessNetwork,
-	"GET /network/oauth-clients":        apiRouteAccessNetwork,
-	"POST /network/oauth-clients":       apiRouteAccessNetwork,
-	"POST /network/oauth-client-revoke": apiRouteAccessNetwork,
-	"GET /network/admin-events":         apiRouteAccessNetwork,
-	"POST /network/audit-webhook":       apiRouteAccessNetwork,
+	"POST /network/team-create":          apiRouteAccessNetwork,
+	"POST /network/team-delete":          apiRouteAccessNetwork,
+	"GET /network/members":               apiRouteAccessNetwork,
+	"POST /network/member-invite":        apiRouteAccessNetwork,
+	"GET /network/member-invites":        apiRouteAccessNetwork,
+	"POST /network/member-invite-revoke": apiRouteAccessNetwork,
+	"POST /network/member-remove":        apiRouteAccessNetwork,
+	"POST /network/member-leave":         apiRouteAccessNetwork,
+	"POST /network/member-suspend":       apiRouteAccessNetwork,
+	"POST /network/member-restore":       apiRouteAccessNetwork,
+	"POST /network/idp":                  apiRouteAccessNetwork,
+	"POST /network/idp-secret":           apiRouteAccessNetwork,
+	"POST /network/idp-key":              apiRouteAccessNetwork,
+	"POST /network/idp-key-use":          apiRouteAccessNetwork,
+	"POST /network/idp-remove":           apiRouteAccessNetwork,
+	"POST /network/sso-required":         apiRouteAccessNetwork,
+	"POST /network/member-readmit":       apiRouteAccessNetwork,
+	"GET /network/domains":               apiRouteAccessNetwork,
+	"POST /network/domain-add":           apiRouteAccessNetwork,
+	"POST /network/domain-verify":        apiRouteAccessNetwork,
+	"POST /network/domain-remove":        apiRouteAccessNetwork,
+	"POST /network/scim-token":           apiRouteAccessNetwork,
+	"GET /network/scim-changes":          apiRouteAccessNetwork,
+	"GET /network/team-charges":          apiRouteAccessNetwork,
+	"POST /network/team-charges":         apiRouteAccessNetwork,
+	"POST /mail/disable":                 apiRouteAccessNetwork,
+	"GET /oauth/applications":            apiRouteAccessNetwork,
+	"POST /oauth/application-revoke":     apiRouteAccessNetwork,
+	"GET /network/oauth-clients":         apiRouteAccessNetwork,
+	"POST /network/oauth-clients":        apiRouteAccessNetwork,
+	"POST /network/oauth-client-revoke":  apiRouteAccessNetwork,
+	"GET /network/admin-events":          apiRouteAccessNetwork,
+	"POST /network/audit-webhook":        apiRouteAccessNetwork,
 	// AN-12's reads: a team's IdP, SCIM, domains and seats for its Owners
 	// and Admins, and the networks the person signs in to, which every role
 	// may read. The server takes no client token, API key or admin token on
 	// either
 	"GET /network/team-settings": apiRouteAccessNetwork,
-	"GET /network/team-seats":    apiRouteAccessNetwork,
 	"GET /account/networks":      apiRouteAccessNetwork,
+	"GET /account/removal-teams": apiRouteAccessNetwork,
 	// a person's own sign-in, which every role may send (§7.5): the invitee's,
 	// which joins it to a team from an invite, and the caller's, which buys it
 	// a credential of another network it signs in to. The server takes no
@@ -243,6 +272,10 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/dns/custom-host-add":    apiRouteAccessNetwork,
 	"POST /network/dns/custom-host-remove": apiRouteAccessNetwork,
 
+	// the owner's or a Team admin's act that turns the mail on again after
+	// POST /mail/disable (§15.15)
+	"POST /mail/enable-again": apiRouteAccessNetwork,
+
 	// a Team admin's direct MX (§15.4, §15.15), an outward action, while
 	// POST /mail/enable and GET /mail/status take a device's client token
 	"POST /mail/direct-mx":   apiRouteAccessNetwork,
@@ -255,14 +288,23 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /abuse/appeal": apiRouteAccessNetwork,
 	// the network's usage and a team's checkout (§20.14). A device reads its
 	// network's limits at GET /sidecar/limits with its client token
-	"GET /network/usage":               apiRouteAccessNetwork,
-	"POST /network/team-checkout":      apiRouteAccessNetwork,
-	"POST /network/team-seat-quote":    apiRouteAccessNetwork,
-	"POST /network/team-seat-approve":  apiRouteAccessNetwork,
-	"POST /network/team-seat-checkout": apiRouteAccessNetwork,
-	"POST /network/team-seat-remove":   apiRouteAccessNetwork,
+	"GET /network/usage":             apiRouteAccessNetwork,
+	"POST /network/team-checkout":    apiRouteAccessNetwork,
+	"GET /network/team-billing":      apiRouteAccessNetwork,
+	"POST /network/team-seats-quote": apiRouteAccessNetwork,
+	"POST /network/team-seats":       apiRouteAccessNetwork,
 	// Both choices for the Team launch notice require the network credential.
 	"POST /team-launch/notice": apiRouteAccessNetwork,
+	// the network's name, a claim on one and the holder's answer to a claim
+	// (DESIGN-NAMES.md): a person's acts, never a device's
+	"GET /network/name":               apiRouteAccessNetwork,
+	"POST /network/name/x-start":      apiRouteAccessNetwork,
+	"POST /network/name/x-finish":     apiRouteAccessNetwork,
+	"POST /network/name/claim":        apiRouteAccessNetwork,
+	"POST /network/name/claim-cancel": apiRouteAccessNetwork,
+	"POST /network/name/hand-over":    apiRouteAccessNetwork,
+	"POST /network/name/object":       apiRouteAccessNetwork,
+	"POST /network/name/show-handle":  apiRouteAccessNetwork,
 }
 
 type apiAdminRoutePattern struct {
@@ -272,8 +314,10 @@ type apiAdminRoutePattern struct {
 }
 
 // the admin routes with a path parameter, matched the way the server's router
-// matches a route (an anchored regexp)
-var apiAdminRoutePatterns = func() []apiAdminRoutePattern {
+// matches a route (an anchored regexp). Compiled on first use, so they are not
+// carried from init (the ios network extension's memory budget). Read-only once
+// returned.
+var apiAdminRoutePatterns = sync.OnceValue(func() []apiAdminRoutePattern {
 	patterns := []apiAdminRoutePattern{}
 	for route, access := range apiAdminRouteAccess {
 		method, pattern, _ := strings.Cut(route, " ")
@@ -287,7 +331,7 @@ var apiAdminRoutePatterns = func() []apiAdminRoutePattern {
 		})
 	}
 	return patterns
-}()
+})
 
 // apiSessionRenewingRoutes carry the network credential when the API holds
 // one, and no credential otherwise: never the device's client token. The
@@ -295,16 +339,24 @@ var apiAdminRoutePatterns = func() []apiAdminRoutePattern {
 // that sign-in's session instead (2026-11-18): an add-sign-in's verify sent
 // with the sign-in renews it, where one sent with none minted a session that
 // nothing used, counted against the account's cap. A sign-in's own verify
-// (signed out) sends none, and gets a session of its own.
+// (signed out) sends none, and gets a session of its own. The other routes here
+// take the same choice of credential for their own reason.
 var apiSessionRenewingRoutes = map[string]bool{
 	"POST /auth/verify": true,
+	// a claim by rights, a report and a case are for somebody signed in and
+	// somebody who isn't. The server reads who is asking where a person says it,
+	// and never from a device
+	"POST /names/claim":    true,
+	"POST /names/report":   true,
+	"POST /names/case":     true,
+	"POST /names/case-act": true,
 }
 
 func apiRouteAccessFor(method string, path string) apiRouteAccess {
 	if access, ok := apiAdminRouteAccess[method+" "+path]; ok {
 		return access
 	}
-	for _, route := range apiAdminRoutePatterns {
+	for _, route := range apiAdminRoutePatterns() {
 		if route.method == method && route.pattern.MatchString(path) {
 			return route.access
 		}
@@ -364,6 +416,36 @@ func credentialNetworkId(byJwt string) (connect.Id, bool) {
 	return networkId, true
 }
 
+// credentialMemberId reads the person a credential acts as in its network,
+// without verifying it: its member_id, or its user_id in a personal network,
+// whose credentials have no member_id. An owner keeps that id as the member's
+// when the network becomes a team in place. A member_id that is no id, null
+// too, names nobody, as the core reads it: it is never read as the user's.
+func credentialMemberId(byJwt string) (connect.Id, bool) {
+	claims, ok := unverifiedCredentialClaims(byJwt)
+	if !ok {
+		return connect.Id{}, false
+	}
+	value, ok := claims["member_id"]
+	if !ok {
+		value = claims["user_id"]
+	}
+	text, _ := value.(string)
+	memberId, err := connect.ParseId(text)
+	if err != nil || memberId == (connect.Id{}) {
+		return connect.Id{}, false
+	}
+	return memberId, true
+}
+
+// credentialNamesTeam is whether a credential signs in a Team's member, without
+// verifying it: only those have a member_id. False says nothing: a Team's owner
+// may still hold the credential of the time before it was a Team.
+func credentialNamesTeam(byJwt string) bool {
+	claims, ok := unverifiedCredentialClaims(byJwt)
+	return ok && claims["member_id"] != nil
+}
+
 // sameNetworkOrUnknown is false only when both credentials name a network and
 // the networks differ
 func sameNetworkOrUnknown(a string, b string) bool {
@@ -378,6 +460,7 @@ func sameNetworkOrUnknown(a string, b string) bool {
 // No LocalState backs the login until a device starts from one, so renewal
 // waits for that. Callers hold authMutationLock and mutex.
 func (self *Api) setLoginNetworkByJwtWithLock(byJwt string) {
+	self.endClientSignInWithLock()
 	if isNetworkCredential(byJwt) {
 		self.networkByJwt = byJwt
 	} else {
@@ -399,10 +482,13 @@ func (self *Api) setLoginNetworkByJwtWithLock(byJwt string) {
 // token (api_network_credential_renewal.go). A LocalState that keeps the
 // network credential for the session only (SessionOnlyNetworkCredential)
 // backs none: the credential the API holds is renewed in memory and never
-// written back, and after a relaunch there is none to adopt. Reports whether
+// written back, and after a relaunch there is none to adopt, except one from
+// before that rule whose account isn't known to have a sign-in method yet
+// (settleStoredSignIn). Reports whether
 // the kept credential or its backing changed. Callers hold authMutationLock,
 // the LocalState auth lock and mutex.
 func (self *Api) keepNetworkByJwtForDeviceWithLock(prepared *deviceAuthStartup, deviceByJwt string) bool {
+	self.keepClientSignInWithLock(prepared.localState, deviceByJwt)
 	networkByJwt := self.networkByJwt
 	networkByJwtStore := self.networkByJwtStore
 	networkByJwtSessionOnly := self.networkByJwtSessionOnly
@@ -421,10 +507,12 @@ func (self *Api) keepNetworkByJwtForDeviceWithLock(prepared *deviceAuthStartup, 
 	self.networkByJwtStore = nil
 	self.networkByJwtSessionOnly = false
 	if prepared.localState != nil && self.networkByJwt != "" && credentialNamesClient(deviceByJwt) {
-		if prepared.localState.sessionOnlyNetworkCredential() {
-			self.networkByJwtSessionOnly = true
-		} else if prepared.state.ByJwt == self.networkByJwt {
+		if prepared.state.ByJwt == self.networkByJwt && prepared.localState.keepsNetworkCredentialBesideDeviceWithLock() {
+			// also a session-only store's, until its account is known to have a sign-in method (settleStoredSignIn);
+			// a sign-in of now leaves such a store as the device's token goes in, and is renewed in memory
 			self.networkByJwtStore = prepared.localState
+		} else if prepared.localState.sessionOnlyNetworkCredential() {
+			self.networkByJwtSessionOnly = true
 		}
 	}
 	if self.networkByJwt == networkByJwt && self.networkByJwtStore == networkByJwtStore &&
@@ -448,6 +536,10 @@ func (self *Api) networkCredentialChangedWithLock() {
 func (self *Api) networkCredential() string {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
+	return self.networkCredentialWithLock()
+}
+
+func (self *Api) networkCredentialWithLock() string {
 	if isNetworkCredential(self.byJwt) {
 		return self.byJwt
 	}
@@ -549,6 +641,9 @@ func (self *Api) getHttpPostRawWithAdmission(admit func(context.Context) error, 
 			result, requestErr = httpPostRaw(ctx, requestUrl, requestBodyBytes, byJwt)
 		}
 		noteCantReachApiResult(requestErr)
+		if requestErr == nil {
+			self.noteBalanceNews(http.MethodPost, requestUrl)
+		}
 		if tracked && ConfirmedClientRefreshRejection(requestErr) {
 			if self.rejectNetworkCredential(target, confirmedRejectionCause(requestErr)) {
 				requestErr = errors.Join(requestErr, self.GetCredentialPersistenceError())
@@ -594,6 +689,9 @@ func (self *Api) getHttpGetRawWithAdmission(admit func(context.Context) error, e
 			result, requestErr = httpGetRaw(ctx, requestUrl, byJwt)
 		}
 		noteCantReachApiResult(requestErr)
+		if requestErr == nil {
+			self.noteBalanceNews(http.MethodGet, requestUrl)
+		}
 		if tracked && ConfirmedClientRefreshRejection(requestErr) {
 			if self.rejectNetworkCredential(target, confirmedRejectionCause(requestErr)) {
 				requestErr = errors.Join(requestErr, self.GetCredentialPersistenceError())
@@ -621,21 +719,4 @@ func (self *Api) getHttpPostStreamRaw() connect.HttpPostStreamRawFunction {
 		}
 		return result, requestErr
 	}
-}
-
-// The server's 403 body when a team member's role does not permit a route that
-// administers the network or the account (server router/role_permission.go;
-// §7.5, TEAM-M6-03). The credential stays good: the API keeps it and does not
-// sign out, since only a 401 does.
-const RolePermissionRefusedMessage = "Your role in this network does not permit this route."
-
-// Whether err is the server's role refusal: a 403 whose plain text body is
-// RolePermissionRefusedMessage, through any wrapping, so an app can say the
-// call needs another role rather than another sign-in.
-func RolePermissionRefused(err error) bool {
-	var status *connect.HttpStatusError
-	if !errors.As(err, &status) || status.StatusCode != http.StatusForbidden {
-		return false
-	}
-	return strings.TrimSpace(string(status.Body)) == RolePermissionRefusedMessage
 }

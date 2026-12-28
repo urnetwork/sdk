@@ -83,6 +83,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -91,7 +92,6 @@ import (
 
 	"github.com/urnetwork/sidecar"
 	sidecardevice "github.com/urnetwork/sidecar/device"
-	"github.com/urnetwork/sidecar/protocol"
 )
 
 // The daemon's listeners methods (the root's listeners_daemon.go), named here since a mobile build links none of the
@@ -718,6 +718,10 @@ func (self *SidecarListeners) watchRemote(ctx context.Context, remote sidecarBac
 		cancel()
 		if err != nil {
 			failureCount += 1
+			if sidecarStartOfRefusal(err) != sidecarStartNone {
+				// it starts still, and answers once it has
+				failureCount = 1
+			}
 			continue
 		}
 		failureCount = 0
@@ -798,6 +802,8 @@ func (self *SidecarListeners) runAppHost(ctx context.Context, local *sidecar.Sid
 	}
 	unbindHarness := bindAppHarnessRoster(ctx, local, device)
 	defer unbindHarness()
+	unbindPrivateNames := bindAppPrivateNames(ctx, local)
+	defer unbindPrivateNames()
 	component, err := local.Listeners()
 	if err != nil {
 		return
@@ -855,38 +861,49 @@ func sidecarListenersOnlineClients(ctx context.Context, api *Api, networkId side
 	if id, ok := credentialNetworkId(credential); !ok || sidecar.Id(id) != networkId {
 		return nil, ErrNetworkCredentialRequired
 	}
-	data, err := api.teamClients(ctx)
-	if err != nil || api.networkCredential() != credential {
-		return nil, sidecar.ErrListenersIslandPeers
-	}
-	var list struct {
-		Clients []struct {
-			ClientId       sidecar.Id  `json:"client_id"`
-			NetworkId      sidecar.Id  `json:"network_id"`
-			SourceClientId *sidecar.Id `json:"source_client_id"`
-			Connections    []struct {
-				ClientId       sidecar.Id `json:"client_id"`
-				DisconnectTime *time.Time `json:"disconnect_time"`
-			} `json:"connections"`
-		} `json:"clients"`
-	}
-	if json.Unmarshal(data, &list) != nil || list.Clients == nil {
-		return nil, sidecar.ErrListenersIslandPeers
-	}
 	clients := []sidecar.Id{}
-	for _, client := range list.Clients {
-		if client.ClientId == (sidecar.Id{}) || client.SourceClientId != nil ||
-			(client.NetworkId != (sidecar.Id{}) && client.NetworkId != networkId) {
-			continue
+	cursor := ""
+	readCursors := map[string]bool{}
+	for {
+		data, err := api.teamConnectedClients(ctx, cursor)
+		if err != nil || api.networkCredential() != credential {
+			return nil, sidecar.ErrListenersIslandPeers
 		}
-		for _, connection := range client.Connections {
-			if connection.ClientId == client.ClientId && connection.DisconnectTime == nil {
-				clients = append(clients, client.ClientId)
-				break
+		var list struct {
+			Clients []struct {
+				ClientId       sidecar.Id  `json:"client_id"`
+				NetworkId      sidecar.Id  `json:"network_id"`
+				SourceClientId *sidecar.Id `json:"source_client_id"`
+				Connections    []struct {
+					ClientId       sidecar.Id `json:"client_id"`
+					DisconnectTime *time.Time `json:"disconnect_time"`
+				} `json:"connections"`
+			} `json:"clients"`
+			NextCursor string `json:"next_cursor"`
+		}
+		if json.Unmarshal(data, &list) != nil || list.Clients == nil {
+			return nil, sidecar.ErrListenersIslandPeers
+		}
+		for _, client := range list.Clients {
+			if client.ClientId == (sidecar.Id{}) || client.SourceClientId != nil || slices.Contains(clients, client.ClientId) ||
+				(client.NetworkId != (sidecar.Id{}) && client.NetworkId != networkId) {
+				continue
+			}
+			for _, connection := range client.Connections {
+				if connection.ClientId == client.ClientId && connection.DisconnectTime == nil {
+					clients = append(clients, client.ClientId)
+					break
+				}
 			}
 		}
+		if list.NextCursor == "" {
+			return clients, nil
+		}
+		if cursor = list.NextCursor; readCursors[cursor] {
+			return nil, sidecar.ErrListenersIslandPeers
+		}
+		readCursors[cursor] = true
 	}
-	return clients, nil
 }
 
 // Ends the app host and refuses a later device: the Sidecar's Close.
@@ -1033,47 +1050,6 @@ func (self *sidecarListenersAppHost) close() {
 	if tunnelSub != nil {
 		tunnelSub.Close()
 	}
-}
-
-// The IP protocol numbers the device role keys its listed set by.
-const (
-	sidecarListenersIpprotoTcp uint32 = 6
-	sidecarListenersIpprotoUdp uint32 = 17
-)
-
-// A listeners protocol's IP protocol number.
-func sidecarListenersIpProtocol(proto protocol.ListenersProtocol) uint32 {
-	if proto == protocol.ListenersProtocol_LISTENERS_PROTOCOL_UDP {
-		return sidecarListenersIpprotoUdp
-	}
-	return sidecarListenersIpprotoTcp
-}
-
-// The listed set's ports as the device role takes them.
-func sidecarListenersDevicePorts(ports []sidecar.ListenersListedPort) []sidecardevice.BridgeListedPort {
-	listed := make([]sidecardevice.BridgeListedPort, 0, len(ports))
-	for _, port := range ports {
-		listed = append(listed, sidecardevice.BridgeListedPort{Protocol: sidecarListenersIpProtocol(port.Protocol), Port: port.Port})
-	}
-	return listed
-}
-
-// The viewer's badges by the hook's own code (sidecar.ListenersReachFunction): device.BridgeListenerReach over the
-// host's state as this device compiled it and the host's listed set from its file, as ur daemon installs it.
-func sidecarListenersReach(query *sidecar.ListenersReachQuery) sidecar.ListenersReach {
-	result := sidecardevice.BridgeListenerReach(query.State, sidecarListenersDevicePorts(query.Listed.Ports()), connect.Id(query.Viewer),
-		sidecarListenersIpProtocol(query.Protocol), query.Port, query.Now, nil)
-	switch result.Verdict {
-	case sidecardevice.BridgeListenerReachAllowAll:
-		return sidecar.ListenersReach{Verdict: sidecar.ListenersReachAllowAll}
-	case sidecardevice.BridgeListenerReachListenersRule:
-		return sidecar.ListenersReach{Verdict: sidecar.ListenersReachListenersRule}
-	case sidecardevice.BridgeListenerReachRule:
-		return sidecar.ListenersReach{Verdict: sidecar.ListenersReachRule, RuleId: result.GrantId}
-	case sidecardevice.BridgeListenerReachShared:
-		return sidecar.ListenersReach{Verdict: sidecar.ListenersReachShared}
-	}
-	return sidecar.ListenersReach{Verdict: sidecar.ListenersReachBlocked}
 }
 
 // What the list reads of a VPN component's status (§26.5's own state), with its posture's word: its overlay addresses,

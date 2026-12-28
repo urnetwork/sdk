@@ -1,10 +1,12 @@
+//go:build !sidecar_page
+
 // The keyless device role in DeviceLocal (§18.6, D-SDK-1, D-SDK-13): deviceBridge, the seam device.Bridge
 // (sidecar/device, D-SDK-20) satisfies, and the owner that holds one past legacy. Untagged, since the tunnel links it,
 // so it names no root type and imports only sidecar/device and protocol/bridge of the sidecar module; the seam is
 // unexported, so no connect or netip type reaches a binding.
 //
-//	off      The SDK's release gate is closed by default. No store is opened, every bridge call refuses, and a send
-//	         costs one nil check
+//	off      a device with no storage of its own, or built without the role in a test: no store is opened, every bridge
+//	         call refuses, and a send costs one nil check
 //	hosted   a HostedIncompatible device builds no bridge and refuses every bridge call (D-SDK-12), and so does a
 //	         browser's (D-BRIDGE-11, device_sidecar_exit.go)
 //	legacy   no sidecar role has enrolled for the device's network here: no device.Bridge, today's route
@@ -63,7 +65,7 @@ type deviceBridge interface {
 	EgressHook() connect.EgressHook
 	// What the tun owner routes into the tun (§17.4, D-BRIDGE-12).
 	Routes() []netip.Prefix
-	// §12.9's private names of the state in force, nil before a state.
+	// §12.9's private names of the state in force, and what waits for one; nil before a state where nothing does.
 	LocalZone() connect.LocalZone
 	// legacy -> pending, once the sidecar role has a sidecar_id.
 	SetPending(pending *bridge.Pending) error
@@ -87,6 +89,8 @@ type deviceBridgeOwned interface {
 	SetReceivePacket(receive connect.ReceivePacketFunction)
 	Close()
 	SetFork(fork bool) error
+	// The app's sidecar role refused the base at from: a state at or past it is dropped.
+	DropState(from uint64) error
 	Decision() sidecardevice.PostureDecision
 	// The posture's decision at the clock's now, where its overdue alarm is raised (device.Bridge.DecisionNow).
 	DecisionNow() sidecardevice.PostureDecision
@@ -153,24 +157,25 @@ func (self *deviceBridgeLinkHost) NewBridgeLink(ctx context.Context, target conn
 
 // Why a device runs no device role, or refuses a bridge call.
 var (
-	errDeviceBridgeOff                = errors.New("the device role is off: DeviceLocalSettings.EnableBridge is false")
+	errDeviceBridgeOff                = errors.New("the device was built without the device role")
 	errDeviceBridgeHosted             = errors.New("a hosted device runs no device role (D-SDK-12)")
 	errDeviceBridgeNoNetwork          = errors.New("the device role needs the network of the device's client, and its credential names none")
+	errDeviceBridgeStorage            = errors.New("the device role keeps its state under the network space's storage path, and this device's has none")
 	errDeviceBridgeNetwork            = errors.New("a Pending for another network than the device's client")
 	errDeviceBridgeLegacy             = errors.New("the device role is legacy: a state or a delta needs a Pending first")
 	errDeviceBridgeClosed             = errors.New("the device is closed")
 	errDeviceForwardingTunnelConflict = errors.New("the current tunnel address overlaps restored forwarding")
 )
 
-// Whether a device built on settings hosts in its device client's network (BRIDGE-M8-01). Hosting requires the
-// SDK's hosting gate and a running device role.
+// Whether a device built on settings hosts in its device client's network (BRIDGE-M8-01): every one that runs a device
+// role.
 func deviceBridgeHosting(settings *DeviceLocalSettings) bool {
 	return deviceBridgeHostingFor(settings, runtime.GOOS)
 }
 
 // deviceBridgeHosting for a device of goos.
 func deviceBridgeHostingFor(settings *DeviceLocalSettings, goos string) bool {
-	return settings.enableBridgeHosting && deviceBridgeRefusal(settings, goos) == nil
+	return !settings.bridgeWithout.hosting && deviceBridgeRefusal(settings, goos) == nil
 }
 
 // The settings of the bridge the device client's network's forwarding role restores into the primary (usePrimaryStore),
@@ -187,7 +192,7 @@ func deviceBridgeHostingSettings(settings *sidecardevice.BridgeSettings, hosting
 }
 
 // The device role's bridge settings for a device's: §17's desktop values or a phone's, LinkCountMax per platform and
-// the egress spec controlled by the SDK's egress gate (device_sidecar_egress.go); the sdk exit NAT's table until C16, so an
+// the egress spec (device_sidecar_egress.go); the sdk exit NAT's table until C16, so an
 // app device hosts, serves and maps nothing (D-SDK-3) until its device client's network's forwarding role restores a
 // host's (deviceBridgeHostingSettings). No signer and no binding fetch: each forwarding role's settings add its own
 // (device_sidecar_host.go), so a bridge no role's settings built builds no link.
@@ -201,15 +206,29 @@ type deviceBridgeZone struct {
 	bridge deviceBridge
 }
 
-var _ connect.LocalZone = (*deviceBridgeZone)(nil)
+var _ connect.WaitingLocalZone = (*deviceBridgeZone)(nil)
 
 // connect.LocalZone: the bridge's answer, or not owned while it has no state's names.
 func (self *deviceBridgeZone) Answer(host string, qtype uint16) ([]netip.Addr, uint32, bool) {
-	zone := self.bridge.LocalZone()
-	if zone == nil {
-		return nil, 0, false
+	addresses, ttl, owned, _ := self.AnswerOrWait(host, qtype)
+	return addresses, ttl, owned
+}
+
+// connect.WaitingLocalZone: Answer, and whether host waits for a state of the bridge's.
+func (self *deviceBridgeZone) AnswerOrWait(host string, qtype uint16) ([]netip.Addr, uint32, bool, bool) {
+	return deviceZoneAnswerOrWait(self.bridge.LocalZone(), host, qtype)
+}
+
+// zone's answer: nothing owned and nothing waiting for a nil one, and nothing waiting for one that can't.
+func deviceZoneAnswerOrWait(zone connect.LocalZone, host string, qtype uint16) (addresses []netip.Addr, ttl uint32, owned bool, waits bool) {
+	if waitingZone, ok := zone.(connect.WaitingLocalZone); ok {
+		return waitingZone.AnswerOrWait(host, qtype)
 	}
-	return zone.Answer(host, qtype)
+	if zone == nil {
+		return nil, 0, false, false
+	}
+	addresses, ttl, owned = zone.Answer(host, qtype)
+	return addresses, ttl, owned, false
 }
 
 // One DeviceLocal's device role (the file's comment). Its operationLock serializes what builds, feeds and closes the
@@ -227,7 +246,9 @@ type deviceLocalBridgeOwner struct {
 
 	operationLock sync.Mutex
 	// A generic pending bridge while the forwarding directory is held by another device.
-	pendingBridge           deviceBridgeOwned
+	pendingBridge deviceBridgeOwned
+	// the same wait on a device where no forwarding was ever set up, which holds no bridge for it
+	waitsPlain              bool
 	pendingTunnelExclusions []netip.Prefix
 	// past legacy, the bridge; nil in legacy, off and once closed
 	bridge               deviceBridgeOwned
@@ -251,14 +272,17 @@ type deviceLocalBridgeOwner struct {
 	linkHost *deviceBridgeLinkHost
 	// whether the device hosts in its client's network once that network's forwarding role takes the primary
 	// (deviceBridgeHosting)
-	hosting                   bool
+	hosting bool
+	// whether it hosts now, which C16 on the provider client waits for (applyDeviceBridgeHostingEncryption): true from
+	// before the host's table takes its first packet until after its last; nil on a device that never hosts
+	hostingOn                 *atomic.Bool
 	experimentalTunnelAddress bool
 }
 
 // The device role of a device built on settings for the network networkIdText names, its posture restored from the
 // network space's storage before this returns. A device waiting for forwarding storage starts pending. A device
-// that runs none, being off, hosted or of no network, gets an owner that refuses every call; one that runs one with
-// no absolute storage path is refused, since a posture it could not keep would come back legacy after a restart.
+// that runs none, being hosted or of no network, gets an owner that refuses every call, and so does one with no
+// absolute storage path: a posture it could not keep would come back legacy after a restart, so it takes none.
 func newDeviceLocalBridgeOwner(
 	ctx context.Context,
 	networkSpace *NetworkSpace,
@@ -274,6 +298,9 @@ func newDeviceLocalBridgeOwner(
 		linkHost:                  &deviceBridgeLinkHost{},
 		hosting:                   deviceBridgeHosting(settings),
 		experimentalTunnelAddress: settings.UseExperimentalTunnelAddress,
+	}
+	if self.hosting {
+		self.hostingOn = &atomic.Bool{}
 	}
 	if self.newBridge == nil {
 		linkHost := self.linkHost
@@ -296,16 +323,19 @@ func newDeviceLocalBridgeOwner(
 	self.networkId = networkId
 	store, err := newSdkPostureStore(networkSpace.storagePath, networkId)
 	if err != nil {
-		return nil, err
+		self.refusal = errDeviceBridgeStorage
+		return self, nil
 	}
 	self.store = store
-	self.forwarding, err = newDeviceLocalForwardingHost(settings, networkId, self.settings, log)
-	if err != nil {
-		return nil, err
-	}
-	if self.forwarding == nil {
+	self.forwarding, err = newDeviceLocalForwardingHost(deviceForwardDefaultStorage(settings, networkSpace.storagePath), networkId, self.settings, log)
+	switch {
+	case err != nil:
+		// what the directory holds cannot be read, so nothing bridged leaves this device; the VPN runs
+		log.Infof("[forward]the forwarding directory could not be read\n")
+		err = self.holdPendingForwarding()
+	case self.forwarding == nil:
 		err = self.restore()
-	} else {
+	default:
 		err = self.forwarding.restore(self)
 	}
 	if err != nil {
@@ -354,7 +384,7 @@ func (self *deviceLocalBridgeOwner) forwardingRestoreOwner() *deviceLocalBridgeO
 
 func (self *deviceLocalBridgeOwner) adoptForwardingRestore(restored *deviceLocalBridgeOwner, tunnelAddress netip.Addr) error {
 	self.operationLock.Lock()
-	if self.closed || self.ctx.Err() != nil || self.pendingBridge == nil {
+	if self.closed || self.ctx.Err() != nil || self.pendingBridge == nil && !self.waitsPlain {
 		self.operationLock.Unlock()
 		return errDeviceBridgeClosed
 	}
@@ -370,6 +400,7 @@ func (self *deviceLocalBridgeOwner) adoptForwardingRestore(restored *deviceLocal
 	}
 	pending := self.pendingBridge
 	self.pendingBridge = nil
+	self.waitsPlain = false
 	self.pendingTunnelExclusions = nil
 	self.store, self.settings, self.joinOrder = restored.store, restored.settings, restored.joinOrder
 	self.bridge, self.others = restored.bridge, restored.others
@@ -377,7 +408,9 @@ func (self *deviceLocalBridgeOwner) adoptForwardingRestore(restored *deviceLocal
 	self.listenBridgesWithLock()
 	self.holdWithLock()
 	self.operationLock.Unlock()
-	pending.Close()
+	if pending != nil {
+		pending.Close()
+	}
 	return nil
 }
 
@@ -542,8 +575,15 @@ func (self *deviceLocalBridgeOwner) holdWithLock() {
 		router.refresh()
 		held = router
 	}
+	hosts := self.bridge != nil && self.settings.PolicyProfile == sidecardevice.BridgePolicyProfileSdkHost
+	if hosts && self.hostingOn != nil {
+		self.hostingOn.Store(true)
+	}
 	if self.hold != nil {
 		self.hold(held)
+	}
+	if !hosts && self.hostingOn != nil {
+		self.hostingOn.Store(false)
 	}
 }
 
@@ -1274,17 +1314,23 @@ type deviceBridgeRouterZone struct {
 	router *deviceBridgeRouter
 }
 
+var _ connect.WaitingLocalZone = (*deviceBridgeRouterZone)(nil)
+
 func (self *deviceBridgeRouterZone) Answer(host string, qtype uint16) ([]netip.Addr, uint32, bool) {
+	addresses, ttl, owned, _ := self.AnswerOrWait(host, qtype)
+	return addresses, ttl, owned
+}
+
+// connect.WaitingLocalZone: a name no role owns waits where it does for any of them.
+func (self *deviceBridgeRouterZone) AnswerOrWait(host string, qtype uint16) (addresses []netip.Addr, ttl uint32, owned bool, waits bool) {
 	for _, role := range self.router.roles {
-		zone := role.bridge.LocalZone()
-		if zone == nil {
-			continue
+		addresses, ttl, owned, roleWaits := deviceZoneAnswerOrWait(role.bridge.LocalZone(), host, qtype)
+		if owned {
+			return addresses, ttl, true, false
 		}
-		if addresses, ttl, owned := zone.Answer(host, qtype); owned {
-			return addresses, ttl, true
-		}
+		waits = waits || roleWaits
 	}
-	return nil, 0, false
+	return nil, 0, false, waits
 }
 
 // The VPN component's forwarding host, nil on a device that runs none: SDK-M8-07's channel calls its keys, hand-off

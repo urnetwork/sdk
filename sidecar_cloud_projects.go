@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // CL2's project picker (QD-1857, QD-2013). The Google adapter spends the browser's redirect once, lists its
 // projects, and keeps the token until the setup ends. Only an unexpired, listed choice can close a picker.
@@ -6,6 +6,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 
@@ -30,7 +31,7 @@ type sidecarCloudProjects struct {
 func (self *SidecarCloudSetup) Projects(callback SidecarBytesCallback) {
 	go func() {
 		result, err := traceWithReturnError(func() (*SidecarBytes, error) {
-			list, err := self.projects()
+			list, err := self.projects(self.ctx())
 			if err != nil {
 				return &SidecarBytes{Code: sidecarCloudCodeOf(err), Message: err.Error()}, nil
 			}
@@ -47,8 +48,8 @@ func (self *SidecarCloudSetup) Projects(callback SidecarBytesCallback) {
 }
 
 // Reads the list through the same wizard that began the sign-in and retains it only for that choice.
-func (self *SidecarCloudSetup) projects() (*sidecarCloudProjects, error) {
-	start, redirect, err := self.openSignIn(&sidecar.CloudSignInBeginArgs{Cloud: sidecar.CloudGcp}, true)
+func (self *SidecarCloudSetup) projects(ctx context.Context) (*sidecarCloudProjects, error) {
+	start, redirect, err := self.openSignIn(ctx, &sidecar.CloudSignInBeginArgs{Cloud: sidecar.CloudGcp}, true)
 	if err != nil {
 		return nil, err
 	}
@@ -64,9 +65,12 @@ func (self *SidecarCloudSetup) projects() (*sidecarCloudProjects, error) {
 		params := &sidecarControlCloudProjectsParams{
 			Network: sidecarSupportNetwork(remote), SignInId: start.SignInId, RedirectUrl: redirect,
 		}
-		err = remote.call(self.ctx(), sidecarControlMethodCloudProjects, params, false, &list.Projects)
+		err = remote.call(ctx, sidecarControlMethodCloudProjects, params, false, &list.Projects)
 	} else {
-		list.Projects, err = wizard.SignInProjects(self.ctx(), start.SignInId, redirect)
+		if list.Projects, err = wizard.SignInProjects(ctx, start.SignInId, redirect); err != nil {
+			// nobody can go on with it
+			wizard.SignInLeave(start.SignInId)
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -90,6 +94,19 @@ func (self *SidecarCloudSetup) projects() (*sidecarCloudProjects, error) {
 	}
 	self.pickers[list.SignInId] = list
 	return list, nil
+}
+
+// Lets go of one of Projects' open sign-ins that its person left, with the token
+// it holds.
+func (self *SidecarCloudSetup) leaveProjects(signInId sidecar.Id) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		delete(self.pickers, signInId)
+	}()
+	if wizard, _, err := self.backend(); err == nil && wizard != nil {
+		go wizard.SignInLeave(signInId)
+	}
 }
 
 // Completes one of Projects' open sign-ins, answering the selected project alone.

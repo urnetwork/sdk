@@ -79,12 +79,14 @@ func TestSidecarConnectionsReadThroughTheDaemon(t *testing.T) {
 	repoId := sidecar.NewId()
 	service := &sidecar.ServiceListedService{Id: "google", Name: "Google", Features: []*sidecar.ServiceListedWords{{Name: "calendar", Words: "reads events"}}}
 	daemon := newTestModelsDaemon(map[string][]any{
-		sidecar.DaemonMethodConnectionsLs:       {[]*sidecar.ConnectionView{{RepoId: repoId, ConnectionStatus: status, Egress: sidecar.AclComputeEgressAuto}}, []*sidecar.ConnectionView{}, testSidecarConnectionRefusal(sidecar.DaemonConnectionCodeNotEnrolled)},
+		sidecar.DaemonMethodConnectionsStatuses: {[]*sidecar.ConnectionView{{RepoId: repoId, ConnectionStatus: status, Egress: sidecar.AclComputeEgressAuto}}, []*sidecar.ConnectionView{}, testSidecarConnectionRefusal(sidecar.DaemonConnectionCodeNotEnrolled)},
 		sidecar.DaemonMethodConnectionsServices: {[]*sidecar.ServiceListedService{service}},
-		sidecar.DaemonMethodConnectionsDisclosures: {[]*sidecar.ConnectionServiceWithDisclosure{{ServiceListedService: service, PolicyVersion: 7,
+		sidecar.DaemonMethodConnectionsServicesShown: {[]*sidecar.ConnectionServiceWithDisclosure{{ServiceListedService: service, PolicyVersion: 7,
 			Disclosure: sidecar.ConnectionServiceDisclosure{Id: "connect:google", Version: 2, Locale: "fr", Summary: "Google voit"}}}},
-		sidecar.DaemonMethodConnectionsReplaceLs: {[]*sidecar.ConnectionReplaceOffer{{ConnectionToReplace: sidecar.ConnectionToReplace{RepoId: repoId,
-			Label: "personal", Service: "google", Account: "bo@mail.example"}, Pages: []*sidecar.ServiceRevocationPage{{Url: "https://myapps.example"}}}}},
+		sidecar.DaemonMethodConnectionsReplaceLs: {[]*sidecar.ConnectionReplaceView{
+			{Kind: sidecar.ReplaceKindCalendar, RepoId: sidecar.NewId(), Label: "home", Host: "calendar.example"},
+			{Kind: sidecar.ReplaceKindConnection, RepoId: repoId, Label: "personal", Service: "google", Account: "bo@mail.example",
+				KeepsOld: true, Page: "https://myapps.example"}}},
 	})
 	connections := (&Sidecar{remote: daemon}).Connections()
 	want, err := json.Marshal([]sidecar.ConnectionStatus{status})
@@ -109,14 +111,14 @@ func TestSidecarConnectionsReadThroughTheDaemon(t *testing.T) {
 		disclosed[0].Disclosure.Summary != "Google voit" {
 		t.Fatalf("the disclosures %s, %v", data, err)
 	}
-	asked := &sidecar.DaemonConnectionDisclosuresParams{}
-	calls := daemon.taken(sidecar.DaemonMethodConnectionsDisclosures)
+	asked := &sidecar.DaemonConnectionServicesShownParams{}
+	calls := daemon.taken(sidecar.DaemonMethodConnectionsServicesShown)
 	if len(calls) != 1 || json.Unmarshal(calls[0].params, asked) != nil || asked.Locale != "fr-CA" || asked.Network != daemon.network() || calls[0].confirmed {
 		t.Fatalf("the disclosures were asked as %+v", calls)
 	}
 	offers := []*sidecar.ConnectionReplaceOffer{}
 	data, err = connections.ToReplace()
-	if err != nil || json.Unmarshal([]byte(data), &offers) != nil || len(offers) != 1 || offers[0].RepoId != repoId || offers[0].Pages[0].Url != "https://myapps.example" {
+	if err != nil || json.Unmarshal([]byte(data), &offers) != nil || len(offers) != 1 || offers[0].RepoId != repoId || !offers[0].KeepsOld || offers[0].Label != "personal" || offers[0].Pages[0].Url != "https://myapps.example" {
 		t.Fatalf("what to replace %s, %v", data, err)
 	}
 }
@@ -150,7 +152,7 @@ func TestSidecarConnectionsSignInThroughTheDaemon(t *testing.T) {
 		{act: func(listener SidecarConnectListener) error { return connections.UseHere("personal", listener) },
 			method: sidecar.DaemonMethodConnectionsConnect, want: &sidecar.DaemonConnectionConnectParams{Network: network, Purpose: sidecar.ConnectPurposeUseHere, Label: "personal"}},
 		{act: func(listener SidecarConnectListener) error { return connections.Replace("personal", listener) },
-			method: sidecar.DaemonMethodConnectionsReplace, want: &sidecar.DaemonConnectionLabelParams{Network: network, Label: "personal"}},
+			method: sidecar.DaemonMethodConnectionsConnect, want: &sidecar.DaemonConnectionConnectParams{Network: network, Purpose: sidecar.ConnectPurposeReplace, Label: "personal"}},
 	} {
 		listener := newTestSidecarConnectEnded()
 		if err := c.act(listener); err != nil {
@@ -243,7 +245,11 @@ func TestSidecarConnectionsRefusalKeepsTheDaemonsWords(t *testing.T) {
 func TestSidecarConnectionsActThroughTheDaemon(t *testing.T) {
 	repoId, linkRepoId := sidecar.NewId(), sidecar.NewId()
 	daemon := newTestModelsDaemon(map[string][]any{
-		sidecar.DaemonMethodConnectionsReplaceDismiss: {&sidecar.DaemonConnectionDismissed{Label: "personal"}, testSidecarConnectionRefusal(sidecar.DaemonConnectionCodeNotFound)},
+		sidecar.DaemonMethodConnectionsReplaceLs: {
+			[]*sidecar.ConnectionReplaceView{{Kind: sidecar.ReplaceKindConnection, RepoId: repoId, Label: "personal"}},
+			[]*sidecar.ConnectionReplaceView{{Kind: sidecar.ReplaceKindConnection, RepoId: repoId, Label: "personal"}},
+			[]*sidecar.ConnectionReplaceView{{Kind: sidecar.ReplaceKindCalendar, RepoId: linkRepoId, Label: "home"}}},
+		sidecar.DaemonMethodConnectionsReplaceDismiss: {struct{}{}, testSidecarConnectionRefusal(sidecar.DaemonConnectionCodeNotFound)},
 		sidecar.DaemonMethodConnectionsDisconnectPlan: {&sidecar.ConnectionDisconnectPlan{RepoId: repoId, Label: "personal", Links: []*sidecar.CalendarLinkView{{RepoId: linkRepoId}}}},
 		sidecar.DaemonMethodConnectionsDisconnect:     {testSidecarConnectionRefusal(sidecar.DaemonConnectionCodeNotRevoked), &sidecar.ConnectionDisconnected{RepoId: repoId}},
 	})
@@ -251,12 +257,15 @@ func TestSidecarConnectionsActThroughTheDaemon(t *testing.T) {
 	if err := connections.DismissReplace("personal"); err != nil {
 		t.Fatal(err)
 	}
-	if err := connections.DismissReplace("nothing"); !errors.Is(err, sidecar.ErrConnectionNotFound) {
+	if err := connections.DismissReplace("personal"); !errors.Is(err, sidecar.ErrConnectionNotFound) {
+		t.Fatalf("a connection that went meanwhile: %v", err)
+	}
+	if err := connections.DismissReplace("home"); !errors.Is(err, sidecar.ErrConnectionNotFound) {
 		t.Fatalf("no such connection to keep: %v", err)
 	}
-	kept := &sidecar.DaemonConnectionLabelParams{}
+	kept := &sidecar.DaemonConnectionReplaceDismissParams{}
 	calls := daemon.taken(sidecar.DaemonMethodConnectionsReplaceDismiss)
-	if len(calls) != 2 || !calls[0].confirmed || json.Unmarshal(calls[0].params, kept) != nil || kept.Label != "personal" || kept.Network != daemon.network() {
+	if len(calls) != 2 || !calls[0].confirmed || json.Unmarshal(calls[0].params, kept) != nil || kept.RepoId != repoId || kept.Network != daemon.network() {
 		t.Fatalf("keeping it sent %+v", calls)
 	}
 	if err := connections.Disconnect("personal"); !errors.Is(err, sidecar.ErrConnectionNotRevoked) {

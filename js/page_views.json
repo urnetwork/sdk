@@ -1,0 +1,1102 @@
+{
+  "privacy": {
+    "unversioned": ["refresh", "setSearch", "setSection"],
+    "left_out": {
+      "preview": "takes the text itself as bytes",
+      "previewText": "nothing is selected on the page of all secrets",
+      "confirmPreview": "nothing is selected on the page of all secrets"
+    }
+  },
+  "runPrivacy": {
+    "unversioned": ["refresh", "setSearch", "setSection"],
+    "left_out": {
+      "erase": "a run's card has no saved secret",
+      "preview": "takes the text itself as bytes: a page asks previewText"
+    }
+  },
+  "recordErase": {
+    "unversioned": [
+      "back", "choose", "chooseScope", "openMessage", "openSession", "openTeamEntry", "refresh", "retry", "searchAgain", "setHelpers", "setQuery", "takeSession", "takeTeam"
+    ]
+  },
+  "memory": {
+    "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
+  },
+  "harnessThread": {
+    "unversioned": [
+      "answerDialog", "closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "say", "setAtNewest", "stopTurn"
+    ],
+    "left_out": {
+      "stopAskingAway": "a request's own card says it (agentApprovals): this thread shows none",
+      "abort": "stopTurn says in the snapshot what became of it",
+      "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
+      "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
+      "respondUi": "answerDialog says in the snapshot what became of it",
+      "steer": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
+      "stopJob": "a page stops no job and takes no message back in a session that runs elsewhere",
+      "takeBack": "a page stops no job and takes no message back in a session that runs elsewhere"
+    }
+  },
+  "sessionThread": {
+    "unversioned": ["closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "setAtNewest", "stopAskingAway"],
+    "left_out": {
+      "abort": "this browser's agents are told by the harness operations",
+      "answerDialog": "this browser's agents are told by the harness operations",
+      "followUp": "this browser's agents are told by the harness operations",
+      "prompt": "this browser's agents are told by the harness operations",
+      "respondUi": "this browser's agents are told by the harness operations",
+      "say": "this browser's agents are told by the harness operations",
+      "steer": "this browser's agents are told by the harness operations",
+      "stopJob": "this browser's agents are told by the harness operations",
+      "stopTurn": "this browser's agents are told by the harness operations",
+      "takeBack": "this browser's agents are told by the harness operations"
+    }
+  },
+  "approvals": {
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "setAtNewest", "open", "closeDetail", "setEventOn", "dismissOutcome"],
+    "left_out": {
+      "openApproval": "only an app's notice names an approval to open; the page has none",
+      "decide": "the page decides through the Worker's approval_decide, with the card's confirmation and the person's passkey"
+    }
+  },
+  "autoApprovals": {
+    "unversioned": ["cancelReview", "dismissNotice", "loadNewer", "loadOlder", "markShouldHaveAsked", "refresh", "setMode"],
+    "left_out": {
+      "turnOn": "the key origin's own sheet turns Automatic on, with the person's passkey",
+      "getCheck": "a browser holds no model to check with",
+      "cancelGetCheck": "a browser holds no model to check with"
+    },
+    "lists": {
+      "history": "rows"
+    }
+  },
+  "autoApprovalsSheet": {
+    "frame_only": "a script on the page could turn Automatic on under words of its own; the key origin shows what the core verified, and asks for the passkey beside it",
+    "unversioned": [],
+    "left_out": {
+      "save": "the sheet turns Automatic on alone, and ask is the page's to set",
+      "cancelReview": "closing the sheet ends the change",
+      "dismissNotice": "the sheet says how it went until it closes",
+      "loadOlder": "the page shows what was approved",
+      "loadNewer": "the page shows what was approved"
+    },
+    "lists": {"history": "rows"}
+  },
+  "disclosures": {
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "open", "openDisclosure", "closeDetail", "dismissNotice"]
+  },
+  "connections": {
+    "unversioned": [
+      "refresh", "loadOlder", "loadNewer", "chooseService", "chooseAsked", "closeService", "setFeatureOn", "connect", "addFeature", "useHere", "reconnect", "replace",
+      "continueSignIn", "cancelSignIn", "askDisconnect", "keepConnection", "dismissNotice", "dismissReplace"
+    ],
+    "left_out": {
+      "openSignInPageAgain": "the page shows the service's address as a link, which the person opens as often as they like",
+      "setAppLinkHeld": "an Android app's way back"
+    }
+  },
+  "bridge": {
+    "unversioned": [
+      "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
+      "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
+      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave", "confirmDeleteEnclave", "cancelDeleteEnclave",
+      "confirmEnclaveProviderKeys", "cancelEnclaveProviderKeys", "confirmEnclaveInternet", "cancelEnclaveInternet"
+    ],
+    "left_out": {
+      "openDisclosure": "a browser tells the network nothing of itself",
+      "acknowledgeDisclosure": "a browser tells the network nothing of itself",
+      "setDeviceHidden": "a browser tells the network nothing of itself",
+      "confirmDevice": "a browser tells the network nothing of itself",
+      "setPortHidden": "a browser tells the network nothing of itself",
+      "setPortLabel": "a browser tells the network nothing of itself",
+      "confirmChange": "a browser tells the network nothing of itself",
+      "closeChange": "a browser tells the network nothing of itself"
+    },
+    "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
+  },
+  "fileLinks": {
+    "unversioned": ["refresh", "makeLink", "closeMade", "endLink", "closeOpened"],
+    "frame": {
+      "getMadeLink": "who has the link gets the file, so the page never has it: the frame copies it at the person's tap",
+      "openLink": "the link is pasted in the frame's own field"
+    }
+  },
+  "bridgeSignIn": {
+    "unversioned": [
+      "refresh", "setSignInOn", "setAudience", "setVisitorsPay", "addRoute", "setRouteMode", "removeRoute", "addInvites",
+      "removeInvite", "revertEdits", "openSave", "closeSave", "confirmSave"
+    ]
+  },
+  "publishName": {
+    "unversioned": [
+      "allowHost", "checkRecords", "closeForm", "forgetName", "newLink", "openAgain", "openForm", "refresh", "setChoice", "setDomain",
+      "setName", "setPort", "setRecordWay", "stopName"
+    ],
+    "frame": {
+      "getNameLink": "who has the link of a name for whoever has it opens that name, so the page never has it: the frame copies it at the person's tap"
+    }
+  },
+  "mailAllowed": {
+    "unversioned": ["allow", "end", "endMillis", "refresh", "showDomain"]
+  },
+  "mailReceiving": {
+    "unversioned": ["ask", "refresh", "stopReceiving"]
+  },
+  "runPlan": {
+    "unversioned": [
+      "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",
+      "setItemsCellCount", "loadNextItems", "loadPreviousItems", "refreshItems", "setItemsAtStart"
+    ],
+    "lists": {"items.list": "items.rows"}
+  },
+  "git": {
+    "unversioned": [
+      "cancelAsk", "dismissNotice", "refresh", "setPerson", "addHost", "confirmHost", "addRepository", "chooseKey", "setRepositoryKey", "setRepositoryCloudComputers", "removeKey", "removeHost", "removeRepository"
+    ],
+    "left_out": {
+      "allowOwnConnection": "a browser has no connection of its own, and the controller asks for none there",
+      "bringKey": "a page never has the key: it is taken in the key origin's own sheet (gitKeySheet)",
+      "canConfirm": "the key origin's own sheet asks it before a key is picked (gitKeySheet)",
+      "makeKey": "the key origin's own sheet makes it (gitKeySheet)"
+    }
+  },
+  "providerKeys": {
+    "unversioned": [
+      "refresh", "clearError", "openKey", "readTerms", "choose", "remove", "checkAgain", "tryAgain", "cancel", "setModelQuery", "moreModels", "setModel",
+      "addModel", "setModelPrice", "setModelWindow", "setLimit", "setNoLimit"
+    ],
+    "left_out": {
+      "submitKey": "a page never has the key: it is typed in the key origin's own sheet (providerKeySheet)",
+      "canConfirm": "the key origin's own sheet asks it before a key is typed (providerKeySheet)",
+      "connect": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
+      "replace": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
+      "addAddress": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
+      "submitAddress": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
+      "setAllowed": "another program of a computer is allowed on that computer"
+    }
+  },
+  "programNotices": {
+    "unversioned": ["told"]
+  },
+  "leftOpenNotice": {
+    "unversioned": ["told"]
+  },
+  "unsavedWork": {
+    "unversioned": ["refresh"]
+  },
+  "botRun": {
+    "unversioned": [
+      "retry", "setAgent", "setTask", "setFallback", "setSingleAttempt", "setDraft", "send", "queue", "dismissNotice",
+      "goOn", "stopTurn", "runCommand", "screenOpened", "chooseModel", "chooseLocalModel", "cancelModel", "openCompact",
+      "closeCompact", "compact", "firstPassTold", "stopJob", "takeBack"
+    ],
+    "left_out": {
+      "setForeground": "the Worker holds the harness in the foreground while the page is open"
+    }
+  },
+  "runQuestions": {
+    "unversioned": ["retry", "setAgent", "choose", "setOther", "send", "sendRecommended"]
+  },
+  "runRequests": {
+    "unversioned": [
+      "retry", "setAgent", "choose", "confirm", "setText", "sendText", "cancel", "setAlwaysWait", "readDisclosure"
+    ]
+  },
+  "settingsToConfirm": {
+    "unversioned": ["retry", "choose"]
+  },
+  "attachedRuns": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "search", "openRun", "closeRun", "answer", "steer", "switchTo",
+      "stopRun", "send", "cancelSend", "searchSessions"
+    ]
+  },
+  "sessions": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "setDays", "setCurrentAgent", "setDevice", "setQuery", "search",
+      "openRun", "openTaken", "chooseModel", "confirmSwitch", "dismissSwitch"
+    ],
+    "left_out": {
+      "sendToJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "leaveJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "loadOlderJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "loadNewerJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
+      "setAtNewestJoined": "the page opens such a session itself, as a whole thread (harnessThread)"
+    }
+  },
+  "agentApprovals": {
+    "unversioned": ["retry", "setAgent"],
+    "left_out": {
+      "decide": "a decision takes the Worker's confirmation, and the passkey for the page's own requests (approval_decide)"
+    }
+  },
+  "runDeadline": {
+    "unversioned": ["retry", "setAgent"]
+  },
+  "standingApprovals": {
+    "unversioned": ["refresh", "setFilter", "setQuery", "loadMore", "loadMoreEnded", "select", "askTakeBack", "cancelReview", "dismissNotice"]
+  },
+  "networkShares": {
+    "unversioned": [
+      "refresh", "select", "startShare", "startShareOf", "setTarget", "setTargetQuery", "cancelShare", "closeInvite", "cancelLook", "ask",
+      "setLifetime", "cancelReview", "dismissNotice", "inviteCode", "look"
+    ],
+    "frame": {
+      "inviteCode": "an invite's code is a secret, which ur.io's own script never holds",
+      "look": "an invite's code is a secret, which ur.io's own script never holds"
+    }
+  },
+  "harnesses": {
+    "unversioned": ["retry", "loadOlder", "loadNewer", "setAtNewest", "search"],
+    "left_out": {
+      "reviewKey": "a browser has no key for SSH",
+      "decideKey": "a browser has no key for SSH"
+    }
+  },
+  "agentsFeed": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "loadMoreAgents", "loadPreviousAgents", "setAgentsAtStart",
+      "setShowAll", "setHost", "setQuery", "openItem", "closeItem", "setDraft", "chooseMention", "messageAgent", "send",
+      "dismissSendOutcome"
+    ],
+    "lists": {
+      "agent_list": "agents"
+    }
+  },
+  "agent": {
+    "unversioned": ["retry", "openThread", "closeThread", "end"]
+  },
+  "agentInstructions": {
+    "unversioned": ["retry", "setDraft", "discardDraft"]
+  },
+  "update": {
+    "unversioned": ["refresh"],
+    "before_admission": "a page that is too old can't see that this browser was admitted"
+  },
+  "leftOpen": {
+    "unversioned": [
+      "retry", "loadOlder", "loadNewer", "setAtNewest", "setLooking", "search", "openItem", "openProblem", "openWork",
+      "back", "finishAll", "dropAll", "retryReview", "loadOlderOfReview", "loadNewerOfReview", "setAtNewestOfReview",
+      "searchReview", "setAnswer", "choose", "setOther"
+    ],
+    "lists": {
+      "review.list": "review.rows"
+    }
+  },
+  "programs": {
+    "unversioned": [
+      "refresh", "setSearch", "setFilter", "loadOlder", "loadNewer", "setAtNewest", "setFavorite", "stopProgram"
+    ]
+  },
+  "program": {
+    "unversioned": [
+      "refresh", "loadOlderRuns", "loadNewerRuns", "setAtNewestRun", "setGraphColumns", "openGraphFold", "setFavorite",
+      "stopProgram", "unschedule", "revoke", "narrow", "setNotifies", "openRun", "setInput", "setDueAtMillis", "pickPlace", "startRun",
+      "reviewTrust", "closeSheet"
+    ],
+    "left_out": {
+      "reviewRefine": "the change is signed with the member's own key, which a page has not"
+    },
+    "lists": {"runs_list": "runs"}
+  },
+  "programPlan": {
+    "unversioned": [
+      "refresh", "loadEarlier", "openStep", "closeStep", "setItemsState", "setItemsSearch", "setItemsCell",
+      "setItemsCellCount", "loadNextItems", "loadPreviousItems", "refreshItems", "setItemsAtStart"
+    ],
+    "lists": {"items.list": "items.rows"}
+  },
+  "programSchedule": {
+    "unversioned": [
+      "refresh", "setDefaultZone", "setZone", "setEvery", "setTime", "setDay", "setDate", "setHours", "setHasDue",
+      "setDueTime", "setDueMinutes", "setRunner", "setCatchUpMinutes", "setPauseMinutes", "addReach", "removeReach",
+      "setAllowsFinish", "addFinish", "removeFinish", "setRunBudget", "setMonthBudget", "review", "back"
+    ],
+    "left_out": {
+      "setCheapest": "a page has no figures of a cheaper time, and its core refuses to file one"
+    }
+  },
+  "programImport": {
+    "unversioned": ["review"]
+  },
+  "programExport": {
+    "unversioned": ["back", "refresh", "review", "reviewEditor", "setAllowHistory", "setDescription", "setForGoal", "setGoal", "setHistory"],
+    "left_out": {
+      "share": "this one writes a file",
+      "setAudience": "a file has no audience: who has it reads it"
+    }
+  },
+  "programShare": {
+    "unversioned": [
+      "back", "refresh", "review", "reviewEditor", "setAllowHistory", "setAudience", "setDescription", "setForGoal", "setGoal", "setHistory"
+    ],
+    "left_out": {
+      "export": "this one makes a link"
+    }
+  },
+  "templates": {
+    "unversioned": [
+      "refresh", "choose", "setRepository", "setTeach", "setLibrary", "setEvery", "setTime",
+      "setDay", "setHours", "setZone", "review", "closeFile", "back"
+    ]
+  },
+  "templateUpdate": {
+    "unversioned": [
+      "refresh", "choose", "setRepository", "setTeach", "setLibrary", "setEvery", "setTime",
+      "setDay", "setHours", "setZone", "review", "closeFile", "back"
+    ]
+  },
+  "templateDrafts": {
+    "unversioned": [
+      "refresh", "choose", "setRepository", "setTeach", "setLibrary", "setEvery", "setTime",
+      "setDay", "setHours", "setZone", "review", "closeFile", "back"
+    ]
+  },
+  "skills": {
+    "unversioned": ["refresh", "setSearch"]
+  },
+  "skillGet": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
+  "skillLink": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
+  "skillCopy": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
+  "skillFile": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
+  "skillImport": {
+    "unversioned": ["refresh", "ask", "closeAct", "setLimit", "review", "closeFile", "talk", "closeTalk"]
+  },
+  "templateChecks": {
+    "unversioned": ["refresh"]
+  },
+  "templateReport": {
+    "unversioned": ["refresh"],
+    "left_out": {
+      "mark": "a report has no findings",
+      "resume": "a report has no checks"
+    }
+  },
+  "storage": {
+    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap", "setRepositoryKeptOffline"],
+    "left_out": {
+      "getCapEffect": "the page says it by the sizes in the snapshot, and the core keeps the cap",
+      "setBackupOn": "a phone's backup of the store it holds",
+      "startExport": "the page asks its Worker for an export part by part (storage_export)",
+      "resumeExport": "an export of a browser's starts again"
+    }
+  },
+  "oldVersions": {
+    "unversioned": [
+      "refresh", "openPlace", "closePlace", "openFolder", "showMore", "choose", "clearChoice", "setWhen", "canDelete", "clearDone",
+      "stopDeletion", "delete"
+    ]
+  },
+  "storageConflicts": {
+    "unversioned": ["refresh", "compareConflict", "saveVersions", "settleConflict", "clearConflictDone"]
+  },
+  "storageMove": {
+    "unversioned": [
+      "answerRemovedDevice", "cancel", "choose", "choosePlace", "dismissNotice", "loadNewer", "loadOlder", "lookForDevice", "lookForHome", "lookForPro", "lookForTeam", "pause", "pauseSession",
+      "refresh", "resume", "useMobileData"
+    ]
+  },
+  "takeout": {
+    "unversioned": [
+      "begin", "cancel", "choosePlace", "choosePlaceAndBegin", "clearDone", "clearStopped", "fileSaved", "goOn", "measure", "refresh"
+    ],
+    "left_out": {
+      "cannotUnlock": "the key origin's own sheet asks for the yes",
+      "setLogins": "ur.io's page may not have a password"
+    }
+  },
+  "storageRestore": {
+    "unversioned": [
+      "cancel",
+      "check",
+      "giveUp",
+      "goOn",
+      "refresh",
+      "restore"
+    ],
+    "frame": {
+      "goOn": "the recovery words are typed in the frame's own field",
+      "restore": "the recovery words are typed in the frame's own field"
+    },
+    "before_admission": "it restores the network's storage on a browser that nobody is left to let in"
+  },
+  "otherDevices": {
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "chooseAlarm", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "setKeep", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
+    "lists": {"revocation.list": "revocation.rows"}
+  },
+  "setUp": {
+    "unversioned": ["createCode", "later", "setOffline", "setUp", "words", "wroteDown"],
+    "left_out": {
+      "notConfirmed": "the frame asks nothing once the person left its sheet"
+    },
+    "frame": {
+      "later": "it starts the network, which only a person's tap in the frame does",
+      "setUp": "it starts the network on a free plan, which only a person's tap in the frame does",
+      "words": "the recovery words are the person's alone",
+      "wroteDown": "it starts the network, which only a person's tap in the frame does"
+    },
+    "before_admission": "it starts the network that admits this browser"
+  },
+  "waiting": {
+    "unversioned": ["enterWords", "lookAgain", "setOffline"],
+    "left_out": {
+      "enterCode": "takes the recovery code as bytes; the frame's enterWords is the page's"
+    },
+    "frame": {
+      "enterWords": "the recovery words are the person's alone"
+    },
+    "before_admission": "it shows how this browser is let in"
+  },
+  "humanInput": {
+    "unversioned": ["dismissEnded"],
+    "left_out": {
+      "submit": "takes what was typed as bytes; the frame's enter is the page's"
+    },
+    "frame": {
+      "decline": "the sheet that shows the request has the button that refuses it",
+      "enter": "what the person types for an agent is theirs alone"
+    }
+  },
+  "deletedNetwork": {
+    "unversioned": ["dismiss", "erase"],
+    "after_deletion": "it erases what this browser keeps of a network that is gone",
+    "frame": {
+      "erase": "the yes to losing what may be the last copy is the person's, in the key origin's own sheet: a page's word erases nothing"
+    }
+  },
+  "calendars": {
+    "unversioned": ["back", "check", "chooseAccount", "chooseForm", "chooseFound", "closeAdd", "confirmKey", "dismissNotice", "openAdd", "refresh", "remove", "save", "setAddDefault", "setAgain", "setDefault", "setName", "setTimeZone", "showLater"],
+    "left_out": {
+      "setAddress": "the frame's enter takes it with the password, which goes to no other server",
+      "setSecret": "takes what was typed as bytes; the frame's enter is the page's",
+      "setUsername": "the frame's enter takes it with the password"
+    },
+    "frame": {
+      "enter": "a calendar's password and its secret address are the person's alone"
+    }
+  },
+  "support": {
+    "unversioned": [
+      "refresh", "loadOlder", "loadNewer", "showNewest", "setAtNewest", "setFilter", "search", "markSeen",
+      "setVisible", "showUnread", "closeNotice", "setDraft", "replyTo", "clearReply", "send", "sendAnyway", "keepEditing", "save", "restore",
+      "handOver",
+      "delete", "resend", "discard", "eraseRecord", "closeErasure", "setAgents",
+      "openAttach", "closeAttach", "attach", "addFile", "removeFile", "setFilesChecked",
+      "readBundle", "closeBundle", "setBundleChecked", "removeBundle",
+      "setPageLogs", "readDeviceLogs", "deviceLogsPart", "addDeviceLogs", "closeDeviceLogs", "removeDeviceLogs"
+    ],
+    "left_out": {
+      "setDeviceLogsHost": "an app's: the page gives the lines that it keeps with setPageLogs",
+      "setFileRoot": "a page has no folder: it gives a file with file_put, and names it with addFile"
+    }
+  },
+  "burnerHome": {
+    "unversioned": [
+      "checkNameAgain", "checkNewInboxAgain", "closeNewInbox", "createAddress", "createInbox", "dismissIndexerNotice", "editName", "editNewInbox",
+      "loadMoreBurned", "loadMoreCategories", "loadMoreLogins", "openNewInbox", "refresh", "saveNewInboxSettings", "search", "setBurnedOpen",
+      "setNewInboxSettings", "setProfileName", "setSendWhenApproved"
+    ],
+    "lists": {
+      "inbox_list": "inboxes",
+      "group_list": "groups",
+      "category_list": "categories",
+      "burned_list": "burned",
+      "login_list": "logins"
+    }
+  },
+  "mailList": {
+    "unversioned": [
+      "answerSpamReport",
+      "change",
+      "dismissNotice",
+      "goToNewest",
+      "loadNewer",
+      "loadOlder",
+      "lookFurther",
+      "narrow",
+      "neighborKey",
+      "refresh",
+      "setAtNewest",
+      "setTimeZone",
+      "showAllInboxes",
+      "showCategory",
+      "showFolder",
+      "showGroup",
+      "showInbox",
+      "undo"
+    ]
+  },
+  "mailMessage": {
+    "unversioned": [
+      "answerSpamReport",
+      "change",
+      "dismissNotice",
+      "loadMoreFiles",
+      "loadPictures",
+      "refresh",
+      "saveFile",
+      "searchFiles",
+      "showAsText",
+      "showMessage",
+      "undo",
+      "unsubscribeFrom"
+    ],
+    "left_out": {
+      "dropFile": "a page's files come through file_take, not into a folder: saveFile",
+      "readFile": "a page's files come through file_take, not into a folder: saveFile",
+      "readPicture": "its answer does not cross yet",
+      "unsubscribe": "a page that is behind shows another message: unsubscribeFrom names the one it is for"
+    },
+    "lists": {
+      "file_list": "files"
+    }
+  },
+  "mailSearch": {
+    "unversioned": [
+      "allowDownload",
+      "answerNotice",
+      "clear",
+      "loadMore",
+      "refresh",
+      "searchOlder",
+      "setScope",
+      "setText",
+      "setTime"
+    ],
+    "lists": {
+      "scope_list": "scopes",
+      "list": "matches"
+    }
+  },
+  "providerKeySheet": {
+    "opener": "OpenProviderKeySheetViewController",
+    "frame_only": "a provider's key is typed in the key origin's own sheet alone, with what it may spend and on what, which the passkey confirms",
+    "left_out": {
+      "refresh": "it reads the keys as it opens", "clearError": "a sheet that failed is left", "openKey": "the page shows it", "readTerms": "the page shows it",
+      "choose": "the page does it, and the passkey confirms what the core saves", "remove": "the page does it", "checkAgain": "the page does it",
+      "answerChoices": "the page does it, and the passkey confirms what the core saves", "keepKey": "the page does it, and the passkey confirms what the core saves",
+      "setAllowed": "another program of a computer is allowed on that computer"
+    }
+  },
+  "gitKeySheet": {
+    "opener": "OpenGitKeySheetViewController",
+    "frame_only": "an SSH key's file and its passphrase are taken in the key origin's own sheet alone, which the passkey confirms",
+    "left_out": {
+      "refresh": "it reads the keys as it opens", "cancelAsk": "the page asks", "chooseKey": "the page asks", "confirmHost": "the page asks", "dismissNotice": "a sheet is left",
+      "allowOwnConnection": "a browser has no connection of its own", "addHost": "the page does it, and the passkey confirms what the core saves",
+      "addRepository": "the page does it, and the passkey confirms what the core saves", "setRepositoryKey": "the page does it, and the passkey confirms what the core saves",
+      "removeHost": "the page does it", "removeKey": "the page does it", "removeRepository": "the page does it", "setPerson": "the page does it"
+    }
+  },
+  "loginSheet": {
+    "opener": "OpenLoginSheetViewController",
+    "frame_only": "a password, a key for codes and a login's notes are shown and changed in the key origin's own sheet alone, after the passkey",
+    "left_out": {
+      "burn": "the category's own screen has it",
+      "closeAddressRotation": "the category's own screen has it",
+      "dismissTask": "the category's own screen has it",
+      "hideUses": "the category's own screen has it",
+      "openAddressRotation": "the category's own screen has it",
+      "putBack": "the category's own screen has it",
+      "rotateAddress": "the category's own screen has it",
+      "searchLogins": "the category's own screen has it",
+      "setPaused": "the category's own screen has it",
+      "setStopNow": "the category's own screen has it",
+      "showUses": "the category's own screen has it",
+      "moveLogin": "the category's own screen has it",
+      "unlocked": "the passkey says so (askUnlock)"
+    },
+    "lists": {
+      "login_list": "logins",
+      "mail_list": "mail"
+    }
+  },
+  "mailCategory": {
+    "unversioned": [
+      "burn",
+      "closeAddressRotation",
+      "dismissTask",
+      "hideUses",
+      "loadMoreLogins",
+      "openAddressRotation",
+      "putBack",
+      "refresh",
+      "rotateAddress",
+      "searchLogins",
+      "setPaused",
+      "setStopNow",
+      "setTimeZone",
+      "showCategory",
+      "showUses"
+    ],
+    "left_out": {
+      "reveal": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "hideReveal": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "unlocked": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "revealedText": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "openLoginForm": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "closeLoginForm": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "editLoginName": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "editLoginUsername": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "editLoginPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "editLoginNotes": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "showLoginNotes": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "loginNotes": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "saveLogin": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "openPasswordRotation": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "closePasswordRotation": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "redrawPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "setPasswordRules": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "newPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "rotatePassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "moveLogin": "a login is changed in the app, which can show what it holds",
+      "reviewEnd": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "endLogin": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "closeEnd": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "canUnlock": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "askUnlock": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "drawLoginPassword": "the key origin's own sheet does it, with the passkey (loginSheet)"
+    },
+    "lists": {
+      "login_list": "logins",
+      "mail_list": "mail"
+    }
+  },
+  "newCategory": {
+    "unversioned": [
+      "create",
+      "editSite",
+      "loadMore",
+      "refresh",
+      "search"
+    ],
+    "left_out": {
+      "addPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
+      "newPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them"
+    },
+    "lists": {
+      "choice_list": "choices"
+    }
+  },
+  "mailGroup": {
+    "unversioned": [
+      "addChosen",
+      "choosePerson",
+      "closeAddPeople",
+      "delete",
+      "dismissTask",
+      "loadMorePeople",
+      "loadMorePersons",
+      "openAddPeople",
+      "refresh",
+      "removePerson",
+      "searchPeople",
+      "searchPersons",
+      "showGroup"
+    ],
+    "lists": {
+      "person_list": "persons",
+      "mail_list": "mail"
+    }
+  },
+  "newGroup": {
+    "unversioned": [
+      "choosePerson",
+      "create",
+      "editAddress",
+      "editName",
+      "loadMorePeople",
+      "refresh",
+      "searchPeople",
+      "setPrivate"
+    ]
+  },
+  "mailCompose": {
+    "unversioned": [
+      "attachExpected", "cancelSend", "checkAgain", "continue", "copyFilesAgain", "discard", "edit", "enterRecipients", "expectCopy", "forward",
+      "refresh", "removeFile", "removeRecipient", "reply", "retryOutcomes", "send", "sendAgain", "sendToAllowed", "setFrom", "setQuoteLine",
+      "setRecipientText", "setSendWhenApproved", "setSubject", "setText", "write", "writeFromLink"
+    ],
+    "left_out": {
+      "attachCopy": "a page has no path to a file: it gives one with file_put, and names it with attachExpected",
+      "attachFile": "a page has no path to a file: it gives one with file_put, and names it with attachExpected"
+    }
+  },
+  "mailOutbox": {
+    "unversioned": [
+      "cancel",
+      "remove"
+    ]
+  },
+  "mailInboxEdit": {
+    "unversioned": [
+      "delete",
+      "dismissTask",
+      "editName",
+      "refresh",
+      "save",
+      "setInAllInboxes",
+      "showInbox"
+    ]
+  },
+  "mailRecords": {
+    "unversioned": [
+      "addDelivery",
+      "allowHost",
+      "applyFix",
+      "checkNow",
+      "closeCopy",
+      "closeFix",
+      "closeStep",
+      "copyStep",
+      "dismissTask",
+      "loadMoreDomains",
+      "loadMoreRecords",
+      "manageDomain",
+      "openFix",
+      "openStep",
+      "openedProvider",
+      "protectDomain",
+      "receiveHere",
+      "refresh",
+      "replaceKey",
+      "searchDomains",
+      "searchRecords",
+      "setUpDomain",
+      "showDomain",
+      "skipKey",
+      "startAgain",
+      "stopManaging",
+      "turnOffHere",
+      "turnOnHere",
+      "turnOnMail"
+    ],
+    "left_out": {
+      "turnOffMail": "the page does it with the person's own sign-in: the account's networkMail"
+    },
+    "lists": {"domain_list": "domains", "page.record_list": "page.records"}
+  },
+  "mailTools": {
+    "unversioned": ["countCleanup", "countRules", "loadMore", "readForwarding", "refresh", "search", "show"],
+    "lists": {
+      "list": "inboxes"
+    }
+  },
+  "nameAddresses": {
+    "unversioned": ["loadMore", "refresh", "setQuery"]
+  },
+  "removedDeletions": {
+    "unversioned": ["refresh", "dismissNotice"],
+    "left_out": {
+      "delete": "what goes for good goes in the app, once the person unlocked their device for it",
+      "unlocked": "what goes for good goes in the app, once the person unlocked their device for it",
+      "keep": "the person answers in the app, where they can also delete it"
+    }
+  },
+  "mailCleanup": {
+    "unversioned": [
+      "back",
+      "blockSender",
+      "choose",
+      "editCard",
+      "finish",
+      "more",
+      "refresh",
+      "showChange",
+      "showCleanup",
+      "showSender"
+    ]
+  },
+  "mailBlocked": {
+    "unversioned": ["keep", "loadMore", "refresh", "search", "setFilter", "show", "unblock"]
+  },
+  "mailRules": {
+    "unversioned": ["cancelPreview", "clearError", "leave", "loadMore", "preview", "refresh", "turnOff"],
+    "lists": {"preview.list": "preview.rows"}
+  },
+  "mailSpam": {
+    "unversioned": ["choose", "clearError", "refresh", "setProviderReports", "setReports"]
+  },
+  "mailIndexer": {
+    "unversioned": [
+      "allowSearch",
+      "closeReview",
+      "confirm",
+      "refresh",
+      "reviewDelete",
+      "reviewKeeper",
+      "reviewMailbox",
+      "reviewStop",
+      "setReserve"
+    ],
+    "left_out": {
+      "setUpStore": "the computer is asked over the devices' own pairing, which a browser has none of"
+    }
+  },
+  "agentSettings": {
+    "unversioned": [
+      "refresh", "clearError", "setHedge", "setWhenBusy", "setDefaultMinutes", "setProposalCapMinutes", "setNotifyFirstPass", "setDigest",
+      "undo", "askRevoke", "askRemoveFolder", "cancelReview", "setFolderQuery", "loadMoreFolders", "loadMoreApprovals"
+    ],
+    "left_out": {"addFolder": "a page is given no folder of this device by its path"}
+  },
+  "mentor": { "unversioned": ["refresh", "back"] },
+  "agentMentor": { "unversioned": ["refresh", "back"] },
+  "reviewer": { "unversioned": ["refresh", "choose", "back"] },
+  "agentReviewer": { "unversioned": ["refresh", "choose", "back"] },
+  "programReviewer": { "unversioned": ["refresh", "choose", "back"] },
+  "templateReviewer": { "unversioned": ["refresh", "choose", "back"] },
+  "modelPicker": {
+    "unversioned": [
+      "refresh", "setTask", "setShowAll", "setQuery", "loadOlder", "toggleDetail", "openCombination", "closeCombination", "clearError", "cancelPick",
+      "setAlternate"
+    ],
+    "left_out": {
+      "setAnySeller": "no app draws other sellers' prices yet",
+      "download": "a browser keeps no model files",
+      "remove": "a browser keeps no model files"
+    }
+  },
+  "modelProviders": {
+    "unversioned": ["refresh", "openProvider", "closeProvider", "loadOlder", "loadNewer", "setAtNewest", "ask", "cancelAnswer", "clearError"],
+    "left_out": {
+      "openNotice": "the page tells of nothing outside of itself, so nothing there opens a notice"
+    },
+    "lists": {"window": "overruns"}
+  },
+  "computeBar": {
+    "unversioned": ["refresh", "setOn"]
+  },
+  "computeSpend": {
+    "unversioned": ["refresh", "setWindow"]
+  },
+  "cloudSetup": {
+    "unversioned": [
+      "refresh", "chooseCloud", "signIn", "openSignInPageAgain", "cancelSignIn", "searchProjects", "chooseProject", "chooseKind", "setStoreOn",
+      "next", "back", "chooseRegion", "chooseSize", "setDiskGib", "compareRegions", "refreshPrice", "cancelCreate", "tryAgain", "deleteMade",
+      "dismissNotice"
+    ],
+    "left_out": {
+      "setConsoleLink": "the page Worker has the console's way back itself",
+      "openConsoleAgain": "the page Worker has the console's way back itself"
+    }
+  },
+  "cloudMachines": {
+    "unversioned": [
+      "cancelSignIn", "cancelStart", "closeMachine", "delete", "deleteRemoved", "dismissNotice", "finishDelete", "forget", "open",
+      "openSignInPageAgain", "refresh", "setSize", "signInHere", "startMachine", "stopMachine"
+    ],
+    "left_out": {
+      "setConsoleLink": "the page Worker has the console's way back itself"
+    }
+  },
+  "cloudUnfinished": {
+    "unversioned": ["refresh"]
+  },
+  "cloudSignIn": {
+    "unversioned": ["leave"]
+  },
+  "enclaveLaunch": {
+    "unversioned": [
+      "cancelStart", "chooseEnclave", "chooseSeller", "dismiss", "moreSellers", "open", "proceed", "refresh", "searchSellers", "setEnclaveName",
+      "setEnclaveShape", "setReserve"
+    ]
+  },
+  "personalPlans": {
+    "unversioned": [
+      "cancel", "clearError", "connect", "connectAnother", "disconnect", "openPageAgain", "refresh", "setBackground", "setLimitWait", "tryAgain"
+    ],
+    "left_out": {
+      "setAllowed": "a browser has no gateway that other apps on a computer could use a plan by"
+    }
+  },
+  "tuning": {
+    "unversioned": ["refresh", "loadOlder", "setQuery", "setDevice"]
+  },
+  "modelTuning": {
+    "opener": "OpenModelTuningViewControllerOn",
+    "unversioned": ["refresh", "clearFailed", "goBack", "openStart", "closeStart", "begin", "stopTuning", "goOn", "use", "forget", "openSend", "closeSend", "setWithName", "setSendText"]
+  },
+  "modelTiers": {
+    "unversioned": [
+      "refresh", "setTier", "openCompany", "closeCompany", "clearError"
+    ]
+  },
+  "modelSettings": {
+    "unversioned": [
+      "refresh", "clearError", "setDefault", "setCacheLonger", "setSearchEngine", "setResidencyRule", "setResidencyPlace",
+      "cancelResidency", "saveResidency", "editAllowed", "cancelAllowed", "setAllowed", "setAllowedQuery",
+      "loadMoreAllowed", "saveAllowed", "allowEvery", "openReset", "cancelReset", "openExits", "closeExits", "chooseExit"
+    ],
+    "lists": {
+      "allow.list": "allow.rows"
+    }
+  },
+  "teamRoles": {
+    "unversioned": [
+      "closeChange", "closeRole", "confirmChange", "discardDraft", "dropDeparted", "loadOlder", "loadOlderHolders", "namePerson", "openRole",
+      "refresh", "removeCheck", "review", "setChangeUnderstood", "setHolderQuery", "setQuery"
+    ],
+    "lists": {"holders": "holder_rows"}
+  },
+  "teamGroup": {
+    "unversioned": [
+      "addPerson", "closeChange", "confirmChange", "discardDraft", "dropDeparted", "loadOlder", "refresh", "removeCheck", "removePerson", "review",
+      "setChangeUnderstood", "setChoices", "setQuery", "undoPerson"
+    ]
+  },
+  "teamRoleEdit": {
+    "unversioned": [
+      "cancelRightsChange", "cancelTurnOn", "closeChange", "confirmChange", "confirmRightsChange", "confirmTurnOn", "discardDraft", "dropDeparted",
+      "leaveRole", "newRole", "openRightsChange", "openRole", "openTurnOn", "refresh", "removeCheck", "removeRole", "restoreRole", "review",
+      "setChangeUnderstood", "setForDevices", "setForPeople", "setName", "setRangeSize", "setRight", "setRightHolder"
+    ]
+  },
+  "teamRules": {
+    "unversioned": [
+      "addRule", "addRulePart", "cancelSign", "check", "closeChange", "closeRule", "confirmChange", "confirmSign", "discardDraft", "dropDeparted",
+      "editRule", "keepConflict", "keepRule", "loadOlder", "moveRule", "moveRuleDown", "moveRuleUp", "namePerson", "openComputerUnlock",
+      "openOwnSessions", "openSign", "refresh", "removeCheck", "removeRule", "removeRulePart", "review", "setAsker", "setAskerQuery", "setChangeUnderstood", "setHost", "setHostQuery",
+      "setPort", "setProtocol", "setQuery", "setRole", "setRuleApproverCount", "setRuleChoices", "setRuleExpires", "setRuleMaxDuration", "setRuleName",
+      "setRuleNote", "setRuleWay", "startPolicy", "undoRule"
+    ]
+  },
+  "teamGroupRoles": {
+    "unversioned": [
+      "chooseAll", "choosePerson", "chooseRole", "closeChange", "closeGroup", "confirmChange", "loadOlder", "openGive", "openGroup", "openTake", "refresh",
+      "setChangeLosesKeys", "setChangeUnderstood", "setQuery"
+    ],
+    "lists": {"list": "groups"}
+  },
+  "teamOwnKeys": {
+    "unversioned": ["closeOwnKeys", "openOwnKeys"]
+  },
+  "teamPeople": {
+    "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh", "sayListed", "setRoleChangeLosesKeys"],
+    "left_out": {
+      "cancelRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
+      "closeSuspension": "the key origin's own sheet asks for it (teamSheet)",
+      "confirmRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
+      "loadNewer": "the page lists the people by its own sign-in",
+      "loadOlder": "the page lists the people by its own sign-in",
+      "openPerson": "the page says whom it opens, by the address that its own sign-in reads (openNamedPerson)",
+      "openRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
+      "restorePerson": "the key origin's own sheet asks for it (teamSheet)",
+      "setAtNewest": "the page lists the people by its own sign-in",
+      "setQuery": "the page lists the people by its own sign-in",
+      "setRemovalLosesKeys": "the key origin's own sheet asks for a removal (teamSheet)",
+      "suspendPerson": "the key origin's own sheet asks for it (teamSheet)"
+    }
+  },
+  "teamMembership": {
+    "unversioned": ["dismiss", "endUnfinished"]
+  },
+  "teamKeys": {
+    "unversioned": ["endLettingIn"]
+  },
+  "teamKeySheet": {
+    "frame_only": "it makes an auth key whose devices nobody is asked about, in the key origin's own words and by its passkey, and holds the whole key"
+  },
+  "teamSheet": {
+    "frame_only": "it says whose access ends or who is invited in the key origin's own words, does it, and holds the invite's link"
+  },
+  "repositoryFolders": {
+    "unversioned": [
+      "addFolder", "askLift", "askOthersWrite", "askRemove", "askReset", "browseTo", "cancelQuestion", "closeFolder", "closeSheet", "confirmQuestion",
+      "dismissNotice", "editRule", "loadMoreChoices", "loadMorePeople", "openFolder", "openPage", "putBack", "refresh", "removeFolder", "saveRule",
+      "setPersonQuery", "setWho", "setWhoQuery", "startRule", "startRuleFor", "updateRoles"
+    ]
+  },
+  "teamProjects": {
+    "unversioned": [
+      "askEnd", "cancelEnd", "closeAsk", "confirmEnd", "dismissNotice", "loadMore", "openPage", "refresh", "sendAsk", "setAskAccess", "setAskHours",
+      "setAskReason", "setMember", "setQuery", "setShown", "startAsk", "takeBack"
+    ]
+  },
+  "teamAgents": {
+    "unversioned": [
+      "askEnd", "askGiveUp", "cancelEnd", "closeAsk", "closeUse", "confirmEnd", "dismissNotice", "keepAnswer", "loadMore", "openPage", "openUse",
+      "refresh", "sendAnswer", "sendAsk", "sendTask", "setAskHours", "setAskLevel", "setAskLimit", "setAskReason", "setMember", "setQuery",
+      "setShown", "startAsk", "stopTask", "takeBack"
+    ]
+  },
+  "teamAsk": {
+    "unversioned": ["ask", "refresh", "setInvite"],
+    "before_admission": "it asks for this browser to be let in"
+  },
+  "teamDeletion": {
+    "unversioned": ["cancel", "confirm", "open", "setName"]
+  },
+  "goApps": {
+    "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
+  },
+  "fileEditor": {
+    "unversioned": [
+      "addDrawing", "addNote", "addRow", "addSheet", "back", "blurPicture", "bringBackPageFile", "changeColumns", "changeRows",
+      "changeTableColumn", "changeTableRow", "checkRow", "checkpoint", "choose", "chooseCell", "chooseSheet", "clearCells", "copied",
+      "copyCells", "copyRows", "cropPicture", "editRow", "editRows", "editTableCell", "export", "fillField", "find", "handOver", "history",
+      "indentRow", "joinRow", "linkSelection", "markPicture", "moveCell", "openElsewhere", "pasteCells", "putPagePicture",
+      "putPageWords", "readGridRows", "readPageRows", "removeAdded", "removeRow", "removeSheet", "renameSheet", "save", "search",
+      "selectRow", "setCell", "setRowKind", "show", "showLine", "showSource", "styleSelection", "takeFile", "takePicture",
+      "turnPicture", "type"
+    ],
+    "left_out": {
+      "bringBack": "a page has no folder: the person picks the changed file (bringBackPageFile)",
+      "edit": "the page gives each change as a range",
+      "exportTo": "a page writes to no folder",
+      "getFile": "the page takes it as a file (takeFile)",
+      "getGridRows": "the page reads them as text (readGridRows)",
+      "getPageRows": "the page reads them as text (readPageRows)",
+      "getPicture": "the page takes it as a file (takePicture)",
+      "getText": "the snapshot has it",
+      "getView": "the snapshot has it",
+      "namedFiles": "the thread's own",
+      "putPicture": "the page hands it over as a file (putPagePicture)",
+      "putWords": "the page hands them over as a file (putPageWords)",
+      "setElsewhereFolder": "a page has no folder: the copy is a download",
+      "showDraft": "no page of ur.io lists drafts"
+    }
+  },
+  "goApp": {
+    "unversioned": [
+      "addModules", "allowTools", "build", "cancelBuild", "cancelRun", "dismissError", "dismissTools", "findFaults",
+      "keepPermission", "keepRunning", "loadMoreFaults", "openChange", "openPlaces", "pickPlace", "refresh", "run",
+      "setDayBudget", "stopGoApp", "withdraw"
+    ],
+    "lists": {
+      "faults.list": "faults.rows"
+    }
+  },
+  "calendarOffer": {
+    "unversioned": ["add", "decline", "fileClosed", "fileNotOpened", "fileOpened", "fileSaved", "refresh", "setTimeZone", "undo"]
+  },
+  "goAppLog": {
+    "unversioned": ["loadNewer", "loadOlder", "openNewest", "refresh", "setAtNewest", "setDevice", "setSearch"]
+  },
+  "assistants": {
+    "unversioned": ["askRemove", "askTurnOff", "askTurnOffCloud", "askTurnOn", "askTurnOnCloud", "cancelReview", "connect", "connectCloud", "dismissNotice", "refresh"]
+  },
+  "directLinks": {
+    "unversioned": ["setOn"]
+  },
+  "storageJoin": {
+    "unversioned": ["allowReaders", "askAgain", "bringStayed", "dismissNotice", "done", "leaveOut", "refresh"]
+  },
+  "storageBringBack": {
+    "unversioned": ["bring", "cancel", "check", "checkCopy", "choose", "chooseAll", "dismissNotice", "done", "giveUp", "open", "refresh"],
+    "frame": {
+      "open": "the recovery words are typed in the frame's own field"
+    }
+  },
+  "storageCopies": {
+    "unversioned": ["add", "askTakeOver", "cancelTakeOver", "delete", "dismissNotice", "refresh", "remove", "removeLost"]
+  }
+}

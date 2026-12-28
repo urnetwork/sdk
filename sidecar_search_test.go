@@ -542,6 +542,20 @@ func TestSidecarSearchMapsTheCoresTypes(t *testing.T) {
 		progress.RemoteBy == nil || progress.RemoteBy.Name != "nas" || progress.RemoteBy.ServedRepoIds.Len() != 1 || progress.RemoteBy.MemberId.Cmp(newId(memberId)) != 0 {
 		t.Errorf("the progress: %+v", progress)
 	}
+	// what was left out reaches the app, and its page then never claims that there are no matches
+	for _, left := range []*sidecar.SearchLeftOut{nil, {Text: true}, {BeforeMillis: at.UnixMilli()}, {Unread: true}} {
+		progress := sidecarSearchProgressOf(&sidecar.SearchProgress{LeftOut: left}, nil)
+		want := sidecar.SearchLeftOut{}
+		if left != nil {
+			want = *left
+		}
+		if got := (sidecar.SearchLeftOut{Text: progress.LeftOutText, BeforeMillis: progress.LeftOutBeforeMillis, Unread: progress.LeftOutUnread}); got != want {
+			t.Errorf("left out %+v, and the app is told %+v", want, got)
+		}
+		if page := sidecarDeskSearchPageOf(nil, progress, true); page.limited != (left != nil) {
+			t.Errorf("left out %+v: the page is limited %t", want, page.limited)
+		}
+	}
 	if progress.Excluded == nil || progress.Excluded.Len() != 2 {
 		t.Fatalf("what the search left out: %+v", progress.Excluded)
 	}

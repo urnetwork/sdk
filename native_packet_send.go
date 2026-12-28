@@ -1,4 +1,4 @@
-//go:build !sdk_mobile_bind
+//go:build !sdk_mobile_bind && !sidecar_page
 
 // Go native packet readers use the same ready-only remote admission as the
 // existing packed and descriptor adapters. The binding view excludes pooled

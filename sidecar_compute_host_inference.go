@@ -21,6 +21,30 @@ func init() {
 	sidecarLocalInferenceHostAdapter = adaptSidecarLocalInferenceHost
 }
 
+// The engine the app carries for the person's local models (§6.5): LiteRT-LM's C library in the app's bundle, driven by
+// the core in the app's own process, so the app writes no engine code. libraryPath is the library's path, on Android its
+// bare file name, which the app's loader finds in the package; memoryByteCount is the device's whole memory as the
+// platform reports it, which decides the models the device is offered. The library is opened at the first model's load,
+// not here. For the iPhone, the Android app and the macOS apps; refused on every other platform, whose app runs its
+// engine in a program of its own. Give it to SidecarAppHost.SetLocalInferenceHost.
+func NewSidecarLocalEngine(libraryPath string, memoryByteCount int64) (SidecarLocalInferenceHost, error) {
+	host, err := sidecar.NewInferBundledHost(&sidecar.InferBundledHostArgs{LibraryPath: libraryPath, MemoryByteCount: memoryByteCount})
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarLocalEngine{SidecarLocalInferenceHost: host}, nil
+}
+
+// The core's engine as the app's twin: only the listener's type differs.
+type sidecarLocalEngine struct {
+	sidecar.SidecarLocalInferenceHost
+}
+
+// See SidecarLocalInferenceHost.
+func (self *sidecarLocalEngine) Generate(handle int64, requestJson string, listener SidecarLocalInferenceListener) error {
+	return self.SidecarLocalInferenceHost.Generate(handle, requestJson, listener)
+}
+
 // Hands host to the local core as its local engine; nil takes the core's away. Called outside every lock, as
 // setSidecarComputeHost calls every adapter.
 func adaptSidecarLocalInferenceHost(local *sidecar.Sidecar, host SidecarLocalInferenceHost) {

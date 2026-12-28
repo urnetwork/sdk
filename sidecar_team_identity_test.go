@@ -50,7 +50,8 @@ type teamMemberTestReceipt struct {
 }
 
 // Defines both route calls used throughout the identity tests.
-func teamMemberTestActions() []teamMemberTestAction {
+func teamMemberTestActions(t *testing.T) []teamMemberTestAction {
+	t.Helper()
 	return []teamMemberTestAction{
 		{
 			method:   http.MethodGet,
@@ -63,7 +64,7 @@ func teamMemberTestActions() []teamMemberTestAction {
 		{
 			method:   http.MethodPost,
 			path:     "/network/member-invite",
-			response: `{"invite_id":"` + teamTestInviteId + `","invite_bearer":"ur-invite-testbearer"}`,
+			response: `{"invite_id":"` + teamTestInviteId + `","invite_bearer":"` + teamTestInviteBearer(t, teamTestInviteId, 0x51) + `"}`,
 			run: func(team *SidecarTeam, expectedMemberId string) (string, error) {
 				return team.InviteForMember(expectedMemberId, `{"email":"new@team-test.example"}`)
 			},
@@ -123,7 +124,7 @@ func TestSidecarTeamMemberBoundRefusesMismatchedIdentity(t *testing.T) {
 	} {
 		api.SetByJwt(test.byJwt)
 		core.networkKnown = test.networkKnown
-		for _, action := range teamMemberTestActions() {
+		for _, action := range teamMemberTestActions(t) {
 			answer := action.call(t, team, test.expectedMember)
 			if answer.Ok || answer.Code != test.code {
 				t.Errorf("%s %s: unexpected result for %s", action.method, action.path, test.name)
@@ -141,7 +142,7 @@ func TestSidecarTeamMemberBoundKeepsSessionThroughDispatch(t *testing.T) {
 	memberJwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
 	replacementJwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestOtherMemberId)
 	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "team-member-test")
-	for _, action := range teamMemberTestActions() {
+	for _, action := range teamMemberTestActions(t) {
 		api := newApi(t.Context(), nil, teamMemberTestApiUrl)
 		t.Cleanup(api.Close)
 		api.SetByJwt(memberJwt)
@@ -177,7 +178,8 @@ func TestSidecarTeamMemberBoundKeepsSessionThroughDispatch(t *testing.T) {
 			if !answer.More || len(answer.Members) != 2 || !answer.Members[0].Me || answer.Members[1].Me {
 				t.Fatal("the returned page used the replacement identity")
 			}
-		} else if answer.InviteId == nil || answer.InviteId.String() != teamTestInviteId || answer.Invite != "ur-invite-testbearer" {
+		} else if answer.InviteId == nil || answer.InviteId.String() != teamTestInviteId ||
+			!strings.HasPrefix(answer.Invite, teamTestInviteBearer(t, teamTestInviteId, 0x51)+"#") {
 			t.Fatal("the invitation did not return the route's receipt")
 		}
 	}
@@ -187,7 +189,7 @@ func TestSidecarTeamMemberBoundKeepsSessionThroughDispatch(t *testing.T) {
 // A still-current rejection ends the captured credential for either route.
 func TestSidecarTeamMemberBoundRejectsOnlyTheCapturedSignIn(t *testing.T) {
 	memberJwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
-	for _, action := range teamMemberTestActions() {
+	for _, action := range teamMemberTestActions(t) {
 		for _, replacement := range []string{"none", "at identity check", "at transport"} {
 			api := newApi(t.Context(), nil, teamMemberTestApiUrl)
 			t.Cleanup(api.Close)
@@ -249,6 +251,9 @@ func TestSidecarTeamMemberBoundKeepsCredentialOutOfRefusals(t *testing.T) {
 		{name: "transport panic", panics: true, code: sidecarTeamCodeError},
 		{name: "mixed 401 and transport error", err: errors.Join(unauthorized, unavailable), code: sidecarTeamCodeError},
 		{name: "role refusal", err: &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(memberJwt)}, code: sidecarTeamCodeRole},
+		{name: "a limited sign-in", err: &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(`{"error":"` + memberJwt + `","code":"sign_in_again"}`)}, code: sidecarTeamCodeSignInAgain},
+		{name: "another code at a 403", err: &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(`{"code":"` + memberJwt + `"}`)}, code: sidecarTeamCodeRole},
+		{name: "its code at another status", err: &connect.HttpStatusError{StatusCode: http.StatusBadRequest, Body: []byte(`{"code":"sign_in_again"}`)}, code: sidecarTeamCodeRequest},
 		{
 			name:         "untrusted quota key",
 			err:          &connect.HttpStatusError{StatusCode: http.StatusTooManyRequests, Body: []byte(`{"limit_key":"` + memberJwt + `","retry_after_ms":42}`)},
@@ -269,7 +274,7 @@ func TestSidecarTeamMemberBoundKeepsCredentialOutOfRefusals(t *testing.T) {
 			retryAfterMs: 42,
 		},
 	} {
-		for _, action := range teamMemberTestActions() {
+		for _, action := range teamMemberTestActions(t) {
 			api.SetByJwt(memberJwt)
 			setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
 				if test.panics {
@@ -318,7 +323,7 @@ func TestSidecarTeamMemberBoundKeepsCredentialOutOfRouteReplies(t *testing.T) {
 		setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
 			return []byte(test.reply), nil
 		})
-		for _, action := range teamMemberTestActions() {
+		for _, action := range teamMemberTestActions(t) {
 			if action.method != test.action {
 				continue
 			}
@@ -331,6 +336,20 @@ func TestSidecarTeamMemberBoundKeepsCredentialOutOfRouteReplies(t *testing.T) {
 			if answer.Ok || answer.Code != test.code || answer.Invite != "" || len(answer.Members) != 0 || strings.Contains(answer.Message, "untrusted refusal text") {
 				t.Errorf("%s %s accepted an unsafe route receipt", action.method, action.path)
 			}
+		}
+	}
+}
+
+// A Team's deletion that only wants a recent sign-in did nothing, so nobody is told that its outcome is unknown.
+func TestSidecarTeamDeletionAsksForARecentSignIn(t *testing.T) {
+	for body, code := range map[string]string{
+		`{"error":"Sign in again to do this.","code":"sign_in_again"}`: SidecarTeamErrorSignInAgain,
+		`{"error":"Not for this role.","code":"role"}`:                 SidecarTeamErrorUnknown,
+	} {
+		var refusal *sidecarTeamError
+		err := sidecarTeamDeletionError(nil, fmt.Errorf("synthetic call: %w", &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(body)}))
+		if !errors.As(err, &refusal) || refusal.code != code {
+			t.Errorf("%s reads as %v", body, err)
 		}
 	}
 }

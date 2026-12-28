@@ -11,9 +11,10 @@ import (
 )
 
 // Serves one page of the points leaderboard whose `me` carries the network's
-// stored opt-in and emoji tag, and the two calls that change them. A page can
-// be held at the server until the test releases it, so a test can look at the
-// controller while the page after a change is out.
+// stored opt-in and emoji tag, and the two calls that change them. A page and
+// a change can each be held at the server until the test releases it, so a
+// test can look at the controller while the change, and then the page after
+// it, is out.
 type ownFlagsTestServer struct {
 	stateLock      sync.Mutex
 	public         bool
@@ -21,6 +22,8 @@ type ownFlagsTestServer struct {
 	failSet        bool
 	holdPages      bool
 	release        chan struct{}
+	holdSets       bool
+	releaseSet     chan struct{}
 	pagesAnswered  int
 	visibilitySets []bool
 }
@@ -59,6 +62,7 @@ func (self *ownFlagsTestServer) handler() http.Handler {
 		case "/network/points-ranking-visibility":
 			var args SetPointsLeaderboardPublicArgs
 			json.NewDecoder(r.Body).Decode(&args)
+			self.waitSetRelease()
 			self.stateLock.Lock()
 			fail := self.failSet
 			self.visibilitySets = append(self.visibilitySets, args.Public)
@@ -75,6 +79,7 @@ func (self *ownFlagsTestServer) handler() http.Handler {
 		case "/network/emoji":
 			var args SetEmojiTagArgs
 			json.NewDecoder(r.Body).Decode(&args)
+			self.waitSetRelease()
 			self.stateLock.Lock()
 			fail := self.failSet
 			if !fail {
@@ -93,11 +98,33 @@ func (self *ownFlagsTestServer) handler() http.Handler {
 	})
 }
 
+// Holds the next change and the page after it.
 func (self *ownFlagsTestServer) hold() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.holdPages = true
 	self.release = make(chan struct{})
+	self.holdSets = true
+	self.releaseSet = make(chan struct{})
+}
+
+func (self *ownFlagsTestServer) waitSetRelease() {
+	self.stateLock.Lock()
+	hold := self.holdSets
+	release := self.releaseSet
+	self.stateLock.Unlock()
+	if hold {
+		<-release
+	}
+}
+
+func (self *ownFlagsTestServer) releaseSets() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.holdSets {
+		self.holdSets = false
+		close(self.releaseSet)
+	}
 }
 
 func (self *ownFlagsTestServer) releasePages() {
@@ -168,8 +195,10 @@ func waitForOwnFlags(t *testing.T, recorder *ownFlagsRecorder, condition func() 
 func newOwnFlagsTest(t *testing.T) (*ownFlagsTestServer, *PointsLeaderboardViewController, *ownFlagsRecorder) {
 	t.Helper()
 	server := &ownFlagsTestServer{emojiTag: "🐬"}
-	t.Cleanup(server.releasePages)
 	ctx, api := newTestApi(t, server.handler())
+	// before the server closes, which waits for the requests it holds
+	t.Cleanup(server.releasePages)
+	t.Cleanup(server.releaseSets)
 	// the two changes administer the network: they need its credential
 	api.SetByJwt("synthetic-own-flags-network-token")
 	vc := NewPointsLeaderboardViewControllerWithApi(ctx, api)
@@ -211,7 +240,7 @@ func TestPointsLeaderboardSetPublicHoldsUntilFreshPage(t *testing.T) {
 		t.Fatal("the network starts opted out")
 	}
 
-	// the page after the change stays at the server until released
+	// the change, and then the page after it, stay at the server until released
 	server.hold()
 	recorder.reset()
 	answer := &setPublicAnswer{answers: make(chan error, 1)}
@@ -225,6 +254,7 @@ func TestPointsLeaderboardSetPublicHoldsUntilFreshPage(t *testing.T) {
 	if vc.SetPublic(false, answer) {
 		t.Fatal("a second SetPublic went out while one was in flight")
 	}
+	server.releaseSets()
 	select {
 	case err := <-answer.answers:
 		if err != nil {
@@ -299,6 +329,7 @@ func TestPointsLeaderboardSetEmojiTagHoldsUntilFreshPage(t *testing.T) {
 	if tag := vc.GetMe().Row.EmojiTag; tag != "🦊" || !vc.IsSavingEmojiTag() {
 		t.Fatalf("from the save: tag %q saving %v", tag, vc.IsSavingEmojiTag())
 	}
+	server.releaseSets()
 	select {
 	case err := <-answer.answers:
 		if err != nil {

@@ -10,6 +10,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"strings"
@@ -57,10 +58,13 @@ func testPageWorker(t *testing.T) *pageWorker {
 	return testPageWorkerUnder(t, testDatabaseNamePrefix(t))
 }
 
+// Whose sidecar a test opens where it is about no one person.
+var testMemberId = sidecar.NewId()
+
 // Opens networkId on worker with a stack nothing dials.
 func testOpenNetwork(t *testing.T, worker *pageWorker, networkId sidecar.Id) *pageStatusView {
 	t.Helper()
-	status, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), Urls: testPageServiceUrls()})
+	status, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), MemberId: testMemberId.String(), Urls: testPageServiceUrls()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,22 +109,26 @@ func TestPageWorkerBeforeOpen(t *testing.T) {
 func TestPageWorkerOpensUnenrolled(t *testing.T) {
 	worker := testPageWorker(t)
 	networkId := sidecar.NewId()
-	status, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), Urls: testPageServiceUrls()})
+	status, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), MemberId: testMemberId.String(), Urls: testPageServiceUrls()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if status.NetworkId != networkId.String() || status.SidecarId != "" {
 		t.Fatalf("the status: %+v", status)
 	}
-	again, err := worker.open(&pageOpenConfig{NetworkId: networkId.String()})
+	again, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), MemberId: testMemberId.String()})
 	if err != nil || again.NetworkId != networkId.String() {
 		t.Fatalf("opening the same network again: %+v %v", again, err)
 	}
-	if _, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String()}); err == nil {
-		t.Fatal("a Worker opened a second network")
-	}
-	if _, err := worker.open(&pageOpenConfig{NetworkId: "not an id"}); err == nil {
-		t.Fatal("open took a network id that is not one")
+	for name, config := range map[string]*pageOpenConfig{
+		"a second network":             {NetworkId: sidecar.NewId().String(), MemberId: testMemberId.String()},
+		"another person":               {NetworkId: networkId.String(), MemberId: sidecar.NewId().String()},
+		"nobody":                       {NetworkId: networkId.String()},
+		"a network id that is not one": {NetworkId: "not an id", MemberId: testMemberId.String()},
+	} {
+		if _, err := worker.open(config); err == nil {
+			t.Errorf("a Worker opened %s", name)
+		}
 	}
 	repoId := sidecar.NewId().String()
 	for _, request := range []string{
@@ -140,15 +148,15 @@ func TestPageWorkerOpensUnenrolled(t *testing.T) {
 	}
 }
 
-// open names the network's database by the key origin's prefix and the parsed id's canonical text,
-// urnetwork-sidecar-v1-<network_id>, and that database holds the network's instance, its instance document and its
-// root key; the unsuffixed urnetwork-sidecar-v1 is never made; and an id written any other way than its canonical
-// text, worker.js's spelling of the network's lock, or the zero id, is refused before any database opens.
-func TestPageWorkerOpensItsNetworksOwnDatabase(t *testing.T) {
+// open names the person's database by the key origin's prefix and the core's name for that person in that network, and
+// that database holds the instance, its instance document and its root key; neither the unsuffixed urnetwork-sidecar-v1
+// nor one named by the network alone is ever made; and an id written any other way than its canonical text, worker.js's
+// spelling of the lock, or the zero id, is refused before any database opens.
+func TestPageWorkerOpensItsOwnDatabase(t *testing.T) {
 	control := testFakeIndexedDb(t)
 	networkId := sidecar.NewId()
 	testOpenNetwork(t, testPageWorkerUnder(t, indexedDbNamePrefix), networkId)
-	name := "urnetwork-sidecar-v1-" + networkId.String()
+	name := "urnetwork-sidecar-v1-" + sidecar.SidecarInstanceForMember(networkId, testMemberId)
 	databases := control.Get("databases")
 	if !databases.Call("has", name).Bool() {
 		t.Fatalf("no database %s", name)
@@ -162,11 +170,13 @@ func TestPageWorkerOpensItsNetworksOwnDatabase(t *testing.T) {
 		{store: indexedDbKeysStore, key: webCryptoRootKeyName},
 	} {
 		if control.Call("raw", name, record.store, record.key).IsUndefined() {
-			t.Errorf("the network's database holds no %s", record.key)
+			t.Errorf("the person's database holds no %s", record.key)
 		}
 	}
-	if databases.Call("has", "urnetwork-sidecar-v1").Bool() {
-		t.Error("the unsuffixed database was made")
+	for _, earlier := range []string{"urnetwork-sidecar-v1", "urnetwork-sidecar-v1-" + networkId.String()} {
+		if databases.Call("has", earlier).Bool() {
+			t.Errorf("%s was made", earlier)
+		}
 	}
 	databaseCount := databases.Get("size").Int()
 	for _, spelling := range []string{
@@ -175,8 +185,11 @@ func TestPageWorkerOpensItsNetworksOwnDatabase(t *testing.T) {
 		sidecar.Id{}.String(),
 	} {
 		other := testPageWorkerUnder(t, indexedDbNamePrefix)
-		if _, err := other.open(&pageOpenConfig{NetworkId: spelling, Urls: testPageServiceUrls()}); err == nil {
+		if _, err := other.open(&pageOpenConfig{NetworkId: spelling, MemberId: testMemberId.String(), Urls: testPageServiceUrls()}); err == nil {
 			t.Errorf("open took %s", spelling)
+		}
+		if _, err := other.open(&pageOpenConfig{NetworkId: networkId.String(), MemberId: spelling, Urls: testPageServiceUrls()}); err == nil {
+			t.Errorf("open took the member %s", spelling)
 		}
 		if other.current() != nil {
 			t.Errorf("a refused %s left a network open", spelling)
@@ -185,7 +198,7 @@ func TestPageWorkerOpensItsNetworksOwnDatabase(t *testing.T) {
 	if databases.Get("size").Int() != databaseCount {
 		t.Error("a refused open made a database")
 	}
-	// every database under the key origin's prefix is named by an id's canonical text
+	// every database under the key origin's prefix is named by an instance
 	names := js.Global().Get("Array").Call("from", databases.Call("keys"))
 	for index := 0; index < names.Length(); index += 1 {
 		databaseName := names.Index(index).String()
@@ -193,7 +206,7 @@ func TestPageWorkerOpensItsNetworksOwnDatabase(t *testing.T) {
 			continue
 		}
 		suffix, prefixed := strings.CutPrefix(databaseName, indexedDbNamePrefix)
-		if parsed, err := sidecar.ParseId(suffix); !prefixed || err != nil || parsed.String() != suffix {
+		if digits, err := hex.DecodeString(suffix); !prefixed || err != nil || len(digits) != 16 {
 			t.Errorf("a database named %s", databaseName)
 		}
 	}
@@ -212,7 +225,7 @@ func TestTwoNetworksWorkersShareNothing(t *testing.T) {
 		worker := testPageWorkerUnder(t, prefix)
 		testOpenNetwork(t, worker, networkId)
 		workers = append(workers, worker)
-		names = append(names, indexedDbNetworkName(prefix, networkId))
+		names = append(names, indexedDbMemberName(prefix, networkId, testMemberId))
 	}
 	if testInstanceId(t, control, names[0]) == testInstanceId(t, control, names[1]) {
 		t.Fatal("two networks' databases hold one instance")
@@ -266,7 +279,7 @@ func TestReopenedWorkerFindsItsOwnNetwork(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		names = append(names, indexedDbNetworkName(prefix, networkId))
+		names = append(names, indexedDbMemberName(prefix, networkId, testMemberId))
 		instanceIds = append(instanceIds, testInstanceId(t, control, names[len(names)-1]))
 	}
 	if instanceIds[0] == instanceIds[1] {
@@ -326,10 +339,10 @@ func TestPublishedCallsAnswerThroughPromises(t *testing.T) {
 	if replyJson, err := awaitPromise(published.Call("handle", 7)); err != nil || !strings.Contains(replyJson.String(), `"invalid"`) {
 		t.Fatalf("a request that is not a string: %v %v", replyJson, err)
 	}
-	if _, err := awaitPromise(published.Call("open", `{"network_id":"nope"}`)); err == nil {
+	if _, err := awaitPromise(published.Call("open", `{"network_id":"nope","member_id":"nope"}`)); err == nil {
 		t.Fatal("open took a network id that is not one")
 	}
-	config, _ := json.Marshal(&pageOpenConfig{NetworkId: sidecar.NewId().String(), Urls: testPageServiceUrls()})
+	config, _ := json.Marshal(&pageOpenConfig{NetworkId: sidecar.NewId().String(), MemberId: testMemberId.String(), Urls: testPageServiceUrls()})
 	statusJson, err := awaitPromise(published.Call("open", string(config)))
 	if err != nil {
 		t.Fatal(err)

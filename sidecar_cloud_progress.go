@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The app keeps the first resource id through a restart. The wizard owns the running steps and keeps the stack
 // record. The listener follows that record by reading cloud.status, submitting cloud.create again only when
@@ -31,7 +31,7 @@ func (self *SidecarCloudSetup) runCreate(ctx context.Context, stackId sidecar.Id
 	reattaching := planned == nil
 	// why a resumed stack's first read failed, until the wizard answered the resume
 	var unread error
-	lastStep := resource.Step
+	lastStep, asked := resource.Step, false
 	for ctx.Err() == nil {
 		status, signIn, err := self.createProgress(ctx, stackId, request)
 		if err != nil && reattaching && sidecarCloudCodeOf(err) == sidecar.CloudCodeSignIn {
@@ -48,6 +48,10 @@ func (self *SidecarCloudSetup) runCreate(ctx context.Context, stackId sidecar.Id
 			unread = nil
 		}
 		if err != nil {
+			if request != nil && request.NewStackId != nil && sidecarCloudKeyReason(err) != "" {
+				// the person said no before there was a record: there is no machine to go on with
+				resource.ResourceId = nil
+			}
 			tell(sidecarCloudFailed(resource, err))
 			return
 		}
@@ -62,8 +66,10 @@ func (self *SidecarCloudSetup) runCreate(ctx context.Context, stackId sidecar.Id
 			tell(resource)
 			return
 		}
-		if resource.Step != lastStep {
-			lastStep = resource.Step
+		// once asked, a step waits until it is done, also where a look finds the wizard at work on it
+		resource.asks = asked && resource.Step == lastStep || status.Pending == sidecarCloudPendingApproval && resource.Step != SidecarCloudMakeAdmit
+		if resource.Step != lastStep || resource.asks != asked {
+			lastStep, asked = resource.Step, resource.asks
 			tell(resource)
 		}
 		if status.Running || (request != nil && (status.Pending == sidecarCloudPendingAdmission || status.Pending == sidecarCloudPendingApproval)) {
@@ -91,7 +97,7 @@ func (self *SidecarCloudSetup) runCreate(ctx context.Context, stackId sidecar.Id
 				return
 			}
 			if signIn != nil {
-				if err := self.consoleSignIn(ctx, signIn); err != nil {
+				if err := self.consoleSignIn(ctx, stackId, signIn); err != nil {
 					tell(sidecarCloudFailed(resource, err))
 					return
 				}
@@ -138,18 +144,18 @@ func (self *SidecarCloudSetup) createProgress(ctx context.Context, stackId sidec
 }
 
 // Hands a paused AWS creation to the person's browser and returns its answer only to the wizard.
-func (self *SidecarCloudSetup) consoleSignIn(ctx context.Context, start *sidecar.CloudSignInStart) error {
+func (self *SidecarCloudSetup) consoleSignIn(ctx context.Context, stackId sidecar.Id, start *sidecar.CloudSignInStart) error {
 	if self.owner == nil {
 		return errSidecarCloudNoHost
 	}
-	host, _, _ := self.owner.computeHosts()
+	host := self.owner.cloudSignInHost()
 	if host == nil {
 		return errSidecarCloudNoHost
 	}
 	if start.Cloud != sidecar.CloudAws || start.Url == "" || start.SignInId == (sidecar.Id{}) || start.ExpiresMs <= self.now().UnixMilli() {
 		return errSidecarCloudSignInLeft
 	}
-	answer, err := sidecarCloudOpenPage(host, start, false)
+	answer, err := self.openConsole(ctx, host, start, stackId, false)
 	if err != nil {
 		return err
 	}

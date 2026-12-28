@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && !sidecar_page
 
 // The connected-apps routes (DESIGN §7.8) use the person's captured network sign-in.
 

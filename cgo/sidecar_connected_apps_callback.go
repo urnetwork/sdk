@@ -27,11 +27,18 @@ func (self *sidecarConnectedAppsCallback) ConnectedAppsListenerDetached() {
 // Releasing the raw subscription retires its native registration.
 type sidecarConnectedAppsCallbackSub struct {
 	sdk.Sub
+	calls *listenerCalls
 }
 
 // Unsubscribes when the raw handle is released.
 func (self *sidecarConnectedAppsCallbackSub) releaseHandle() {
 	self.Close()
+}
+
+// Runs done after the registration has given its user data back.
+func (self *sidecarConnectedAppsCallbackSub) closeThen(done func()) {
+	self.Close()
+	self.calls.retire(done)
 }
 
 // Transfers user data at the native entry, including when registration is refused.
@@ -53,6 +60,7 @@ func cAddSidecarConnectedAppsListener(
 
 // Gives the native listener the independent lifetime of its subscription.
 func addSidecarConnectedAppsListener(handle uint64, changed, release func()) (subscription uint64) {
+	calls, release := releasedListenerCalls(release)
 	callback := &sidecarConnectedAppsCallback{changed: changed, release: release}
 	defer func() {
 		if subscription == 0 {
@@ -70,5 +78,5 @@ func addSidecarConnectedAppsListener(handle uint64, changed, release func()) (su
 	} else {
 		callback.ConnectedAppsListenerDetached()
 	}
-	return newHandle(&sidecarConnectedAppsCallbackSub{Sub: controller.AddListener(listener)})
+	return newHandle(&sidecarConnectedAppsCallbackSub{Sub: controller.AddListener(listener), calls: calls})
 }

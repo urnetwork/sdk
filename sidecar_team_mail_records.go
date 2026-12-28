@@ -7,7 +7,6 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"net/url"
 	"slices"
 	"strings"
 )
@@ -19,6 +18,16 @@ type sidecarTeamMailChange struct {
 	ApplyUrl string               `json:"apply_url,omitempty"`
 	Provider string               `json:"provider,omitempty"`
 	Records  []*SidecarMailRecord `json:"records"`
+}
+
+func (self *sidecarTeamMailChange) mail() *sidecarMailDomainAnswer {
+	return &sidecarMailDomainAnswer{Domain: self.Domain, ApplyUrl: self.ApplyUrl, Provider: self.Provider, Records: self.Records}
+}
+
+func (self *sidecarTeamSettings) mailDomainLimits() *sidecarMailDomainLimits {
+	return &sidecarMailDomainLimits{
+		ProviderNameMaxBytes: self.MailDnsProviderNameMaxBytes, NameMaxBytes: self.MailPolicyNameMaxBytes, LabelMaxBytes: self.MailPolicyLabelMaxBytes,
+	}
 }
 
 // Select signed template groups, begin or end managed DMARC, review or approve
@@ -33,27 +42,6 @@ func (self *SidecarTeam) ChangeMailDomain(expectedMemberId, requestJson string) 
 // The server must still authorize the current caller and the verified domain.
 func (self *SidecarTeam) ChangePersonalMailDomain(expectedUserId, requestJson string) (string, error) {
 	return self.changeMailDomain(expectedUserId, requestJson, true)
-}
-
-// A Team credential cannot be substituted for an owner's personal sign-in or vice versa.
-func (self *SidecarTeam) mailDomainSession(expectedId string, personal bool) (*apiTeamMemberSession, *sidecarTeamCredential, *sidecarTeamRefusal) {
-	if !personal {
-		return self.memberSession(expectedId)
-	}
-	user, err := ParseId(expectedId)
-	if err != nil || user.id == [16]byte{} {
-		return nil, nil, sidecarTeamRequestRefusal("the owner needs a valid user id")
-	}
-	session, credential, refusal := self.boundNetworkSession()
-	if refusal != nil {
-		return nil, nil, refusal
-	}
-	claims, ok := unverifiedCredentialClaims(session.target.byJwt)
-	_, member := claims["member_id"]
-	if !ok || member || credential.userId == nil || credential.userId.Cmp(user) != 0 {
-		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongMember, Message: "the personal sign-in does not match the expected owner"}
-	}
-	return session, credential, nil
 }
 
 // Prepare only an explicit change to the captured identity's own domain.
@@ -122,21 +110,7 @@ func (self *SidecarTeam) changeMailDomain(expectedId, requestJson string, person
 		if !current() {
 			return self.answer(&sidecarTeamMailChange{}, changed)
 		}
-		invalid := answer.Domain != request.Domain || (len(answer.Records) == 0) == (answer.ApplyUrl == "") ||
-			len(answer.Provider) > self.settings.MailDnsProviderNameMaxBytes || strings.ContainsAny(answer.Provider, "\r\n\t")
-		if answer.ApplyUrl != "" {
-			link, err := url.Parse(answer.ApplyUrl)
-			invalid = invalid || err != nil || request.Manage != nil || link.Scheme != "https" || link.Hostname() == "" ||
-				link.User != nil || link.Fragment != "" || !strings.HasSuffix(link.Path, "/v2/domainTemplates/providers/bringyour.com/services/mail/apply") ||
-				len(link.Query()["domain"]) != 1 || len(link.Query()["groupId"]) != 1 || len(link.Query()["sig"]) != 1 ||
-				link.Query().Get("domain") != request.Domain || link.Query().Get("groupId") != strings.Join(request.Groups, ",") || link.Query().Get("sig") == ""
-		}
-		for _, row := range answer.Records {
-			if row == nil || row.Replacement != "" || row.Want == "" || row.Type == "" || !strings.HasSuffix("."+row.Owner, "."+request.Domain+".") {
-				invalid = true
-			}
-		}
-		if invalid {
+		if !answer.mail().answers(request.Domain, request.Groups, self.settings.mailDomainLimits()) {
 			return self.answer(&sidecarTeamMailChange{}, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "Check this domain again."})
 		}
 		return self.answer(answer, nil)

@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -98,6 +99,8 @@ func startTestEventsDaemon(t *testing.T, socketPath string, source *testEventsSo
 		Local:          local,
 		Version:        testRemoteDaemonVersion,
 		Log:            sidecar.NewNoopLogger(),
+		// a handler that keeps its params fails in every test here
+		EndedParamsFill: 0xff,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -298,6 +301,8 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 			field.SetInt(int64(100 + i))
 		case reflect.Uint64:
 			field.SetUint(uint64(200 + i))
+		case reflect.Bool:
+			field.SetBool(true)
 		case reflect.Uint32:
 			// a set of bits, such as AuthFeatures, each value one the event names
 			field.SetUint(uint64(1 + i%8))
@@ -314,10 +319,13 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 					HolderCloud: "gcp", HolderAccount: "project", GraceKind: "lapse", GraceReason: "payment_failed",
 					GraceEnd: at.Add(time.Hour), GraceWarning: at, Clearable: true,
 					Backup: true, BackupRecovery: true, StoreBytes: 100, CapBytes: 101,
-					DiskBytes: 102, FreeBytes: 103, Full: true, Format2: true,
-					Format2Purge: true, Format2Drop: true, CacheBytes: 104,
-					CacheCapBytes: 105, Queued: 106, Left: 110, HolderReachable: true, HolderUnasked: true, MigrationBytes: 107,
+					DiskBytes: 102, FreeBytes: 103, Full: true,
+					CacheBytes:    104,
+					CacheCapBytes: 105, Queued: 106, Left: 110, HolderReachable: true, HolderRestored: true, HolderUnasked: true, MigrationBytes: 107,
 					Migrations: 108, Migration: "running", Paired: 109, PairingPending: true,
+					Switching: true, SwitchingWaits: true, FinishingWrites: true,
+					HostedBytes: 114, IncludedBytes: 115, CanMoveToHosted: true, MoveVersion: 116,
+					Apart: "keeps_own", Conflicts: 117,
 					Restored: "words", RestoredExport: at.Add(-time.Hour),
 					Refused: 113, RefusedRepo: "letters", RefusedPath: "report.md", RefusedCode: "REPO_DELETED",
 					MovingRepo: "notes", MovingWait: sidecar.StorageMovingDiskFull, NotOpen: sidecar.StorageNotOpenDiskFull,
@@ -329,6 +337,7 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 					State:       "waiting",
 					ObjectsLeft: 7,
 					BytesLeft:   8192,
+					Unreached:   at.Add(time.Second),
 					NextTry:     at.Add(time.Minute),
 					Finish:      at.Add(time.Hour),
 				}))
@@ -346,7 +355,8 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 	event.Kind = kind
 	event.Generation = generation
 	if kind == sidecar.SidecarEventState {
-		event.State, event.Reason = sidecar.SidecarStateOnline, ""
+		// one the idle time locked reaches no listener (TestAnIdleLockedDaemonReadsAsOffline)
+		event.State, event.Reason, event.IdleLocked = sidecar.SidecarStateOnline, "", false
 	}
 	return event
 }
@@ -372,6 +382,10 @@ func testBoundEventJson(t *testing.T, event *SidecarEvent) string {
 // Every event kind the daemon's core raises reaches a remote-mode listener, in the order raised, as the bound event
 // the local backend's listener would get for it; and the js leg's conversion of the daemon's own answer is the same.
 func TestRemoteEventsReachTheListenerInOrder(t *testing.T) {
+	// every kind the core declares, read from its source, so a kind another track adds is raised here the day it
+	// lands (a hand list here once lacked mail_receiver_alarm). Read before the test's time runs: the source is some
+	// hundred files, a minute and more from a cold disk
+	kinds := testSidecarEventKinds(t)
 	socketPath := testRemoteSocketPath(t)
 	source := newTestEventsSource()
 	startTestEventsDaemon(t, socketPath, source, 1, nil)
@@ -395,10 +409,8 @@ func TestRemoteEventsReachTheListenerInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// every kind the core declares, read from its source, so a kind another track adds is raised here the day it
-	// lands (a hand list here once lacked mail_receiver_alarm)
 	raised := []sidecar.SidecarEvent{}
-	for _, kind := range testSidecarEventKinds(t) {
+	for _, kind := range kinds {
 		event := testFullCoreEvent(t, sidecar.SidecarEventKind(kind), 1)
 		raised = append(raised, event)
 		source.raise(event)
@@ -702,7 +714,7 @@ func TestRemotePairingToAnotherNetworkPassesTheFloor(t *testing.T) {
 		defer daemon.stateLock.Unlock()
 		daemon.networkId, daemon.sidecarId, daemon.generation = sidecar.NewId(), other, 0
 	}()
-	if reply, err := backend.pair(context.Background(), "a-synthetic-child-token", ""); err != nil || reply.Generation != 1 {
+	if reply, err := backend.pair(context.Background(), "a-synthetic-child-token"); err != nil || reply.Generation != 1 {
 		t.Fatalf("the pairing: %+v %v", reply, err)
 	}
 	if err := backend.refresh(context.Background()); err != nil {
@@ -725,7 +737,7 @@ func TestPairedRemoteLogoutClearsTheIdentity(t *testing.T) {
 			daemon.set("online", "", 3)
 			daemon.start()
 			remote, backend, events := openTestRemoteSidecar(t, socketPath)
-			if _, err := backend.pair(t.Context(), "synthetic-child-token", ""); err != nil {
+			if _, err := backend.pair(t.Context(), "synthetic-child-token"); err != nil {
 				t.Fatal(err)
 			}
 			if err := backend.refresh(t.Context()); err != nil {
@@ -804,7 +816,7 @@ func TestPairedRemoteRecoversTheSameIdentityAfterACoreOutage(t *testing.T) {
 	daemon.set("online", "", 3)
 	daemon.start()
 	remote, backend, events := openTestRemoteSidecar(t, socketPath)
-	if _, err := backend.pair(t.Context(), "synthetic-child-token", ""); err != nil {
+	if _, err := backend.pair(t.Context(), "synthetic-child-token"); err != nil {
 		t.Fatal(err)
 	}
 	if err := backend.refresh(t.Context()); err != nil {
@@ -852,5 +864,39 @@ func TestPairedRemoteRecoversTheSameIdentityAfterACoreOutage(t *testing.T) {
 	if online := events.next(t); online.State != "online" || online.Generation != 4 || remote.GetState() != "online" ||
 		!sidecarControlSameId(remote.GetSidecarId(), origin) {
 		t.Fatalf("the recovered core: %+v, sidecar_id %v", online, remote.GetSidecarId())
+	}
+}
+
+// The first status read once the long-poll answers brings the state, whichever other read answers while it is under way:
+// that one names the sidecar and leaves the state to it, and no event would bring it later.
+func TestRemoteStateIsReadThoughAnotherReadCrossesIt(t *testing.T) {
+	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+	daemon.set("unenrolled", string(sidecar.SidecarReasonNetworkDeleted), 1)
+	var emitted []string
+	backend := newSidecarRemoteBackend(t.Context(), sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion), defaultSidecarRemoteSettings(),
+		func(generation int64, state string, reason string, fresh bool) {
+			emitted = append(emitted, state+" "+reason)
+		}, nil)
+	networkId := newId([16]byte(daemon.networkId))
+	backend.networkId = networkId
+	reads := 0
+	daemon.beforeAnswer = func(request testRemoteDaemonRequest, _ net.Conn) {
+		if request.Method != sidecarControlMethodStatus {
+			return
+		}
+		if reads++; reads == 1 {
+			backend.applyStatusAt(&sidecarControlStatus{Networks: []sidecarControlNetworkStatus{{
+				NetworkId: networkId, SidecarId: newId([16]byte(daemon.sidecarId)), State: sidecarRemoteStateUnenrolled,
+				Reason: string(sidecar.SidecarReasonNetworkDeleted), Generation: 1,
+			}}}, false, false, backend.revision())
+		}
+	}
+	daemon.start()
+	backend.setEventsCarry(true)
+	if err := backend.refreshFromEvents(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"unenrolled " + string(sidecar.SidecarReasonNetworkDeleted)}; !reflect.DeepEqual(emitted, want) || reads != 2 {
+		t.Fatalf("after %d reads the state was told as %q, want %q", reads, emitted, want)
 	}
 }

@@ -41,7 +41,7 @@ func TestCallbackStringResultIsAllocatedByTheLibrary(t *testing.T) {
 	}
 
 	// every trampoline that hands a string back to the library goes through it
-	trampolineReturns := regexp.MustCompile(`(?s)inline char\* (?:retained|oneshot)_\w+\(void\* user_data[^)]*\) \{.*?\n\}\n`).FindAllString(wrapper, -1)
+	trampolineReturns := regexp.MustCompile(`(?s)URNETWORK_SDK_INLINE char\* (?:retained|oneshot)_\w+\(void\* user_data[^)]*\) \{.*?\n\}\n`).FindAllString(wrapper, -1)
 	if len(trampolineReturns) == 0 {
 		t.Fatal("no string-returning callback trampoline was generated (FlowOwnerLookup)")
 	}

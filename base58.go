@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // base58Encode/base58Decode implement Bitcoin/Solana modified base58, faithfully
 // extracted from github.com/btcsuite/btcutil/base58 so the sdk module no longer
 // pulls in the btcsuite/btcd-sized subtree that btcutil dragged in for these
@@ -121,8 +123,9 @@ func base58Encode(b []byte) string {
 	x.SetBytes(b)
 
 	answer := make([]byte, 0, len(b)*136/100)
+	// one for all digits: a 32-byte key has 43 or 44
+	mod := new(big.Int)
 	for x.Cmp(base58BigZero) > 0 {
-		mod := new(big.Int)
 		x.DivMod(x, base58BigRadix, mod)
 		answer = append(answer, base58Alphabet[mod.Int64()])
 	}

@@ -1,14 +1,11 @@
-//go:build !ios_extension && !js && !sidecar_http
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
 
 package sdk
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,17 +14,19 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-var errSidecarHarnessWorkLocal = errors.New("harness: work views require an in-process Harness")
-
-// SidecarHarnessWork is the person's local work view of one agent and run.
+// SidecarHarnessWork is the person's work view of one agent and run, in this
+// process, which ur.io's page Worker is too, or in the daemon
+// (sidecar_harness_work_remote.go).
 // The view is read-only and safe for concurrent use.
 type SidecarHarnessWork struct {
 	ctx         context.Context
 	ownerClosed func() bool
 	harness     *sidecar.Harness
-	clock       sidecar.Clock
-	agentId     sidecar.Id
-	runId       sidecar.Id
+	// The daemon's run, where harness is nil.
+	remote  sidecarHarnessWorkReader
+	clock   sidecar.Clock
+	agentId sidecar.Id
+	runId   sidecar.Id
 }
 
 // SidecarHarnessWorkListener receives the initial state and later snapshots
@@ -37,50 +36,46 @@ type SidecarHarnessWorkListener interface {
 	OnWorkState(stateJson string)
 }
 
-// Work opens the local view for a pair returned by Agents. Reopened live runs
-// use their recovered state. The view never follows an agent to a different run.
-func (self *SidecarHarness) Work(agentId, runId string) (*SidecarHarnessWork, error) {
-	return traceWithReturnError(func() (*SidecarHarnessWork, error) {
-		if self.harness == nil {
-			return nil, errSidecarHarnessWorkLocal
-		}
-		agent, agentErr := sidecar.ParseId(agentId)
-		run, runErr := sidecar.ParseId(runId)
-		if agentErr != nil || runErr != nil || agent == (sidecar.Id{}) || run == (sidecar.Id{}) {
-			return nil, errSidecarHarnessRequest
-		}
-		work := &SidecarHarnessWork{ctx: self.ctx(), harness: self.harness, clock: self.clock, agentId: agent, runId: run}
-		if self.args != nil && self.args.harnessWorkCtx != nil {
-			work.ctx = self.args.harnessWorkCtx
-			work.ownerClosed = self.args.harnessWorkClosed
-		}
-		if err := work.check(); err != nil {
-			return nil, err
-		}
-		if _, err := work.harness.WorkState(agent, run); err != nil {
-			return nil, err
-		}
-		if err := work.check(); err != nil {
-			return nil, err
-		}
-		return work, nil
-	})
+// A run of the daemon's. ur.io's page has none.
+type sidecarHarnessWorkReader interface {
+	state(ctx context.Context) (*sidecar.HarnessWorkView, error)
+	items(ctx context.Context, query sidecar.HarnessWorkItemQuery) (*sidecar.HarnessWorkItemPage, error)
+	earlierGoals(ctx context.Context, before uint64) (*sidecarHarnessWorkEarlier, error)
+	subscribe(work *SidecarHarnessWork, listener SidecarHarnessWorkListener) (Sub, error)
 }
 
-// The plan and numeric progress share the report's revision. Activity is a
-// separate Harness measurement and can be absent after the agent closes.
-type sidecarHarnessWorkState struct {
-	Jobs             []sidecar.HarnessRunningJob   `json:"jobs,omitempty"`
-	Parallel         *sidecar.HarnessParallelMeter `json:"parallel,omitempty"`
-	Parked           []*sidecar.HarnessParkedCall  `json:"parked,omitempty"`
-	Agent            sidecar.Id                    `json:"agent"`
-	Run              sidecar.Id                    `json:"run"`
-	Revision         uint64                        `json:"revision"`
-	ProgressRevision uint64                        `json:"progress_revision"`
-	Work             *sidecar.AgentWorkSnapshot    `json:"work"`
-	Progress         *sidecar.AgentWorkProgress    `json:"progress,omitempty"`
-	Activity         *sidecar.AgentWorkActivity    `json:"activity,omitempty"`
+// The ids of a view.
+func sidecarHarnessWorkIds(agentId string, runId string) (agent sidecar.Id, run sidecar.Id, err error) {
+	agent, agentErr := sidecar.ParseId(agentId)
+	run, runErr := sidecar.ParseId(runId)
+	if agentErr != nil || runErr != nil || agent == (sidecar.Id{}) || run == (sidecar.Id{}) {
+		return sidecar.Id{}, sidecar.Id{}, errSidecarHarnessRequest
+	}
+	return agent, run, nil
 }
+
+// The view itself, once its Harness says that it has the run.
+func (self *SidecarHarnessWork) opened() (*SidecarHarnessWork, error) {
+	if err := self.check(); err != nil {
+		return nil, err
+	}
+	if self.remote != nil {
+		if _, err := self.remote.state(self.ctx); err != nil {
+			return nil, err
+		}
+		return self, nil
+	}
+	if _, err := self.harness.WorkState(self.agentId, self.runId); err != nil {
+		return nil, err
+	}
+	if err := self.check(); err != nil {
+		return nil, err
+	}
+	return self, nil
+}
+
+// One state of the view, the same from either backend.
+type sidecarHarnessWorkState = sidecar.HarnessWorkView
 
 // The admitted agent finished closing. The last delivered report is final
 // when the same agent's close observation certifies it.
@@ -91,19 +86,38 @@ type sidecarHarnessWorkClosed struct {
 	FinalStateAvailable bool       `json:"final_state_available"`
 }
 
+// A page of the run's prior goals, newest first, as the daemon answers it
+// (sidecar.HarnessWorkEarlierReply, which the page's core does not have).
+type sidecarHarnessWorkEarlier struct {
+	Goals      []*sidecar.AgentWorkSnapshot `json:"goals"`
+	NextBefore uint64                       `json:"next_before,omitempty"`
+}
+
 // State reads the current plan, its measured progress and the agent's activity.
 // Revision zero means no report. A null work field at a later revision is a clear.
 func (self *SidecarHarnessWork) State() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		if err := self.check(); err != nil {
-			return "", err
-		}
-		update, err := self.harness.WorkState(self.agentId, self.runId)
+		state, err := self.view()
 		if err != nil {
 			return "", err
 		}
-		return self.json(self.snapshot(update))
+		return self.json(state)
 	})
+}
+
+// The run as it is now, from either backend. Never nil without an error.
+func (self *SidecarHarnessWork) view() (*sidecarHarnessWorkState, error) {
+	if err := self.check(); err != nil {
+		return nil, err
+	}
+	if self.remote != nil {
+		return self.remote.state(self.ctx)
+	}
+	update, err := self.harness.WorkState(self.agentId, self.runId)
+	if err != nil {
+		return nil, err
+	}
+	return self.snapshot(update), nil
 }
 
 // Subscribe sends an initial state, then the latest accepted work updates.
@@ -112,6 +126,9 @@ func (self *SidecarHarnessWork) State() (string, error) {
 // Closing the subscription releases the Harness listener.
 func (self *SidecarHarnessWork) Subscribe(listener SidecarHarnessWorkListener) (Sub, error) {
 	return traceWithReturnError(func() (Sub, error) {
+		if self.remote != nil {
+			return self.remote.subscribe(self, listener)
+		}
 		return self.subscribe(listener, self.harness.ObserveWork)
 	})
 }
@@ -164,7 +181,7 @@ func (self *SidecarHarnessWork) subscribe(listener SidecarHarnessWorkListener,
 			deliveredAt := self.clock.Now()
 			if self.check() == nil && ctx.Err() == nil {
 				listener.OnWorkState(encoded)
-				self.follow(ctx, listener, updates, observation, state, sidecarHarnessWorkCursorOf(initial), deliveredAt)
+				self.follow(ctx, listener, updates, observation, state, initial, deliveredAt)
 			}
 		})
 	}()
@@ -175,7 +192,7 @@ func (self *SidecarHarnessWork) subscribe(listener SidecarHarnessWorkListener,
 // cadence. The terminal signal follows the last available snapshot.
 func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarnessWorkListener,
 	updates *sidecarHarnessWorkUpdates, observation *sidecar.HarnessWorkObservation, lastState *sidecarHarnessWorkState,
-	lastCursor sidecarHarnessWorkCursor, deliveredAt time.Time) {
+	last *sidecar.HarnessWorkUpdate, deliveredAt time.Time) {
 	interval := max(self.harness.Settings().WorkUpdateMinInterval, sidecar.DefaultHarnessSettings().WorkUpdateMinInterval)
 	nextDelivery := deliveredAt.Add(interval)
 	tick := sidecar.ClockAfterAt(self.clock, nextDelivery)
@@ -195,21 +212,20 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 		}
 		final, closed := observation.Final()
 		update := updates.take(closed)
-		finalAvailable := final != nil && sidecarHarnessWorkCursorOf(final).compare(lastCursor) >= 0
+		finalAvailable := final != nil && 0 <= sidecar.CompareHarnessWorkUpdates(final, last)
 		available := update != nil
 		if finalAvailable {
 			update, available = final, true
 		} else if !closed && observation.Live() {
 			current, err := self.harness.WorkState(self.agentId, self.runId)
-			if err == nil && observation.Live() && sidecarHarnessWorkCursorOf(current).compare(sidecarHarnessWorkCursorOf(update)) >= 0 {
+			if err == nil && observation.Live() && 0 <= sidecar.CompareHarnessWorkUpdates(current, update) {
 				update, available = current, true
 			}
 		}
-		cursor := sidecarHarnessWorkCursorOf(update)
-		if available && cursor.compare(lastCursor) >= 0 {
-			lastCursor = cursor
+		if available && 0 <= sidecar.CompareHarnessWorkUpdates(update, last) {
+			last = update
 			state := self.observedSnapshot(observation, update)
-			if !reflect.DeepEqual(lastState.withoutSampleTimes(), state.withoutSampleTimes()) {
+			if !lastState.ShowsSame(state) {
 				encoded, err := self.json(state)
 				if err != nil {
 					return
@@ -250,11 +266,18 @@ func (self *SidecarHarnessWork) EarlierGoals(before string) (string, error) {
 			}
 			revision = value
 		}
+		if self.remote != nil {
+			page, err := self.remote.earlierGoals(self.ctx, revision)
+			if err != nil {
+				return "", err
+			}
+			return self.json(page)
+		}
 		goals, err := self.harness.EarlierWorkGoals(self.agentId, self.runId, revision)
 		if err != nil {
 			return "", err
 		}
-		page := &sidecar.HarnessWorkEarlierReply{Goals: goals}
+		page := &sidecarHarnessWorkEarlier{Goals: goals}
 		settings := self.harness.Settings().Work
 		if settings == nil {
 			settings = sidecar.DefaultAgentWorkSettings()
@@ -287,7 +310,15 @@ func (self *SidecarHarnessWork) Items(queryJson string) (string, error) {
 		if decoder.Decode(&query) != nil || query.Step == "" || decoder.Decode(&extra) != io.EOF {
 			return "", errSidecarHarnessRequest
 		}
-		page, err := self.harness.WorkItems(self.agentId, self.runId, query)
+		readItems := func() (*sidecar.HarnessWorkItemPage, error) {
+			return self.harness.WorkItems(self.agentId, self.runId, query)
+		}
+		if self.remote != nil {
+			readItems = func() (*sidecar.HarnessWorkItemPage, error) {
+				return self.remote.items(self.ctx, query)
+			}
+		}
+		page, err := readItems()
 		if err != nil {
 			return "", err
 		}
@@ -296,8 +327,8 @@ func (self *SidecarHarnessWork) Items(queryJson string) (string, error) {
 }
 
 func (self *SidecarHarnessWork) check() error {
-	if self.harness == nil || self.ctx == nil {
-		return errSidecarHarnessWorkLocal
+	if self.harness == nil && self.remote == nil || self.ctx == nil {
+		return errSidecarHarnessNoCore
 	}
 	if err := self.ctx.Err(); err != nil {
 		return err
@@ -310,20 +341,6 @@ func (self *SidecarHarnessWork) check() error {
 	return nil
 }
 
-// Copies the agent's report without sampling live activity.
-func (self *SidecarHarnessWork) reportSnapshot(update *sidecar.HarnessWorkUpdate) *sidecarHarnessWorkState {
-	state := &sidecarHarnessWorkState{Agent: self.agentId, Run: self.runId}
-	if update != nil {
-		state.Revision, state.ProgressRevision = update.Revision, update.ProgressRevision
-		if update.Work != nil {
-			work := *update.Work
-			state.Progress, work.Progress = work.Progress, nil
-			state.Work = &work
-		}
-	}
-	return state
-}
-
 // Uses live samples only while the admitted agent still owns the view.
 func (self *SidecarHarnessWork) observedSnapshot(observation *sidecar.HarnessWorkObservation, update *sidecar.HarnessWorkUpdate) *sidecarHarnessWorkState {
 	if observation.Live() {
@@ -332,85 +349,23 @@ func (self *SidecarHarnessWork) observedSnapshot(observation *sidecar.HarnessWor
 			return state
 		}
 	}
-	return self.reportSnapshot(update)
+	return sidecar.NewHarnessWorkView(self.agentId, self.runId, update)
 }
 
 // Adds current local activity and an independently sampled no-goal projection.
 func (self *SidecarHarnessWork) snapshot(update *sidecar.HarnessWorkUpdate) *sidecarHarnessWorkState {
-	state := self.reportSnapshot(update)
-	if state.Work == nil {
-		// A later report and clear can leave no goal again. Confirm this
-		// is still the same report after sampling its no-goal progress.
-		if progress, err := self.harness.WorkProgress(self.agentId, self.runId); err == nil && progress.Kind == sidecar.AgentWorkProgressNone {
-			if current, err := self.harness.WorkState(self.agentId, self.runId); err == nil &&
-				sidecarHarnessWorkCursorOf(current).revision == state.Revision {
-				state.Progress = &progress
-			}
-		}
-	}
-	if observed, err := self.harness.RunActivityState(self.agentId, self.runId); err == nil {
-		state.Activity, state.Parallel = observed.Activity, observed.Parallel
-		state.Parked, state.Jobs = observed.Parked, observed.Jobs
-	}
-	return state
-}
-
-// A time sample alone does not change the visible progress. While Working,
-// a new last-active timestamp merely records that the same work is ongoing.
-func (self sidecarHarnessWorkState) withoutSampleTimes() sidecarHarnessWorkState {
-	if self.Progress != nil {
-		progress := *self.Progress
-		progress.SampledAt = time.Time{}
-		self.Progress = &progress
-	}
-	// Usage publishes the exact counters. A clock tick alone isn't a new
-	// report, except when a wait crosses the next whole minute on its card.
-	self.Parallel = nil
-	if self.Activity != nil {
-		activity := *self.Activity
-		if self.Activity.Busy == sidecar.AgentStateWorking {
-			activity.LastActive = time.Time{}
-		}
-		activity.Waits = append([]sidecar.HarnessWaitRecord(nil), self.Activity.Waits...)
-		for i := range activity.Waits {
-			activity.Waits[i].DurationMs -= activity.Waits[i].DurationMs % time.Minute.Milliseconds()
-		}
-		self.Activity = &activity
-	}
-	return self
+	return self.harness.WorkView(self.agentId, self.runId, update)
 }
 
 func (self *SidecarHarnessWork) json(value any) (string, error) {
-	encoded, err := sidecarHarnessJson(value)
+	encoded, err := json.Marshal(value)
 	if err != nil {
 		return "", err
 	}
 	if err := self.check(); err != nil {
 		return "", err
 	}
-	return encoded, nil
-}
-
-type sidecarHarnessWorkCursor struct {
-	revision         uint64
-	progressRevision uint64
-	sampledAt        time.Time
-}
-
-func sidecarHarnessWorkCursorOf(update *sidecar.HarnessWorkUpdate) sidecarHarnessWorkCursor {
-	if update == nil {
-		return sidecarHarnessWorkCursor{}
-	}
-	cursor := sidecarHarnessWorkCursor{revision: update.Revision, progressRevision: update.ProgressRevision}
-	if update.Work != nil && update.Work.Progress != nil {
-		cursor.sampledAt = update.Work.Progress.SampledAt
-	}
-	return cursor
-}
-
-func (self sidecarHarnessWorkCursor) compare(other sidecarHarnessWorkCursor) int {
-	return cmp.Or(cmp.Compare(self.revision, other.revision),
-		cmp.Compare(self.progressRevision, other.progressRevision), self.sampledAt.Compare(other.sampledAt))
+	return string(encoded), nil
 }
 
 // Keeps one pending snapshot, even when the app listener stops draining.
@@ -425,7 +380,7 @@ type sidecarHarnessWorkUpdates struct {
 func (self *sidecarHarnessWorkUpdates) offer(update *sidecar.HarnessWorkUpdate) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	if self.sealed || sidecarHarnessWorkCursorOf(update).compare(sidecarHarnessWorkCursorOf(self.update)) <= 0 {
+	if self.sealed || sidecar.CompareHarnessWorkUpdates(update, self.update) <= 0 {
 		return
 	}
 	self.update = update

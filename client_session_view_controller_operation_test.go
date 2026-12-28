@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -199,6 +200,83 @@ func TestClientSessionBulkActionCreatesFreshOperationAfterCompletion(t *testing.
 		vc.refresh()
 		if snapshot := vc.GetSnapshot(); snapshot.Sessions.Len() != 1 || snapshot.BulkAction.OperationId.Cmp(postedOperationIds[1]) != 0 {
 			t.Fatalf("controller and endpoint disagree after second action: %+v", snapshot)
+		}
+	}
+}
+
+// After a restart of an app that keeps no sign-in to the account, this computer
+// has two sessions: its client's, of an earlier sign-in, and the account pages'.
+// They are listed as one, a sign-out of everything else names the client's for the
+// server to keep, and this computer's own sign-out ends both.
+func TestClientSessionsOfADeviceWithAnEarlierSignIn(t *testing.T) {
+	for _, act := range []string{"others", "current"} {
+		fixture := newClientSessionOperationTestFixture(t)
+		deviceSessionId, otherSessionId := NewId(), NewId()
+		func() {
+			fixture.api.authMutationLock.Lock()
+			defer fixture.api.authMutationLock.Unlock()
+			fixture.api.mutex.Lock()
+			defer fixture.api.mutex.Unlock()
+			fixture.api.byJwt = taggedSessionTestJwt(t, deviceSessionId.String(), NewId().String())
+		}()
+		fixture.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+			sessions := NewNetworkSessionInfoList()
+			for _, sessionId := range []*Id{fixture.currentSessionId, deviceSessionId, otherSessionId} {
+				sessions.Add(&NetworkSessionInfo{SessionId: sessionId, Current: sessionId == fixture.currentSessionId})
+			}
+			return json.Marshal(&NetworkSessionsResult{Sessions: sessions, CurrentSessionId: fixture.currentSessionId, Generation: "synthetic-inventory", EventId: 1})
+		})
+		var stateLock sync.Mutex
+		revokedIds := []string{}
+		keptIds := []string{}
+		fixture.api.setHttpPostRaw(func(_ context.Context, url string, body []byte, _ string) ([]byte, error) {
+			stateLock.Lock()
+			defer stateLock.Unlock()
+			if strings.HasSuffix(url, "/network/revoke-other-sessions") {
+				var args RevokeOtherNetworkSessionsArgs
+				if err := json.Unmarshal(body, &args); err != nil {
+					return nil, err
+				}
+				if args.DeviceSessionId != nil {
+					keptIds = append(keptIds, args.DeviceSessionId.String())
+				}
+				return json.Marshal(&SessionOperationResult{OperationId: args.OperationId, Status: "revoked", State: "enforced", RevokedCount: 1})
+			}
+			var args RevokeNetworkSessionArgs
+			if err := json.Unmarshal(body, &args); err != nil {
+				return nil, err
+			}
+			revokedIds = append(revokedIds, args.SessionId.String())
+			return json.Marshal(&SessionOperationResult{OperationId: args.OperationId, Status: "revoked", State: "enforced", RevokedCount: 1})
+		})
+		vc := fixture.controller
+		vc.refresh()
+		listed := vc.GetSnapshot().Sessions
+		if listed.Len() != 2 {
+			t.Fatalf("%s: listed %d", act, listed.Len())
+		}
+		for i := range listed.Len() {
+			if info := listed.Get(i); info.SessionId.Cmp(deviceSessionId) == 0 || info.Current != (info.SessionId.Cmp(otherSessionId) != 0) {
+				t.Errorf("%s: session %d is this computer's: %t", act, i, info.Current)
+			}
+		}
+		wantRevokedIds, wantKeptIds := []string{}, []string{}
+		switch act {
+		case "others":
+			wantKeptIds = append(wantKeptIds, deviceSessionId.String())
+			vc.RevokeOtherSessions()
+		case "current":
+			wantRevokedIds = append(wantRevokedIds, deviceSessionId.String(), fixture.currentSessionId.String())
+			vc.revoke(fixture.currentSessionId, false)
+		}
+		awaitClientSessionOperationTestSignal(t, fixture.completed)
+		stateLock.Lock()
+		if !slices.Equal(revokedIds, wantRevokedIds) || !slices.Equal(keptIds, wantKeptIds) {
+			t.Errorf("%s: revoked %v, kept %v", act, revokedIds, keptIds)
+		}
+		stateLock.Unlock()
+		if signedOut := !fixture.api.HasNetworkCredential(); signedOut != (act != "others") {
+			t.Errorf("%s: signed out %t", act, signedOut)
 		}
 	}
 }

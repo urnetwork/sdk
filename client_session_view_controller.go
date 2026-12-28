@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // Shared session inventory/action state for native, web, and API-only hosts.
 //
@@ -215,6 +215,11 @@ type ClientSessionError struct {
 	// for a generic rejection or a sign-out of this session made here.
 	SessionRevoked bool `json:"session_revoked"`
 	Unsupported    bool `json:"unsupported"`
+	// this session is the phone's own, and a storage or unsaved work here may go
+	// or be left with it: nothing was sent. The app opens its sign-out instead,
+	// which asks where there is something to ask
+	// (SidecarSignOutViewController.AskIfAnythingIsLost)
+	AsksSignOut bool `json:"asks_sign_out"`
 }
 type ClientSessionAction struct {
 	Status      string `json:"status"`
@@ -693,6 +698,7 @@ type clientSessionListing struct {
 func (self *ClientSessionViewController) loadSessions(target networkRenewalTarget) (*clientSessionListing, int, error) {
 	listing := &clientSessionListing{}
 	seenSessionIds := map[string]bool{}
+	deviceSessionId := self.api.deviceSessionId(target)
 	cursor := ""
 	for page := 0; ; page++ {
 		result, err := self.api.networkSessionsPageFor(self.ctx, target, cursor)
@@ -712,6 +718,10 @@ func (self *ClientSessionViewController) loadSessions(target networkRenewalTarge
 					continue
 				}
 				seenSessionIds[sessionId] = true
+			}
+			if deviceSessionId != nil && info.SessionId != nil && info.SessionId.Cmp(deviceSessionId) == 0 {
+				// this computer's, which the current one stands for
+				continue
 			}
 			listing.sessions = append(listing.sessions, info)
 		}
@@ -783,8 +793,42 @@ func (self *ClientSessionViewController) RevokeSession(sessionId *Id) {
 	if sessionId == nil {
 		return
 	}
+	if self.asksSignOut(sessionId) {
+		return
+	}
 	self.revoke(sessionId, false)
 }
+
+// Says that sessionId, where it is this app's own, is left by the app's sign-out,
+// which has a question first. false for every other.
+func (self *ClientSessionViewController) asksSignOut(sessionId *Id) bool {
+	target := self.api.captureNetworkTarget()
+	own := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		current := self.state.CurrentSessionId
+		return !self.closed && current != nil && current.Cmp(sessionId) == 0
+	}()
+	if !own || !sidecarAsksBeforeSignOut(target.byJwt) {
+		return false
+	}
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		actions := []*ClientSessionAction{}
+		for _, action := range self.state.Actions.values {
+			if action.SessionId == nil || action.SessionId.Cmp(sessionId) != 0 {
+				actions = append(actions, action)
+			}
+		}
+		self.state.Actions.values = append(actions, &ClientSessionAction{SessionId: sessionId, OperationId: newId(connect.NewId()), target: target,
+			State: "cancelled", Error: &ClientSessionError{Message: "To sign out this device, use Sign out in Account.", AsksSignOut: true}})
+		self.mutation++
+	}()
+	self.publish()
+	return true
+}
+
 func (self *ClientSessionViewController) RevokeOtherSessions() { self.revoke(nil, true) }
 
 // Both legacy status-only replies and operation-state replies confirm success.
@@ -862,6 +906,12 @@ func (self *ClientSessionViewController) revoke(sessionId *Id, bulk bool) {
 		}
 		if self.testingBeforeSubmit != nil {
 			self.testingBeforeSubmit()
+		}
+		if deviceSessionId := self.api.deviceSessionId(target); !bulk && deviceSessionId != nil && currentSession != nil && currentSession.Cmp(sessionId) == 0 {
+			// this computer's earlier session ends with it, and first, by the
+			// sign-in that ends below. One that fails to is in the list of the
+			// person's other devices
+			self.api.sessionOperationFor(self.ctx, "/network/revoke-session", &RevokeNetworkSessionArgs{OperationId: NewId(), SessionId: deviceSessionId}, target)
 		}
 		var result *SessionOperationResult
 		var err error

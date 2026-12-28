@@ -93,6 +93,11 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	if invoice.Asset != "btc" || invoice.Usd != 10 || redeem.Code != "TESTCODE0001" || charges.Cursor != "c" || spend.By != "agent" || spend.Network != "n" {
 		t.Errorf("the daemon reads %+v %+v %+v %+v", invoice, redeem, charges, spend)
 	}
+	credits := &sidecar.DaemonComputeStatementParams{}
+	strict("credits", &sidecarControlComputeStatementParams{Network: "n", Month: "2026-12", Lots: true}, credits)
+	if credits.Network != "n" || credits.Month != "2026-12" || !credits.Lots {
+		t.Errorf("the daemon reads the credits' request %+v", credits)
+	}
 	checkout := &sidecar.DaemonComputeCheckoutParams{}
 	strict("checkout", &struct {
 		Network string `json:"network,omitempty"`

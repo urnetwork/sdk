@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // What the device role's bridge (device_sidecar.go) asks of the rest of DeviceLocal beyond its seam (sidecar §17.6,
 // §17.7, BRIDGE-M4-21): its hook on the exit NAT, its block and approved prefixes on the tunnel address's avoid list,
 // and the devices that run no role at all.
@@ -41,7 +43,7 @@ var errDeviceBridgeBrowser = errors.New("a browser device runs no device role: j
 // that order.
 func deviceBridgeRefusal(settings *DeviceLocalSettings, goos string) error {
 	switch {
-	case !settings.enableBridge:
+	case settings.bridgeWithout.bridge:
 		return errDeviceBridgeOff
 	case settings.HostedIncompatible:
 		return errDeviceBridgeHosted

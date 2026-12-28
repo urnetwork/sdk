@@ -264,7 +264,11 @@ func newTestingAdvancedSettings(t *testing.T, device *testingAdvancedSettingsDev
 }
 
 // A panel over a local state the test set up first, so the panel's first read
-// is of it.
+// is of it. The first read waits in its read of the exit filter status until
+// the open's snapshot is read and the listener is in, so the listener hears
+// every change after the open. Without the wait a first read applied before
+// the open's read could still reach the listener added after it, and load,
+// with nothing to tell apart, left that notification for the next change's.
 func newTestingAdvancedSettingsOver(t *testing.T, device *testingAdvancedSettingsDevice, localState *LocalState) *testingAdvancedSettings {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -275,11 +279,14 @@ func newTestingAdvancedSettingsOver(t *testing.T, device *testingAdvancedSetting
 		asks:       newTestingCarrierAsks(),
 		listener:   newTestingAdvancedSettingsListener(t),
 	}
+	releaseFirstRead := device.holdStatusReads()
+	t.Cleanup(releaseFirstRead)
 	panel.vc = newAdvancedSettingsViewControllerWith(ctx, device, panel.localState, panel.asks.find, testingSpeedCheckSettings())
 	panel.opened = panel.vc.GetSnapshot()
 	t.Cleanup(panel.vc.Close)
 	sub := panel.vc.AddListener(panel.listener)
 	t.Cleanup(sub.Close)
+	releaseFirstRead()
 	return panel
 }
 

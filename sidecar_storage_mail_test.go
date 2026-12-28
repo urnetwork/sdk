@@ -21,7 +21,9 @@ type testMailStoreSetup struct {
 }
 
 // Expose the current role without contacting a receiver.
-func (self *testMailStoreSetup) mailStoreOwner() bool { return self.owner }
+func (self *testMailStoreSetup) mailStoreOwner(ctx context.Context) (bool, error) {
+	return self.owner, nil
+}
 
 // Count each explicit probe and report the currently paired peer.
 func (self *testMailStoreSetup) mailStoreReceiver(ctx context.Context) (*sidecar.MailStoreCandidate, error) {

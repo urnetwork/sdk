@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // One interface as the system lists it.
@@ -77,8 +78,12 @@ func netipPrefix(ipNet *net.IPNet) (netip.Prefix, bool) {
 // The bridges that macOS Internet Sharing, ios Personal Hotspot and the
 // macOS virtual machine networks (vmnet shared and host-only) create are
 // bridge100 and up. A bridge below 100 is one the owner made, such as the
-// Thunderbolt Bridge, which can carry the Mac's own network.
-var darwinSharingBridgeName = regexp.MustCompile(`^bridge([0-9]+)$`)
+// Thunderbolt Bridge, which can carry the Mac's own network. Compiled on first
+// use, so it is not carried from init (the ios network extension's memory
+// budget).
+var darwinSharingBridgeName = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^bridge([0-9]+)$`)
+})
 
 const darwinFirstSharingBridgeNumber = 100
 
@@ -89,7 +94,7 @@ const darwinFirstSharingBridgeNumber = 100
 func darwinHotspotInterfaces(systemInterfaces []systemInterface) []hotspotProxyInterface {
 	interfaces := []hotspotProxyInterface{}
 	for _, systemInterface := range systemInterfaces {
-		match := darwinSharingBridgeName.FindStringSubmatch(systemInterface.name)
+		match := darwinSharingBridgeName().FindStringSubmatch(systemInterface.name)
 		if match == nil {
 			continue
 		}

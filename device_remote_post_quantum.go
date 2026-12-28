@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_remote_post_quantum.go -- the device's post-quantum notice

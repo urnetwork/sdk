@@ -107,7 +107,7 @@ func (self *testDisclosureDaemon) refresh(ctx context.Context) error {
 	return nil
 }
 
-func (self *testDisclosureDaemon) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
+func (self *testDisclosureDaemon) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
 	return nil, errors.New("this daemon pairs nothing")
 }
 

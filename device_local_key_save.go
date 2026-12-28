@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Explicit provider identity persistence uses the accepted local device owner.
 // It is independent of preference autosave and never changes auth or live keys.
 package sdk

@@ -84,14 +84,14 @@ func (self *SidecarCompute) signInOf(plans *sidecar.ComputeTiers) *apiTeamMember
 }
 
 // The person's sign-in for the call api refused the device with refusal, and its network; nil where the refusal stands.
-func (self *SidecarCompute) signInFor(refusal *sidecarComputeRefusal) (*apiTeamMemberSession, *sidecar.Id) {
+func (self *SidecarCompute) signInFor(ctx context.Context, refusal *sidecarComputeRefusal) (*apiTeamMemberSession, *sidecar.Id) {
 	if refusal == nil || !slices.Contains(computeSignInRefusalCodes, refusal.Code) {
 		return nil, nil
 	}
 	if api := self.currentApi(); api == nil || !api.HasNetworkCredential() {
 		return nil, nil
 	}
-	_, plans, err := self.deviceTiers()
+	_, plans, err := self.deviceTiers(ctx)
 	if err != nil {
 		return nil, nil
 	}
@@ -103,8 +103,8 @@ func (self *SidecarCompute) signInFor(refusal *sidecarComputeRefusal) (*apiTeamM
 
 // One call with the person's sign-in, a nil body selecting GET: api's answer, or its refusal as the core's client
 // answers one, so every caller reads both alike.
-func (self *SidecarCompute) sendSignedIn(session *apiTeamMemberSession, method string, path string, query string, body []byte) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(self.ctx(), self.settings.SignInTimeout)
+func (self *SidecarCompute) sendSignedIn(ctx context.Context, session *apiTeamMemberSession, method string, path string, query string, body []byte) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, self.settings.SignInTimeout)
 	defer cancel()
 	requestUrl := session.api.apiUrl + path
 	if query != "" {
@@ -115,7 +115,7 @@ func (self *SidecarCompute) sendSignedIn(session *apiTeamMemberSession, method s
 	if errors.As(err, &refusal) {
 		return nil, &sidecar.SidecarApiError{
 			Route: method + " " + path, Status: refusal.StatusCode, Code: refusal.Code,
-			RetryAfterMs: uint32(min(refusal.RetryAfterMs, math.MaxUint32)),
+			RetryAfterMs: uint32(min(refusal.RetryAfterMs, math.MaxUint32)), MaxNanoUsd: refusal.MaxNanoUsd,
 		}
 	}
 	if err != nil {
@@ -126,13 +126,13 @@ func (self *SidecarCompute) sendSignedIn(session *apiTeamMemberSession, method s
 
 // The refusal as the core's client answers one.
 func sidecarComputeRefusalApiError(refusal *sidecarComputeRefusal) error {
-	return &sidecar.SidecarApiError{Status: http.StatusForbidden, Code: refusal.Code, RetryAfterMs: refusal.RetryAfterMs}
+	return &sidecar.SidecarApiError{Status: http.StatusForbidden, Code: refusal.Code, RetryAfterMs: refusal.RetryAfterMs, MaxNanoUsd: refusal.MaxNanoUsd}
 }
 
 // Sends the act api refused the device with refusal, args its body, with the person's sign-in; refusal, as an error,
 // where it stands.
-func (self *SidecarCompute) actSignedIn(refusal *sidecarComputeRefusal, path string, args any) ([]byte, error) {
-	session, _ := self.signInFor(refusal)
+func (self *SidecarCompute) actSignedIn(ctx context.Context, refusal *sidecarComputeRefusal, path string, args any) ([]byte, error) {
+	session, _ := self.signInFor(ctx, refusal)
 	if session == nil {
 		return nil, sidecarComputeRefusalApiError(refusal)
 	}
@@ -140,12 +140,12 @@ func (self *SidecarCompute) actSignedIn(refusal *sidecarComputeRefusal, path str
 	if err != nil {
 		return nil, err
 	}
-	return self.sendSignedIn(session, http.MethodPost, path, "", body)
+	return self.sendSignedIn(ctx, session, http.MethodPost, path, "", body)
 }
 
 // Reads the view command names with the person's sign-in; nil with no error where refusal, api's to the device, stands.
-func (self *SidecarCompute) viewSignedIn(refusal *sidecarComputeRefusal, commandOf func(networkId sidecar.Id) (*sidecar.AdminCommand, error)) (*sidecar.AdminCommand, []byte, error) {
-	session, networkId := self.signInFor(refusal)
+func (self *SidecarCompute) viewSignedIn(ctx context.Context, refusal *sidecarComputeRefusal, commandOf func(networkId sidecar.Id) (*sidecar.AdminCommand, error)) (*sidecar.AdminCommand, []byte, error) {
+	session, networkId := self.signInFor(ctx, refusal)
 	if session == nil {
 		return nil, nil, nil
 	}
@@ -157,7 +157,7 @@ func (self *SidecarCompute) viewSignedIn(refusal *sidecarComputeRefusal, command
 	if err != nil {
 		return nil, nil, err
 	}
-	body, err := self.sendSignedIn(session, command.Method, command.Path, view.Query.Encode(), nil)
+	body, err := self.sendSignedIn(ctx, session, command.Method, command.Path, view.Query.Encode(), nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -172,8 +172,8 @@ func (self *SidecarCompute) viewSignedIn(refusal *sidecarComputeRefusal, command
 // A view as JSON: read asks the core, in a ctx that may hold api's answer, or the daemon, to which it hands that answer.
 // Both first read with the device's token, answer nil; where api refuses that and takes the person's sign-in, read is
 // asked once more with what api answered the sign-in.
-func (self *SidecarCompute) readView(read func(ctx context.Context, answer json.RawMessage) (string, error), commandOf func(networkId sidecar.Id) (*sidecar.AdminCommand, error)) (string, error) {
-	word, err := read(self.ctx(), nil)
+func (self *SidecarCompute) readView(ctx context.Context, read func(ctx context.Context, answer json.RawMessage) (string, error), commandOf func(networkId sidecar.Id) (*sidecar.AdminCommand, error)) (string, error) {
+	word, err := read(ctx, nil)
 	if err != nil {
 		return "", err
 	}
@@ -181,14 +181,13 @@ func (self *SidecarCompute) readView(read func(ctx context.Context, answer json.
 	if refusal == nil {
 		return word, nil
 	}
-	command, body, err := self.viewSignedIn(refusal, commandOf)
+	command, body, err := self.viewSignedIn(ctx, refusal, commandOf)
 	if err != nil {
 		return sidecarComputeJson(nil, err)
 	}
 	if command == nil {
 		return word, nil
 	}
-	ctx := self.ctx()
 	if self.args.remote == nil {
 		if ctx, err = sidecar.ContextWithComputeViewAnswer(ctx, command.Path, body); err != nil {
 			return "", err
@@ -199,12 +198,12 @@ func (self *SidecarCompute) readView(read func(ctx context.Context, answer json.
 
 // Whether the person's sign-in for the network of plans, a device's own read of them, may buy, as api answers it;
 // false where api doesn't ask for one or the app's Api holds none of that network's.
-func (self *SidecarCompute) signInMayBuy(plans *sidecar.ComputeTiers) (bool, error) {
+func (self *SidecarCompute) signInMayBuy(ctx context.Context, plans *sidecar.ComputeTiers) (bool, error) {
 	session := self.signInOf(plans)
 	if session == nil {
 		return false, nil
 	}
-	body, err := self.sendSignedIn(session, http.MethodGet, "/compute/tiers", "", nil)
+	body, err := self.sendSignedIn(ctx, session, http.MethodGet, "/compute/tiers", "", nil)
 	if err != nil {
 		return false, err
 	}
@@ -227,7 +226,7 @@ func (self *SidecarCompute) signInMayBuy(plans *sidecar.ComputeTiers) (bool, err
 
 // answer, a device's balance, with may_buy as the person's sign-in has it where api takes that for a purchase. A
 // balance is worth showing without it, so a sign-in api doesn't answer now leaves the device's own.
-func (self *SidecarCompute) balanceSignedIn(answer string) string {
+func (self *SidecarCompute) balanceSignedIn(ctx context.Context, answer string) string {
 	balance := struct {
 		MayBuy      bool `json:"may_buy"`
 		OwnerSignIn bool `json:"owner_sign_in"`
@@ -250,11 +249,11 @@ func (self *SidecarCompute) balanceSignedIn(answer string) string {
 		return right.mayBuy, true
 	}()
 	if !known {
-		_, plans, err := self.deviceTiers()
+		_, plans, err := self.deviceTiers(ctx)
 		if err != nil {
 			return answer
 		}
-		if mayBuy, err = self.signInMayBuy(plans); err != nil {
+		if mayBuy, err = self.signInMayBuy(ctx, plans); err != nil {
 			return answer
 		}
 	}

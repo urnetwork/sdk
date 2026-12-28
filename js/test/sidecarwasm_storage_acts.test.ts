@@ -16,6 +16,7 @@ const names = [
   "TestStorageActsEndedExportLeavesNothing",
   "TestStorageActsEndedAtOnceOpenNoStaging",
   "TestStorageActsExportNothingOnceClosed",
+  "TestStorageActsLeaveAnotherExportItsParts",
   "TestPageStorageTellsASlowStoreFromACancel",
   "TestStorageActsAreThePersons",
   "TestStorageActsShowAJoinByItsNumber",

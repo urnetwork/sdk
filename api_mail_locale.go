@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The reader's time zone and languages, which the api sends with sign-up,
@@ -64,10 +66,16 @@ func (self *Api) SetMailLocale(timeZone string, locales *StringList) {
 }
 
 func (self *Api) setMailLocale(timeZone string, locales []string) {
-	self.mutex.Lock()
-	defer self.mutex.Unlock()
-	self.mailTimeZone = timeZone
-	self.mailLocales = slices.Clone(locales)
+	followers := func() []*func() {
+		self.mutex.Lock()
+		defer self.mutex.Unlock()
+		self.mailTimeZone = timeZone
+		self.mailLocales = slices.Clone(locales)
+		return self.mailLocaleFollowers
+	}()
+	for _, changed := range followers {
+		(*changed)()
+	}
 }
 
 // GetMailLocaleTimeZone is the zone SetMailLocale set, "" when none.
@@ -159,4 +167,17 @@ func (self *Api) authNetworkClientArgsWithMailLocale(args *AuthNetworkClientArgs
 		filled.Locale = filled.Locales.Get(0)
 	}
 	return &filled
+}
+
+// Calls changed after each SetMailLocale, until the answer is called.
+func (self *Api) followMailLocale(changed func()) (remove func()) {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	follower := &changed
+	self.mailLocaleFollowers = append(slices.Clip(self.mailLocaleFollowers), follower)
+	return func() {
+		self.mutex.Lock()
+		defer self.mutex.Unlock()
+		self.mailLocaleFollowers = slices.DeleteFunc(slices.Clone(self.mailLocaleFollowers), func(each *func()) bool { return each == follower })
+	}
 }

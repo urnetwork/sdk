@@ -66,11 +66,15 @@ type Sidecar struct {
 	remote         *sidecarRemoteBackend
 	channel        *sidecarPortChannel
 	events         chan *SidecarEvent
+	sidecarPageCore
 
 	stateLock sync.Mutex
 	listeners map[int]SidecarEventListener
 	nextId    int
 	closed    bool
+
+	// what each member changed in the Team's access policy and has not saved (sidecar_team_rules_draft.go)
+	teamRulesDrafts sidecarTeamRulesDrafts
 }
 
 // What a test adjusts in a js Sidecar. Production passes the zero value.
@@ -99,6 +103,9 @@ func newSidecarRemoteJs(ctx context.Context, port js.Value, presenceSigner Sidec
 	}
 	if settings.MemoryBudgetByteCount < 0 {
 		return nil, errors.New("a sidecar's memory budget must not be negative")
+	}
+	if settings.SessionCopyByteCount < 0 {
+		return nil, errors.New("a sidecar's limit for the text of runs must not be negative")
 	}
 	for _, name := range []string{"postMessage", "disconnect"} {
 		if port.Type() != js.TypeObject || port.Get(name).Type() != js.TypeFunction {
@@ -178,29 +185,6 @@ func (self *Sidecar) deliver() {
 	}
 }
 
-// The daemon's state (§18.5's State): offline while the port or the daemon is gone, and unenrolled once closed.
-func (self *Sidecar) GetState() string {
-	if self.ctx.Err() != nil {
-		return sidecarRemoteStateUnenrolled
-	}
-	state, _ := self.remote.state()
-	return state
-}
-
-// The state's reason, empty where the state has none.
-func (self *Sidecar) GetStateReason() string {
-	if self.ctx.Err() != nil {
-		return ""
-	}
-	_, reason := self.remote.state()
-	return reason
-}
-
-// The daemon's sidecar_id, nil before it has one.
-func (self *Sidecar) GetSidecarId() *Id {
-	return self.remote.sidecarId()
-}
-
 // Calls listener with each event from here on, in order, until the answer closes.
 func (self *Sidecar) AddEventListener(listener SidecarEventListener) Sub {
 	if listener == nil {
@@ -258,7 +242,9 @@ func (self *Sidecar) Close() {
 		return
 	}
 	self.remote.close()
-	self.channel.close()
+	if self.channel != nil {
+		self.channel.close()
+	}
 	self.cancel()
 }
 
@@ -277,6 +263,13 @@ type sidecarPortMessage struct {
 	Error  *struct {
 		Code    int    `json:"code"`
 		Message string `json:"message"`
+		Data    struct {
+			Reason   string `json:"reason"`
+			HolderId string `json:"holder_id"`
+			// the disclosure to accept first
+			DisclosureId string `json:"disclosure"`
+			Start        string `json:"start"`
+		} `json:"data"`
 	} `json:"error"`
 	Chunk *struct {
 		Id    json.RawMessage `json:"id"`
@@ -463,7 +456,11 @@ func (self *sidecarPortChannel) call(ctx context.Context, method string, params 
 		case message == nil:
 			return errSidecarPortReply
 		case message.Error != nil:
-			return &sidecarControlError{Code: message.Error.Code, Message: message.Error.Message}
+			return &sidecarControlError{
+				Code: message.Error.Code, Message: message.Error.Message,
+				Reason: message.Error.Data.Reason, HolderId: message.Error.Data.HolderId, DisclosureId: message.Error.Data.DisclosureId,
+				Start: message.Error.Data.Start,
+			}
 		case result == nil:
 			return nil
 		}

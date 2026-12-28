@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 import (
@@ -13,20 +15,13 @@ import (
 // the same topology and queue profile instead of relying on app call order.
 const mobileSteadyMemoryTargetByteCount ByteCount = 24 * 1024 * 1024
 
-// Keep the complete 256-KiB mobile packet free-list warm. This is enough for
-// 256 small-ACK roots plus 96 full-MTU roots under the pool's 1:3 split, while
-// avoiding both a cold allocation wave and retention of a multi-MiB burst.
+// Keep 256 KiB of the mobile packet free lists warm, split evenly between the
+// two packet classes (connect WarmMessagePoolsTo): at the 32-MiB limit the
+// small class's whole 512 ACK roots and 64 full-MTU roots, while avoiding
+// both a cold allocation wave and retention of a multi-MiB burst. The
+// classes' capacities are the limit's (setMessagePoolsForMemoryLimit); the
+// warm set and the idle trim keep this part of them.
 const mobilePacketPoolWarmByteCount ByteCount = 256 * 1024
-
-// The process soft limit is an emergency GC boundary, not permission for
-// returned buffers to consume the same fraction on a phone as they do in a
-// server. At the 32-MiB mobile soft limit the generic ratios otherwise permit
-// 13.2 MiB of free-list capacity; the sustained H1 trace filled 6.5 MiB and
-// crossed the 28-MiB diagnostic ceiling after live traffic drained. These caps
-// affect only returned buffers. Pool misses still allocate, and the separate
-// packet/transfer budgets continue to bound live ownership.
-const mobilePacketPoolCapacityByteCount ByteCount = 256 * 1024
-const mobileLargeObjectPoolCapacityByteCount ByteCount = 512 * 1024
 
 const (
 	// Per-flow H1 handoff queues retain decoded packet roots before the shared
@@ -161,12 +156,15 @@ func mobileReceiveQueueMaxByteCountForPool(
 	return maxByteCount
 }
 
-func mobilePackQueueBudgetForPlatform(
+// packQueueBudgetForTarget sizes the budget of the received messages that wait
+// for their connection from the memory target, on every platform alike. A
+// device without a target has none, and keeps connect's limit for each
+// connection.
+func packQueueBudgetForTarget(
 	memoryTargetByteCount ByteCount,
 	clientShareByteCount ByteCount,
-	mobile bool,
 ) *connect.TransferMemoryBudget {
-	if !mobileMemoryPolicyEnabledForPlatform(memoryTargetByteCount, mobile) {
+	if memoryTargetByteCount <= 0 {
 		return nil
 	}
 	return connect.NewTransferMemoryBudget(
@@ -581,10 +579,10 @@ func applyMobileLowMemoryMultiClientSettingsForPlatform(
 // Sizes the limited window of a memory-targeted mobile device (server
 // FP2-PROTOCOL.md §7.4, D8, D11.5). Connect's fraction of the largest normal
 // window's target is 1, the same size (D8), which is 10 beside the quality
-// window's 10 at Android's 64 MiB. At or below the hosted proxies' 32-MiB
-// target, iOS's 28 MiB included, the device's own fraction replaces it
+// window's 10 at Android's 64 MiB. At or below the hosted proxies' and the
+// iOS packet tunnel's 32-MiB target, the device's own fraction replaces it
 // (lowMemoryLimitedWindowSizeFraction, 0.5): 2 beside the quality window's 5
-// at 32 MiB or 4 at 28 MiB, held there until the owner decides. The steady-memory gate decides before
+// at 32 MiB, held there until the owner decides. The steady-memory gate decides before
 // each client release whether the window fits; when it does not, the device
 // settings carry the bound (lowMemoryLimitedWindowSizeMax), 1 for D11.5, and
 // this installs it. Non-positive values leave connect's, and desktop and

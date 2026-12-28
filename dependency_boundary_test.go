@@ -124,7 +124,13 @@ var messagingBoundaryLegs = []messagingBoundaryLeg{
 	// the generator of the connection region order's table (connection_region_order.go), the one
 	// module that links the collation, which no shipped build does
 	{name: "region order tool linux/amd64", moduleDirectory: "tools/regionorder", environment: []string{"GOOS=linux", "GOARCH=amd64"}, test: true, patterns: []string{"./..."}, mustContain: "github.com/urnetwork/sdk/tools/regionorder"},
+	// the agents' local egress, shipped as the bringyour/egress image, which its Dockerfile builds
+	// for linux without cgo
+	{name: "egress linux/amd64", moduleDirectory: "egress", environment: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}, test: true, patterns: []string{"./..."}, mustContain: "github.com/urnetwork/sdk/egress"},
 }
+
+// The legs whose library holds ur's daemon (cgo/in_app_daemon.go).
+var sidecarDaemonLegNames = []string{"cgo linux/amd64", "cgo windows/amd64"}
 
 // The file holding the gomobile binds the gomobile rows answer to, from the repository root.
 const messagingBoundaryMakefilePath = "build/Makefile"
@@ -837,9 +843,9 @@ const (
 )
 
 // The page Worker's logic (SDK-M4-04), which the main links: a package of this module that names no sdk or connect
-// package itself, which the rest of the closure rule holds, so it is the one other path under
-// github.com/urnetwork/sdk the leg may hold.
-const sidecarWasmWorkerPath = "github.com/urnetwork/sdk/js/sidecarworker"
+// package itself, which the rest of the closure rule holds, and what the page's programs share of the browser
+// (js/pageworker), which is held to the same: the other two paths under github.com/urnetwork/sdk the leg may hold.
+var sidecarWasmOwnPaths = []string{"github.com/urnetwork/sdk/js/sidecarworker", "github.com/urnetwork/sdk/js/pageworker"}
 
 // What sidecar.wasm's closure must not hold, each with why. A path is under a root as the messaging
 // matcher reads it, whole path elements. The main links the sidecar root, protocol and the Worker's
@@ -939,7 +945,7 @@ func sidecarWasmConnectFindings(legName string, imports map[string][]string) []s
 func sidecarWasmClosureFindings(legName string, mainPath string, packages []string) []string {
 	findings := []string{}
 	for _, packagePath := range packages {
-		if packagePath == mainPath || packagePath == sidecarWasmWorkerPath {
+		if packagePath == mainPath || slices.Contains(sidecarWasmOwnPaths, packagePath) {
 			continue
 		}
 		for root, why := range sidecarWasmRefusedRoots {
@@ -1046,10 +1052,92 @@ func TestTheSidecarWasmRuleFindsWhatAFixturePlants(t *testing.T) {
 	}
 }
 
+// sdk.wasm, the program that ur.io's site and the browser extension load, and its leg's name.
+const (
+	sdkWasmLegName  = "sdk.wasm js/wasm"
+	sdkWasmMainPath = "github.com/urnetwork/sdk/js"
+)
+
+// What sdk.wasm may link of the sidecar module: what a device needs to pass a sidecar's packets on, as the iPhone's
+// tunnel does. The core itself runs on ur.io in the page Worker's own program, and the extension talks to one on this
+// computer (sidecar_remote_js.go), so linking it here only makes every page and the extension load it.
+var sdkWasmSidecarAllowed = []string{
+	sidecarImportModulePath + "/device",
+	sidecarImportModulePath + "/protocol/bridge",
+}
+
+// Each package of the sidecar module, or of operator-core, in a closure that sdk.wasm may not link, with the packages
+// that import it.
+func sdkWasmSidecarFindings(legName string, imports map[string][]string) []string {
+	findings := []string{}
+	for packagePath := range imports {
+		refused := packagePath == sidecarWasmConnectCarrier || strings.HasPrefix(packagePath, sidecarWasmConnectCarrier+"/") ||
+			packagePath == sidecarImportModulePath || strings.HasPrefix(packagePath, sidecarImportModulePath+"/")
+		if !refused || slices.Contains(sdkWasmSidecarAllowed, packagePath) {
+			continue
+		}
+		importers := []string{}
+		for importer, imported := range imports {
+			if slices.Contains(imported, packagePath) {
+				importers = append(importers, importer)
+			}
+		}
+		sort.Strings(importers)
+		findings = append(findings, fmt.Sprintf("%s links %s, by %s", legName, packagePath, strings.Join(importers, ", ")))
+	}
+	sort.Strings(findings)
+	return findings
+}
+
+func sdkWasmLeg() messagingBoundaryLeg {
+	return messagingBoundaryLeg{
+		name: sdkWasmLegName, moduleDirectory: "js", environment: []string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, patterns: []string{"."},
+	}
+}
+
+// ur.io's site and the browser extension load no core with the sdk. A file of the root package that names the core is
+// built off js, or for the page Worker alone: !js || sidecar_page.
+func TestTheBrowserProgramLinksNoCore(t *testing.T) {
+	leg := sdkWasmLeg()
+	imports := sidecarWasmLegImports(t, ".", leg)
+	if _, ok := imports[sdkWasmMainPath]; !ok {
+		t.Fatalf("CONTROL FAILED: %s resolved %d packages, without the main", leg.name, len(imports))
+	}
+	if _, ok := imports[sdkWasmSidecarAllowed[0]]; !ok {
+		t.Fatalf("CONTROL FAILED: %s resolved %d packages, without %s, which it links", leg.name, len(imports), sdkWasmSidecarAllowed[0])
+	}
+	for _, finding := range sdkWasmSidecarFindings(leg.name, imports) {
+		t.Errorf("%s", finding)
+	}
+	t.Logf("%s: %d packages", leg.name, len(imports))
+}
+
+// The rule finds the core, a package of its and operator-core, each by who imports it, and neither what is allowed nor
+// another module of a similar name.
+func TestTheBrowserProgramRuleFindsTheCore(t *testing.T) {
+	findings := sdkWasmSidecarFindings("fixture", map[string][]string{
+		sdkWasmMainPath:                              {"github.com/urnetwork/sdk"},
+		"github.com/urnetwork/sdk":                   {sidecarImportModulePath, sidecarImportModulePath + "/device", "github.com/urnetwork/sidecarx"},
+		sidecarImportModulePath:                      {sidecarImportModulePath + "/protocol", sidecarWasmConnectCarrier},
+		sidecarImportModulePath + "/device":          {sidecarImportModulePath + "/protocol/bridge"},
+		sidecarImportModulePath + "/protocol":        {},
+		sidecarImportModulePath + "/protocol/bridge": {},
+		sidecarWasmConnectCarrier:                    {},
+		"github.com/urnetwork/sidecarx":              {},
+	})
+	want := []string{
+		"fixture links github.com/urnetwork/operator-core, by github.com/urnetwork/sidecar",
+		"fixture links github.com/urnetwork/sidecar, by github.com/urnetwork/sdk",
+		"fixture links github.com/urnetwork/sidecar/protocol, by github.com/urnetwork/sidecar",
+	}
+	if !slices.Equal(findings, want) {
+		t.Errorf("the rule found %q", findings)
+	}
+}
+
 // The sidecar module (sidecar §18.10's Imports, D-SDK-20, R-SDK-4, DESIGN-DETAILS 4.2.3), file by file on every leg: in
 // the root package a sidecar-role file, sidecar*.go, may import the sidecar root, protocol, protocol/bridge and device,
-// and carries !ios_extension, since the tunnel runs forwarding alone, and sidecar_storage_engines.go the storage engines
-// too; a forwarding file, device_sidecar*.go, imports
+// one named in sidecarImportRoleFileAllowed what it says too, and carries !ios_extension, since the tunnel runs forwarding alone; a forwarding file, device_sidecar*.go, imports
 // device, protocol/bridge and the sidecar root, whose forwarding files it names, untagged, since the tunnel links it; no
 // other file of a package this repository builds imports a sidecar package, the page Worker's main aside, which its own
 // leg holds to the root and protocol (TestTheSidecarWasmLegLinksNoSdkAndConnectOnlyThroughOperatorCore). On the ios_extension leg a sidecar-role
@@ -1066,6 +1154,38 @@ var (
 		sidecarImportModulePath + "/protocol/bridge",
 		sidecarImportModulePath + "/device",
 	}
+	// What one sidecar-role file may import beside those, by its name, and no other file: a package that only one kind of
+	// app links, which so stays out of every other's build.
+	sidecarImportRoleFileAllowed = map[string][]string{
+		// a Mac app hears what changed in the person's folders (owner decision 1227)
+		"sidecar_local_mac.go": {sidecarImportModulePath + "/macfolders"},
+		// and gets certificates for a page on the person's own domain by itself, as there is no ur beside it (owner
+		// decision 1546)
+		"sidecar_names_here_mac.go": {sidecarImportModulePath + "/tlsacme"},
+		// a phone builds Go apps with the core's driver and the compiler in its own web engine (sidecar DESIGN-COMPUTE.md
+		// section 58, CO-193). The core links neither, and ur.io's page Worker, whose half is another file, may not
+		"sidecar_go_app_build.go": {sidecarImportModulePath + "/goapp", sidecarImportModulePath + "/goappbuilder"},
+		// what the page's half keeps of the driver's settings, as it can't import it, is held against the driver's own
+		"sidecar_go_app_build_test.go": {sidecarImportModulePath + "/goapp"},
+		// a phone or a Mac keeps its network's store by itself, which the core has no engines for
+		"sidecar_storage_engines_app.go": {sidecarImportModulePath + "/storageengines"},
+		// a phone that has nothing beside it, as the app starts it (owner decision 1423)
+		"sidecar_alone_gate_test.go": {sidecarImportModulePath + "/storageengines"},
+		// an app's own island over the engines that its build links (owner decision 816)
+		"sidecar_storage_engines_test.go": {sidecarImportModulePath + "/storageengines"},
+		// each device proves its own outside mail (owner decision 1214), but for ur.io's page and the network extension
+		"sidecar_smtp_prover.go":      {sidecarImportModulePath + "/smtpproof", sidecarImportModulePath + "/zk/vole"},
+		"sidecar_smtp_prover_test.go": {sidecarImportModulePath + "/zk/vole"},
+	}
+	// The view controllers of tuning (sidecar DESIGN-COMPUTE.md section 55), beside the role's: its runs, and the comparison
+	// that says which of two models did better.
+	sidecarImportTuningPrefixes = []string{"sidecar_tuning_", "sidecar_model_tuning_"}
+	sidecarImportTuningAllowed  = []string{sidecarImportModulePath + "/tuning", sidecarImportModulePath + "/bench/paired"}
+	// Files outside of the root package, by path: a desktop app runs the services of ur in its own process, so its library
+	// links ur's command.
+	sidecarImportOtherFileAllowed = map[string][]string{
+		"cgo/in_app_daemon.go": {sidecarImportModulePath + "/cli"},
+	}
 	sidecarImportDeviceAllowed = []string{
 		sidecarImportModulePath,
 		sidecarImportModulePath + "/device",
@@ -1078,14 +1198,6 @@ var (
 	sidecarImportRoleTestAllowed = []string{
 		sidecarImportModulePath + "/sidecartest/t4cell",
 		sidecarImportModulePath + "/sidecartest/forwardcell",
-	}
-	// What the one file that builds an app's own island imports beside the role's: evs's and gkm's engines (owner
-	// decision 816, D-REPO-10). No other file of this module may link an engine.
-	sidecarImportEnginesName    = "sidecar_storage_engines.go"
-	sidecarImportEnginesAllowed = []string{
-		sidecarImportModulePath + "/evsservice",
-		sidecarImportModulePath + "/evsservice/dropverify",
-		sidecarImportModulePath + "/gkmservice",
 	}
 )
 
@@ -1274,9 +1386,9 @@ func sidecarImportFindings(t *testing.T, repositoryRoot string, leg messagingBou
 			case strings.HasPrefix(name, "device_sidecar"):
 				kind, allowed = "device", sidecarImportDeviceAllowed
 			case strings.HasPrefix(name, "sidecar"):
-				kind, allowed = "role", sidecarImportRoleAllowed
-				if name == sidecarImportEnginesName {
-					allowed = slices.Concat(allowed, sidecarImportEnginesAllowed)
+				kind, allowed = "role", slices.Concat(sidecarImportRoleAllowed, sidecarImportRoleFileAllowed[name])
+				if slices.ContainsFunc(sidecarImportTuningPrefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) }) {
+					allowed = append(allowed, sidecarImportTuningAllowed...)
 				}
 			}
 		}
@@ -1291,6 +1403,8 @@ func sidecarImportFindings(t *testing.T, repositoryRoot string, leg messagingBou
 			switch {
 			case extension && kind == "role":
 				findings = append(findings, fmt.Sprintf("%s: %s imports %s, and a sidecar-role file carries !ios_extension, since the iOS extension runs forwarding alone", leg.name, relative, importPath))
+			case kind == "other" && !extension && slices.Contains(sidecarImportOtherFileAllowed[filepath.ToSlash(relative)], importPath):
+				allowedCounts["by path"] += 1
 			case kind == "other":
 				findings = append(findings, fmt.Sprintf("%s: %s imports %s, and only sidecar*.go and device_sidecar*.go of the root package import the sidecar module", leg.name, relative, importPath))
 			case kind == "role" && strings.HasSuffix(name, "_test.go") && slices.Contains(sidecarImportRoleTestAllowed, importPath):

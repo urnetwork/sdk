@@ -4,7 +4,7 @@
 // migration bar's own answer, the one line above every tab, so an app's shell never reduces State() itself. Bar()
 // answers JSON at once, never waiting on the core or the daemon:
 //
-//	{"v": 1, "kind": "none" | "waiting" | "moving" | "skipped" | "countdown", "repos", "bytes", "moved_bytes",
+//	{"v": 1, "kind": "none" | "waiting" | "moving" | "skipped" | "countdown" | "plan_end", "repos", "bytes", "moved_bytes",
 //	 "holder_name", "destination_name", "skipped_repos": [...], "ends_at_millis"}
 //
 //	waiting    repos and bytes still in the source, on holder_name's device, not yet in destination_name's store:
@@ -17,6 +17,8 @@
 //	           sam-phone"; waiting and moving name theirs too
 //	countdown  on an Owner's device, a provider's indexer enclave holds the store on its reserve and grace: holder_name
 //	           the provider, ends_at_millis when its volume is deleted (ST17)
+//	plan_end   our servers delete the files of a plan that ended within 14 days, at ends_at_millis, 0 once the day has
+//	           come (SidecarStoragePlanEnd); every device of the network shows it
 //	none       nothing outside the network's current store
 //
 // "" is no answer: before the first read, while the last read of the status or the migrations failed, and past a
@@ -68,6 +70,7 @@ const (
 	sidecarStorageBarSkipped   = "skipped"
 	sidecarStorageBarCountdown = "countdown"
 	sidecarStorageBarProvider  = "provider"
+	sidecarStorageBarPlanEnd   = "plan_end"
 	// Bar's format.
 	sidecarStorageBarVersion = 1
 )
@@ -130,6 +133,16 @@ func (self *sidecarStorageBarRead) project(nowMillis int64) (sidecarStorageBarAn
 		countdown.HolderName = self.holderProvider
 		countdown.EndsAtMillis = self.holderEndMillis
 		return countdown, true
+	case sidecarStorageBarPlanEnd:
+		if self.graceEndMillis <= 0 || sidecarStoragePlanEndBarDays*24*time.Hour.Milliseconds() < self.graceEndMillis-nowMillis {
+			return none, true
+		}
+		ending := none
+		ending.Kind, ending.ByteCount = sidecarStorageBarPlanEnd, self.byteCount
+		if nowMillis < self.graceEndMillis {
+			ending.EndsAtMillis = self.graceEndMillis
+		}
+		return ending, true
 	case SidecarStorageStoreHosted:
 		if !self.owner || self.graceEndMillis <= 0 || self.graceEndMillis <= nowMillis {
 			return none, true
@@ -178,10 +191,12 @@ func (self *sidecarStorageBarRead) project(nowMillis int64) (sidecarStorageBarAn
 	return bar, true
 }
 
-// Which line wins where several could show: a move, an Owner's countdown, content waiting, skipped repos.
+// Which line wins where several could show: a move, the end of what our servers keep, an Owner's countdown, content waiting, skipped repos.
 func sidecarStorageBarRank(kind string) int {
 	switch kind {
 	case sidecarStorageBarMoving:
+		return 5
+	case sidecarStorageBarPlanEnd:
 		return 4
 	case sidecarStorageBarCountdown:
 		return 3
@@ -214,6 +229,11 @@ func sidecarStorageBarReadOf(status *SidecarStorageStatus, migrations []*Sidecar
 		candidates = append(candidates, sidecarStorageBarRead{
 			source: sidecarStorageBarProvider, owner: owner, holderEnclave: true, holderCloud: status.HolderCloud,
 			holderProvider: status.HolderProvider, holderEndMillis: status.HolderEndMillis,
+		})
+	}
+	if status.PlanEndId == SidecarStoragePlanEndKept {
+		candidates = append(candidates, sidecarStorageBarRead{
+			source: sidecarStorageBarPlanEnd, graceEndMillis: status.PlanEndDeletesAtMillis, byteCount: status.PlanEndByteCount,
 		})
 	}
 	chosen, chosenRank := sidecarStorageBarRead{}, 0
@@ -318,7 +338,8 @@ func sidecarStorageBarReadOfMigration(migration *SidecarMigration, pending []*Si
 	skippedStep := string(sidecar.SidecarMigrationStepSkipped)
 	read := sidecarStorageBarRead{
 		source: migration.Source, heldHere: !migration.HeldElsewhere, owner: owner, pending: true,
-		running:    migration.Running || migration.State == string(sidecar.SidecarMigrationRunning),
+		// before the files of a move to our servers, which wait for the person or their payment, nothing on the bar moves
+		running:    (migration.Running || migration.State == string(sidecar.SidecarMigrationRunning)) && migration.PartId == "",
 		repoCount:  int64(len(pending)),
 		holderName: migration.SourceName, destinationName: migration.DestinationName,
 		graceEndMillis: migration.GraceEndMillis, skippedRepoNames: []string{},

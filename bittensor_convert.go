@@ -108,6 +108,8 @@ const (
 	BittensorConvertErrorExpired = "convert_expired"
 	// the transaction landed and the sale failed, and the fee stays charged
 	BittensorConvertErrorFailed = "convert_failed"
+	// the device could not keep a note of the transaction, so it was not sent
+	BittensorConvertErrorNotKept = "convert_not_kept"
 	// the transaction was sent and what it did could not be read: check the balance
 	BittensorConvertErrorOutcomeUnknown = "convert_outcome_unknown"
 )
@@ -173,6 +175,10 @@ type BittensorConvertEstimateResult struct {
 	// the id of the disclaimer every screen that draws this shows, in the app's strings
 	FundsDisclaimer string   `json:"funds_disclaimer"`
 	Error           *SnError `json:"error,omitempty"`
+
+	// the sale leaves nothing on the key, or could at its price limit: what it leaves
+	// is then worth less than the runtime keeps, and is sold with it
+	takesAll bool
 }
 
 // BittensorConvertEstimateCallback receives one estimate.
@@ -645,6 +651,12 @@ func (self *bittensorChainEngine) convertEstimateFrom(ctx context.Context, state
 		result.Error = bittensorConvertErrorFromErr(errBittensorConvertNoPrice)
 		return result
 	}
+	keptAtLimit, ok := bittensorMulDivCeil(state.sale.NominatorMinimumRao, uint64(SnRaoPerAlpha), limit)
+	if !ok {
+		result.Error = bittensorConvertErrorFromErr(errBittensorConvertNoPrice)
+		return result
+	}
+	result.takesAll = left < keptAtLimit
 	if 0 < left && left < minimumLeft {
 		swept, err := self.chain.SimulateSell(ctx, self.pins.netuid, left)
 		if err != nil {
@@ -796,6 +808,13 @@ func (self *bittensorChainEngine) convertEstimateForBurn(ctx context.Context, co
 // convertSubmit checks the estimate still holds, then signs and sends. A refusal
 // here signs nothing.
 func (self *bittensorChainEngine) convertSubmit(ctx context.Context, signer subtensor.Signer, estimate *BittensorConvertEstimateResult) *BittensorConvertSubmission {
+	return self.convertSubmitWith(ctx, signer, estimate, nil)
+}
+
+// convertSubmitWith is convertSubmit, which hands beforeSend the submission once it
+// is signed and before it is sent: a caller that has to find it again after a crash
+// keeps it there. False sends nothing.
+func (self *bittensorChainEngine) convertSubmitWith(ctx context.Context, signer subtensor.Signer, estimate *BittensorConvertEstimateResult, beforeSend func(submission *BittensorConvertSubmission) bool) *BittensorConvertSubmission {
 	refuse := func(failure *SnError) *BittensorConvertSubmission {
 		return &BittensorConvertSubmission{Error: failure}
 	}
@@ -813,6 +832,10 @@ func (self *bittensorChainEngine) convertSubmit(ctx context.Context, signer subt
 		return refuse(fresh.Error)
 	}
 	priceMoved := newSnError(BittensorConvertErrorPriceMoved, "The price has moved since this estimate. Check the new estimate and try again.")
+	// the rest of the stake would go too now, which the estimate didn't say
+	if estimate.RemainderSweptAlphaRao == 0 && 0 < fresh.RemainderSweptAlphaRao {
+		return refuse(priceMoved)
+	}
 	price := uint64(fresh.PriceRao)
 	// the chain would refuse it and keep the fee
 	if price < limit {
@@ -845,13 +868,26 @@ func (self *bittensorChainEngine) convertSubmit(ctx context.Context, signer subt
 		FirstBlock:  int64(first),
 		LastBlock:   int64(last),
 	}
+	if beforeSend != nil {
+		kept := *submission
+		if !beforeSend(&kept) {
+			return refuse(newSnError(BittensorConvertErrorNotKept, "This device couldn't save the conversion, so nothing was sent."))
+		}
+	}
+	if self.onSend != nil {
+		self.onSend(submission.TxHash)
+	}
 	// whatever comes of it, what a sheet draws next reads the chain again
 	defer forgetConvertState()
 	if err := self.chain.Submit(ctx, signed.signed); err != nil {
 		var refusal *subtensor.SubmitRefusal
 		if errors.As(err, &refusal) {
 			code, message := bittensorConvertPoolRefusal(refusal)
-			return refuse(newSnError(code, message))
+			if !refusal.MayHaveLanded() {
+				return refuse(newSnError(code, message))
+			}
+			submission.Error = newSnError(code, message)
+			return submission
 		}
 		// the node may have taken it before the answer was lost
 		code, message := bittensorConvertWaitFailure(err)
@@ -915,11 +951,11 @@ func bittensorConvertWaitFailure(err error) (string, string) {
 }
 
 // bittensorConvertPoolRefusal reads the chain's refusal of a transaction it did
-// not accept: 1010 for an invalid one, 1012 to 1014 for one like it in the pool.
+// not accept: 1010 for an invalid one, 1012 and 1014 for one like it in the pool.
 func bittensorConvertPoolRefusal(refusal *subtensor.SubmitRefusal) (string, string) {
 	const pending = "Another conversion from this key hasn't landed yet. Wait for it, then check your balances."
 	switch refusal.Code {
-	case 1012, 1013, 1014:
+	case 1012, 1014:
 		return BittensorConvertErrorPending, pending
 	}
 	data := strings.ToLower(refusal.Data)

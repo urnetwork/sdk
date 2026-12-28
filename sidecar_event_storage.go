@@ -2,7 +2,10 @@
 
 package sdk
 
-import "math"
+import (
+	"math"
+	"time"
+)
 
 // SidecarStorageStatus is the snapshot carried by a storage event (§5.4, §18.5).
 // A missing holder id and a zero deadline mean none. The queue count describes
@@ -32,12 +35,11 @@ type SidecarStorageStatus struct {
 	DiskByteCount      int64  `json:"disk_byte_count,omitempty"`
 	DiskFreeByteCount  int64  `json:"disk_free_byte_count,omitempty"`
 	Full               bool   `json:"full,omitempty"`
-	Format2            bool   `json:"format2,omitempty"`
-	Format2Purge       bool   `json:"format2_purge,omitempty"`
-	Format2Drop        bool   `json:"format2_drop,omitempty"`
 	CacheByteCount     int64  `json:"cache_byte_count,omitempty"`
 	CacheCapByteCount  int64  `json:"cache_cap_byte_count,omitempty"`
 	QueuedCount        int32  `json:"queued_count,omitempty"`
+	// why the queued changes wait, a SidecarStorageWaits* value
+	QueueWaitsId string `json:"queue_waits_id,omitempty"`
 	// Changes made for a store that left this device, which the storage it uses now does not hold: they stay on the
 	// device, and ExportLeft writes them out.
 	LeftCount int32 `json:"left_count,omitempty"`
@@ -63,6 +65,8 @@ type SidecarStorageStatus struct {
 	// a store another device holds.
 	NotOpen         string `json:"not_open,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
+	// this device's store came back from an export and is still locked, so no network is started in it
+	HolderRestored bool `json:"holder_restored,omitempty"`
 	// The holder neither answered nor failed a dial since this device started: nobody knows yet whether it is offline.
 	HolderUnasked      bool   `json:"holder_unasked,omitempty"`
 	MigrationPending   bool   `json:"migration_pending,omitempty"`
@@ -71,6 +75,46 @@ type SidecarStorageStatus struct {
 	Migration          string `json:"migration,omitempty"`
 	PairedCount        int32  `json:"paired_count,omitempty"`
 	PairingPending     bool   `json:"pairing_pending,omitempty"`
+	// this device changes over to the network's store, and its reads and saves fail with "try again" (SidecarStorageMoving)
+	Switching bool `json:"switching,omitempty"`
+	// it waits for the store's device, which isn't there
+	SwitchingWaits bool `json:"switching_waits,omitempty"`
+	// it waits for its last writes to be answered
+	FinishingWrites bool `json:"finishing_writes,omitempty"`
+	// what is stored with our servers, and what the plan includes of it without credit, 0 for not known
+	HostedByteCount   int64 `json:"hosted_byte_count,omitempty"`
+	IncludedByteCount int64 `json:"included_byte_count,omitempty"`
+	// the plan includes storage with our servers, and the network's is still on its own devices
+	CanMoveToHosted bool `json:"can_move_to_hosted,omitempty"`
+	// our servers hold the network's storage, and the person can bring it to a device of theirs
+	CanMoveHome bool `json:"can_move_home,omitempty"`
+	// what becomes of the files of a plan that ended: a SidecarStoragePlanEnd* value, "" for none; whether the person
+	// ended the plan; when it ended and when the files go, in unix milliseconds, 0 for no day; and how much there is
+	PlanEndId              string `json:"plan_end_id,omitempty"`
+	PlanEndChosen          bool   `json:"plan_end_chosen,omitempty"`
+	PlanEndedAtMillis      int64  `json:"plan_ended_at_millis,omitempty"`
+	PlanEndDeletesAtMillis int64  `json:"plan_end_deletes_at_millis,omitempty"`
+	PlanEndByteCount       int64  `json:"plan_end_byte_count,omitempty"`
+	// counts on with each change of a move to our servers that no other field shows
+	MoveVersion int64 `json:"move_version,omitempty"`
+	// why this device goes on with a storage of its own beside its network's, a SidecarStorageApart* value, "" where it
+	// doesn't
+	Apart string `json:"apart,omitempty"`
+	// where bringing this device's own storage into its network's stands, a SidecarStorageJoin* value, "" for none of its own
+	JoinStage string `json:"join_stage,omitempty"`
+	// what holds the network's storage meanwhile, a SidecarStorageHolder* value for the kind, and whether the page is to
+	// open by itself
+	JoinHolderName string `json:"join_holder_name,omitempty"`
+	JoinHolderKind string `json:"join_holder_kind,omitempty"`
+	JoinOpens      bool   `json:"join_opens,omitempty"`
+	JoinStays      bool   `json:"join_stays,omitempty"`
+	// further devices may keep full copies of the network's storage, and how many do
+	CopiesOffered bool  `json:"copies_offered,omitempty"`
+	CopyCount     int64 `json:"copy_count,omitempty"`
+	// this device has one with changes that the storage doesn't have: its page is this person's too, Owner or not
+	CopyStays bool `json:"copy_stays,omitempty"`
+	// the changes made here while the storage's device was away that it didn't take (SidecarStorageConflict)
+	ConflictCount int64 `json:"conflict_count,omitempty"`
 	// The store an export brought back beside the one in use: "unfinished", a restore that stopped, which the same Import
 	// goes on with; "words", waiting for the 12 words; "window", the words given and the 72 hours running; "" for none.
 	Restored string `json:"restored,omitempty"`
@@ -102,12 +146,11 @@ type sidecarControlEventStorage struct {
 	DiskBytes       int64  `json:"disk_bytes,omitempty"`
 	FreeBytes       int64  `json:"free_bytes,omitempty"`
 	Full            bool   `json:"full,omitempty"`
-	Format2         bool   `json:"format2,omitempty"`
-	Format2Purge    bool   `json:"format2_purge,omitempty"`
-	Format2Drop     bool   `json:"format2_drop,omitempty"`
 	CacheBytes      int64  `json:"cache_bytes,omitempty"`
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
+	QueueWaits      string `json:"queue_waits,omitempty"`
+	Conflicts       int    `json:"conflicts,omitempty"`
 	Left            int    `json:"left,omitempty"`
 	Refused         int    `json:"refused,omitempty"`
 	RefusedRepo     string `json:"refused_repo,omitempty"`
@@ -120,21 +163,62 @@ type sidecarControlEventStorage struct {
 	ImportUnkept    int    `json:"import_unkept,omitempty"`
 	NotOpen         string `json:"not_open,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
+	HolderRestored  bool   `json:"holder_restored,omitempty"`
 	HolderUnasked   bool   `json:"holder_unasked,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
 	Migrations      int    `json:"migrations,omitempty"`
 	Migration       string `json:"migration,omitempty"`
 	Paired          int    `json:"paired,omitempty"`
 	PairingPending  bool   `json:"pairing_pending,omitempty"`
-	Restored        string `json:"restored,omitempty"`
-	RestoredMs      int64  `json:"restored_export_ms,omitempty"`
+	Switching       bool   `json:"switching,omitempty"`
+	SwitchingWaits  bool   `json:"switching_waits,omitempty"`
+	FinishingWrites bool   `json:"finishing_writes,omitempty"`
+	HostedBytes     int64  `json:"hosted_bytes,omitempty"`
+	IncludedBytes   int64  `json:"included_bytes,omitempty"`
+	CanMoveToHosted bool   `json:"can_move_to_hosted,omitempty"`
+	CanMoveHome     bool   `json:"can_move_home,omitempty"`
+
+	PlanEnd *sidecarControlPlanEnd `json:"plan_end,omitempty"`
+
+	MoveVersion    int64  `json:"move_version,omitempty"`
+	Apart          string `json:"apart,omitempty"`
+	JoinStage      string `json:"join_stage,omitempty"`
+	JoinHolder     string `json:"join_holder,omitempty"`
+	JoinHolderKind string `json:"join_holder_kind,omitempty"`
+	JoinOpens      bool   `json:"join_opens,omitempty"`
+	JoinStays      bool   `json:"join_stays,omitempty"`
+	CopiesOffered  bool   `json:"copies_offered,omitempty"`
+	Copies         int    `json:"copies,omitempty"`
+	CopyStays      bool   `json:"copy_stays,omitempty"`
+	Restored       string `json:"restored,omitempty"`
+	RestoredMs     int64  `json:"restored_export_ms,omitempty"`
+}
+
+// What our servers do with the files of a plan that ended, as the limits say it.
+type sidecarControlPlanEnd struct {
+	State      string     `json:"state"`
+	EndTime    time.Time  `json:"end_time"`
+	DeleteTime *time.Time `json:"delete_time,omitempty"`
+	Chosen     bool       `json:"chosen,omitempty"`
+	ByteCount  int64      `json:"byte_count,omitempty"`
+}
+
+func (self *sidecarControlPlanEnd) setStatus(status *SidecarStorageStatus) {
+	if self == nil {
+		return
+	}
+	status.PlanEndId, status.PlanEndChosen, status.PlanEndByteCount = self.State, self.Chosen, self.ByteCount
+	status.PlanEndedAtMillis = sidecarMillisOf(self.EndTime)
+	if self.DeleteTime != nil {
+		status.PlanEndDeletesAtMillis = sidecarMillisOf(*self.DeleteTime)
+	}
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 	if self == nil {
 		return nil
 	}
-	return &SidecarStorageStatus{
+	status := &SidecarStorageStatus{
 		Mode:               self.Mode,
 		Holder:             self.Holder,
 		HolderId:           sidecarControlIdOf(self.HolderId),
@@ -156,12 +240,10 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		DiskByteCount:      self.DiskBytes,
 		DiskFreeByteCount:  self.FreeBytes,
 		Full:               self.Full,
-		Format2:            self.Format2,
-		Format2Purge:       self.Format2Purge,
-		Format2Drop:        self.Format2Drop,
 		CacheByteCount:     self.CacheBytes,
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
+		QueueWaitsId:       self.QueueWaits,
 		LeftCount:          int32(min(max(self.Left, 0), math.MaxInt32)),
 		RefusedCount:       int32(min(max(self.Refused, 0), math.MaxInt32)),
 		RefusedRepo:        self.RefusedRepo,
@@ -174,6 +256,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		ImportUnkeptCount:  int32(min(max(self.ImportUnkept, 0), math.MaxInt32)),
 		NotOpen:            self.NotOpen,
 		HolderReachable:    self.HolderReachable,
+		HolderRestored:     self.HolderRestored,
 		HolderUnasked:      self.HolderUnasked,
 		MigrationPending:   self.MigrationBytes > 0,
 		MigrationByteCount: self.MigrationBytes,
@@ -181,7 +264,27 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		Migration:          self.Migration,
 		PairedCount:        int32(min(max(self.Paired, 0), math.MaxInt32)),
 		PairingPending:     self.PairingPending,
+		Switching:          self.Switching,
+		SwitchingWaits:     self.SwitchingWaits,
+		FinishingWrites:    self.FinishingWrites,
+		HostedByteCount:    self.HostedBytes,
+		IncludedByteCount:  self.IncludedBytes,
+		CanMoveToHosted:    self.CanMoveToHosted,
+		CanMoveHome:        self.CanMoveHome,
+		MoveVersion:        self.MoveVersion,
+		Apart:              self.Apart,
+		JoinStage:          self.JoinStage,
+		JoinHolderName:     sidecarShownName(self.JoinHolder),
+		JoinHolderKind:     self.JoinHolderKind,
+		JoinOpens:          self.JoinOpens,
+		JoinStays:          self.JoinStays,
+		CopiesOffered:      self.CopiesOffered,
+		CopyCount:          int64(self.Copies),
+		CopyStays:          self.CopyStays,
+		ConflictCount:      int64(self.Conflicts),
 
 		Restored: self.Restored, RestoredExportMillis: self.RestoredMs,
 	}
+	self.PlanEnd.setStatus(status)
+	return status
 }

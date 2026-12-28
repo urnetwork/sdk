@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The Go crash file: what the Go runtime prints when this process dies of an

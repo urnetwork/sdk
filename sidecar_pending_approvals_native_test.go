@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // The native entry point needs no Team API route and a same-credential relogin retires the review on the same handles.
@@ -87,7 +88,9 @@ func TestSidecarPendingApprovalsRefusesSignInChangedDuringEncoding(t *testing.T)
 func TestSidecarPendingApprovalsCardSaysWhatThePendingListSays(t *testing.T) {
 	sidecarId := sidecar.NewId()
 	rows := []*sidecar.SidecarApprovalItem{
-		{ApprovalId: sidecar.NewId(), Kind: sidecar.SidecarApprovalAdmission, SidecarId: &sidecarId, SafetyNumber: "1234567890", JoinsAs: "auditor",
+		{ApprovalId: sidecar.NewId(), Kind: sidecar.SidecarApprovalAdmission, SidecarId: &sidecarId, SafetyNumber: "1234567890",
+			Invite: &sidecar.SidecarApprovalInvite{SidecarMemberInvite: sidecar.SidecarMemberInvite{InviteId: sidecar.NewId(), Email: "ada@team.example", Role: bridge.MemberRole_MEMBER_ROLE_AUDITOR,
+				AdmitRole: bridge.MemberRole_MEMBER_ROLE_AUDITOR, MadeAt: time.UnixMilli(5), ExpireAt: time.UnixMilli(8)}},
 			Decisions: []string{SidecarDecisionApprove, SidecarDecisionDeny}},
 		{ApprovalId: sidecar.NewId(), Kind: sidecar.SidecarApprovalRecoveryUnseen, SidecarId: &sidecarId, Position: 9, Refused: true,
 			Decisions: []string{SidecarDecisionRevoke}},
@@ -111,7 +114,7 @@ func TestSidecarPendingApprovalsCardSaysWhatThePendingListSays(t *testing.T) {
 			t.Errorf("the card says %s, the pending list %s", card, listed)
 		}
 	}
-	if body, _ := json.Marshal(presentation); !strings.Contains(string(body), `"joins_as":"auditor"`) || !strings.Contains(string(body), `"recovery_refused":true`) {
+	if body, _ := json.Marshal(presentation); !strings.Contains(string(body), `"admit_role":"auditor"`) || !strings.Contains(string(body), `"recovery_refused":true`) {
 		t.Errorf("the cards say neither the role nor the refusal: %s", body)
 	}
 }

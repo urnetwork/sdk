@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // How long Resend stays off after a verification code was sent again, the same

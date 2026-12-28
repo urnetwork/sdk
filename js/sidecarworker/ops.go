@@ -123,10 +123,12 @@ type Request struct {
 	ApprovalId       string    `json:"approval_id,omitempty"`
 	Decision         string    `json:"decision,omitempty"`
 	Selected         []*uint32 `json:"selected,omitempty"`
-	Confirmation     string    `json:"confirmation,omitempty"`
-	SafetyNumber     string    `json:"safety_number,omitempty"`
-	TargetSidecarId  string    `json:"target_sidecar_id,omitempty"`
-	MemberDevice     *bool     `json:"member_device,omitempty"`
+	// approval_decide on a request for access: the hours it is given for, absent for as long as was asked.
+	AccessHours     *int64 `json:"access_hours,omitempty"`
+	Confirmation    string `json:"confirmation,omitempty"`
+	SafetyNumber    string `json:"safety_number,omitempty"`
+	TargetSidecarId string `json:"target_sidecar_id,omitempty"`
+	MemberDevice    *bool  `json:"member_device,omitempty"`
 	// presence_answer's and presence_cancel's session, as a step named it, and presence_answer's browser fields as
 	// base64, each bounded again by sidecar's PagePresenceSettings.
 	PresenceSessionId string `json:"presence_session_id,omitempty"`
@@ -135,6 +137,9 @@ type Request struct {
 	ClientDataJson    []byte `json:"client_data_json,omitempty"`
 	AuthenticatorData []byte `json:"authenticator_data,omitempty"`
 	Signature         []byte `json:"signature,omitempty"`
+	// presence_answer's alone, in place of the browser's fields: the person's press, for a step that takes no key. It is no
+	// operation of its own, so that whatever holds a page off an answer holds it off this one.
+	Pressed bool `json:"pressed,omitempty"`
 }
 
 // A request from its JSON, refusing a field this package does not know.
@@ -206,6 +211,7 @@ type requestFields struct {
 	search          *searchFields
 	approvalId      *sidecar.Id
 	selected        []uint32
+	accessHours     int64
 	targetSidecarId *sidecar.Id
 	// presence_answer's and presence_cancel's session id, in its canonical text
 	presenceSessionId string
@@ -274,12 +280,12 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 		refuse(request.Scope != "" || request.SinceMs != "" || request.UntilMs != "" || request.Fuzzy || request.AllowMetered, self.searchQuery) ||
 		refuse(request.PageSize != "", self.searchPageSize) || refuse(request.SearchId != "", self.searchId) ||
 		refuse(request.Policy != "", self.searchPolicy) || refuse(request.ApprovalRevision != "", self.approvalRevision) ||
-		refuse(request.ApprovalId != "" || request.Decision != "" || request.Selected != nil, self.approvalDecision) ||
+		refuse(request.ApprovalId != "" || request.Decision != "" || request.Selected != nil || request.AccessHours != nil, self.approvalDecision) ||
 		refuse(request.TargetSidecarId != "" || request.MemberDevice != nil, self.browserAdmission) ||
 		refuse(request.Confirmation != "", self.confirmation || self.presenceConfirmation) ||
 		refuse(request.SafetyNumber != "", self.confirmation) || refuse(request.PresenceSessionId != "", self.presenceSession) ||
 		refuse(request.CredentialId != nil || request.PublicKeySpki != nil || request.ClientDataJson != nil ||
-			request.AuthenticatorData != nil || request.Signature != nil, self.presenceAnswer) {
+			request.AuthenticatorData != nil || request.Signature != nil || request.Pressed, self.presenceAnswer) {
 		return nil, errors.New("a field this operation does not take")
 	}
 	if self.repoId {
@@ -396,6 +402,12 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 				fields.selected[i] = *index
 			}
 		}
+		if request.AccessHours != nil {
+			if *request.AccessHours <= 0 || request.Decision != sidecar.SidecarDecisionApprove {
+				return nil, errors.New("invalid hours of access")
+			}
+			fields.accessHours = *request.AccessHours
+		}
 	}
 	if self.browserAdmission {
 		fields.targetSidecarId, err = optionalRequestId(request.TargetSidecarId)
@@ -413,7 +425,11 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 		}
 		fields.presenceSessionId = request.PresenceSessionId
 	}
-	if self.presenceAnswer && (len(request.CredentialId) == 0 || len(request.ClientDataJson) == 0) {
+	if self.presenceAnswer && request.Pressed {
+		if request.CredentialId != nil || request.PublicKeySpki != nil || request.ClientDataJson != nil || request.AuthenticatorData != nil || request.Signature != nil {
+			return nil, errors.New("a press names no credential")
+		}
+	} else if self.presenceAnswer && (len(request.CredentialId) == 0 || len(request.ClientDataJson) == 0) {
 		return nil, errors.New("a presence answer names its credential and client data")
 	}
 	return fields, nil
@@ -578,7 +594,8 @@ func runPageApprovalOperation(worker *Worker, ctx context.Context, request *Requ
 	case OperationApprovalDecide:
 		// a card that takes this device's presence answers its session's first ceremony
 		reply.PresenceStep, err = channel.DecideWithPresence(ctx, sidecar.PageApprovalDecision{ApprovalId: *fields.approvalId,
-			Decision: request.Decision, Confirmation: request.Confirmation, SafetyNumber: request.SafetyNumber, Selected: fields.selected})
+			Decision: request.Decision, Confirmation: request.Confirmation, SafetyNumber: request.SafetyNumber, Selected: fields.selected,
+			AccessHours: fields.accessHours})
 	case OperationBrowserAdmissionPreview:
 		reply.BrowserAdmission, err = channel.PreviewBrowserAdmission(ctx, *fields.targetSidecarId, *request.MemberDevice)
 	case OperationBrowserAdmissionConfirm:
@@ -589,6 +606,10 @@ func runPageApprovalOperation(worker *Worker, ctx context.Context, request *Requ
 	case OperationPresenceEnroll:
 		reply.PresenceStep, err = channel.EnrollPresence(ctx, request.Confirmation)
 	case OperationPresenceAnswer:
+		if request.Pressed {
+			reply.PresenceStep, err = channel.PressPresence(ctx, fields.presenceSessionId)
+			break
+		}
 		reply.PresenceStep, err = channel.AnswerPresence(ctx, fields.presenceSessionId, sidecar.PagePresenceAnswer{
 			CredentialId: request.CredentialId, PublicKeySpki: request.PublicKeySpki, ClientDataJson: request.ClientDataJson,
 			AuthenticatorData: request.AuthenticatorData, Signature: request.Signature})
@@ -604,13 +625,17 @@ func runPageApprovalOperation(worker *Worker, ctx context.Context, request *Requ
 }
 
 func pageApprovalRefusal(id string, err error) *Reply {
+	var revokeError *sidecar.DeviceRevokeError
 	switch {
+	case errors.As(err, &revokeError) && revokeError.Code == sidecar.DeviceRevokeCodeLosesFiles:
+		return refusalReply(id, CodeLosesFiles)
 	case errors.Is(err, sidecar.ErrSidecarApprovalUnknown), errors.Is(err, sidecar.ErrPagePresenceSession):
 		return refusalReply(id, CodeNotFound)
-	case errors.Is(err, sidecar.ErrPagePresenceBusy), errors.Is(err, sidecar.ErrPagePresenceAnswer),
-		errors.Is(err, sidecar.ErrApprovalOwnRequest):
+	case errors.Is(err, sidecar.ErrPagePresenceBusy):
+		return refusalReply(id, CodePresenceBusy)
+	case errors.Is(err, sidecar.ErrPagePresenceAnswer), errors.Is(err, sidecar.ErrApprovalOwnRequest), errors.Is(err, sidecar.ErrApprovalRetired):
 		return refusalReply(id, CodeRefused)
-	case errors.Is(err, sidecar.ErrSidecarApprovalDecision), errors.Is(err, sidecar.ErrBrowserAdmissionConfirmation),
+	case errors.Is(err, sidecar.ErrSidecarApprovalDecision), errors.Is(err, sidecar.ErrBrowserAdmissionConfirmation), errors.Is(err, sidecar.ErrSidecarSignsOutChanged),
 		errors.Is(err, sidecar.ErrApprovalSelected):
 		return refusalReply(id, CodeInvalid)
 	case errors.Is(err, sidecar.ErrSidecarApprovalNotEligible), errors.Is(err, sidecar.ErrSidecarApprovalAuthority),
@@ -750,25 +775,31 @@ func runRecordView(worker *Worker, ctx context.Context, request *Request, fields
 // statement. Nothing enrolled answers ok, since there is nothing to sign out, so a relayed sign_out repeated after a
 // hand-over answers as the first did.
 func runSignOut(worker *Worker, ctx context.Context, request *Request, fields *requestFields, step *workerStep) *Reply {
-	worker.signOutLock.Lock()
-	defer worker.signOutLock.Unlock()
-	if worker.isSignedOut() {
+	return worker.SignOut(ctx, worker.args.Sidecar.Logout)
+}
+
+// The same with the sign-out that the person chose where they said more than yes to it, as that this browser's storage
+// goes too (the core's LogoutWith).
+func (self *Worker) SignOut(ctx context.Context, logout func(ctx context.Context) error) *Reply {
+	self.signOutLock.Lock()
+	defer self.signOutLock.Unlock()
+	if self.isSignedOut() {
 		return refusalReply("", CodeSignedOut)
 	}
 	view := &SignOutView{}
-	if identity := worker.args.Sidecar.Identity(); identity != nil {
+	if identity := self.args.Sidecar.Identity(); identity != nil {
 		view.SidecarId = identity.SidecarId.String()
 	}
-	if err := worker.args.Sidecar.Logout(ctx); err != nil && !errors.Is(err, sidecar.ErrSidecarNoIdentity) {
+	if err := logout(ctx); err != nil && !errors.Is(err, sidecar.ErrSidecarNoIdentity) {
 		return errorReply(err)
 	}
 	func() {
-		worker.stateLock.Lock()
-		defer worker.stateLock.Unlock()
-		worker.signedOut = true
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.signedOut = true
 	}()
-	if worker.args.SignedOut != nil {
-		worker.args.SignedOut()
+	if self.args.SignedOut != nil {
+		self.args.SignedOut()
 	}
 	return &Reply{Ok: true, SignOut: view}
 }

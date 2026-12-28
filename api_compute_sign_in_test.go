@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The compute calls of a network whose log is on its own devices, sent by an Api that holds its owner's sign-in beside

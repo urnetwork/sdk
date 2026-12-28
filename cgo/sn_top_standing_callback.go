@@ -27,10 +27,17 @@ func (self *snTopStandingCallback) StandingListenerDetached() {
 // Releasing a raw Standing subscription also retires the native registration.
 type snTopStandingCallbackSub struct {
 	sdk.Sub
+	calls *listenerCalls
 }
 
 func (self *snTopStandingCallbackSub) releaseHandle() {
 	self.Close()
+}
+
+// Runs done after the registration has given its user data back.
+func (self *snTopStandingCallbackSub) closeThen(done func()) {
+	self.Close()
+	self.calls.retire(done)
 }
 
 // Transfers user data at the ABI entry, including when the handle refuses.
@@ -52,6 +59,7 @@ func cAddSnTopStandingListener(
 
 // Installs the native listener's independent lifetime on the controller's subscription.
 func addSnTopStandingListener(handle uint64, changed, release func()) (subscription uint64) {
+	calls, release := releasedListenerCalls(release)
 	callback := &snTopStandingCallback{changed: changed, release: release}
 	defer func() {
 		if subscription == 0 {
@@ -69,5 +77,5 @@ func addSnTopStandingListener(handle uint64, changed, release func()) (subscript
 	} else {
 		callback.StandingListenerDetached()
 	}
-	return newHandle(&snTopStandingCallbackSub{Sub: controller.AddStandingListener(listener)})
+	return newHandle(&snTopStandingCallbackSub{Sub: controller.AddStandingListener(listener), calls: calls})
 }

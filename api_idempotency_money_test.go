@@ -24,8 +24,9 @@ func moneyTestAwait[R any](t *testing.T, results chan connect.ApiCallbackResult[
 	}
 }
 
-// One money operation and the route it must reach.
-type apiMoneyCase struct {
+// A call of TestApiMoneyOperationCarriesItsOwnKey: the route it requests, and
+// the call.
+type apiMoneyOperationTestCase struct {
 	path string
 	call func(api *Api) error
 }
@@ -41,7 +42,7 @@ type apiMoneyCase struct {
 // the helpers of api_idempotency_test.go and api_network_credential_test.go.
 func TestApiMoneyOperationCarriesItsOwnKey(t *testing.T) {
 	ctx := context.Background()
-	cases := []apiMoneyCase{
+	for _, c := range append([]apiMoneyOperationTestCase{
 		{
 			path: "/stripe/payment-intent",
 			call: func(api *Api) error {
@@ -135,15 +136,7 @@ func TestApiMoneyOperationCarriesItsOwnKey(t *testing.T) {
 				return err
 			},
 		},
-		{
-			path: "/sn/claim-relay/claim-now",
-			call: func(api *Api) error {
-				_, err := api.SnClaimRelayClaimNowSyncWithContext(ctx, &SnClaimRelayClaimNowArgs{ColdkeySs58: "synthetic-coldkey"})
-				return err
-			},
-		},
-	}
-	for _, c := range append(cases, nativeApiMoneyCases...) {
+	}, apiMoneyOperationNoExtensionTestCases(ctx)...) {
 		keys := &apiIdempotencyTestKeys{}
 		_, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != c.path {

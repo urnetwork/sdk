@@ -269,3 +269,36 @@ func TestFeedbackSendKeepsANewerLinksEmailReason(t *testing.T) {
 		t.Fatalf("sent email reasons %q, want %q", got, want)
 	}
 }
+
+// A feedback's log upload is worded by how it ended: the server's answer
+// without an error is uploaded, its rate limit refusal is rate limited, and
+// any other refusal or a failure to reach it is failed. The device rpc's two
+// errors that say the upload started, and its answer was lost, are
+// unconfirmed: the upload may have finished.
+func TestFeedbackLogUploadOutcomeForEachAnswer(t *testing.T) {
+	cases := []struct {
+		result       *UploadLogsResult
+		errorMessage string
+		want         string
+	}{
+		{result: &UploadLogsResult{}, want: FeedbackLogUploadOutcomeUploaded},
+		{
+			result: &UploadLogsResult{Error: &UploadLogsError{Message: "Rate limited. One log upload per network per 5m0s."}},
+			want:   FeedbackLogUploadOutcomeRateLimited,
+		},
+		{
+			result: &UploadLogsResult{Error: &UploadLogsError{Message: "Log file exceeds the maximum upload size 100mb."}},
+			want:   FeedbackLogUploadOutcomeFailed,
+		},
+		{errorMessage: "503 Log file storage is unavailable.", want: FeedbackLogUploadOutcomeFailed},
+		{result: &UploadLogsResult{}, errorMessage: "context canceled", want: FeedbackLogUploadOutcomeFailed},
+		{want: FeedbackLogUploadOutcomeFailed},
+		{errorMessage: errUploadLogsRpcClosed.Error(), want: FeedbackLogUploadOutcomeUnconfirmed},
+		{errorMessage: errUploadLogsUnreported.Error(), want: FeedbackLogUploadOutcomeUnconfirmed},
+	}
+	for _, c := range cases {
+		if got := FeedbackLogUploadOutcomeFor(c.result, c.errorMessage); got != c.want {
+			t.Errorf("the outcome of %+v, %q is %q, want %q", c.result, c.errorMessage, got, c.want)
+		}
+	}
+}

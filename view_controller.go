@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 package sdk
 
@@ -7,12 +7,6 @@ import (
 	"sync"
 	// "github.com/urnetwork/glog"
 )
-
-type ViewController interface {
-	Close()
-	Start()
-	Stop()
-}
 
 type ViewControllerManager interface {
 	// Private prompts are answered only on a local device with a signer.
@@ -36,6 +30,10 @@ type ViewControllerManager interface {
 	OpenAdvancedSettingsViewController() *AdvancedSettingsViewController
 
 	OpenConnectViewController() *ConnectViewController
+
+	// the connect screen's pill stack, top right, following the connect
+	// screen's controller (connect_pill_stack_view_controller.go)
+	OpenConnectPillStackViewController(connectViewController *ConnectViewController) *ConnectPillStackViewController
 
 	OpenWalletViewController() *WalletViewController
 
@@ -66,6 +64,17 @@ type ViewControllerManager interface {
 
 	OpenBlockActionViewController() *BlockActionViewController
 
+	// the split rules screen, its editor, presets and the inspector's quick
+	// actions (split_rules_view_controller.go)
+	OpenSplitRulesViewController() *SplitRulesViewController
+
+	// the app rules screen (app_split_view_controller.go)
+	OpenAppSplitViewController() *AppSplitViewController
+
+	// the plans a platform's split tunnel adapter applies
+	// (split_tunnel_enforcement.go)
+	OpenSplitTunnelEnforcement() *SplitTunnelEnforcement
+
 	// the dns screen's live lookup list (dns_lookup_view_controller.go)
 	OpenDnsLookupViewController() *DnsLookupViewController
 
@@ -84,6 +93,8 @@ type ViewControllerManager interface {
 	OpenProviderStatusViewController() *ProviderStatusViewController
 
 	OpenCryptoInvoiceViewController() *CryptoInvoiceViewController
+
+	OpenPlanChangeViewController() *PlanChangeViewController
 
 	// Deprecated: use the split client/provider entry points below.
 	OpenContractDetailsViewController() *ContractDetailsViewController
@@ -168,6 +179,12 @@ func (self *viewControllerManager) OpenConnectViewController() *ConnectViewContr
 	return vm
 }
 
+func (self *viewControllerManager) OpenConnectPillStackViewController(connectViewController *ConnectViewController) *ConnectPillStackViewController {
+	vc := newConnectPillStackViewController(self.ctx, self.device, connectViewController)
+	self.openViewController(vc)
+	return vc
+}
+
 func (self *viewControllerManager) OpenWalletViewController() *WalletViewController {
 	vc := newWalletViewController(self.ctx, self.device)
 	self.openViewController(vc)
@@ -246,6 +263,24 @@ func (self *viewControllerManager) OpenBlockActionViewController() *BlockActionV
 	return vc
 }
 
+func (self *viewControllerManager) OpenSplitRulesViewController() *SplitRulesViewController {
+	vc := newSplitRulesViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenAppSplitViewController() *AppSplitViewController {
+	vc := newAppSplitViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenSplitTunnelEnforcement() *SplitTunnelEnforcement {
+	enforcement := newSplitTunnelEnforcement(self.ctx, self.device)
+	self.openViewController(enforcement)
+	return enforcement
+}
+
 func (self *viewControllerManager) OpenDnsLookupViewController() *DnsLookupViewController {
 	vc := newDnsLookupViewController(self.ctx, self.device)
 	self.openViewController(vc)
@@ -296,6 +331,14 @@ func (self *viewControllerManager) OpenProviderStatusViewController() *ProviderS
 // a sign-out clears). Owned by this manager until closed.
 func (self *viewControllerManager) OpenCryptoInvoiceViewController() *CryptoInvoiceViewController {
 	vc := newCryptoInvoiceViewController(self.ctx, self.device.GetApi(), deviceLocalStorageDir(self.device))
+	self.openViewController(vc)
+	return vc
+}
+
+// Opens the controller of the screen that changes a monthly card plan to yearly.
+// Owned by this manager until closed.
+func (self *viewControllerManager) OpenPlanChangeViewController() *PlanChangeViewController {
+	vc := newPlanChangeViewController(self.ctx, self.device.GetApi())
 	self.openViewController(vc)
 	return vc
 }

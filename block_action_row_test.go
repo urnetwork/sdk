@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 // The split rules activity row's reading of a block action, one rule for every
 // app (owner 2026-12-08: "Fix now, through the SDK"). Android and Windows
 // offered "Route locally" for a safety drop the kill switch already routed

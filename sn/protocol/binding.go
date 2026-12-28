@@ -12,6 +12,8 @@ import (
 	"fmt"
 
 	"golang.org/x/crypto/sha3"
+
+	connectprotocol "github.com/urnetwork/connect/protocol"
 )
 
 const FleetBindingDomain = "urnetwork/fleet-binding/v1"
@@ -118,7 +120,7 @@ func (b FleetBinding) SignClient(privateKey ed25519.PrivateKey) ([]byte, error) 
 // VerifyClient checks a client signature against the binding's client key.
 func (b FleetBinding) VerifyClient(signature []byte) bool {
 	digest, err := b.Digest()
-	return err == nil && ed25519.Verify(ed25519.PublicKey(b.ClientKey[:]), digest[:], signature)
+	return err == nil && connectprotocol.VerifyEd25519(b.ClientKey[:], digest[:], signature)
 }
 
 // FleetRevoke is the client's consent to end one binding generation at a future
@@ -198,5 +200,5 @@ func (self FleetRevoke) SignClient(privateKey ed25519.PrivateKey) ([]byte, error
 // VerifyClient checks a revocation against the key the binding record holds.
 func (self FleetRevoke) VerifyClient(publicKey ed25519.PublicKey, signature []byte) bool {
 	digest, err := self.Digest()
-	return err == nil && len(publicKey) == ed25519.PublicKeySize && ed25519.Verify(publicKey, digest[:], signature)
+	return err == nil && connectprotocol.VerifyEd25519(publicKey, digest[:], signature)
 }

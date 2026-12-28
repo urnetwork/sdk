@@ -1,3 +1,5 @@
+//go:build cgo
+
 // Convert through the real c abi: a desktop app draws an estimate from json with the sdk's names,
 // hands that json back to submit, keeps the submission's json to wait on, and the amounts format the
 // same. The callbacks cross as c function pointers, which cgo tests cannot make, so `make smoke` is

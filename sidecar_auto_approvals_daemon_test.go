@@ -60,7 +60,7 @@ func TestAutoApprovalsSettingsOverControlSocket(t *testing.T) {
 		t.Fatalf("an unpaired read reached the daemon: %v", daemon.seenMethods())
 	}
 
-	if _, err := backend.pair(t.Context(), "a-synthetic-child-token", ""); err != nil {
+	if _, err := backend.pair(t.Context(), "a-synthetic-child-token"); err != nil {
 		t.Fatal(err)
 	}
 	data, err := approvals.Settings()

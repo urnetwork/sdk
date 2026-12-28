@@ -4,11 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go/build"
 	"net/http"
-	"os"
-	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -416,67 +412,10 @@ func TestCredentialNamesClientReadsClaimsLikeTheServer(t *testing.T) {
 	}
 }
 
-// Every route an Api method requests has a case in apiCredentialCases, so that
-// table is the SDK's complete call map. A new API call fails here until its
-// route and credential are pinned there.
-func TestApiCredentialCasesCoverEverySdkRoute(t *testing.T) {
-	covered := map[string]bool{}
-	for _, c := range apiCredentialCases() {
-		_, routePath, _ := strings.Cut(c.route, " ")
-		covered[routePath] = true
-	}
-	routeLiteral := regexp.MustCompile(`"(?:%s)?(/[A-Za-z0-9_%./-]*[A-Za-z][A-Za-z0-9_%./-]*)(?:\?[^"]*)?"`)
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	routeCount := 0
-	for _, file := range files {
-		if strings.HasSuffix(file, "_test.go") {
-			continue
-		}
-		source, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(string(source), "func (self *Api) ") {
-			continue
-		}
-		// Native tests check every source file. Browser and extension tests
-		// can exercise only the calls provided on their own platform.
-		if !apiTestsIncludeNativeCalls {
-			leg := build.Default
-			if leg.GOOS != "js" {
-				leg.BuildTags = append(leg.BuildTags, "ios_extension")
-			}
-			included, err := leg.MatchFile(".", file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !included {
-				continue
-			}
-		}
-		for i, line := range strings.Split(string(source), "\n") {
-			if strings.HasPrefix(strings.TrimSpace(line), "//") || !strings.Contains(line, "self.apiUrl") {
-				continue
-			}
-			for _, match := range routeLiteral.FindAllStringSubmatch(line, -1) {
-				routeCount += 1
-				if !covered[match[1]] {
-					t.Errorf("%s:%d: the route %s has no case in apiCredentialCases", file, i+1, match[1])
-				}
-			}
-		}
-	}
-	if routeCount < 80 {
-		t.Fatalf("found only %d API routes in the sdk source; the scan is broken", routeCount)
-	}
-}
-
-// The automatic charge settings are Network only. App admin covers spending
-// the network's deposit and reading the orders paid from it. Checking an intent
-// with its status token stays public.
+// Pay with Gamma's automatic charge switches administer the network's
+// spending: the server classes them Network only and refuses a client token
+// there, so they carry the network credential. Checking an intent with its
+// status token stays public. Needs no server checkout.
 func TestGammaSettingsRoutesTakeTheNetworkCredential(t *testing.T) {
 	connect.AssertEqual(t, apiRouteAccessFor("GET", "/pay/gamma/settings"), apiRouteAccessNetwork)
 	connect.AssertEqual(t, apiRouteAccessFor("POST", "/pay/gamma/settings"), apiRouteAccessNetwork)
@@ -509,64 +448,110 @@ func TestGammaOrdersRequireTheNetworkCredential(t *testing.T) {
 	}
 }
 
-// The SDK's admin route table is the server's App admin and Network only
-// classes (server api/route_authz.go), and every other server class takes the
-// current credential. A new server class fails here until the sdk decides the
-// credential it sends. Runs where the server checkout is beside the sdk.
-func TestApiAdminRoutesMatchTheServer(t *testing.T) {
-	path := filepath.Join("..", "server", "api", "route_authz.go")
-	source, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		t.Skipf("no server checkout beside the sdk (%s)", path)
+// An agent key is a network credential, so its revoke, its caps and its usage
+// are the network's to administer: the server classes the three routes Network
+// only and refuses a client token there. Needs no server checkout.
+func TestAgentKeyRoutesTakeTheNetworkCredential(t *testing.T) {
+	connect.AssertEqual(t, apiRouteAccessFor("POST", "/account/api-key/revoke"), apiRouteAccessNetwork)
+	connect.AssertEqual(t, apiRouteAccessFor("POST", "/account/api-key/policy"), apiRouteAccessNetwork)
+	connect.AssertEqual(t, apiRouteAccessFor("GET", "/account/usage"), apiRouteAccessNetwork)
+}
+
+// A purchase paid with the network's own money is the network's to start: an
+// ephemeral key of the network's Stripe customer, which uses its saved payment
+// methods, and a spend of its Gamma deposit. The server moved these routes
+// from Client to App admin on 2026-12-15 (server AUTHZ1.md section 12), and
+// the sdk kept sending the device's client token there. They carry the network
+// credential. A purchase the caller pays for itself keeps the current
+// credential. Needs no server checkout.
+func TestPurchasesPaidByTheNetworkTakeTheNetworkCredential(t *testing.T) {
+	networkPaid := []string{
+		"POST /stripe/payment-intent",
+		"POST /subscription/stripe/payment-sheet",
+		"POST /pay/gamma/intent",
+		"POST /pay/gift/gamma-intent",
+		"GET /pay/gift/gamma-orders",
 	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	entry := regexp.MustCompile(`(?m)^\s*"([A-Z]+ [^"]+)":\s*routeAccess(\w+)`)
-	entries := entry.FindAllStringSubmatch(string(source), -1)
-	if len(entries) < 200 {
-		t.Fatalf("parsed only %d routes from %s", len(entries), path)
-	}
-	serverRoutes := map[string]apiRouteAccess{}
-	for _, match := range entries {
-		route := strings.ReplaceAll(match[1], `\\`, `\`)
-		switch match[2] {
-		case "AppAdmin":
-			serverRoutes[route] = apiRouteAccessAppAdmin
-		case "Network":
-			serverRoutes[route] = apiRouteAccessNetwork
-		case "Public", "Client", "OwnClient", "OwnClientPayout":
-			// the current credential. OwnClientPayout refuses only an Embed
-			// network's client token, which its backend never sends there.
-			if _, ok := apiAdminRouteAccess[route]; ok {
-				t.Errorf("%q is routeAccess%s on the server but an admin route in the sdk", route, match[2])
-			}
-		default:
-			t.Errorf("%q: the server class routeAccess%s is new; decide the credential the sdk sends for it", route, match[2])
+	for _, route := range networkPaid {
+		method, path, _ := strings.Cut(route, " ")
+		if access := apiRouteAccessFor(method, path); access != apiRouteAccessAppAdmin {
+			t.Errorf("%s: access %d, want App admin (%d)", route, access, apiRouteAccessAppAdmin)
 		}
 	}
-	for route, access := range serverRoutes {
-		if sdkAccess, ok := apiAdminRouteAccess[route]; !ok {
-			t.Errorf("the server's admin route %q is missing from apiAdminRouteAccess", route)
-		} else if sdkAccess != access {
-			t.Errorf("%q: the sdk class %d differs from the server's %d", route, sdkAccess, access)
+	callerPaid := []string{
+		"POST /stripe/create-checkout-session",
+		"POST /solana/payment-intent",
+		"POST /pay/crypto/intent",
+		"POST /pay/gamma/claim",
+	}
+	for _, route := range callerPaid {
+		method, path, _ := strings.Cut(route, " ")
+		if access := apiRouteAccessFor(method, path); access != apiRouteAccessClient {
+			t.Errorf("%s: access %d, want the current credential (%d)", route, access, apiRouteAccessClient)
 		}
 	}
-	for route := range apiAdminRouteAccess {
-		if _, ok := serverRoutes[route]; !ok {
-			// a route the sdk calls ahead of the server leads it by one deploy, as
-			// its url does (sdkApiUrlsPlannedOnServer)
-			if _, path, found := strings.Cut(route, " "); found && sdkApiUrlsPlannedOnServer[path] {
-				t.Logf("apiAdminRouteAccess has %q ahead of the server, which plans it", route)
-				continue
-			}
-			// an admin route of server's main, which this server branch gains
-			// with server's merge of its main (sdkApiUrlsOnServerMain, QD-1462)
-			if _, path, found := strings.Cut(route, " "); found && sdkApiUrlsOnServerMain[path] {
-				t.Logf("apiAdminRouteAccess has %q, an admin route of server's main this server branch does not route yet", route)
-				continue
-			}
-			t.Errorf("apiAdminRouteAccess has %q, which is not an admin route on the server", route)
+}
+
+// the sdk's calls that start a Stripe purchase paid with the network's saved
+// payment methods
+func stripeNetworkPaidPurchaseCalls() []apiCredentialCase {
+	return []apiCredentialCase{
+		{"CreateStripePaymentIntent", "POST /stripe/payment-intent", "/stripe/payment-intent", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*StripeCreatePaymentIntentResult]) {
+				api.CreateStripePaymentIntent(&StripeCreatePaymentIntentArgs{}, cb)
+			})
+		}},
+		{"StripePaymentSheet", "POST /subscription/stripe/payment-sheet", "/subscription/stripe/payment-sheet", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*StripePaymentSheetResult]) {
+				api.StripePaymentSheet(&StripePaymentSheetArgs{Plan: PlanMonthly}, cb)
+			})
+		}},
+	}
+}
+
+// An app's API holds the device's client token as its current credential and
+// the network credential beside it. The Stripe pay sheet and payment intent
+// carry the network credential, never the client token.
+func TestStripePurchaseStartsCarryTheNetworkCredential(t *testing.T) {
+	ctx, api, requests := newCredentialRecordingApi(t)
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
+	api.SetByJwt(networkJwt)
+	installTestDeviceByJwt(t, api, nil, clientJwt, nil)
+	connect.AssertEqual(t, api.GetByJwt(), clientJwt)
+
+	for _, c := range stripeNetworkPaidPurchaseCalls() {
+		if err := c.call(ctx, api); errors.Is(err, ErrNetworkCredentialRequired) {
+			t.Fatalf("%s: refused while the network credential is held: %v", c.name, err)
+		}
+		request, ok := takeRecordedRequest(t, requests)
+		if !ok {
+			t.Fatalf("%s: no request was sent", c.name)
+		}
+		connect.AssertEqual(t, request.path, c.path)
+		if request.byJwt != networkJwt {
+			t.Errorf("%s: sent the client token=%t, want the network credential", c.name, request.byJwt == clientJwt)
+		}
+	}
+}
+
+// A device that an Embed backend provisioned holds only its client token,
+// which its operator hands to every user of its app. The Stripe pay sheet and
+// payment intent are not sent with it: each fails with
+// ErrNetworkCredentialRequired before any request.
+func TestStripePurchaseStartsAreNotSentWithOnlyAClientToken(t *testing.T) {
+	ctx, api, requests := newCredentialRecordingApi(t)
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "embed")
+	installTestDeviceByJwt(t, api, nil, clientJwt, nil)
+	connect.AssertEqual(t, api.HasNetworkCredential(), false)
+
+	for _, c := range stripeNetworkPaidPurchaseCalls() {
+		err := c.call(ctx, api)
+		if !errors.Is(err, ErrNetworkCredentialRequired) {
+			t.Errorf("%s: err = %v, want ErrNetworkCredentialRequired", c.name, err)
+		}
+		if request, sent := takeRecordedRequest(t, requests); sent {
+			t.Errorf("%s: sent with the client token=%t", c.name, request.byJwt == clientJwt)
 		}
 	}
 }

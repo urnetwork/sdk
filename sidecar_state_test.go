@@ -40,7 +40,7 @@ func (self *testSidecarRemote) refresh(ctx context.Context) error {
 	return nil
 }
 
-func (self *testSidecarRemote) pair(ctx context.Context, childJwt string, invite string) (*sidecarControlPairReply, error) {
+func (self *testSidecarRemote) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
 	return nil, errSidecarRemoteOffline
 }
 

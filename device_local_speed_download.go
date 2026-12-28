@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The speed check's download through each exit (owner, 2026-12-07: a real

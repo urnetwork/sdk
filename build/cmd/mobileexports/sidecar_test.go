@@ -87,8 +87,11 @@ var mobileSidecarHandleTypes = []string{
 	// Files().Find searches the authorized files on the selected network.
 	"SidecarFiles",
 	// The privacy list and private input dialog, including its write-only fields.
+	"SidecarQuickLoginViewController",
+	"SidecarPasskeyUseViewController",
 	"SidecarRedactions",
 	"SidecarPrivacyViewController",
+	"SidecarRecordEraseViewController",
 	"SidecarHumanInputViewController",
 	"SidecarPrivateInputs",
 	// The cloud setup wizard's calls (§18.5's CloudSetup(), D-SDK-38; DESIGN-UI CL1 to CL10).
@@ -98,6 +101,161 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarOtherDeviceReader",
 	"SidecarOtherDeviceInventory",
 	"SidecarOtherDeviceReview",
+	"SidecarAccountRowsViewController",
+	"SidecarAgentApprovalsViewController",
+	"SidecarAgentInstructionsViewController",
+	"SidecarAgentSettingsViewController",
+	"SidecarAgentViewController",
+	"SidecarAgentsFeedViewController",
+	"SidecarAppHost",
+	"SidecarApprovalsViewController",
+	"SidecarAttachedRunsViewController",
+	"SidecarAutoApprovalsViewController",
+	"SidecarBotRunViewController",
+	"SidecarBridgeSignInViewController",
+	"SidecarBridgeViewController",
+	"SidecarBrowsersViewController",
+	"SidecarBurnerHomeViewController",
+	"SidecarCloudMachinesViewController",
+	"SidecarCloudSetupViewController",
+	"SidecarComputePlansViewController",
+	"SidecarComputeViewController",
+	"SidecarConnectedAppsViewController",
+	"SidecarConnectionsViewController",
+	"SidecarDaemon",
+	"SidecarDeliveriesViewController",
+	"SidecarDeliveryDecision",
+	"SidecarDisclosuresViewController",
+	"SidecarHarnessesViewController",
+	"SidecarLeftOpenViewController",
+	"SidecarMailAllowedViewController",
+	"SidecarMailBlockedViewController",
+	"SidecarMailCategoryViewController",
+	"SidecarMailCleanupViewController",
+	"SidecarMailComposeViewController",
+	"SidecarMailGroupViewController",
+	"SidecarMailInboxEditViewController",
+	"SidecarMailIndexerViewController",
+	"SidecarMailListViewController",
+	"SidecarMailMessageViewController",
+	"SidecarMailOutboxViewController",
+	"SidecarMailRecordsViewController",
+	"SidecarMailSearchViewController",
+	"SidecarMailToolsViewController",
+	"SidecarMemoryViewController",
+	"SidecarMentorViewController",
+	"SidecarModelPickerViewController",
+	"SidecarModelProvidersViewController",
+	"SidecarModelSettingsViewController",
+	"SidecarNewCategoryViewController",
+	"SidecarNewGroupViewController",
+	"SidecarOtherDevicesViewController",
+	"SidecarPersonalPlansViewController",
+	"SidecarPlanViewController",
+	"SidecarPresenceKeyViewController",
+	"SidecarProgramArchiveViewController",
+	"SidecarProgramImportViewController",
+	"SidecarProgramNoticesViewController",
+	"SidecarProgramScheduleViewController",
+	"SidecarProgramViewController",
+	"SidecarProgramsViewController",
+	"SidecarRemovedDeletionsViewController",
+	"SidecarReviewerViewController",
+	"SidecarRunDeadlineViewController",
+	"SidecarRunQuestionsViewController",
+	"SidecarRunRequestsViewController",
+	"SidecarSessionThreadViewController",
+	"SidecarSessionsViewController",
+	"SidecarSettingsToConfirmViewController",
+	"SidecarShellViewController",
+	"SidecarOldVersionsViewController",
+	"SidecarSkillGetViewController",
+	"SidecarSkillImportViewController",
+	"SidecarSkillsViewController",
+	"SidecarStorageConflictsViewController",
+	"SidecarStorageMoveViewController",
+	"SidecarStoragePairingViewController",
+	"SidecarStorageViewController",
+	"SidecarSupportFormViewController",
+	"SidecarSupportViewController",
+	"SidecarTeamAddViewController",
+	"SidecarTeamAgentsViewController",
+	"SidecarTeamAskViewController",
+	"SidecarTeamAuditViewController",
+	"SidecarTeamBillingViewController",
+	"SidecarTeamDomainsViewController",
+	"SidecarTeamJoinViewController",
+	"SidecarTeamPeopleViewController",
+	"SidecarTeamPlanViewController",
+	"SidecarRepositoryFoldersViewController",
+	"SidecarTeamProjectsViewController",
+	"SidecarTeamGroupViewController",
+	"SidecarTeamRoleEditViewController",
+	"SidecarTeamRolesViewController",
+	"SidecarTeamRulesViewController",
+	"SidecarTeamSignInViewController",
+	"SidecarTeamViewController",
+	"SidecarTeamWaitingViewController",
+	"SidecarTemplateResultsViewController",
+	"SidecarTemplatesViewController",
+	"SidecarGitViewController",
+	"SidecarGoAppLogViewController",
+	"SidecarGoAppViewController",
+	"SidecarGoAppsViewController",
+	"SidecarFileLinksViewController",
+	"SidecarKeptViewController",
+	"SidecarSetUpViewController",
+	"SidecarWaitingDevicesViewController",
+	"SidecarWaitingViewController",
+	"SidecarDeletedNetworkViewController",
+	"SidecarKeptStorageViewController",
+	"SidecarLostKeysViewController",
+	"SidecarModelTuningViewController",
+	"SidecarProviderKeysViewController",
+	"SidecarSignOutViewController",
+	"SidecarStorageRestoreViewController",
+	"SidecarTakeBackViewController",
+	"SidecarTuningViewController",
+	"SidecarGoCompilerViewController",
+	"SidecarCloudUnfinishedViewController",
+	"SidecarPersonUnlockAnswer",
+	"SidecarStandingApprovalsViewController",
+	"SidecarAssistantsViewController",
+	"SidecarUpdateViewController",
+	"SidecarTeamGroupViewController",
+	"SidecarMailRulesViewController",
+	"SidecarMailSpamViewController",
+	"SidecarModelTiersViewController",
+	"SidecarComputeBarViewController",
+	"SidecarCalendarsViewController",
+	"SidecarTeamLeaveViewController",
+	"SidecarLeftOpenNoticeViewController",
+	"SidecarNetworkSharesViewController",
+	"SidecarPublishNameViewController",
+	// what Apple's AutoFill extension fills from
+	"SidecarFillSettingsViewController",
+	"SidecarAccountSignInsViewController",
+	"SidecarAgentMailAddressViewController",
+	"SidecarApplicationsViewController",
+	"SidecarCalendarOfferViewController",
+	"SidecarDesktopHost",
+	"SidecarDirectLinksViewController",
+	"SidecarGivenFoldersViewController",
+	"SidecarLeftDataViewController",
+	"SidecarMailForwardingViewController",
+	"SidecarNameAddressesViewController",
+	"SidecarNameCaseViewController",
+	"SidecarNamePageViewController",
+	"SidecarNameReportViewController",
+	"SidecarNameRightsViewController",
+	"SidecarNoticeSettingsViewController",
+	"SidecarStorageBringBackViewController",
+	"SidecarStorageCopiesViewController",
+	"SidecarStorageJoinViewController",
+	"SidecarSupportAutomaticViewController",
+	"SidecarTakeoutViewController",
+	"SidecarTeamGroupRolesViewController",
+	"SidecarTeamInvitesViewController",
 }
 
 // The sdk's package functions that open a Sidecar.
@@ -304,12 +462,28 @@ func mobileSidecarBoundName(name string, reservedNames map[string]bool) string {
 	return boundName
 }
 
+// Whether a method of the Java interface in source takes a handleType.
+func mobileSidecarJavaHands(source string, handleType string) bool {
+	for _, line := range strings.Split(source, "\n") {
+		_, parameters, ok := strings.Cut(line, "(")
+		if !ok || !strings.HasPrefix(strings.TrimSpace(line), "public ") {
+			continue
+		}
+		for _, parameter := range strings.Split(parameters, ",") {
+			if strings.HasPrefix(strings.TrimSpace(parameter), handleType+" ") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // What the Java bindings under directory lack of handleTypes, each a line of
 // the report, sorted: a handle's class, a method surface declares on one but
-// for mobileSidecarGoOnlyIds' members, and a bound call that answers one; and
-// every Sidecar omission gobind records that mobileSidecarGoOnlyIds does not
-// name. Classes are found by file name, so gobind's tree and the sources jar's
-// read alike.
+// for mobileSidecarGoOnlyIds' members, and a bound call that answers one or
+// hands it to the app; and every Sidecar omission gobind records that
+// mobileSidecarGoOnlyIds does not name. Classes are found by file name, so
+// gobind's tree and the sources jar's read alike.
 func mobileSidecarJavaProblems(directory string, surface *mobileSidecarSurface, handleTypes []string) ([]string, error) {
 	classSources := map[string]string{}
 	problems := []string{}
@@ -352,10 +526,12 @@ func mobileSidecarJavaProblems(directory string, surface *mobileSidecarSurface, 
 				problems = append(problems, handleType+"."+methodName+" is not bound")
 			}
 		}
-		// an app holds a handle only as a bound call's answer
+		// an app holds a handle as a bound call's answer, or as what the sdk
+		// hands a method of an interface that the app implements
 		answered := false
 		for _, answeringSource := range classSources {
-			if strings.Contains(answeringSource, "native "+handleType+" ") {
+			if strings.Contains(answeringSource, "native "+handleType+" ") ||
+				strings.Contains(answeringSource, "public interface ") && mobileSidecarJavaHands(answeringSource, handleType) {
 				answered = true
 				break
 			}
@@ -831,6 +1007,18 @@ func TestMobileSidecarJavaScanFailsOnAHandleNotExported(t *testing.T) {
 	}
 	if problems := scan(wholeSources, surface.handleTypes); len(problems) != 0 {
 		t.Errorf("the scan fails bindings that export each handle: %v", problems)
+	}
+	// no call answers this one: an interface of the app's takes it, and a class's method that takes one gives the app none
+	handed := replaced("Sidecar", "\tpublic native SidecarFixtureListed fixtureListed();\n", "\tpublic native void take(SidecarFixtureListed listed);\n")
+	handed["SidecarFixtureHost"] = `public interface SidecarFixtureHost {
+	public SidecarFixturePrompt ask(String words, SidecarFixtureListed listed);
+}`
+	if problems := scan(handed, []string{"SidecarFixtureListed"}); len(problems) != 0 {
+		t.Errorf("the scan fails a handle that the app is handed: %v", problems)
+	}
+	handed["SidecarFixtureHost"] = strings.Replace(handed["SidecarFixtureHost"], "SidecarFixtureListed", "SidecarFixtureListedData", 1)
+	if problems := scan(handed, []string{"SidecarFixtureListed"}); !slices.Equal(problems, []string{"no bound call answers SidecarFixtureListed"}) {
+		t.Errorf("the scan finds %v where nothing hands the app the handle", problems)
 	}
 	for _, c := range []struct {
 		sources     map[string]string

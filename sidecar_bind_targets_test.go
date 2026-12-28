@@ -89,12 +89,17 @@ func TestSdkCompilesForEveryBoundTarget(t *testing.T) {
 		}
 	}
 	var wait sync.WaitGroup
+	purego := testingPuregoWithoutCgo(t)
 	failures := make([]string, len(builds))
+	// a compile of the core takes about 6 GB
+	slots := make(chan struct{}, 3)
 	for i, build := range builds {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			command := exec.Command("go", "build", "-o", os.DevNull, "-tags", build.tags, ".")
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			command := exec.Command("go", slices.Concat([]string{"build"}, purego, []string{"-o", os.DevNull, "-tags", build.tags, "."})...)
 			command.Env = append(os.Environ(), "GOOS="+build.goos, "GOARCH="+build.goarch, "CGO_ENABLED=0")
 			if output, err := command.CombinedOutput(); err != nil {
 				failures[i] = build.goos + "/" + build.goarch + " " + build.tags + ": " + err.Error() + "\n" + string(output)

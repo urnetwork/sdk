@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // hotspot_proxy_devices.go -- the devices on the hotspot proxy (sdk/hotspot)

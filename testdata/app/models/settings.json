@@ -4,9 +4,14 @@
     "chutes-*",
     "local-*"
   ],
+  "tiers": [
+    "enterprise",
+    "light"
+  ],
   "tee_only": true,
   "sign_in_mail": "withhold",
   "mcp_mail": false,
+  "search_engine": "auto",
   "harness": {
     "pi": {
       "fast": "local-gemma-4-e2b-off",

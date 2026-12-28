@@ -261,6 +261,7 @@ func TestDeviceLocalProviderExtenderPostsOnceTheTcpCarrierReturns(t *testing.T) 
 		testRestartAfter(settings, make(chan time.Duration, 16), make(chan time.Time))
 		settings.ConfigureActivator = func(settings *connect.ExtenderActivatorSettings) {
 			settings.CarrierReturnJitter = -1
+			settings.RevokedPostJitter = -1
 		}
 	})
 	fixture.waitActivated()

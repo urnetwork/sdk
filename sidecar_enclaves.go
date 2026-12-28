@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The app's enclave cards and reviews (§11 and §15.3). Plans make no
 // changes. The app presents the plan and calls its matching action from
@@ -27,6 +27,9 @@ type SidecarEnclaves struct {
 	keeper          sidecarEnclavePending[sidecar.EnclaveKeeperReview]
 	egress          sidecarEnclavePending[sidecar.EnclaveEgressReview]
 	held            sidecarEnclavePending[sidecar.HarnessReleaseList]
+	// has the person answer the request of their act on the screen itself, nil where the
+	// approvals' own cards ask them
+	askPerson sidecar.EnclaveAsk
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
@@ -114,20 +117,29 @@ func (self *SidecarEnclaves) List() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		result := &sidecarEnclaveList{}
-		if self.args.local != nil {
-			result.Cards, err = self.args.local.EnclaveSummaries(ctx, "", "")
-		} else {
-			err = self.args.remote.call(ctx, "enclave.list", &sidecarControlNetworkParams{Network: sidecarSupportNetwork(self.args.remote)}, false, result)
-		}
+		cards, err := self.summaries(ctx)
 		if err != nil {
 			return "", err
 		}
-		if result.Cards == nil {
-			result.Cards = []*sidecar.EnclaveSummary{}
+		if cards == nil {
+			cards = []*sidecar.EnclaveSummary{}
 		}
-		return sidecarEnclaveJson(result.Cards)
+		return sidecarEnclaveJson(cards)
 	})
+}
+
+func (self *SidecarEnclaves) summaries(ctx context.Context) ([]*sidecar.EnclaveSummary, error) {
+	if self.args.local != nil {
+		cards, err := self.args.local.EnclaveSummaries(ctx, "", "")
+		if err == nil {
+			// The daemon's pass does this on a computer. The list is right without it, and the next one tries again.
+			_ = self.args.local.FinishEnclaveStarts(ctx, cards)
+		}
+		return cards, err
+	}
+	result := &sidecarEnclaveList{}
+	err := self.args.remote.call(ctx, "enclave.list", &sidecarControlNetworkParams{Network: sidecarSupportNetwork(self.args.remote)}, false, result)
+	return result.Cards, err
 }
 
 // The verified catalog on this network. A machine read starts neither
@@ -170,26 +182,33 @@ func (self *SidecarEnclaves) IndexerShape() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if self.args.local != nil {
-			launcher, err := self.args.local.EnclaveLauncher()
-			if err != nil {
-				return "", err
-			}
-			return launcher.IndexerShape(ctx)
-		}
-		answer := &struct {
-			Shape string `json:"indexer_shape"`
-		}{}
-		params := &sidecarControlNetworkParams{Network: sidecarSupportNetwork(self.args.remote)}
-		if err := self.args.remote.call(ctx, "enclave.indexer_shape", params, false, answer); err != nil {
+		return self.indexerShape(ctx)
+	})
+}
+
+func (self *SidecarEnclaves) indexerShape(ctx context.Context) (string, error) {
+	if _, err := self.context(); err != nil {
+		return "", err
+	}
+	if self.args.local != nil {
+		launcher, err := self.args.local.EnclaveLauncher()
+		if err != nil {
 			return "", err
 		}
-		rooms := sidecar.DefaultEnclaveIndexerShapeSettings()
-		if answer.Shape == "" || answer.Shape != rooms.DefaultShapeId && answer.Shape != rooms.StepUpShapeId {
-			return "", sidecar.ErrEnclaveIndexerUnavailable
-		}
-		return answer.Shape, nil
-	})
+		return launcher.IndexerShape(ctx)
+	}
+	answer := &struct {
+		Shape string `json:"indexer_shape"`
+	}{}
+	params := &sidecarControlNetworkParams{Network: sidecarSupportNetwork(self.args.remote)}
+	if err := self.args.remote.call(ctx, "enclave.indexer_shape", params, false, answer); err != nil {
+		return "", err
+	}
+	rooms := sidecar.DefaultEnclaveIndexerShapeSettings()
+	if answer.Shape == "" || answer.Shape != rooms.DefaultShapeId && answer.Shape != rooms.StepUpShapeId {
+		return "", sidecar.ErrEnclaveIndexerUnavailable
+	}
+	return answer.Shape, nil
 }
 
 // Preview a new machine or a start. Show the role, provider disclosure,
@@ -232,8 +251,7 @@ func (self *SidecarEnclaves) LaunchPlan(specJson string) (string, error) {
 	})
 }
 
-// The application confirmed the exact new enclave shown by LaunchPlan. One whose review says needs_key, the network's
-// indexer, takes the sign-in of the Owner or Admin the device belongs to, on the Api given to Team().SetApi.
+// The application confirmed the exact new enclave shown by LaunchPlan.
 func (self *SidecarEnclaves) Create(planJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) { return self.launch(planJson, false) })
 }
@@ -266,16 +284,13 @@ func (self *SidecarEnclaves) launch(planJson string, start bool) (string, error)
 		if err != nil {
 			return "", err
 		}
-		if err := self.launchWithKey(ctx, request.Network, review, func(ctx context.Context) error {
-			return launcher.Launch(ctx, request.Spec, *review, sidecar.SidecarActConfirmed)
-		}); err != nil {
+		launchCtx := sidecar.WithEnclavePresence(ctx, self.args.presence)
+		if err := launcher.Launch(launchCtx, request.Spec, *review, sidecar.SidecarActConfirmed); err != nil {
 			return "", err
 		}
 		result.EnclaveId = review.EnclaveId.String()
 	} else {
-		if err := self.launchWithKey(ctx, request.Network, review, func(ctx context.Context) error {
-			return self.act(ctx, "enclave.launch", request, result)
-		}); err != nil {
+		if err := self.act(ctx, "enclave.launch", request, result); err != nil {
 			return "", err
 		}
 		if result.EnclaveId != review.EnclaveId.String() {
@@ -339,7 +354,8 @@ func (self *SidecarEnclaves) change(reviewJson string, remove bool) error {
 	if err := sidecarEnclaveDecode(reviewJson, review); err != nil {
 		return err
 	}
-	if review.Target.EnclaveId == (sidecar.Id{}) || review.Target.SidecarId == (sidecar.Id{}) ||
+	// only a removal may name no device: no machine of that enclave was ever let in
+	if review.Target.EnclaveId == (sidecar.Id{}) || review.Target.SidecarId == (sidecar.Id{}) && !remove ||
 		review.Target.Incarnation == 0 || review.Remove != remove {
 		return sidecar.ErrEnclaveSettingsConflict
 	}
@@ -348,7 +364,7 @@ func (self *SidecarEnclaves) change(reviewJson string, remove bool) error {
 		if err != nil {
 			return err
 		}
-		return lifecycle.ConfirmChange(ctx, *review, sidecar.SidecarActConfirmed)
+		return lifecycle.ConfirmChange(sidecar.WithEnclavePresence(ctx, self.args.presence), *review, sidecar.SidecarActConfirmed)
 	}
 	request := &sidecarEnclaveChange{Network: sidecarSupportNetwork(self.args.remote), EnclaveId: review.Target.EnclaveId, Remove: remove, Review: review}
 	return self.act(ctx, "enclave.change", request, &struct{}{})

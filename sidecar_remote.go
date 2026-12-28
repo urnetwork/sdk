@@ -55,6 +55,8 @@ type sidecarRemoteOptions struct {
 	// A tray opening selects only this network and starts its events after
 	// checking enrollment. It never falls back to the daemon's first network.
 	menuNetworkId *Id
+	// The person the app is signed in as, asked at each call that names them. Nil names nobody.
+	memberOf func() sidecar.Id
 	// Nil: the instance's control socket (sidecarDaemonControlDial).
 	dial sidecarControlDial
 	// Nil: defaultSidecarRemoteSettings.
@@ -137,7 +139,7 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 		offer(sidecarCoreEventOf(event), fresh)
 	})
 	self := &Sidecar{
-		ctx:                cancelCtx,
+		ctx:                context.WithValue(cancelCtx, sidecarViewUserKey{}, sidecarViewUser(backend)),
 		cancel:             cancel,
 		settings:           settings,
 		presenceSigner:     presenceSigner,
@@ -147,19 +149,30 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 		components:         map[string]sidecar.SidecarComponent{},
 		componentFactoryOf: noFactory,
 		disclosures:        disclosures,
+		memberOf:           options.memberOf,
 	}
+	self.deviceNames = newSidecarDeviceNameStore(self)
+	self.ctx = withSidecarStorageFailure(cancelCtx, nil, self.deviceNames.nameOf)
 	if options.menuNetworkId != nil {
 		backend.networkId = options.menuNetworkId
 		return self, nil
 	}
-	go disclosures.followRemotePolicyWakes(cancelCtx)
 	if !options.noStatusPoll {
-		go backend.run()
+		self.followRemote(backend)
+		return self, nil
 	}
-	if !options.noStatusPoll || options.followEvents {
+	go disclosures.followRemotePolicyWakes(cancelCtx)
+	if options.followEvents {
 		go backend.followEvents()
 	}
 	return self, nil
+}
+
+// Follows the daemon until the Sidecar closes: its policies, its status and its events. Called once.
+func (self *Sidecar) followRemote(backend *sidecarRemoteBackend) {
+	go self.disclosures.followRemotePolicyWakes(self.ctx)
+	go backend.run()
+	go backend.followEvents()
 }
 
 // The core event a ring event of the daemon stands for, so the dispatch delivers it as it delivers the local backend's
@@ -183,6 +196,7 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 		Generation:        event.Generation,
 		State:             sidecar.SidecarState(event.State),
 		Reason:            sidecar.SidecarStateReason(event.Reason),
+		IdleLocked:        event.IdleLocked,
 		GroupId:           idOf(event.GroupId),
 		SidecarId:         idOf(event.SidecarId),
 		RepoId:            idOf(event.RepoId),
@@ -217,6 +231,7 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			State:       erasure.State,
 			ObjectsLeft: erasure.ObjectsLeft,
 			BytesLeft:   erasure.BytesLeft,
+			Unreached:   timeOf(erasure.UnreachedMs),
 			NextTry:     timeOf(erasure.NextTryMs),
 			Finish:      timeOf(erasure.FinishMs),
 		}
@@ -247,12 +262,10 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			DiskBytes:       storage.DiskBytes,
 			FreeBytes:       storage.FreeBytes,
 			Full:            storage.Full,
-			Format2:         storage.Format2,
-			Format2Purge:    storage.Format2Purge,
-			Format2Drop:     storage.Format2Drop,
 			CacheBytes:      storage.CacheBytes,
 			CacheCapBytes:   storage.CacheCapBytes,
 			Queued:          storage.Queued,
+			QueueWaits:      sidecar.EvsQueueWaits(storage.QueueWaits),
 			Left:            storage.Left,
 			Refused:         storage.Refused,
 			RefusedRepo:     storage.RefusedRepo,
@@ -265,14 +278,36 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			ImportUnkept:    storage.ImportUnkept,
 			NotOpen:         storage.NotOpen,
 			HolderReachable: storage.HolderReachable,
+			HolderRestored:  storage.HolderRestored,
 			HolderUnasked:   storage.HolderUnasked,
 			MigrationBytes:  storage.MigrationBytes,
 			Migrations:      storage.Migrations,
 			Migration:       storage.Migration,
 			Paired:          storage.Paired,
 			PairingPending:  storage.PairingPending,
+			Switching:       storage.Switching,
+			SwitchingWaits:  storage.SwitchingWaits,
+			FinishingWrites: storage.FinishingWrites,
+			HostedBytes:     storage.HostedBytes,
+			IncludedBytes:   storage.IncludedBytes,
+			CanMoveToHosted: storage.CanMoveToHosted,
+			CanMoveHome:     storage.CanMoveHome,
+			MoveVersion:     storage.MoveVersion,
+			Apart:           storage.Apart,
+			JoinStage:       sidecar.StorageJoinPageStage(storage.JoinStage),
+			JoinHolder:      storage.JoinHolder,
+			JoinHolderKind:  storage.JoinHolderKind,
+			JoinOpens:       storage.JoinOpens,
+			JoinStays:       storage.JoinStays,
+			CopiesOffered:   storage.CopiesOffered,
+			Copies:          storage.Copies,
+			CopyStays:       storage.CopyStays,
+			Conflicts:       int(storage.Conflicts),
 			Restored:        storage.Restored,
 			RestoredExport:  timeOf(storage.RestoredMs),
+		}
+		if end := storage.PlanEnd; end != nil {
+			core.Storage.PlanEnd = &sidecar.QuotaPlanEnd{State: end.State, EndTime: end.EndTime, DeleteTime: end.DeleteTime, Chosen: end.Chosen, ByteCount: end.ByteCount}
 		}
 	}
 	return core
@@ -286,7 +321,12 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 	if deviceApi == nil {
 		return "", errors.New("the device holds no client token to mint the daemon's client with")
 	}
-	deviceJwt := deviceApi.GetByJwt()
+	return self.pairWithDeviceJwt(ctx, remote, deviceApi, deviceApi.GetByJwt())
+}
+
+// pairWithDeviceApi on a client token given apart from the Api, as a desktop that is signed in and not connected has
+// it: its Api holds the network's credential, and its LocalState the token of the client the sign-in registered.
+func (self *Sidecar) pairWithDeviceJwt(ctx context.Context, remote sidecarBackend, deviceApi *Api, deviceJwt string) (string, error) {
 	if deviceJwt == "" {
 		return "", errors.New("the device holds no client token to mint the daemon's client with")
 	}
@@ -298,11 +338,6 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 		return "", err
 	}
 	parentClientId, err := sidecarDeviceParent(deviceJwt)
-	if err != nil {
-		return "", err
-	}
-	// the invite the person accepted in this app, by which a daemon that enrolls now joins the Team
-	invite, joined, err := self.teamJoinOf(deviceJwt)
 	if err != nil {
 		return "", err
 	}
@@ -321,7 +356,7 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 		removeChild()
 		return "", errSidecarRemoteChildMarks
 	}
-	pair, err := remote.pair(ctx, child.ByClientJwt, invite)
+	pair, err := remote.pair(ctx, child.ByClientJwt)
 	// the daemon holds the child's token now, or nobody does
 	child.ByClientJwt = ""
 	if err != nil {
@@ -333,7 +368,6 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 		}
 		return "", err
 	}
-	joined()
 	// The daemon committed this child. Observation failure leaves the binding standing.
 	readyCtx, cancel := context.WithTimeout(ctx, backend.settings.CallTimeout)
 	defer cancel()
@@ -445,6 +479,8 @@ type sidecarForwardingWitness struct {
 	Pin       *bridge.AuthPin
 	Witnessed bool
 	Fork      bool
+	// The base the daemon's sidecar refused, nil for any other fork.
+	Refused *bridge.AuthPin
 	// Why a setup is due, a sidecar.ForwardingSetupReason's text; empty when none is.
 	SetupDue string
 	// The zones the component's names answer under, empty before the network's label is known or from an older daemon.
@@ -465,5 +501,9 @@ func (self *Sidecar) relayForwardingWitness(ctx context.Context) (*sidecarForwar
 	if err := proto.Unmarshal(reply.Pin, pin); err != nil {
 		return nil, errors.New("the daemon's witnessed pin does not read")
 	}
-	return &sidecarForwardingWitness{Pin: pin, Witnessed: reply.Witnessed, Fork: reply.Fork, SetupDue: reply.SetupDue, NameZones: reply.NameZones}, nil
+	refused, err := forwardingRefusedPin(reply.Refused)
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarForwardingWitness{Pin: pin, Witnessed: reply.Witnessed, Fork: reply.Fork, Refused: refused, SetupDue: reply.SetupDue, NameZones: reply.NameZones}, nil
 }

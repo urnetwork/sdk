@@ -25,8 +25,8 @@ func (f pageFixtureRoundTrip) RoundTrip(r *http.Request) (*http.Response, error)
 func TestBrowserBindsMarkedClientAndWaitsForAdmission(t *testing.T) {
 	networkId, clientId := sidecar.NewId(), sidecar.NewId()
 	expires := time.Now().Add(7 * 24 * time.Hour).Unix()
-	claims := fmt.Sprintf(`{"network_id":%q,"client_id":%q,"device_id":%q,"iat":%d,"exp":%d,"strict_exp":true,"admin_refused":true,"declares_no_egress":true}`,
-		networkId, clientId, sidecar.NewId(), time.Now().Unix(), expires)
+	claims := fmt.Sprintf(`{"network_id":%q,"user_id":%q,"client_id":%q,"device_id":%q,"iat":%d,"exp":%d,"strict_exp":true,"admin_refused":true,"declares_no_egress":true}`,
+		networkId, testMemberId, clientId, sidecar.NewId(), time.Now().Unix(), expires)
 	encode := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 	token := encode(`{"alg":"RS256"}`) + "." + encode(claims) + ".YQ"
 
@@ -93,7 +93,7 @@ func TestBrowserMemberModeRequiresTheStagedPageLegAndAdmission(t *testing.T) {
 	for _, staged := range []bool{false, true} {
 		networkId := sidecar.NewId()
 		worker := testPageWorker(t)
-		status, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), Urls: testPageServiceUrls(), MemberDevice: staged})
+		status, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), MemberId: testMemberId.String(), Urls: testPageServiceUrls(), MemberDevice: staged})
 		if err != nil {
 			t.Fatal(err)
 		}

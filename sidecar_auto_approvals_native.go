@@ -114,42 +114,6 @@ func (self *SidecarAutoApprovals) closed(remote sidecarBackend) bool {
 	return false
 }
 
-// The paired network and the identity the remote backend follows there, compared whole before and after a read.
-type sidecarAutoApprovalsRemoteScope struct {
-	network    string
-	generation int64
-	sidecarId  string
-	revision   uint64
-	closed     bool
-}
-
-// The production remote backend's binding, snapshotted under its stateLock in one piece; another backend's through
-// the seam's reads, which hold no identity revision.
-func sidecarAutoApprovalsRemoteScopeOf(remote sidecarBackend) sidecarAutoApprovalsRemoteScope {
-	backend, ok := remote.(*sidecarRemoteBackend)
-	if !ok {
-		scope := sidecarAutoApprovalsRemoteScope{network: sidecarSupportNetwork(remote), generation: remote.generation()}
-		if sidecarId := remote.sidecarId(); sidecarId != nil {
-			scope.sidecarId = sidecarId.String()
-		}
-		return scope
-	}
-	backend.stateLock.Lock()
-	defer backend.stateLock.Unlock()
-	scope := sidecarAutoApprovalsRemoteScope{
-		generation: backend.generationFloor,
-		revision:   backend.identityRevision,
-		closed:     backend.closed,
-	}
-	if backend.networkId != nil {
-		scope.network = backend.networkId.String()
-	}
-	if backend.status.sidecarId != nil {
-		scope.sidecarId = backend.status.sidecarId.String()
-	}
-	return scope
-}
-
 // History returns the plain history of automatic decisions as JSON (DESIGN-COMPUTE §27.9; QD-1676; SAFE-M13-11): each
 // decision as "approved automatically by this device's check", naming the device and the model, never the person, with
 // what the record holds of what the check read, newest first. The local core reads the member's vault; in remote mode

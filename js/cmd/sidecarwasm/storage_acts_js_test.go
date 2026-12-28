@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"sync"
 	"syscall/js"
 	"testing"
 
@@ -118,7 +119,7 @@ func (self *testActsCore) StorageImport(ctx context.Context, folder sidecar.Stor
 // The acts over core on the fake browser's disk, tar parts of partByteCount.
 func testActs(t *testing.T, core *testActsCore, partByteCount int64) *pageStorageActs {
 	t.Helper()
-	stores := newOpfsStorageFs(defaultOpfsSettings())
+	stores := testOpfsWorkerFs()
 	settings := defaultPageStorageFolderSettings()
 	settings.PartByteCount = partByteCount
 	settings.TransferByteCount = 700
@@ -126,7 +127,7 @@ func testActs(t *testing.T, core *testActsCore, partByteCount int64) *pageStorag
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	return &pageStorageActs{
-		core: core, settings: settings, ctx: ctx, cancel: cancel,
+		core: core, settings: settings, ctx: ctx, cancel: cancel, roomLock: &sync.Mutex{},
 		member:  func(write bool) (sidecar.Id, error) { return sidecar.Id{9}, nil },
 		waiting: func() bool { return false },
 		staging: func() (*opfsRoot, error) {
@@ -248,14 +249,14 @@ func TestPageStorageTellsASlowStoreFromACancel(t *testing.T) {
 // Storage acts that end before they cleared what a killed export staged open no staging directory any more: it may be
 // the next page's by then. Ones that stand clear it.
 func TestStorageActsEndedAtOnceOpenNoStaging(t *testing.T) {
-	control := testFakeOpfs(t)
+	control := testEmptyOpfs(t)
 	start := func() (*pageStorageActs, string) {
 		network := &pageNetwork{networkId: sidecar.NewId(), ctx: t.Context(), local: &sidecar.Sidecar{}, memberDevice: true}
 		component, err := startPageStorageActs(network)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return component.(*pageStorageActs), network.networkId.String() + ".export"
+		return component.(*pageStorageActs), network.networkId.String() + pageStorageExportSuffix
 	}
 	staged := func(name string) bool {
 		return slices.ContainsFunc(testOpfsPaths(control), func(path string) bool { return strings.Contains(path, name) })
@@ -282,7 +283,7 @@ func TestStorageActsEndedAtOnceOpenNoStaging(t *testing.T) {
 
 // An export that comes to acts already closed is told so and opens no staging directory, which may be the next page's.
 func TestStorageActsExportNothingOnceClosed(t *testing.T) {
-	testFakeOpfs(t)
+	testEmptyOpfs(t)
 	acts := testActs(t, testActsIsland(), 8*1024)
 	staging, opened := acts.staging, 0
 	acts.staging = func() (*opfsRoot, error) {
@@ -297,9 +298,40 @@ func TestStorageActsExportNothingOnceClosed(t *testing.T) {
 	}
 }
 
+// An export's parts and those of the page's other export (storage_export_js.go) are made in one directory, so while one of
+// them has it the other is told that it runs, and a folder, which needs none of it, is written all the same.
+func TestStorageActsLeaveAnotherExportItsParts(t *testing.T) {
+	testEmptyOpfs(t)
+	acts := testActs(t, testActsIsland(), 8*1024)
+	page := func() js.Value { return testActsPage(t, func(string, js.Value) (any, string) { return 1, "" }) }
+	request := func(into string) []byte { return []byte(`{"id":"e","op":"app_storage_export","into":"` + into + `"}`) }
+	exports := testPageStorageExports(t, 64*1024, testPageRunIdentity(), func(ctx context.Context, folder sidecar.StorageFolder) error { return nil })
+	exports.roomLock = acts.roomLock
+	acts.roomLock.Lock()
+	if reply := testActsReply(t, acts.export(t.Context(), request("parts"), page())); reply.Code != pageStorageCodeRunning {
+		t.Errorf("parts beside another export's: %+v", reply)
+	}
+	if reply := testActsReply(t, acts.export(t.Context(), request("folder"), page())); !reply.Ok {
+		t.Errorf("a folder beside another export's parts: %+v", reply)
+	}
+	if _, _, err := exports.next(t.Context(), &pageStorageExportRequest{Start: true}); !errors.Is(err, errPageExportRunning) {
+		t.Errorf("the other export beside these parts: %v", err)
+	}
+	acts.roomLock.Unlock()
+	if reply := testActsReply(t, acts.export(t.Context(), request("parts"), page())); !reply.Ok {
+		t.Errorf("parts once the other export ended: %+v", reply)
+	}
+	if view, _, err := exports.next(t.Context(), &pageStorageExportRequest{Start: true}); err != nil || !view.Done {
+		t.Errorf("the other export once these parts are saved: %+v, %v", view, err)
+	}
+	if !acts.roomLock.TryLock() {
+		t.Error("an export that ended keeps the directory")
+	}
+}
+
 // An export fills the folder the person picked, each file whole, and the page is told how it goes.
 func TestStorageActsExportIntoAPickedFolder(t *testing.T) {
-	testFakeOpfs(t)
+	testEmptyOpfs(t)
 	core := testActsIsland()
 	acts := testActs(t, core, 1024*1024)
 	picked, writing, progressed := map[string]string{}, map[int]*bytes.Buffer{}, false
@@ -363,7 +395,7 @@ func TestStorageActsReadThePickedFolder(t *testing.T) {
 		}
 		return nil, ""
 	})
-	opened, err := newPagePort(port)
+	opened, err := newPageFolderPort(port)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +428,7 @@ func TestStorageActsReadThePickedFolder(t *testing.T) {
 // Without a folder to pick, the export is tar parts within their bound, one staged at a time and deleted once saved,
 // and an import reads the export back out of them.
 func TestStorageActsExportAsPartsAndReadThem(t *testing.T) {
-	control := testFakeOpfs(t)
+	control := testEmptyOpfs(t)
 	core := testActsIsland()
 	const partByteCount = 8 * 1024
 	acts := testActs(t, core, partByteCount)
@@ -471,7 +503,7 @@ func TestStorageActsImportAPickedFolder(t *testing.T) {
 // An export the person cancels, or that fails, ends with its reason and leaves nothing staged; a second one is refused
 // while the first runs.
 func TestStorageActsEndedExportLeavesNothing(t *testing.T) {
-	control := testFakeOpfs(t)
+	control := testEmptyOpfs(t)
 	core := testActsIsland()
 	acts := testActs(t, core, 8*1024)
 	request := []byte(`{"id":"e","op":"app_storage_export","into":"parts"}`)
@@ -516,7 +548,7 @@ func TestStorageActsAreThePersons(t *testing.T) {
 	core := testActsIsland()
 	core.joins = &sidecar.StorageJoinStatus{Stage: sidecar.StorageJoinCompare, Candidates: []*sidecar.StorageJoinCandidate{
 		{HolderId: sidecar.Id{4}, Verified: true, SafetyNumber: "11111"},
-		{HolderId: sidecar.Id{5}, Verified: true, SafetyNumber: "22222"},
+		{HolderId: sidecar.Id{5}, Verified: true, SafetyNumber: "22222", Hosted: true},
 		{HolderId: sidecar.Id{6}, SafetyNumber: "33333"},
 	}}
 	acts := testActs(t, core, 1024*1024)
@@ -540,11 +572,18 @@ func TestStorageActsAreThePersons(t *testing.T) {
 	call(`"op":"app_storage_cap","cap":"bytes","byte_count":"5e3","confirmed":true`, "invalid", "")
 	call(`"op":"app_storage_cache","cache":"default"`, "", "cache default 0")
 	call(`"op":"app_storage_cache"`, "invalid", "")
-	call(`"op":"app_storage_join","number":"22222","decision":"same","confirmed":true`, "", "same 5 22222 true")
-	call(`"op":"app_storage_join","number":"11111","decision":"different","confirmed":true`, "", "different 4 true")
-	call(`"op":"app_storage_join","number":"33333","decision":"same","confirmed":true`, "invalid", "")
-	call(`"op":"app_storage_join","number":"11111","decision":"same"`, "invalid", "")
-	call(`"op":"app_storage_join","number":"11111","confirmed":true`, "invalid", "")
+	call(`"op":"store_join","safety_number":"22222","decision":"same"`, "", "same 5 22222 true")
+	call(`"op":"store_join","safety_number":"11111","decision":"different"`, "", "different 4 true")
+	call(`"op":"store_join","safety_number":"33333","decision":"same"`, "invalid", "")
+	call(`"op":"store_join","safety_number":"11111","decision":"maybe"`, "invalid", "")
+	call(`"op":"store_join","decision":"same"`, "invalid", "")
+	call(`"op":"app_storage_join","number":"11111","decision":"same","confirmed":true`, "invalid", "")
+	// what the key origin's sheet says before the word, which reading alone doesn't give
+	call(`"op":"store_join","safety_number":"22222"`, "", "")
+	want := `{"id":"x","ok":true,"view":{"number":"22222","holder_id":"` + sidecar.Id{5}.String() + `","hosted":true,"opens":"network"}}`
+	if read := string(acts.HandleJson(t.Context(), []byte(`{"id":"x","op":"store_join","safety_number":"22222"}`))); read != want {
+		t.Errorf("a store as it is asked about: %s, want %s", read, want)
+	}
 	call(`"op":"app_storage_pair"`, "invalid", "")
 	exportCode := func(raw string) string {
 		return testActsReply(t, acts.export(t.Context(), []byte(raw), js.Undefined())).Code
@@ -570,11 +609,11 @@ func TestStorageActsAreThePersons(t *testing.T) {
 		t.Errorf("an export by no admitted device: %s", code)
 	}
 	// a browser whose network keeps its store on another device chooses that store first, and does nothing else
-	const join = `"op":"app_storage_join","number":"22222","decision":"same","confirmed":true`
+	const join = `"op":"store_join","safety_number":"22222","decision":"same"`
 	call(join, "unavailable", "")
 	acts.waiting = func() bool { return true }
 	call(join, "", "same 5 22222 true")
-	call(`"op":"app_storage_join","number":"33333","decision":"same","confirmed":true`, "invalid", "")
+	call(`"op":"store_join","safety_number":"33333","decision":"same"`, "invalid", "")
 	call(`"op":"app_storage_cap","cap":"none","confirmed":true`, "unavailable", "")
 	if code := exportCode(request); code != "unavailable" {
 		t.Errorf("an export by a waiting browser: %s", code)
@@ -642,25 +681,26 @@ func TestStorageActsShowAJoinByItsNumber(t *testing.T) {
 	}
 }
 
-// Only a full member device takes the store's engines and the browser's disk, and starts the acts. A quick burner takes
-// neither, and starts the one part that reaches a store another device holds.
+// Only a full member device takes what keeps a store, beside the browser's disk that every page of a person has, and
+// starts the acts. A quick burner takes neither, and starts the one part that reaches a store another device holds.
 func TestPageStoresAreAMemberDevicesAlone(t *testing.T) {
-	registrations := slices.DeleteFunc(slices.Clone(pageComponentRegistrations), func(registration *pageComponentRegistration) bool {
-		return registration.name != pageStorePartName
-	})
 	for _, memberDevice := range []bool{false, true} {
 		settings := newPageSettings()
-		if err := configurePageComponents(registrations, settings, memberDevice); err != nil {
+		if err := configurePageComponents(pageComponentRegistrations, settings, memberDevice); err != nil {
 			t.Fatal(err)
 		}
-		if holds := settings.Connect.StorageFs != nil && settings.Connect.StorageEngines != nil; holds != memberDevice ||
-			(settings.Connect.StorageFs != nil) != memberDevice {
-			t.Errorf("member device %t: engines and a disk %t", memberDevice, holds)
+		if settings.Connect.StorageFs != nil || settings.Connect.StorageEngines != nil || settings.Connect.StorageKeeper != nil {
+			t.Errorf("member device %t: a part gives it a store", memberDevice)
+		}
+		applyPageStore(settings, testOpfsInstance, memberDevice)
+		if keeps := settings.Connect.StorageEngines != nil || settings.Connect.StorageKeeper != nil; keeps != memberDevice || settings.Connect.StorageFs == nil {
+			t.Errorf("member device %t: it keeps a store %t, on the disk %T", memberDevice, keeps, settings.Connect.StorageFs)
 		}
 	}
 	burner := newPageSettings()
-	if err := configurePageBurnerComponents(registrations, burner); err != nil || burner.Connect.StorageFs != nil || burner.Connect.StorageEngines != nil {
-		t.Errorf("a quick burner takes a store's engines or a disk: %v", err)
+	if err := configurePageBurnerComponents(pageComponentRegistrations, burner); err != nil || burner.Connect.StorageFs != nil ||
+		burner.Connect.StorageEngines != nil || burner.Connect.StorageKeeper != nil {
+		t.Errorf("a quick burner takes a store or a disk: %v", err)
 	}
 	starts := []string{}
 	for _, registration := range pageComponentRegistrations {
@@ -668,7 +708,7 @@ func TestPageStoresAreAMemberDevicesAlone(t *testing.T) {
 			starts = append(starts, registration.name)
 		}
 	}
-	if !slices.Equal(starts, []string{pageStorePartName}) {
+	if !slices.Equal(starts, []string{pageSocketsPartName}) {
 		t.Errorf("a quick burner starts %v", starts)
 	}
 	page := &pageNetwork{local: &sidecar.Sidecar{}, ctx: t.Context()}
@@ -678,8 +718,8 @@ func TestPageStoresAreAMemberDevicesAlone(t *testing.T) {
 		}
 	}
 	for _, network := range []*pageNetwork{nil, {}, page} {
-		if _, err := startPageStores(network); err == nil {
-			t.Error("stores started on a page with no member operations")
+		if _, err := startPageSockets(network); err == nil {
+			t.Error("sockets started on a page with no member operations")
 		}
 	}
 }

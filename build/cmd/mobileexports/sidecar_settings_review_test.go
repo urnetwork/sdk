@@ -58,7 +58,7 @@ func TestMobileSidecarSettingsReviewViews(t *testing.T) {
 		{name: "Android app", goos: "android", tags: "sdk_mobile_bind", sidecar: true, reviews: true},
 		{name: "Apple app", goos: "ios", tags: "sdk_mobile_bind", sidecar: true, reviews: true},
 		{name: "Apple extension", goos: "ios", tags: "sdk_mobile_bind,ios_extension"},
-		{name: "untagged Go and C producer", goos: "darwin", sidecar: true},
+		{name: "untagged Go and C producer", goos: "darwin", sidecar: true, reviews: true},
 	} {
 		t.Run(view.name, func(t *testing.T) {
 			pkg := testingLoadMobileView(t, view.goos, view.tags)

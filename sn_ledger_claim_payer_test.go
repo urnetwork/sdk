@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // A payer that can pay for one claim but not the batch of every account claims

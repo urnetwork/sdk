@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Device-owned API credentials and HTTP bindings carry the originating device
 // identity, so retiring an old device cannot clear a replacement's resources.
 package sdk
@@ -52,7 +54,7 @@ func (self *Api) replaceDeviceByJwt(owner *deviceAuthPublicationGate, byJwt stri
 		self.mutex.Lock()
 		defer self.mutex.Unlock()
 		changed = self.byJwt != byJwt
-		self.byJwt = byJwt
+		self.setByJwtWithLock(byJwt)
 		self.rejectedByJwt = ""
 		self.newLoginWithLock(byJwt)
 		self.deviceAuthGeneration += 1
@@ -103,7 +105,7 @@ func (self *Api) setDeviceByJwt(prepared *deviceAuthStartup, owner *deviceAuthPu
 	noticeAdopted := false
 	err := self.publishDeviceOwner(prepared, owner, func() {
 		changed = self.byJwt != byJwt
-		self.byJwt = byJwt
+		self.setByJwtWithLock(byJwt)
 		networkChanged = self.keepNetworkByJwtForDeviceWithLock(prepared, byJwt)
 		self.deviceAuthOwner = owner
 		self.rejectedByJwt = ""
@@ -119,6 +121,9 @@ func (self *Api) setDeviceByJwt(prepared *deviceAuthStartup, owner *deviceAuthPu
 	}
 	if err == nil && noticeAdopted {
 		self.notifyAdoptedAccountSignInNotice()
+	}
+	if err == nil {
+		self.settleStoredSignIn(prepared.localState)
 	}
 	return err
 }
@@ -140,7 +145,7 @@ func (self *Api) installDeviceRemote(
 	noticeAdopted := false
 	err := self.publishDeviceOwner(prepared, owner, func() {
 		changed = self.byJwt != byJwt
-		self.byJwt = byJwt
+		self.setByJwtWithLock(byJwt)
 		networkChanged = self.keepNetworkByJwtForDeviceWithLock(prepared, byJwt)
 		self.deviceAuthOwner = owner
 		self.rejectedByJwt = ""
@@ -166,6 +171,9 @@ func (self *Api) installDeviceRemote(
 	if err == nil && noticeAdopted {
 		self.notifyAdoptedAccountSignInNotice()
 	}
+	if err == nil {
+		self.settleStoredSignIn(prepared.localState)
+	}
 	return err
 }
 
@@ -185,7 +193,7 @@ func (self *Api) closeDeviceOwner(owner *deviceAuthPublicationGate) {
 		// the next sign-in's device may be opening meanwhile.
 		self.deviceAuthGeneration += 1
 		changed = self.byJwt != ""
-		self.byJwt = ""
+		self.setByJwtWithLock("")
 		self.deviceAuthOwner = nil
 		self.rejectedByJwt = ""
 	}

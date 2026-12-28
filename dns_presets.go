@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // The third-party DNS presets (connect ADBLOCK3RD.md): the catalog of
 // resolvers built into the sdk, the selection a DnsResolverSettings carries
 // (PresetId and PresetPersonalId), and the expansion of a selection into the
@@ -32,8 +34,9 @@
 //
 // "default", custom and regional selections keep today's behavior: no
 // failover, and the host-network fallback (Fast DNS on connect) as the host
-// projection of the lists. A preset selection resolves only through the
-// tunnel, with DoH alone (A6); its failover and Fast DNS rules are in
+// projection of the lists, raced only during the connect window as for a
+// preset. A preset selection resolves only through the tunnel, with DoH alone
+// (A6); its failover and Fast DNS rules are in
 // upgradeMuxSettingsWithDnsResolverSettings (decisions 3 and 5).
 //
 // A personal configuration id travels only in the DoH path (D1). No error or
@@ -184,10 +187,10 @@ type dnsPresetPersonalId struct {
 	dohUrlNameSegment bool
 	// the DoT (Android Private DNS) hostname with one capture group for the
 	// id, matched in lower case; a device name in it is dropped (D3, D6)
-	dotHostnamePattern *regexp.Regexp
+	dotHostnamePattern *dnsPresetPattern
 	// anchored patterns an id must match after normalization, one of them
 	// (D4). Each admits only [A-Za-z0-9-].
-	idPatterns []*regexp.Regexp
+	idPatterns []*dnsPresetPattern
 	// substrings an id must never contain (D4)
 	forbiddenSubstrings []string
 	// the provider's case rule (D4)
@@ -207,6 +210,36 @@ type dnsPresetPersonalId struct {
 	// the localization key of the free-tier note under the field, or empty
 	// (D3, G1)
 	quotaNoteKey string
+}
+
+// A personal id pattern, compiled on first use. The catalog is built in the
+// ios packet tunnel extension, which resolves the stored selection when it
+// applies it: the patterns of a personal preset compile when its id is
+// validated, and the other presets' never do. Compiled at catalog build they
+// held about 48 KiB the extension never matched. Safe for concurrent use.
+type dnsPresetPattern struct {
+	expr     string
+	once     sync.Once
+	compiled *regexp.Regexp
+}
+
+// A pattern of expr, not compiled yet.
+func newDnsPresetPattern(expr string) *dnsPresetPattern {
+	return &dnsPresetPattern{expr: expr}
+}
+
+// The compiled pattern. A pattern that does not compile panics on its first
+// use, as regexp.MustCompile at init panicked; the catalog test compiles each.
+func (self *dnsPresetPattern) compiledRegexp() *regexp.Regexp {
+	self.once.Do(func() {
+		self.compiled = regexp.MustCompile(self.expr)
+	})
+	return self.compiled
+}
+
+// The source text, as regexp.Regexp.String gives it, without compiling.
+func (self *dnsPresetPattern) String() string {
+	return self.expr
 }
 
 // A preset's name as the screens show it (owner, 2026-11-09): the key of its
@@ -406,7 +439,10 @@ func dnsPresetHostIsIp(host string) bool {
 // no HTTPS address hints, and resolution through connect's pinned client),
 // from a host with no IPv6 route, so the IPv6 urls and pins wait for a run
 // from a dual-stack host (ADBLOCK3RD section 10).
-var builtInDnsPresetCatalog = sync.OnceValue(func() *dnsPresetCatalog {
+var builtInDnsPresetCatalog = sync.OnceValue(newBuiltInDnsPresetCatalog)
+
+// Builds the catalog above; builtInDnsPresetCatalog builds it once.
+func newBuiltInDnsPresetCatalog() *dnsPresetCatalog {
 	lowerCase := strings.ToLower
 	return newDnsPresetCatalog(
 		[]*dnsPresetProvider{
@@ -692,12 +728,12 @@ var builtInDnsPresetCatalog = sync.OnceValue(func() *dnsPresetCatalog {
 				dohPinIpv6s: []string{"2a10:50c0::ded:ff"},
 				personalId: &dnsPresetPersonalId{
 					dohUrlTemplate:     "https://d.adguard-dns.com/dns-query/{id}",
-					dotHostnamePattern: regexp.MustCompile(`^([a-z0-9-]{1,63})\.d\.adguard-dns\.com\.?$`),
-					idPatterns: []*regexp.Regexp{
+					dotHostnamePattern: newDnsPresetPattern(`^([a-z0-9-]{1,63})\.d\.adguard-dns\.com\.?$`),
+					idPatterns: []*dnsPresetPattern{
 						// a DeviceID
-						regexp.MustCompile(`^[0-9a-f]{8}$`),
+						newDnsPresetPattern(`^[0-9a-f]{8}$`),
 						// an automatic-device id: type, server id and device name
-						regexp.MustCompile(`^(adr|gam|ios|lnx|mac|rtr|stv|win|otr)-[0-9a-f]{8}-[A-Za-z0-9](?:[A-Za-z0-9-]{0,48}[A-Za-z0-9])?$`),
+						newDnsPresetPattern(`^(adr|gam|ios|lnx|mac|rtr|stv|win|otr)-[0-9a-f]{8}-[A-Za-z0-9](?:[A-Za-z0-9-]{0,48}[A-Za-z0-9])?$`),
 					},
 					forbiddenSubstrings: []string{"---"},
 					// a DeviceID is lower case; an automatic-device id lowers its
@@ -731,10 +767,10 @@ var builtInDnsPresetCatalog = sync.OnceValue(func() *dnsPresetCatalog {
 				personalId: &dnsPresetPersonalId{
 					dohUrlTemplate:     "https://dns.controld.com/{id}",
 					dohUrlNameSegment:  true,
-					dotHostnamePattern: regexp.MustCompile(`^([a-z0-9]+)(?:-[a-z0-9-]+)?\.dns\.controld\.com\.?$`),
+					dotHostnamePattern: newDnsPresetPattern(`^([a-z0-9]+)(?:-[a-z0-9-]+)?\.dns\.controld\.com\.?$`),
 					// provisional: Control D publishes neither the alphabet nor
 					// the length, and the id works as a dns label (D4)
-					idPatterns:      []*regexp.Regexp{regexp.MustCompile(`^[a-z0-9]{4,32}$`)},
+					idPatterns:      []*dnsPresetPattern{newDnsPresetPattern(`^[a-z0-9]{4,32}$`)},
 					normalizeCase:   lowerCase,
 					example:         "abcd1234",
 					unknownIdAnswer: dnsPresetUnknownIdRefused,
@@ -757,9 +793,9 @@ var builtInDnsPresetCatalog = sync.OnceValue(func() *dnsPresetCatalog {
 				personalId: &dnsPresetPersonalId{
 					dohUrlTemplate:     "https://dns.nextdns.io/{id}",
 					dohUrlNameSegment:  true,
-					dotHostnamePattern: regexp.MustCompile(`^(?:.+-)?([0-9a-f]{6})\.dns\.nextdns\.io\.?$`),
+					dotHostnamePattern: newDnsPresetPattern(`^(?:.+-)?([0-9a-f]{6})\.dns\.nextdns\.io\.?$`),
 					// the official installers' check
-					idPatterns:      []*regexp.Regexp{regexp.MustCompile(`^[0-9a-f]{6}$`)},
+					idPatterns:      []*dnsPresetPattern{newDnsPresetPattern(`^[0-9a-f]{6}$`)},
 					normalizeCase:   lowerCase,
 					example:         "abc123",
 					unknownIdAnswer: dnsPresetUnknownIdUnfiltered,
@@ -774,7 +810,7 @@ var builtInDnsPresetCatalog = sync.OnceValue(func() *dnsPresetCatalog {
 		// no release has dropped a preset yet
 		map[string]dnsPresetReserved{},
 	)
-})
+}
 
 // A selection resolved against the catalog in force: what the device applies.
 type dnsResolverSelection struct {
@@ -1029,7 +1065,7 @@ func (self *dnsPresetPersonalId) idFromDotHostname(input string) (string, bool) 
 	if self.dotHostnamePattern == nil {
 		return "", false
 	}
-	groups := self.dotHostnamePattern.FindStringSubmatch(strings.ToLower(strings.TrimSpace(input)))
+	groups := self.dotHostnamePattern.compiledRegexp().FindStringSubmatch(strings.ToLower(strings.TrimSpace(input)))
 	if len(groups) != 2 || groups[1] == "" {
 		return "", false
 	}
@@ -1099,7 +1135,7 @@ func (self *dnsPresetPersonalId) idValid(id string) bool {
 		}
 	}
 	for _, pattern := range self.idPatterns {
-		if pattern.MatchString(id) {
+		if pattern.compiledRegexp().MatchString(id) {
 			return true
 		}
 	}
@@ -1150,11 +1186,14 @@ func (self *dnsPresetPersonalId) dohUrl(id string) (string, bool) {
 // there, as it must for custom records anyway. A regional selection of a
 // country that no longer has a recommendation keeps its selection with an
 // earlier derivation, and applies URnetwork's default with its notice (A7). A
-// bare selection, with no list and no toggle, is not an edit either.
+// bare selection, with no list and no toggle, is not an edit either. Custom
+// settings that name no resolver, given or edited, apply as URnetwork's
+// default (dnsResolverSettingsWithResolver).
 func dnsResolverSettingsAsEdited(dnsResolverSettings *DnsResolverSettings) *DnsResolverSettings {
 	if dnsResolverSettings == nil {
 		return nil
 	}
+	dnsResolverSettings = dnsResolverSettingsWithResolver(dnsResolverSettings)
 	presetId := dnsResolverSettings.PresetId
 	if presetId != DnsPresetIdDefault && !strings.HasPrefix(presetId, DnsPresetIdRegionalPrefix) {
 		return dnsResolverSettings
@@ -1183,7 +1222,7 @@ func dnsResolverSettingsAsEdited(dnsResolverSettings *DnsResolverSettings) *DnsR
 	edited := copyDnsResolverSettings(dnsResolverSettings)
 	edited.PresetId = ""
 	edited.PresetPersonalId = ""
-	return edited
+	return dnsResolverSettingsWithResolver(edited)
 }
 
 // Whether settings name no resolver toggle and no list: a selection alone.
@@ -1207,6 +1246,51 @@ func dnsResolverSettingsBare(dnsResolverSettings *DnsResolverSettings) bool {
 		}
 	}
 	return true
+}
+
+// Whether custom settings name a resolver the tunnel can ask: a resolver
+// toggle on with a server in one of its lists. A toggle with no server, or a
+// server whose toggle is off, asks no one (connect DohCache), so settings
+// that name none answer no lookup: the app shows connected and nothing loads
+// (factury alert 237, a custom editor saved with every toggle off).
+func dnsResolverSettingsNameResolver(dnsResolverSettings *DnsResolverSettings) bool {
+	named := func(lists ...*StringList) bool {
+		for _, list := range lists {
+			if list == nil {
+				continue
+			}
+			for _, value := range list.getAll() {
+				if strings.TrimSpace(value) != "" {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return dnsResolverSettings.EnableRemoteDoh && named(dnsResolverSettings.RemoteDohUrlsIpv4, dnsResolverSettings.RemoteDohUrlsIpv6) ||
+		dnsResolverSettings.EnableLocalDoh && named(dnsResolverSettings.LocalDohUrlsIpv4, dnsResolverSettings.LocalDohUrlsIpv6) ||
+		dnsResolverSettings.EnableRemoteDns && named(dnsResolverSettings.RemoteDnsIpv4, dnsResolverSettings.RemoteDnsIpv6) ||
+		dnsResolverSettings.EnableLocalDns && named(dnsResolverSettings.LocalDnsIpv4, dnsResolverSettings.LocalDnsIpv6)
+}
+
+// Settings as they apply when custom settings name no resolver
+// (dnsResolverSettingsNameResolver): URnetwork's default selection with its
+// lists, and the Fast DNS on connect choice and the mask they had. The
+// default resolves through the tunnel alone, so the repair never sends a
+// lookup to the host network the user did not choose. Every setter, a stored
+// record's load and the summary go through here, so settings an editor or an
+// earlier release saved so resolve again with no user action. Any other
+// settings, a selection or custom settings with a resolver, are returned as
+// they are: a user's own resolver is always used, post quantum or not.
+func dnsResolverSettingsWithResolver(dnsResolverSettings *DnsResolverSettings) *DnsResolverSettings {
+	if dnsResolverSettings == nil || dnsResolverSettings.PresetId != "" || dnsResolverSettingsNameResolver(dnsResolverSettings) {
+		return dnsResolverSettings
+	}
+	repaired := dnsResolverSettingsFromConnect(defaultDnsResolver())
+	repaired.PresetId = DnsPresetIdDefault
+	repaired.EnableFallback = dnsResolverSettings.EnableFallback
+	repaired.DnsUpgradeMaskAddress = dnsUpgradeMaskAddress(dnsResolverSettings.DnsUpgradeMaskAddress)
+	return repaired
 }
 
 // Whether two settings resolve with the same toggles and lists, in order, an

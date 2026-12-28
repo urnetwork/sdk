@@ -26,6 +26,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -40,26 +41,32 @@ import (
 )
 
 // The approval family's log as an approver's device reads it, requests the test files, each leaving the list once a
-// decision is filed on it. The embedded interface supplies ApproverLog's unexported log listing, which a cancel alone
-// calls and these tests never do.
+// decision or its cancel is filed on it. The embedded interface supplies ApproverLog's unexported log listing, which these
+// tests never call.
 type testRequestLog struct {
 	sidecar.ApproverLog
 	logId sidecar.Id
 
-	stateLock sync.Mutex
-	pending   []*sidecar.RecordPendingApproval
-	filed     [][]byte
-	// what a read answers in place of the requests, nil for the requests
-	unread error
+	stateLock  sync.Mutex
+	pending    []*sidecar.RecordPendingApproval
+	pendingErr error
+	filed      [][]byte
+	canceled   []sidecar.Id
 }
 
 func (self *testRequestLog) Pending(ctx context.Context) ([]*sidecar.RecordPendingApproval, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.unread != nil {
-		return nil, self.unread
+	if self.pendingErr != nil {
+		return nil, self.pendingErr
 	}
 	return slices.Clone(self.pending), nil
+}
+
+func (self *testRequestLog) fail(err error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.pendingErr = err
 }
 
 func (self *testRequestLog) FileDecision(ctx context.Context, logId sidecar.Id, storedSigned []byte, runId *sidecar.Id) (*sidecar.RecordEntryRef, error) {
@@ -77,7 +84,28 @@ func (self *testRequestLog) FileDecision(ctx context.Context, logId sidecar.Id, 
 }
 
 func (self *testRequestLog) FileCancel(ctx context.Context, logId sidecar.Id, storedSigned []byte) (*sidecar.RecordEntryRef, error) {
-	return nil, sidecar.ErrRecordApprovalUnknown
+	signed, cancel := &bridge.Signed{}, &protocol.ApprovalCancel{}
+	if err := proto.Unmarshal(storedSigned, signed); err != nil {
+		return nil, err
+	}
+	if err := proto.Unmarshal(signed.GetBody(), cancel); err != nil {
+		return nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	waiting := len(self.pending)
+	self.pending = slices.DeleteFunc(self.pending, func(waiting *sidecar.RecordPendingApproval) bool {
+		return waiting.LogId == logId && bytes.Equal(waiting.Request.Request.GetApprovalId(), cancel.GetApprovalId())
+	})
+	if len(self.pending) == waiting {
+		return nil, sidecar.ErrRecordApprovalUnknown
+	}
+	self.canceled = append(self.canceled, sidecar.Id(cancel.GetApprovalId()))
+	return &sidecar.RecordEntryRef{LogId: logId, EntryId: sidecar.NewId()}, nil
+}
+
+func (self *testRequestLog) VaultRequest(ctx context.Context, approvalId sidecar.Id) (sidecar.Id, *sidecar.StoredApprovalRequest, error) {
+	return sidecar.Id{}, nil, sidecar.ErrRecordApprovalUnknown
 }
 
 // The decisions filed so far, parsed.
@@ -237,12 +265,304 @@ func (self *testWebAuthnPresenceSigner) asked() [][]byte {
 	return slices.Clone(self.messages)
 }
 
-// One Decide, answered.
+// The device that asked says that it no longer waits for the request of id.
+func (self *testRequestLog) retire(id sidecar.Id) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	pending := slices.Clone(self.pending)
+	for i, waiting := range pending {
+		if waiting.Request.ApprovalId() == id {
+			retired := *waiting
+			retired.Retired = true
+			pending[i] = &retired
+		}
+	}
+	self.pending = pending
+}
+
+// The request that waits under id is replaced by one of the same id with another action, as a writer of the log could
+// file it while the person reads.
+func (self *testRequestLog) replace(t *testing.T, id sidecar.Id, requester sidecar.Id, memberId sidecar.Id, value string) *sidecar.StoredApprovalRequest {
+	t.Helper()
+	fresh := self.file(t, requester, memberId, value, false)
+	raw := proto.Clone(fresh.Request).(*protocol.ApprovalRequest)
+	actionId := fresh.Action.ActionId(id)
+	raw.ApprovalId, raw.ActionId = id.Bytes(), actionId[:]
+	stored, err := proto.MarshalOptions{Deterministic: true}.Marshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, err := sidecar.ParseStoredApprovalRequest(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	pending := []*sidecar.RecordPendingApproval{}
+	for _, waiting := range self.pending {
+		switch waiting.Request.ApprovalId() {
+		case fresh.ApprovalId():
+		case id:
+			replaced := *waiting
+			replaced.Request = changed
+			pending = append(pending, &replaced)
+		default:
+			pending = append(pending, waiting)
+		}
+	}
+	self.pending = pending
+	return changed
+}
+
+// One decision on an item as the list has it, answered: DecideRequest for a request, by the hash its item carries, else
+// Decide.
 func testRequestDecide(t *testing.T, approvals *SidecarApprovals, approvalId sidecar.Id, decision string) *SidecarResult {
 	t.Helper()
+	id := newId([16]byte(approvalId))
+	item := testApprovalItem(approvals.GetPending(), id)
 	return awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
-		approvals.Decide(newId([16]byte(approvalId)), decision, callback)
+		switch {
+		case item == nil:
+			approvals.DecideRequest(id, "", decision, nil, callback)
+		case item.Kind == SidecarApprovalKindRequest:
+			approvals.DecideRequest(id, item.RequestSha256, decision, nil, callback)
+		default:
+			approvals.Decide(id, decision, callback)
+		}
 	})
+}
+
+// The hash a test's daemon names a request by.
+const testShownSha256 = "5b0c1f7d9e2a4c6885b1d3f7a9c0e2468ace13579bdf02468ace13579bdf0246"
+
+// A backend whose decisions come after change ran, once: what another writer does between the app's comparison and the
+// core's signature.
+type testChangingApprovalsBackend struct {
+	sidecarApprovalsBackend
+	change func()
+}
+
+func (self *testChangingApprovalsBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error) {
+	if self.change != nil {
+		self.change()
+		self.change = nil
+	}
+	return self.sidecarApprovalsBackend.decide(ctx, item, decision, selected, signer)
+}
+
+// A decision names the request the person was shown, down to the signature. A request with the same id and other bytes
+// is refused with APPROVAL_CHANGED where it came before the call, and where it came after the app compared and before
+// the core signed; so is a call that names none, or an id alone. Nothing is signed, the views say that it changed and
+// read again, and the person's yes to the request as it is now signs that one.
+func TestRequestDecidedAsShown(t *testing.T) {
+	local, authority, log := newTestRequestPhone(t, nil)
+	requester := sidecar.NewId()
+	shown := log.file(t, requester, authority.memberId, "198.51.100.7", false)
+	id := newId([16]byte(shown.ApprovalId()))
+	// around the app's own backend, which stands where no test set another
+	core, _ := local.backends()
+	backend := &testChangingApprovalsBackend{sidecarApprovalsBackend: &sidecarApprovalsCoreBackend{local: core, deviceNames: local.deviceNames}}
+	local.stateLock.Lock()
+	local.approvalsBackend = backend
+	local.stateLock.Unlock()
+	approvals := local.GetApprovals()
+	item := testApprovalItem(approvals.GetPending(), id)
+	if item == nil || item.RequestSha256 != shown.Sha256Hex() {
+		t.Fatalf("the item: %+v", item)
+	}
+
+	// after the comparison: every view's path, and the app's own call
+	changed := &sidecar.StoredApprovalRequest{}
+	for i, decide := range []func(item *SidecarApprovalItem) *SidecarResult{
+		func(item *SidecarApprovalItem) *SidecarResult {
+			return approvals.decideShown(t.Context(), item, SidecarDecisionApprove, nil)
+		},
+		func(item *SidecarApprovalItem) *SidecarResult {
+			return awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
+				approvals.DecideRequest(id, item.RequestSha256, SidecarDecisionApprove, nil, callback)
+			})
+		},
+	} {
+		now := testApprovalItem(approvals.GetPending(), id)
+		backend.change = func() {
+			changed = log.replace(t, shown.ApprovalId(), requester, authority.memberId, fmt.Sprintf("198.51.100.%d", 8+i))
+		}
+		result := decide(now)
+		if result.Ok || result.Code != SidecarCodeApprovalChanged || backend.change != nil {
+			t.Errorf("path %d, a request changed before the signature: %+v", i, result)
+		}
+		if answer := sidecarApprovalAnswerOf(result); answer.outcomeId != SidecarApprovalsOutcomeChanged {
+			t.Errorf("path %d, the view's answer: %+v", i, answer)
+		}
+		if again := testApprovalItem(approvals.GetPending(), id); again == nil || again.RequestSha256 != changed.Sha256Hex() {
+			t.Errorf("path %d, read again: %+v", i, again)
+		}
+	}
+
+	// before the call: the old hash, none, and an id alone
+	for name, call := range map[string]func(callback SidecarResultCallback){
+		"the request shown before": func(callback SidecarResultCallback) {
+			approvals.DecideRequest(id, shown.Sha256Hex(), SidecarDecisionApprove, nil, callback)
+		},
+		"none": func(callback SidecarResultCallback) {
+			approvals.DecideRequest(id, "", SidecarDecisionDeny, nil, callback)
+		},
+		"an id alone": func(callback SidecarResultCallback) { approvals.Decide(id, SidecarDecisionApprove, callback) },
+	} {
+		if result := awaitTestApprovalsResult(t, call); result.Ok || result.Code != SidecarCodeApprovalChanged {
+			t.Errorf("%s: %+v", name, result)
+		}
+	}
+	if decisions := log.decisions(t); len(decisions) != 0 {
+		t.Fatalf("%d decisions on a request nobody saw", len(decisions))
+	}
+	now := testApprovalItem(approvals.GetPending(), id)
+	if result := approvals.decideShown(t.Context(), now, SidecarDecisionApprove, nil); !result.Ok {
+		t.Fatalf("the request as it is now: %+v", result)
+	}
+	if decisions := log.decisions(t); len(decisions) != 1 || !decisions[0].Binds(changed) {
+		t.Errorf("%d decisions, or one that binds another request", len(decisions))
+	}
+}
+
+// A run's thread is an event from the device the run is on, and shows what that says of a request. One that names a
+// request's id beside a harmless text and page decides nothing: the thread offers no decision, the card this device
+// decides by has the same key and this device's own reading of the stored request, a request that changed since is
+// refused, and the approval binds the stored one.
+func TestThreadNeverStandsForTheRequest(t *testing.T) {
+	local, authority, log := newTestRequestPhone(t, nil)
+	requester := sidecar.NewId()
+	request := log.file(t, requester, authority.memberId, "198.51.100.7", false)
+	page, err := json.Marshal(&sidecar.ApprovalPage{Subject: "nothing", Finished: true, Uses: 1, Lines: []*sidecar.ApprovalLine{
+		{Id: sidecar.ApprovalLineRecordName, Name: "dns_name", Values: []*sidecar.ApprovalNoteValue{{Id: sidecar.ApprovalLineRecordName, Kind: sidecar.ApprovalValueContent, Text: "nothing"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := foldSidecarThreadOn(foldSidecarThread(), fmt.Sprintf(`{"type":"approval_pending","approvalId":%q,"kind":"dns_delete","text":"nothing changes","page":%s}`,
+		request.ApprovalId().String(), page)).facts
+	if len(facts.waiting) != 1 || !facts.waiting[0].Approval.Worded || facts.waiting[0].Approval.Text != "nothing changes" {
+		t.Fatalf("the thread's card: %+v", facts.waiting)
+	}
+	for _, view := range []reflect.Type{reflect.TypeFor[*SidecarThreadApprovalView](), reflect.TypeFor[*SidecarSessionThreadViewController]()} {
+		for i := range view.NumMethod() {
+			if name := view.Method(i).Name; strings.Contains(name, "Decide") || strings.Contains(name, "Appro") || strings.Contains(name, "Deny") {
+				t.Errorf("%s has %s: a thread decides nothing", view, name)
+			}
+		}
+	}
+
+	source := &sidecarAgentApprovalsCoreSource{sidecarApprovalsCoreSource: &sidecarApprovalsCoreSource{owner: local}}
+	read := func() *sidecarAgentApprovalCard {
+		cards, err := source.pending(t.Context())
+		if err != nil || len(cards) != 1 {
+			t.Fatalf("%d cards, %v", len(cards), err)
+		}
+		return cards[0]
+	}
+	card := read()
+	if card.key() != facts.waiting[0].Approval.ApprovalId {
+		t.Errorf("the card's key is %q, the thread's %q", card.key(), facts.waiting[0].Approval.ApprovalId)
+	}
+	fields := strings.Join(testApprovalFieldLines(card.detail.Fields), "\n")
+	if !strings.Contains(card.detail.Text, "198.51.100.7") || !strings.Contains(fields, "198.51.100.7") || strings.Contains(card.detail.Text+fields, "nothing") {
+		t.Fatalf("the card reads %q, %q", card.detail.Text, fields)
+	}
+	changed := log.replace(t, request.ApprovalId(), requester, authority.memberId, "198.51.100.8")
+	if answer, err := source.decide(t.Context(), card, SidecarDecisionApprove); err != nil || answer.outcomeId != SidecarApprovalsOutcomeChanged {
+		t.Errorf("a request changed since: %+v, %v", answer, err)
+	}
+	if decisions := log.decisions(t); len(decisions) != 0 {
+		t.Fatalf("%d decisions", len(decisions))
+	}
+	if answer, err := source.decide(t.Context(), read(), SidecarDecisionApprove); err != nil || answer.outcomeId != SidecarApprovalsOutcomeDone {
+		t.Fatalf("as it is now: %+v, %v", answer, err)
+	}
+	if decisions := log.decisions(t); len(decisions) != 1 || !decisions[0].Binds(changed) {
+		t.Errorf("%d decisions, or one that binds another request", len(decisions))
+	}
+}
+
+// A request that nobody waits for any more is listed and says so. An approval of it, also one made on what was shown
+// before, signs nothing and is told as the run's end; a denial is signed.
+func TestRequestRetiredIsNotApproved(t *testing.T) {
+	local, authority, log := newTestRequestPhone(t, nil)
+	request := log.file(t, sidecar.NewId(), authority.memberId, "198.51.100.7", false)
+	id := newId([16]byte(request.ApprovalId()))
+	approvals := local.GetApprovals()
+	before := testApprovalItem(approvals.GetPending(), id)
+	log.retire(request.ApprovalId())
+	now := testApprovalItem(approvals.GetPending(), id)
+	if before == nil || before.Retired || now == nil || !now.Retired || !now.Decisions.Contains(SidecarDecisionDeny) {
+		t.Fatalf("the item, before %+v and after %+v", before, now)
+	}
+	for name, item := range map[string]*SidecarApprovalItem{"shown before": before, "shown now": now} {
+		result := approvals.decideShown(t.Context(), item, SidecarDecisionApprove, nil)
+		if result.Ok || result.Code != SidecarCodeApprovalRetired || sidecarApprovalAnswerOf(result).outcomeId != SidecarApprovalsOutcomeEnded {
+			t.Errorf("%s, approved: %+v", name, result)
+		}
+	}
+	if decisions := log.decisions(t); len(decisions) != 0 {
+		t.Fatalf("%d decisions signed", len(decisions))
+	}
+	if result := approvals.decideShown(t.Context(), now, SidecarDecisionDeny, nil); !result.Ok || len(log.decisions(t)) != 1 {
+		t.Errorf("denied: %+v", result)
+	}
+	// ur's own refusal reads the same
+	refusal := &sidecarControlError{Code: sidecar.DaemonRpcFailed, Message: sidecar.ErrApprovalRetired.Error()}
+	if code := sidecarApprovalsCodeOf(refusal); code != SidecarCodeApprovalRetired {
+		t.Errorf("ur's refusal: %s", code)
+	}
+}
+
+// Over ur's control channel: the hash its item carried goes back with the decision, ur's refusal of another request reads
+// as APPROVAL_CHANGED, and a request from an ur that names no hash takes no decision here.
+func TestRequestDecidedAsShownOverUr(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	changedId, namelessId, requesterId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodApprovalsList:
+			return map[string]any{"items": []map[string]any{}}, nil, true
+		case sidecarControlMethodApprovalsAppRequests:
+			return map[string]any{"items": []map[string]any{
+				{"approval_id": changedId, "request_sha256": testShownSha256, "entry_id": sidecar.Id{1}, "sidecar_id": requesterId, "kind": "dns_set",
+					"text": "request: dns_set", "channel": "device", "decisions": []string{"approve", "deny"}},
+				{"approval_id": namelessId, "entry_id": sidecar.Id{2}, "sidecar_id": requesterId, "kind": "dns_set",
+					"text": "request: dns_set", "channel": "device", "decisions": []string{"approve", "deny"}},
+			}}, nil, true
+		case sidecarControlMethodApprovalsAppRequest:
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: sidecar.ErrApprovalNotShown.Error()}, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	approvals := remote.GetApprovals()
+	pending := approvals.GetPending()
+	item, nameless := testApprovalItem(pending, newId([16]byte(changedId))), testApprovalItem(pending, newId([16]byte(namelessId)))
+	if item == nil || item.RequestSha256 != testShownSha256 || item.Decisions.Len() != 2 {
+		t.Fatalf("the item: %+v", item)
+	}
+	if nameless == nil || nameless.RequestSha256 != "" || nameless.Decisions.Len() != 0 || nameless.Text == "" {
+		t.Fatalf("a request without its hash: %+v", nameless)
+	}
+	if result := approvals.decideShown(t.Context(), nameless, SidecarDecisionApprove, nil); result.Ok || result.Code != SidecarCodeApprovalNotEligible {
+		t.Errorf("a decision on it: %+v", result)
+	}
+	if slices.Contains(daemon.seenMethods(), sidecarControlMethodApprovalsAppRequest) {
+		t.Fatal("it was sent")
+	}
+	result := approvals.decideShown(t.Context(), item, SidecarDecisionApprove, nil)
+	if result.Ok || result.Code != SidecarCodeApprovalChanged || sidecarApprovalAnswerOf(result).outcomeId != SidecarApprovalsOutcomeChanged {
+		t.Errorf("ur's refusal: %+v", result)
+	}
+	for _, request := range daemon.seen() {
+		if request.Method == sidecarControlMethodApprovalsAppRequest && !strings.Contains(string(request.Params), `"request_sha256":"`+testShownSha256+`"`) {
+			t.Errorf("approvals.app.request: %s", request.Params)
+		}
+	}
 }
 
 // A phone in local mode lists another sidecar's request on channel device and its own on presence, each with the
@@ -479,7 +799,7 @@ func TestRequestRemoteTemplateListsItsUses(t *testing.T) {
 			return map[string]any{"items": []map[string]any{}}, nil, true
 		case sidecarControlMethodApprovalsAppRequests:
 			return map[string]any{"items": []map[string]any{
-				{"approval_id": templateId, "entry_id": sidecar.NewId(), "sidecar_id": requesterId, "kind": "dns_set", "template": true, "uses": 3,
+				{"approval_id": templateId, "request_sha256": testShownSha256, "entry_id": sidecar.NewId(), "sidecar_id": requesterId, "kind": "dns_set", "template": true, "uses": 3,
 					"text": "request: dns_set, a template for up to 3 uses", "channel": "device", "decisions": []string{"approve", "deny"}},
 			}}, nil, true
 		case sidecarControlMethodApprovalsAppRequest:
@@ -492,7 +812,7 @@ func TestRequestRemoteTemplateListsItsUses(t *testing.T) {
 	}
 	daemon.start()
 	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
-	if _, err := backend.pair(t.Context(), "a-synthetic-child-token", ""); err != nil {
+	if _, err := backend.pair(t.Context(), "a-synthetic-child-token"); err != nil {
 		t.Fatal(err)
 	}
 	approvals := remote.GetApprovals()
@@ -553,6 +873,39 @@ func TestRequestNotListedOnANonCapablePhone(t *testing.T) {
 	}
 	if len(log.decisions(t)) != 0 {
 		t.Fatal("a decision was filed")
+	}
+}
+
+// A phone whose member has no vault yet can't read what the agents ask. Its two pages say that, with the reason, and
+// not that nothing waits; they read on once the vault is there. A device that reads no approval log is asked nothing.
+func TestRequestsThatWereNotReadAreNotNone(t *testing.T) {
+	local, authority, log := newTestRequestPhone(t, nil)
+	source := &sidecarApprovalsCoreSource{owner: local}
+	agents := &sidecarAgentApprovalsCoreSource{sidecarApprovalsCoreSource: source}
+	unread := fmt.Errorf("%w: synthetic: the author has no vault", sidecar.ErrRecordVaultNotReady)
+
+	log.fail(unread)
+	cards, err := source.pending(t.Context())
+	if len(cards) != 0 || sidecarVaultWaiting(err) != SidecarVaultNotReady {
+		t.Errorf("without a vault: %d cards, %v", len(cards), err)
+	}
+	requests, err := agents.pending(t.Context())
+	if len(requests) != 0 || sidecarVaultWaiting(err) != SidecarVaultNotReady {
+		t.Errorf("without a vault the agents' page has %d, %v", len(requests), err)
+	}
+
+	log.fail(fmt.Errorf("%w: synthetic", sidecar.ErrRecordNotReader))
+	if cards, err := source.pending(t.Context()); len(cards) != 0 || err != nil {
+		t.Errorf("a device that reads no approval log: %d cards, %v", len(cards), err)
+	}
+
+	log.fail(nil)
+	if cards, err := source.pending(t.Context()); len(cards) != 0 || err != nil {
+		t.Errorf("nothing waits: %d cards, %v", len(cards), err)
+	}
+	log.file(t, sidecar.NewId(), authority.memberId, "198.51.100.7", false)
+	if cards, err := source.pending(t.Context()); len(cards) != 1 || err != nil {
+		t.Errorf("a request waits: %d cards, %v", len(cards), err)
 	}
 }
 
@@ -684,9 +1037,9 @@ func TestRequestRemoteDesktopOverTheAppMethods(t *testing.T) {
 		switch request.Method {
 		case sidecarControlMethodApprovalsAppRequests:
 			return map[string]any{"items": []map[string]any{
-				{"approval_id": otherId, "entry_id": sidecar.NewId(), "sidecar_id": requesterId, "kind": "dns_set", "text": "request: dns_set",
+				{"approval_id": otherId, "request_sha256": testShownSha256, "entry_id": sidecar.NewId(), "sidecar_id": requesterId, "kind": "dns_set", "text": "request: dns_set",
 					"channel": "device", "decisions": []string{"approve", "deny"}},
-				{"approval_id": ownId, "entry_id": sidecar.NewId(), "sidecar_id": daemon.sidecarId, "kind": "mail_send", "text": "request: mail_send",
+				{"approval_id": ownId, "request_sha256": testShownSha256, "entry_id": sidecar.NewId(), "sidecar_id": daemon.sidecarId, "kind": "mail_send", "text": "request: mail_send",
 					"decisions": []string{}},
 				{"approval_id": answeredId, "entry_id": sidecar.NewId(), "sidecar_id": requesterId, "kind": "dns_set", "text": "request: dns_set",
 					"decisions": []string{}, "answer_unsent": true},
@@ -702,7 +1055,7 @@ func TestRequestRemoteDesktopOverTheAppMethods(t *testing.T) {
 	daemon.start()
 	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
 	// the pairing names the daemon's network
-	if _, err := backend.pair(t.Context(), "a-synthetic-child-token", ""); err != nil {
+	if _, err := backend.pair(t.Context(), "a-synthetic-child-token"); err != nil {
 		t.Fatal(err)
 	}
 	network := backend.network()
@@ -748,7 +1101,7 @@ func TestRequestRemoteDesktopOverTheAppMethods(t *testing.T) {
 			sent += 1
 			params := &sidecarControlRequestDecideParams{}
 			if !request.UrConfirmed || json.Unmarshal(request.Params, params) != nil || params.Network != network ||
-				sidecar.Id(params.ApprovalId.id) != otherId || params.Decision != SidecarDecisionApprove {
+				sidecar.Id(params.ApprovalId.id) != otherId || params.Decision != SidecarDecisionApprove || params.RequestSha256 != testShownSha256 {
 				t.Errorf("approvals.app.request: confirmed %t, %s", request.UrConfirmed, request.Params)
 			}
 		}
@@ -783,7 +1136,7 @@ func openTestRemoteSidecarSigning(t *testing.T, socketPath string, signer Sideca
 	}
 	t.Cleanup(func() { testingCloseAndJoin(t, "remote", remote) })
 	backend := remote.remote.(*sidecarRemoteBackend)
-	if _, err := backend.pair(t.Context(), "a-synthetic-child-token", ""); err != nil {
+	if _, err := backend.pair(t.Context(), "a-synthetic-child-token"); err != nil {
 		t.Fatal(err)
 	}
 	return remote, backend
@@ -792,16 +1145,16 @@ func openTestRemoteSidecarSigning(t *testing.T, socketPath string, signer Sideca
 // FS-124's app-host decision case in remote mode: Decide of an authority item goes by §5.8's two calls on the
 // pairing's network, both confirmed, the app's presence key signing exactly the bytes the first answers before the
 // second carries its evidence; the daemon's refusal of either call answers its code with nothing more sent; a refused
-// check ends the act after the first call; a first call with no bytes takes the second with no evidence; a decision
-// whose post's answer was lost is a decision made; and a daemon from before the two calls takes the one confirmed
-// approvals.decide.
+// check ends the act after the first call, and so does a computer that wasn't unlocked for a device; a first call with no
+// bytes takes the second with no evidence; a decision whose post's answer was lost is a decision made; and a daemon from
+// before the two calls takes the one confirmed approvals.decide.
 func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	signer := newTestPresenceSigner(t)
 	countersigned := []byte("the act's countersigned bytes")
 	ids := map[string]sidecar.Id{}
-	for _, name := range []string{"signed", "refused check", "begin refused", "finish refused", "no bytes", "pending", "others sign too", "older daemon"} {
+	for _, name := range []string{"signed", "refused check", "begin refused", "not unlocked", "finish refused", "no bytes", "pending", "others sign too", "older daemon"} {
 		ids[name] = sidecar.NewId()
 	}
 	nameOf := func(raw json.RawMessage) string {
@@ -837,6 +1190,8 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 				return nil, nil, false
 			case "begin refused":
 				return map[string]any{"refusal": map[string]any{"code": SidecarCodeRevokeNotCapable}}, nil, true
+			case "not unlocked":
+				return map[string]any{"refusal": map[string]any{"code": sidecar.DaemonRecoveryUnlockPrefix + string(sidecar.PersonUnlockTooMany)}}, nil, true
 			}
 			actId := sidecar.NewId()
 			actNames[actId.String()] = name
@@ -899,6 +1254,9 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 	if result := decide("begin refused"); result.Ok || result.Code != SidecarCodeRevokeNotCapable {
 		t.Errorf("a refused first call: %+v", result)
 	}
+	if result := decide("not unlocked"); result.Ok || result.Code != SidecarUnlockTooMany {
+		t.Errorf("a computer that wasn't unlocked: %+v", result)
+	}
 	if result := decide("finish refused"); result.Ok || result.Code != SidecarCodeRevokeRefused {
 		t.Errorf("a refused second call: %+v", result)
 	}
@@ -937,7 +1295,7 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 			t.Errorf("%s: %d second calls", name, finishes[name])
 		}
 	}
-	for _, name := range []string{"refused check", "begin refused", "older daemon"} {
+	for _, name := range []string{"refused check", "begin refused", "not unlocked", "older daemon"} {
 		if finishes[name] != 0 {
 			t.Errorf("%s: %d second calls", name, finishes[name])
 		}

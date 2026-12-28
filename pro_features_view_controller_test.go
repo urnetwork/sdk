@@ -207,6 +207,58 @@ func TestProFeaturesViewControllerDismissHoldsUntilThePromptChanges(t *testing.T
 	connect.AssertEqual(t, upgraded.MainPrompt, ProFeaturesPromptNone)
 }
 
+// Hosted proxies moving to Pro: the main screen says until when the network's
+// work, a dismissal of that holds until they stop, and an upgrade ends it.
+func TestProFeaturesViewControllerFollowsHostedProxiesToPro(t *testing.T) {
+	server := &testingProFeaturesServer{}
+	proxies := []*NetworkClientInfo{testingProFeaturesProxy()}
+	endTime := NewTimeUnixMilli(1896080400000)
+	server.set(proxies, &NetworkProxiesPlan{
+		ProFeaturesEnforced:  true,
+		HostedProxies:        HostedProxiesGrace,
+		HostedProxiesEndTime: endTime,
+	}, 0)
+	api := newTestingManageDevicesApi(t, testingManageDevicesNetworkJwt)
+	server.install(t, api)
+	vc := newProFeaturesViewController(t.Context(), api, testingProFeaturesSettings(make(chan time.Time)))
+	defer vc.Close()
+	listener := newTestingProFeaturesListener()
+	defer vc.AddProFeaturesListener(listener).Close()
+
+	before := vc.GetSnapshot()
+	connect.AssertEqual(t, before.Status.HostedProxies.PartOfPro, false)
+	connect.AssertEqual(t, before.Status.HostedProxies.Entry, HostedProxiesEntryUnchanged)
+
+	vc.Start()
+	grace := listener.until(t, "the date never showed", func(s *ProFeaturesSnapshot) bool {
+		return s.MainPrompt == ProFeaturesPromptHostedProxiesGrace
+	})
+	connect.AssertEqual(t, grace.Status.HostedProxies.EndTime, endTime.UnixMilli())
+	connect.AssertEqual(t, grace.Status.HostedProxies.Entry, HostedProxiesEntrySite)
+
+	vc.DismissMainNotice()
+	listener.until(t, "the dismissal never published", func(s *ProFeaturesSnapshot) bool {
+		return s.MainPrompt == ProFeaturesPromptNone
+	})
+
+	server.set(proxies, &NetworkProxiesPlan{ProFeaturesEnforced: true, HostedProxies: HostedProxiesProRequired}, 0)
+	vc.Refresh()
+	stopped := listener.until(t, "what needs Pro never showed", func(s *ProFeaturesSnapshot) bool {
+		return s.MainPrompt == ProFeaturesPromptHostedProxiesProRequired
+	})
+	connect.AssertEqual(t, stopped.Status.HostedProxies.EndTime, int64(0))
+	connect.AssertEqual(t, stopped.Status.HostedProxies.Entry, HostedProxiesEntryUpgrade)
+
+	server.set(proxies, &NetworkProxiesPlan{Pro: true, ProFeaturesEnforced: true, HostedProxies: HostedProxiesIncluded}, 0)
+	vc.Refresh()
+	upgraded := listener.until(t, "the upgrade never ended the notice", func(s *ProFeaturesSnapshot) bool {
+		return !s.Loading && s.Status.Pro
+	})
+	connect.AssertEqual(t, upgraded.MainPrompt, ProFeaturesPromptNone)
+	connect.AssertEqual(t, upgraded.Status.HostedProxies.PartOfPro, true)
+	connect.AssertEqual(t, upgraded.Status.HostedProxies.Entry, HostedProxiesEntrySite)
+}
+
 // A failed read keeps the last status and says so; the next good read clears
 // the error.
 func TestProFeaturesViewControllerKeepsTheLastStatusOnAFailedRead(t *testing.T) {
@@ -342,4 +394,30 @@ func TestManageDevicesSaysTheProFeaturesInUse(t *testing.T) {
 	connect.AssertEqual(t, snapshot.ProFeatures.Prompt, ProFeaturesPromptStopped)
 	connect.AssertEqual(t, snapshot.ProFeatures.SocksProxyCount, 1)
 	connect.AssertEqual(t, snapshot.ProFeatures.WireguardProxyCount, 1)
+	connect.AssertEqual(t, snapshot.ProFeatures.HostedProxies.PartOfPro, false)
+}
+
+// The device list says until when the network's proxies work, as the main
+// screen does.
+func TestManageDevicesSaysHostedProxiesAreMovingToPro(t *testing.T) {
+	endTime := NewTimeUnixMilli(1896080400000)
+	server := &testingManageDevicesServer{
+		proxies: []*NetworkClientInfo{testingProFeaturesProxy(ProFeatureSocksProxy)},
+		proxiesPlan: &NetworkProxiesPlan{
+			ProFeaturesEnforced:  true,
+			HostedProxies:        HostedProxiesGrace,
+			HostedProxiesEndTime: endTime,
+		},
+	}
+	api := newTestingManageDevicesApi(t, testingManageDevicesNetworkJwt)
+	server.install(t, api)
+	vc := newManageDevicesViewControllerWithApi(t.Context(), api, defaultManageDevicesSettings())
+	defer vc.Close()
+	listener := newTestingManageDevicesListener()
+	defer vc.AddManageDevicesListener(listener).Close()
+
+	vc.Start()
+	snapshot := listener.until(t, "the list never loaded", func(s *ManageDevicesSnapshot) bool { return s.Loaded })
+	connect.AssertEqual(t, snapshot.ProFeatures.Prompt, ProFeaturesPromptStoppedGrace)
+	connect.AssertEqual(t, snapshot.ProFeatures.HostedProxies.EndTime, endTime.UnixMilli())
 }

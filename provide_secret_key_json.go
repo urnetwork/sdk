@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Provider secrets stay raw bytes in their existing Go string and gob fields.
 // JSON uses a distinct binary representation only when UTF-8 would lose bytes.
 package sdk

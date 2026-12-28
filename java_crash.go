@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The Java crash file: an Android app's Java and Kotlin crashes, in its log
@@ -160,7 +162,7 @@ func javaCrashRecord(pending string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	mask := redactor.maskLogLine
+	mask := redactor.linesOf(redactor.maskLogLine)
 	record := &strings.Builder{}
 	record.WriteString(javaCrashRecordPrefix)
 	record.WriteString(time.UnixMilli(timeMillis).UTC().Format(time.RFC3339Nano))

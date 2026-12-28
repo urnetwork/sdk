@@ -29,6 +29,12 @@ const (
 	SidecarCodeRevokeSince      = "REVOKE_SINCE"
 	SidecarCodeRevokeParksSelf  = "REVOKE_PARKS_SELF"
 	SidecarCodeRevokeStale      = "REVOKE_STALE"
+	// the network's storage still moves from the device: go on without it (the storage page), or remove it as lost or
+	// stolen (SidecarRevokeCompromise)
+	SidecarCodeRevokeMoving = "REVOKE_MOVING"
+	// files that the device brought in would no longer open, and the call didn't say that the person was shown that
+	// (SidecarRevokePlan.LossId)
+	SidecarCodeRevokeLosesFiles = "REVOKE_LOSES_FILES"
 	SidecarCodeRevokeRefused    = "REVOKE_REFUSED"
 	// §5.4's, as elsewhere: the sidecar is locked or unenrolled.
 	SidecarCodeFailedPrecondition = "FAILED_PRECONDITION"
@@ -39,6 +45,12 @@ const (
 	SidecarCodeInvalidArgument = "INVALID_ARGUMENT"
 	// No item of that id waits for this device: it was decided elsewhere, closed, or never listed here.
 	SidecarCodeApprovalUnknown = "APPROVAL_UNKNOWN"
+	// The request that waits under that id is not the one the call names as shown, or the call names none, or this device
+	// can no longer show all of it: nothing was signed, and GetPending has the request as it is now, with the reason.
+	SidecarCodeApprovalChanged = "APPROVAL_CHANGED"
+	// The device that asked no longer waits for the request, as after its run ended, so approving it would do nothing:
+	// nothing was signed. The item says Retired, and stays listed until it runs out; it can still be denied.
+	SidecarCodeApprovalRetired = "APPROVAL_RETIRED"
 	// This Sidecar decided the item already, or is deciding it: each item takes one decision (§16.8).
 	SidecarCodeApprovalDecided = "APPROVAL_DECIDED"
 	// The item does not take that decision, or this device may not make it: a read_only, ephemeral or tagged device,
@@ -66,6 +78,9 @@ const (
 	SidecarApprovalKindRecoveryUnseen = "recovery_unseen"
 	// §16.11's access requests this member approves.
 	SidecarApprovalKindAccessRequest = "access_request"
+	// A teammate's request for one of the person's sessions, on Pending approvals alone: an item of it is a
+	// SidecarApprovalKindRequest with its Agent.
+	SidecarApprovalKindAgentRequest = "agent_request"
 	// Another AdminSet member's device revocation proposal this device may cosign (§5.6).
 	SidecarApprovalKindRevocationProposal = "revocation_proposal"
 	// An act this device's person signed that waits for other Owners or Admins, or how it ended: a device's revocation, a
@@ -93,11 +108,17 @@ const (
 	SidecarDeviceRevoked = "revoked"
 )
 
-// PreviewRevokeDevice's reasons, SidecarRevoke's own (§7.9).
+// PreviewRevokeDevice's reasons, SidecarRevoke's own (§7.9). Their names are the log's, not the person's words: a
+// device that is lost or stolen goes as SidecarRevokeCompromise.
 const (
-	SidecarRevokeLost       = "lost"
+	// The ordinary removal, of a device the person still has. What it signed before still counts.
+	SidecarRevokeLost = "lost"
+	// What it did since the person last had it no longer counts.
 	SidecarRevokeCompromise = "compromise"
 )
+
+// SidecarDevice.RevokeReason of a device that signed out, or that an admin or a cleanup removed the ordinary way.
+const sidecarRevokedRemoved = "removed"
 
 // One of this member's admitted devices (§5.4's MemberDevice). json in the C ABI and js.
 type SidecarDevice struct {
@@ -110,12 +131,27 @@ type SidecarDevice struct {
 	ReadOnly bool `json:"read_only,omitempty"`
 	// A quick burner.
 	Ephemeral bool `json:"ephemeral,omitempty"`
+	// It can answer this member's approvals (§16.6): the devices to name where this one can't. False from a daemon
+	// that doesn't say.
+	CanApprove bool `json:"can_approve,omitempty"`
 	// live, pending (suspended while its revocation awaits cosigns), parked, stale or revoked.
 	State string `json:"state"`
+	// Why a revoked one was: SidecarRevokeLost, removed, SidecarRevokeCompromise, unpaired or reaped. Empty for one
+	// that stands, and where the log or an older daemon doesn't say.
+	RevokeReason string `json:"revoke_reason,omitempty"`
 	// In unix milliseconds; 0 for none known.
 	AdmittedMillis int64 `json:"admitted_millis,omitempty"`
 	// Its newest leaf change this device shows, in unix milliseconds; 0: none seen.
 	LastChangeMillis int64 `json:"last_change_millis,omitempty"`
+	// A removal as SidecarRevokeCompromise for a loss before this time, in unix milliseconds, makes files unreadable that
+	// the device brought in; 0 where it brought in none.
+	KeepsFilesFromMillis int64 `json:"keeps_files_from_millis,omitempty"`
+	// Of a removed one whose notes and settings the person kept: they are still being saved, or they weren't kept,
+	// because another removal of it came first. The second is told for 30 days.
+	KeepSaving bool `json:"keep_saving,omitempty"`
+	NotKept    bool `json:"not_kept,omitempty"`
+	// What let it in, nil where this device can't tell.
+	LetIn *SidecarDeviceLetIn `json:"let_in,omitempty"`
 }
 
 // This member's devices, this one first.
@@ -178,6 +214,18 @@ type SidecarRevokePlan struct {
 	Signatures int32 `json:"signatures,omitempty"`
 	// RevokeDevice runs SignWithPresence.
 	Presence bool `json:"presence,omitempty"`
+	// compromise: what the device brought in when its storage moved, and no device opens any more once this is signed, for
+	// good. LossId names exactly that, for the call that signs it; empty for a plan that loses nothing.
+	LostProjectCount int64  `json:"lost_project_count,omitempty"`
+	LostVaultCount   int64  `json:"lost_vault_count,omitempty"`
+	LostOtherCount   int64  `json:"lost_other_count,omitempty"`
+	LossId           string `json:"loss_id,omitempty"`
+	// Where a plan that loses nothing may start: its first position, and the first time of a loss, in unix milliseconds, 0
+	// for none known.
+	KeepsFromN      int64 `json:"keeps_from_n,omitempty"`
+	KeepsFromMillis int64 `json:"keeps_from_millis,omitempty"`
+	// What it does to the device's app: a SidecarSignOutHint* value.
+	SignOutHintId string `json:"sign_out_hint_id,omitempty"`
 	// A refusal: one of the REVOKE_ codes, FAILED_PRECONDITION, UNAVAILABLE or INVALID_ARGUMENT; empty on a plan.
 	Code string `json:"code,omitempty"`
 	// REVOKE_PARKS_SELF: the entry that puts this device in P.

@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !sidecar_page
 
 // The crypto invoice's controller: the one state machine behind every app's
 // invoice screen (mmm/ZCASH-CONTRACT.md §4.4). It starts an invoice, counts the quote

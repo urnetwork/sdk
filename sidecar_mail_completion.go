@@ -1,7 +1,8 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
-// Explicit completion on a person's one-use approval (QD-2011). Only the local gate can hold the exact
-// action. Existing backends return their ordinary terminal approval_pending result and never invoke the listener.
+// Explicit completion on a person's one-use approval (QD-2011, owner decision 1099). The device's own gate holds the
+// exact action, or `ur daemon` does for an app of its own member. Any other backend returns its ordinary terminal
+// approval_pending result and never invokes the listener.
 package sdk
 
 import (
@@ -17,11 +18,22 @@ type SidecarMailApprovalListener interface {
 	OnMailApproval(approvalId string)
 }
 
-// A backend with an installed local gate, reached only by the three opt-in methods.
+// A backend that finishes an action once it is approved, reached only by the two opt-in methods: the device's own core,
+// or the daemon that holds the action for this app (sidecar_mail_completion_remote.go).
 type sidecarMailCompletionBackend interface {
 	sendOnApproval(ctx context.Context, draft *SidecarDraft, pending func(sidecar.Id)) (string, error)
 	createAddressOnApproval(ctx context.Context, localPart string, pending func(sidecar.Id)) (string, error)
+	sidecarMailWithdrawBackend
+}
+
+// A backend that finishes an unsubscribe once it is approved: the device's own core. Another one files an ordinary
+// approval for it, which a second tap then uses.
+type sidecarMailUnsubscribeCompletionBackend interface {
 	unsubscribeOnApproval(ctx context.Context, ref sidecar.MailMessageRef, pending func(sidecar.Id)) (*sidecar.MailUnsubscribeResult, error)
+}
+
+// A backend that holds waiting actions, and takes one back.
+type sidecarMailWithdrawBackend interface {
 	withdrawApproval(approvalId sidecar.Id) bool
 }
 
@@ -109,8 +121,8 @@ func (self *SidecarMail) UnsubscribeOnApproval(messageId string, listener Sideca
 			if err != nil {
 				return sidecarMailInvalid(err.Error())
 			}
-			if backend != nil {
-				return sidecarMailUnsubscribeResultOf(backend.unsubscribeOnApproval(ctx, ref, pending))
+			if completion, ok := backend.(sidecarMailUnsubscribeCompletionBackend); ok {
+				return sidecarMailUnsubscribeResultOf(completion.unsubscribeOnApproval(ctx, ref, pending))
 			}
 			unsubscriber, ok := self.backend.(sidecarMailUnsubscribeBackend)
 			if !ok {
@@ -126,18 +138,32 @@ func (self *SidecarMail) UnsubscribeOnApproval(messageId string, listener Sideca
 func (self *SidecarMail) WithdrawApproval(approvalId string) bool {
 	ok, _ := traceWithReturn(func() bool {
 		id, err := sidecar.ParseId(approvalId)
-		backend, supported := self.backend.(sidecarMailCompletionBackend)
+		backend, supported := self.backend.(sidecarMailWithdrawBackend)
 		return err == nil && id != (sidecar.Id{}) && supported && backend.withdrawApproval(id)
 	})
 	return ok
 }
 
-// The same accepted-recipient check as Send.
+// The core's three calls, a *sidecar.MailClient's but in tests.
+type sidecarMailCoreCompletion struct {
+	client interface {
+		SendOnApproval(ctx context.Context, args *sidecar.MailSendArgs, pending func(sidecar.Id)) (*sidecar.MailSendResult, error)
+		CreateAddressOnApproval(ctx context.Context, localPart string, pending func(sidecar.Id)) (*sidecar.MailAddressLookup, error)
+		WithdrawApproval(approvalId sidecar.Id) bool
+	}
+}
+
+// See sidecarMailCompletionBackend.
 func (self *sidecarMailCoreBackend) sendOnApproval(ctx context.Context, draft *SidecarDraft, pending func(sidecar.Id)) (string, error) {
 	if self.client == nil {
 		return "", sidecar.ErrMailUnbound
 	}
-	result, err := self.client.SendOnApproval(ctx, sidecarMailSendArgsOf(draft), pending)
+	return (&sidecarMailCoreCompletion{client: self.client}).sendOnApproval(ctx, draft, pending)
+}
+
+// The same accepted-recipient check as Send.
+func (self *sidecarMailCoreCompletion) sendOnApproval(ctx context.Context, draft *SidecarDraft, pending func(sidecar.Id)) (string, error) {
+	result, err := self.client.SendOnApproval(sidecarMailPersonActs(ctx), sidecarMailSendArgsOf(draft), pending)
 	if err != nil {
 		return "", err
 	}
@@ -147,19 +173,25 @@ func (self *sidecarMailCoreBackend) sendOnApproval(ctx context.Context, draft *S
 	return sidecarMailSubmitted(result)
 }
 
-// The core constructs the alias request from this one local part and the current personal mailbox.
+// See sidecarMailCompletionBackend.
 func (self *sidecarMailCoreBackend) createAddressOnApproval(ctx context.Context, localPart string, pending func(sidecar.Id)) (string, error) {
 	if self.client == nil {
 		return "", sidecar.ErrMailUnbound
 	}
-	result, err := self.client.CreateAddressOnApproval(ctx, localPart, pending)
+	return (&sidecarMailCoreCompletion{client: self.client}).createAddressOnApproval(ctx, localPart, pending)
+}
+
+// The core constructs the alias request from this one local part and the current personal mailbox.
+func (self *sidecarMailCoreCompletion) createAddressOnApproval(ctx context.Context, localPart string, pending func(sidecar.Id)) (string, error) {
+	result, err := self.client.CreateAddressOnApproval(sidecarMailPersonActs(ctx), localPart, pending)
 	if err != nil {
 		return "", err
 	}
 	return result.Address, nil
 }
 
-// The core reads the message and the list's destination again once the person approved.
+// See sidecarMailUnsubscribeCompletionBackend. The core reads the message and the list's destination again once the
+// person approved.
 func (self *sidecarMailCoreBackend) unsubscribeOnApproval(ctx context.Context, ref sidecar.MailMessageRef, pending func(sidecar.Id)) (*sidecar.MailUnsubscribeResult, error) {
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
@@ -170,4 +202,9 @@ func (self *sidecarMailCoreBackend) unsubscribeOnApproval(ctx context.Context, r
 // The local claim lock is the authority on whether a use could still be withdrawn.
 func (self *sidecarMailCoreBackend) withdrawApproval(approvalId sidecar.Id) bool {
 	return self.client != nil && self.client.WithdrawApproval(approvalId)
+}
+
+// See withdrawApproval of the core's backend.
+func (self *sidecarMailCoreCompletion) withdrawApproval(approvalId sidecar.Id) bool {
+	return self.client.WithdrawApproval(approvalId)
 }

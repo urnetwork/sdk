@@ -84,7 +84,7 @@ func TestSidecarDiscoveryCallsTheDaemon(t *testing.T) {
 		{method: sidecar.DaemonMethodBridgeDevices},
 		{method: sidecar.DaemonMethodBridgeShare, confirmed: true},
 		{method: sidecar.DaemonMethodBridgeDiscoveryUnhide, confirmed: true},
-		{method: sidecar.DaemonMethodBridgeDiscovery},
+		{method: sidecar.DaemonMethodBridgeDiscovery, confirmed: true},
 	}
 	if len(remote.calls) != len(want) {
 		t.Fatalf("%d calls", len(remote.calls))

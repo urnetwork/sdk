@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // Hands one complete message to the browser websocket reader without parking

@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_rpc_provider_state.go -- the provider state a device pushes to a

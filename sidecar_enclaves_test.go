@@ -8,7 +8,10 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -24,6 +27,8 @@ type testEnclaveBackend struct {
 	changes int
 	preview func() error
 	shape   string
+	// what a change comes to
+	changeErr error
 }
 
 // A fixed synthetic network on the paired backend.
@@ -88,7 +93,12 @@ func (self *testEnclaveBackend) call(ctx context.Context, method string, params 
 			NetworkId: self.id, MemberId: self.member, MailboxId: self.id, SidecarId: self.guest, Revoke: request.Revoke, DisclosureVersion: 1,
 			Consent: sidecar.EnclaveIndexerConsent{EnclaveId: self.id, Provider: "cathedral"},
 		}
-	case "mail.indexer_confirm", "enclave.change":
+	case "enclave.change":
+		if self.changeErr != nil {
+			return self.changeErr
+		}
+		answer = struct{}{}
+	case "mail.indexer_confirm":
 		answer = struct{}{}
 	default:
 		self.t.Fatal("unexpected method", method)
@@ -390,23 +400,141 @@ func TestSidecarEnclavesHolderChoice(t *testing.T) {
 	}
 }
 
-// The app's own core gets the shipped provisioning source, and with no policy that pins a room its launcher still
-// refuses with no provider, naming the gates a provider waits on (DESIGN-COMPUTE §11.7's "The device's source").
+// A session of the daemon, which answers its calls one after another.
+type testEnclaveActChannel struct {
+	daemon *testEnclaveActDaemon
+	closed atomic.Bool
+}
+
+// A daemon that does what it was asked once the person approved it, which the app says
+// on whatever session it has free.
+type testEnclaveActDaemon struct {
+	id       sidecar.Id
+	approved chan struct{}
+	asked    chan string
+	sessions atomic.Int32
+}
+
+func (self *testEnclaveActDaemon) dial(ctx context.Context) (sidecarControlChannel, error) {
+	self.sessions.Add(1)
+	return &testEnclaveActChannel{daemon: self}, nil
+}
+
+func (self *testEnclaveActChannel) close() { self.closed.Store(true) }
+
+func (self *testEnclaveActChannel) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if self.closed.Load() {
+		return errors.New("the session is closed")
+	}
+	if method == "approve" {
+		close(self.daemon.approved)
+		return nil
+	}
+	if !confirmed {
+		return errors.New("nobody confirmed it")
+	}
+	self.daemon.asked <- method
+	select {
+	case <-self.daemon.approved:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if launch, ok := result.(*sidecarEnclaveLaunchResult); ok {
+		launch.EnclaveId = self.daemon.id.String()
+	}
+	return nil
+}
+
+// What a person confirmed waits for their approval, which the same app sends meanwhile:
+// longer than any other call may take, and without holding up one.
+func TestSidecarEnclavesActWhileTheAppApproves(t *testing.T) {
+	id := sidecar.NewId()
+	launch, err := json.Marshal(&sidecarEnclaveLaunch{
+		Spec:   sidecar.EnclaveLaunchSpec{Name: "studio", Provider: "cathedral", Shape: "cpu-1", Role: "agents"},
+		Review: &sidecar.EnclaveLaunchReview{EnclaveId: id, Name: "studio", Provider: "cathedral"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	removal, err := json.Marshal(&sidecar.EnclaveLifecycleReview{
+		Target: sidecar.EnclaveLifecycleTarget{EnclaveId: id, SidecarId: sidecar.NewId(), Incarnation: 1}, Name: "studio", Remove: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := testHeldVersion()
+	held := &sidecar.HarnessReleaseList{Name: "studio", EnclaveId: id, GuestId: sidecar.NewId(), Incarnation: 1, Version: 1, Held: []*sidecar.HarnessHeldVersion{&version}}
+	for method, act := range map[string]func(enclaves *SidecarEnclaves) error{
+		"enclave.launch": func(enclaves *SidecarEnclaves) error {
+			_, err := enclaves.Create(string(launch))
+			return err
+		},
+		"enclave.change": func(enclaves *SidecarEnclaves) error { return enclaves.Delete(string(removal)) },
+		"enclave.egress": func(enclaves *SidecarEnclaves) error {
+			enclaves.egress.name, enclaves.egress.choice, enclaves.egress.review = "studio", "direct", &sidecar.EnclaveEgressReview{}
+			return enclaves.Egress("studio", "direct")
+		},
+		"enclave.keeper": func(enclaves *SidecarEnclaves) error {
+			enclaves.keeper.name, enclaves.keeper.choice, enclaves.keeper.review = "studio", id.String(), &sidecar.EnclaveKeeperReview{}
+			return enclaves.Keeper("studio", id.String())
+		},
+		"enclave.release": func(enclaves *SidecarEnclaves) error {
+			enclaves.held.name, enclaves.held.review = "studio", held
+			return enclaves.Release("studio", `["`+held.Held[0].Ref+`"]`)
+		},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			daemon := &testEnclaveActDaemon{id: id, approved: make(chan struct{}), asked: make(chan string, 1)}
+			settings := defaultSidecarRemoteSettings()
+			remote := newSidecarRemoteBackend(t.Context(), daemon.dial, settings, nil, nil)
+			enclaves := newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: remote})
+			ended := make(chan error, 1)
+			go func() { ended <- act(enclaves) }()
+			if asked := <-daemon.asked; asked != method {
+				t.Fatalf("asked for %s, not %s", asked, method)
+			}
+			// a person who reads first takes longer than a call may
+			time.Sleep(4 * settings.CallTimeout)
+			synctest.Wait()
+			select {
+			case err := <-ended:
+				t.Fatalf("%s ended before the person answered: %v", method, err)
+			default:
+			}
+			if err := remote.call(t.Context(), "approve", nil, true, nil); err != nil {
+				t.Fatalf("%s: the approval doesn't get through: %v", method, err)
+			}
+			if err := <-ended; err != nil || daemon.sessions.Load() != 2 {
+				t.Fatalf("%s over %d sessions: %v", method, daemon.sessions.Load(), err)
+			}
+		})
+	}
+}
+
+// The app's own core gets the shipped provisioning source. Its launcher stands before the device joins a network, so that
+// the look-ups of its kinds do too, and offers no machine to a device that is in none (DESIGN-COMPUTE §11.7's "The device's
+// source").
 func TestSidecarEnclaveSourceIsAssignedAndClosed(t *testing.T) {
 	assigned := false
 	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
-			assigned = settings.Enclave.Client.Provision != nil && settings.Enclave.Client.IndexerKeys != nil
+			assigned = settings.Enclave.Client.Provision != nil
 			settings.ApiUrl, settings.PlatformUrl = "http://127.0.0.1:1", "wss://127.0.0.1:1"
 		},
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 	})
 	if !assigned {
-		t.Fatal("the sdk gives its core no enclave source, or no way to an indexer's key")
+		t.Fatal("the sdk gives its core no enclave source")
 	}
 	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
-	refused := &sidecar.EnclaveNoProviderError{}
-	if launch, err := local.Core().EnclaveLauncher(); launch != nil || !errors.As(err, &refused) || len(refused.Gates) == 0 {
-		t.Fatalf("a launcher with no pinned room: %v", err)
+	launch, err := local.Core().EnclaveLauncher()
+	if err != nil {
+		t.Fatalf("a device's launcher: %v", err)
+	}
+	if machines, err := launch.Machines(t.Context()); err == nil || len(machines) != 0 {
+		t.Fatalf("a device in no network is offered %d machines, %v", len(machines), err)
+	}
+	if answer := local.Core().EnclaveProvider(); answer.None || !answer.Templates || answer.Imports {
+		t.Fatalf("the app is told %+v", answer)
 	}
 }

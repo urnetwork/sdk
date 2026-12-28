@@ -42,6 +42,10 @@ func (self *testCloudDaemon) call(ctx context.Context, method string, params any
 		self.calls = append(self.calls, testComputeDaemonCall{method: method, confirmed: confirmed, params: paramsJson})
 	}()
 	reply, err := self.handle(method, paramsJson, confirmed)
+	var refusal *sidecarControlError
+	if errors.As(err, &refusal) {
+		return refusal
+	}
 	if err != nil {
 		return &sidecarControlError{Code: -32000, Message: err.Error()}
 	}
@@ -162,6 +166,65 @@ func testCloudPlan(t *testing.T, setup *SidecarCloudSetup, spec *SidecarCloudSpe
 // An enclave awaiting the kind 19 signature resumes the same way as an ordinary pending admission.
 func TestSidecarCloudSetupCreateWaitsForApproval(t *testing.T) {
 	testSidecarCloudSetupWait(t, sidecarCloudPendingApproval)
+}
+
+// An enclave's request stands before its first step: the listener hears once that it waits for the person, not again while
+// a look finds the wizard at work, and once more when they said yes.
+func TestSidecarCloudSetupEnclaveAsksBeforeItsFirstStep(t *testing.T) {
+	stackId := sidecar.Id{}
+	record := func(step string) *sidecar.CloudStackRecord {
+		return &sidecar.CloudStackRecord{StackId: stackId, Cloud: sidecar.CloudGcp, Kind: sidecar.CloudKindIndexerEnclave, Shape: "cpu-2",
+			Region: "us-central1", MachineType: "fake-cpu-2", DataDiskGiB: 20, Services: []string{"search"}, Step: step}
+	}
+	createCount := 0
+	daemon := newTestCloudDaemon(func(method string, params json.RawMessage, confirmed bool) (any, error) {
+		switch method {
+		case sidecarControlMethodCloudPlan:
+			args := &sidecar.CloudPlanArgs{}
+			if err := json.Unmarshal(params, args); err != nil {
+				return nil, err
+			}
+			return testCloudPlanReply(args), nil
+		case sidecarControlMethodCloudCreate:
+			request := &sidecar.CloudCreateParams{}
+			if err := json.Unmarshal(params, request); err != nil {
+				return nil, err
+			}
+			if request.NewStackId != nil {
+				stackId = *request.NewStackId
+			}
+			createCount += 1
+			switch createCount {
+			case 1:
+				return &sidecar.CloudCreateResult{Record: record(sidecar.CloudStepNone), Pending: sidecarCloudPendingApproval}, nil
+			case 2:
+				return &sidecar.CloudCreateResult{Record: record(sidecar.CloudStepNone), Running: true}, nil
+			}
+			return &sidecar.CloudCreateResult{Record: record(sidecar.CloudStepDesignate)}, nil
+		case sidecarControlMethodCloudStatus:
+			return &sidecar.CloudStackStatus{StackId: stackId, Record: record(sidecar.CloudStepInvite)}, nil
+		}
+		return nil, errors.New("method not found")
+	})
+	setup := newSidecarCloudSetup(&sidecarComputeArgs{remote: daemon}, nil)
+	setup.after = func(d time.Duration) <-chan time.Time {
+		wake := make(chan time.Time, 1)
+		wake <- time.Time{}
+		return wake
+	}
+	spec := testCloudSpec()
+	spec.Kind = sidecar.CloudKindIndexerEnclave
+	listener := newTestCloudListener()
+	setup.Create(testCloudPlan(t, setup, spec).PlanId, listener)
+	for _, want := range []struct {
+		step string
+		asks bool
+	}{{sidecar.CloudStepInvite, false}, {sidecar.CloudStepInvite, true}, {sidecar.CloudStepCreate, false}, {"", false}} {
+		if heard := listener.next(t); heard.Step != want.step || heard.asks != want.asks {
+			t.Fatalf("heard step %q, asking %v, for %q, %v", heard.Step, heard.asks, want.step, want.asks)
+		}
+	}
+	setup.running.Wait()
 }
 
 // The name an app's person gave an agents' enclave goes with the create of the plan they confirmed, whatever the app

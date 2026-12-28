@@ -217,8 +217,18 @@ func (self *testCloudSignInAdapter) Cloud() string {
 	return sidecar.CloudGcp
 }
 
+// Nothing: this cloud's build is whole.
+func (self *testCloudSignInAdapter) MissingToMake(kind string) string {
+	return ""
+}
+
 func (self *testCloudSignInAdapter) Plan(ctx context.Context, args *sidecar.CloudPlanArgs) (*sidecar.CloudPlan, error) {
 	return testCloudPlanReply(args), nil
+}
+
+func (self *testCloudSignInAdapter) PlanStack(ctx context.Context, args *sidecar.CloudCreateArgs) (*sidecar.CloudStackResources, error) {
+	return &sidecar.CloudStackResources{StackId: args.StackId, Cloud: sidecar.CloudGcp, Account: testCloudAccount, Region: args.Plan.Region,
+		Names: map[string]string{"instance": "ur-" + args.StackId.String()}}, nil
 }
 
 func (self *testCloudSignInAdapter) CreateStack(ctx context.Context, args *sidecar.CloudCreateArgs) (*sidecar.CloudStackResources, error) {
@@ -433,57 +443,12 @@ func newTestCloudDaemonWorld(t *testing.T) *testCloudDaemonWorld {
 		t.Fatal(err)
 	}
 
-	socketPath := testRemoteSocketPath(t)
-	stateDirectory := t.TempDir()
-	daemon, err := sidecar.NewDaemon(context.Background(), &sidecar.DaemonSettings{
-		Instance:       "default",
-		StateDirectory: stateDirectory,
-		SocketPath:     socketPath,
-		Local:          sidecar.DefaultSidecarSettings().LocalSettings,
-		Version:        testRemoteDaemonVersion,
-		Log:            sidecar.NewNoopLogger(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := daemon.RegisterMethod(&sidecar.DaemonMethod{Name: sidecarControlMethodStatus, Handler: func(ctx context.Context, call *sidecar.DaemonCall) (any, error) {
-		return map[string]any{
-			"instance":   "default",
-			"state":      "online",
-			"generation": identity.Generation,
-			"key_store":  "keychain",
-			"networks": []map[string]any{{
-				"network_id": identity.NetworkId,
-				"sidecar_id": identity.SidecarId,
-				"state":      "online",
-				"generation": identity.Generation,
-			}},
-		}, nil
-	}}); err != nil {
-		t.Fatal(err)
-	}
-	for _, method := range sidecar.DaemonCloudMethods(&sidecar.DaemonCloudBackends{Wizard: func(running *sidecar.Sidecar) (*sidecar.CloudWizard, error) {
+	remote, backend := newTestDaemonPair(t, core, sidecar.DaemonCloudMethods(&sidecar.DaemonCloudBackends{Wizard: func(running *sidecar.Sidecar) (*sidecar.CloudWizard, error) {
 		if running != core {
 			return nil, errors.New("another network's wizard")
 		}
 		return wizard, nil
-	}}) {
-		if err := daemon.RegisterMethod(method); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := daemon.AddSidecar(identity.NetworkId, core); err != nil {
-		t.Fatal(err)
-	}
-	ran := make(chan error, 1)
-	go func() {
-		ran <- daemon.Run()
-	}()
-	t.Cleanup(func() {
-		daemon.Close()
-		<-ran
-	})
-	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	}}))
 
 	// the local backend's wizard is the same one, so both answer from one cloud
 	localSetup := local.CloudSetup()

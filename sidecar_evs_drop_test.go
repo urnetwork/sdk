@@ -630,8 +630,8 @@ func TestDroppedFromNotBefore(t *testing.T) {
 }
 
 // A drop a hold defers reads done, as everywhere (owner decision 184): evs's done for a held drop, its held bytes
-// counted as freed, and its observe mode's both list as done; a state this sdk does not know reads unknown; no field
-// of a listed drop could carry a hold, its phase and progress never crossing; and a held drop's listed version past
+// counted as freed, lists as done, and its observe mode's, checked and not deleted yet, as executing; a state this sdk
+// does not know reads unknown; no field of a listed drop could carry a hold, its phase and progress never crossing; and a held drop's listed version past
 // not_before answers EVS_DROPPED although the fake still holds its bytes, so nothing shows what a hold kept.
 func TestHeldDropReadsDone(t *testing.T) {
 	backend := newTestSidecarEvsBackend()
@@ -669,7 +669,7 @@ func TestHeldDropReadsDone(t *testing.T) {
 	for i := 0; i < answer.Drops.Len(); i += 1 {
 		states = append(states, answer.Drops.Get(i).State)
 	}
-	if !slices.Equal(states, []string{"done", "done", "executing", "unknown", "refused"}) {
+	if !slices.Equal(states, []string{"done", "executing", "executing", "unknown", "refused"}) {
 		t.Errorf("states %q", states)
 	}
 	first := answer.Drops.Get(0)
@@ -1011,6 +1011,8 @@ func TestSidecarEvsFormat2Codes(t *testing.T) {
 		{err: sidecar.ErrEvsDropList, code: "EVS_DROP_LIST"},
 		{err: fmt.Errorf("read: %w", sidecar.ErrEvsDropped), code: "EVS_DROPPED"},
 		{err: sidecar.ErrEvsCollected, code: "EVS_COLLECTED"},
+		{err: fmt.Errorf("read: %w", sidecar.ErrEvsContentLost), code: "EVS_LOST"},
+		{err: fmt.Errorf("read: %w", sidecar.ErrEvsContentProvisional), code: "EVS_PROVISIONAL"},
 		{err: fmt.Errorf("read: %w", sidecar.ErrEvsErased), code: "EVS_ERASED"},
 		{err: sidecar.ErrEvsVersioningSetting, code: "EVS_VERSIONING"},
 		{err: &sidecar.EvsError{Status: http.StatusConflict, Code: protocol.EvsRefusalCode_EVS_REFUSAL_DROP_CONSENT}, code: "EVS_DROP_CONSENT"},

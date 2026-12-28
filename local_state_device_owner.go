@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // In-process device auth mutations share LocalState's existing auth lock.
 // Native owners must still join before replacing the LocalState object itself.
 package sdk

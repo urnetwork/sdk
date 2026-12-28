@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Immutable auth observations carry their originating in-process owner as
 // well as the complete durable envelope. No claim accessor rereads storage.
 package sdk
@@ -55,9 +57,10 @@ func (self *LocalAuthStateSnapshot) GetByClientJwt() string {
 
 // Whether the captured state is a device signed in on its client while its
 // account's sign-in is required: the server rejected the account's sign-in
-// and kept the device (REVOKE-FINAL §10). The device starts on its client
-// token, with no account sign-in token (GetByJwt is empty), until the next
-// sign-in or sign-out.
+// and kept the device (REVOKE-FINAL §10), or an earlier sdk stored the client
+// token over it. The device starts on its client token, with no account
+// sign-in token (GetByJwt is empty, or a client token), until the next sign-in
+// or sign-out.
 func (self *LocalAuthStateSnapshot) GetAccountSignInRequired() bool {
 	return self.state.accountSignInRequired()
 }
@@ -66,6 +69,13 @@ func (self *LocalAuthStateSnapshot) GetAccountSignInRequired() bool {
 // validation. The server remains the authority for authentication.
 func (self *LocalAuthStateSnapshot) ParseByJwt() (*ByJwt, error) {
 	return parseLocalByJwt(self.state.ByJwt)
+}
+
+// Parses the claims of the captured client credential, as ParseByJwt does the
+// admin's: the same network, name and person, where the store keeps no network
+// credential (NetworkSpaceValues.SessionOnlyNetworkCredential).
+func (self *LocalAuthStateSnapshot) ParseByClientJwt() (*ByJwt, error) {
+	return parseLocalByJwt(self.state.ByClientJwt)
 }
 
 // Checks the captured pair before reading the current saved destination.

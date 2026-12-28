@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // What the delete-account sheet says when the account was not deleted, on
