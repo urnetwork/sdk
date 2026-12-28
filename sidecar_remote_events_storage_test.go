@@ -100,24 +100,12 @@ func TestStorageEventPreservesAbsentValues(t *testing.T) {
 // wait for the 12 words.
 func TestStorageEventKeepsEveryFieldOfTheStatusRead(t *testing.T) {
 	storage := &sidecarControlEventStorage{}
-	value := reflect.ValueOf(storage).Elem()
-	for i := range value.NumField() {
-		field := value.Field(i)
-		switch field.Kind() {
-		case reflect.String:
-			field.SetString("synthetic-" + value.Type().Field(i).Name)
-		case reflect.Bool:
-			field.SetBool(true)
-		case reflect.Int, reflect.Int64:
-			field.SetInt(int64(1000 + i))
-		case reflect.Pointer:
-			field.Set(reflect.ValueOf(NewId()))
-		default:
-			t.Fatalf("%s is a %s, which this test does not fill", value.Type().Field(i).Name, field.Kind())
-		}
-	}
+	testSetEveryDaemonField(t, reflect.ValueOf(storage).Elem())
 	core := sidecarCoreEventOf(&sidecarControlEvent{Kind: "storage", Generation: 1, Storage: storage})
 	heard, read := reflect.ValueOf(newSidecarEventOf(&core).Storage).Elem(), reflect.ValueOf(storage.boundStatus()).Elem()
+	if status := storage.boundStatus(); status.PlanEndId == "" || status.PlanEndedAtMillis == 0 || status.PlanEndDeletesAtMillis == 0 {
+		t.Fatalf("CONTROL FAILED: the read has no plan's end: %+v", status)
+	}
 	for i := range read.NumField() {
 		if !reflect.DeepEqual(heard.Field(i).Interface(), read.Field(i).Interface()) {
 			t.Errorf("%s: the event says %v, the read %v", read.Type().Field(i).Name, heard.Field(i).Interface(), read.Field(i).Interface())
