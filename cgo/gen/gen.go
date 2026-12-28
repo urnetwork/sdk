@@ -255,6 +255,8 @@ var skipFuncs = map[string]string{
 	// the api's own credential rejection rule, kept from the apps
 	// (gomobile:noexport): an error parameter maps since ApiErrorKindFor
 	"ConfirmedClientRefreshRejection": "the api's credential rejection rule (gomobile:noexport)",
+	// for the tests that run a phone in a process of its own, never for an app
+	"SetPhoneRuntimeForTesting": "test only (left out of the apps by its build tag)",
 }
 
 var skipFuncPatterns = []*regexp.Regexp{
