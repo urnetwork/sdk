@@ -602,6 +602,10 @@ func (self *FileEditorViewController) Save(choice string) {
 	if editor.Conflict != nil {
 		switch choice {
 		case "resolve":
+			if document := editor.document; document != nil && !document.isText() {
+				// there is no text to join by hand (FileEditorConflict.CanResolve)
+				return
+			}
 			editor.reset(editor.Conflict.Text)
 			editor.Conflict = nil
 			editor.resolving = true
