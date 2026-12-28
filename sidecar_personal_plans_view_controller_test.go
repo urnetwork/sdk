@@ -48,6 +48,8 @@ type testPersonalPlansSource struct {
 	pages []*sidecarPersonalPlanPage
 	// a sign-in waits for this, nil for none
 	company chan struct{}
+	// what a sign-in ends with after its pages
+	signInErr error
 
 	changed func()
 }
@@ -178,7 +180,12 @@ func (self *testPersonalPlansSource) signIn(ctx context.Context, plan string, an
 			return ctx.Err()
 		}
 	}
-	return ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.signInErr
 }
 
 func (self *testPersonalPlansSource) disconnect(ctx context.Context, plan string) error {
@@ -634,6 +641,22 @@ func TestSidecarPersonalPlansSignInShowsItsPages(t *testing.T) {
 		testPlanContinue(t, vc, SidecarPersonalPlanStepAccount)
 		testPlanContinue(t, vc, SidecarPersonalPlanStepConnected)
 		connect.AssertEqual(t, []any{testPlanStepKind(vc), vc.GetSnapshot().ErrorId}, []any{"", ""})
+
+		// the company could not be told that the former account's login ended: the
+		// new one is connected, and what is left to do stands beside it and after it
+		for _, leave := range []func(){func() { testPlanContinue(t, vc, SidecarPersonalPlanStepConnected) }, vc.Cancel} {
+			source.update(func() { source.signInErr = &sidecarPersonalPlanError{id: SidecarPersonalPlanErrorNotEnded} })
+			start(SidecarPersonalPlanChatGpt)
+			testPlanContinue(t, vc, SidecarPersonalPlanStepAccount)
+			told := []any{SidecarPersonalPlanConnect, SidecarPersonalPlanChatGpt, SidecarPersonalPlanErrorNotEnded}
+			snapshot := vc.GetSnapshot()
+			connect.AssertEqual(t, append([]any{testPlanStepKind(vc)}, snapshot.ErrorAct, snapshot.ErrorPlan, snapshot.ErrorId), append([]any{SidecarPersonalPlanStepConnected}, told...))
+			leave()
+			sidecarViewSettle()
+			snapshot = vc.GetSnapshot()
+			connect.AssertEqual(t, append([]any{testPlanStepKind(vc)}, snapshot.ErrorAct, snapshot.ErrorPlan, snapshot.ErrorId), append([]any{""}, told...))
+			source.update(func() { source.signInErr = nil })
+		}
 
 		// not agreed to: the sign-in ends
 		start(SidecarPersonalPlanChatGpt)

@@ -118,7 +118,8 @@ type SidecarPersonalPlansSnapshot struct {
 	// nil for none
 	Step *SidecarPersonalPlanStep `json:"step"`
 
-	// The last act that was not done, and why, "" for none.
+	// The last act that was not done, and why, "" for none. SidecarPersonalPlanErrorNotEnded is of one that was, but for
+	// the company, and stands beside the step SidecarPersonalPlanStepConnected where another account took its place.
 	ErrorAct  string `json:"error_act"`
 	ErrorPlan string `json:"error_plan"`
 	ErrorId   string `json:"error_id"`

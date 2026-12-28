@@ -249,6 +249,7 @@ func TestSidecarPersonalPlansSignInOverADaemon(t *testing.T) {
 		sidecar.ErrPlanSigninExpired:  SidecarPersonalPlanErrorExpired,
 		sidecar.ErrConnectDeclined:    SidecarPersonalPlanErrorClosed,
 		sidecar.ErrPlanSigninRefused:  SidecarPersonalPlanErrorRefused,
+		sidecar.ErrPlanNotRevoked:     SidecarPersonalPlanErrorNotEnded,
 	} {
 		set(func(call *sidecar.DaemonCall) error { return err })
 		connect.AssertEqual(t, sidecarPersonalPlanErrorOf(signIn(SidecarPersonalPlanChatGpt)), id)
