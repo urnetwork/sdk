@@ -182,14 +182,31 @@ func TestJourneyGivesAnAgentAnAddress(t *testing.T) {
 		_, domain, _ := strings.Cut(app.MakeAddress("dana"), "@")
 		name, _ := bot.LaunchHelper()
 		address := name + "@" + domain
-		app.requireAddress(address, false)
+		app.requireAgentAddress(name, address, false)
 		app.MakeAgentAddress(name)
-		app.requireAddress(address, true)
+		app.requireAgentAddress(name, address, true)
 		app.Restart()
 		app.AwaitOnline()
-		app.requireAddress(address, true)
+		app.requireAgentAddress(name, address, true)
 		app.RemoveAddress(address, yes)
-		app.requireAddress(address, false)
+		app.requireAgentAddress(name, address, false)
+	})
+}
+
+// The agent's page has its address, or none. Burner's list has it only while it holds mail that nobody read.
+func (self *App) requireAgentAddress(name string, address string, there bool) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.requireAddress(address, there)
+		return
+	}
+	page := self.Open("AgentMailAddress", name)
+	defer page.Close()
+	page.Await(fmt.Sprintf("%s to be the agent's: %t", address, there), func(page Snapshot) bool {
+		if !there {
+			return page.Text("state_id") == "none"
+		}
+		return page.Text("state_id") == "own" && page.Text("address") == address
 	})
 }
 

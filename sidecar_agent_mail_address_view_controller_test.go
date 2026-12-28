@@ -90,5 +90,10 @@ func TestAgentMailAddressIsNeverAnothers(t *testing.T) {
 		if snapshot := view.GetSnapshot(); snapshot.StateId != SidecarAgentMailAddressNoMail || snapshot.CanCreate {
 			t.Errorf("with no mail: %+v", snapshot)
 		}
+		// nobody has to have made admin@ first
+		book := sidecarDeskBookOf(&sidecarMailBookState{AdminInbox: &sidecarMailBookAdminInbox{Address: "admin@k3xr2v9fq0.ur.xyz", State: "absent"}})
+		if zone := book.zone(); zone != "k3xr2v9fq0.ur.xyz" {
+			t.Errorf("the network's domain is %q", zone)
+		}
 	})
 }
