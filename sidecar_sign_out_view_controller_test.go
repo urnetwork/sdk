@@ -225,6 +225,39 @@ func TestSidecarSignOutAsksForItsStorageApart(t *testing.T) {
 	})
 }
 
+// A removed device whose storage's log names others is asked about only by a page that has the words for it, whose question names
+// them and whose word the removal is. Any other page says that others use it, and deletes nothing.
+func TestSidecarSignOutOfARemovedDeviceNamesTheOthers(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSignOutSource{now: testSignOutRead(SidecarSignOutStorageShared)}
+		source.now.storage.Removed, source.now.storage.RemovedByServers = true, true
+		source.now.storage.Others = testSignOutOthers(&SidecarSignOutOther{SidecarId: NewId(), Name: "nas", Mine: true}, &SidecarSignOutOther{MemberId: NewId()})
+		view := openTestSignOutView(t, ownerCtx, source)
+		view.Ask()
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepShared)
+		view.DeleteStorageAndSignOut(view.GetSnapshot().Version)
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepShared)
+		connect.AssertEqual(t, source.called(), "read")
+
+		view.SetShowsRemoved(true)
+		view.TryAgain()
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepAsk)
+		view.SignOut(view.GetSnapshot().Version)
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepStorage)
+		snapshot := view.GetSnapshot()
+		connect.AssertEqual(t, snapshot.Removed && snapshot.RemovedByServers, true)
+		connect.AssertEqual(t, snapshot.OtherNames.Len(), 1)
+		connect.AssertEqual(t, snapshot.OtherNames.Get(0), "nas")
+		connect.AssertEqual(t, snapshot.MorePersonCount, 1)
+		time.Sleep(sidecarSignOutStorageGuard)
+		connect.AssertEqual(t, source.called(), "read")
+		view.DeleteStorageAndSignOut(snapshot.Version)
+		connect.AssertEqual(t, view.step(), SidecarSignOutStepDone)
+		connect.AssertEqual(t, source.called(), "sign_out(true,false)")
+		view.Close()
+	})
+}
+
 func TestSidecarSignOutIsRefusedWhileOthersUseTheStorage(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		device, person := NewId(), NewId()

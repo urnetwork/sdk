@@ -87,7 +87,7 @@ const (
 	// nothing was removed, since our servers haven't said that the export's devices are signed out: again, or the person
 	// removes them at ur.io first
 	SidecarStorageRestoreErrorSignedIn = "signed_in"
-	// another device, which the export doesn't know, has the storage at URnetwork's servers. OtherHolder asks about it, and
+	// another device than the export says has the storage at URnetwork's servers. OtherHolder asks about it, and
 	// once the person said that they still have it: storage_other_holder_kept
 	SidecarStorageRestoreErrorOtherHolder = "other_holder"
 	// this device is in the export already
