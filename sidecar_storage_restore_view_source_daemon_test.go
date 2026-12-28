@@ -165,12 +165,13 @@ func TestAStorageRestoreOverTheAppsOwnServicesThatFails(t *testing.T) {
 	ready := &sidecar.DaemonStorageRestoreStatus{Phase: sidecar.StorageRestoreAloneReady}
 	ctx := t.Context()
 	for refusal, want := range map[string]string{
-		sidecar.StorageRestoreAloneReasonWordsOther: SidecarStorageRestoreErrorWordsOther,
-		sidecar.StorageRestoreAloneReasonNoRoom:     SidecarStorageRestoreErrorNoRoom,
-		sidecar.StorageRestoreAloneReasonIndexer:    SidecarStorageRestoreErrorIndexer,
-		sidecar.StorageRestoreAloneReasonElsewhere:  SidecarStorageRestoreErrorElsewhere,
-		sidecar.StorageRestoreAloneReasonSignedIn:   SidecarStorageRestoreErrorSignedIn,
-		sidecar.DaemonStorageRestoreUnchecked:       SidecarStorageRestoreErrorRetry,
+		sidecar.StorageRestoreAloneReasonWordsOther:  SidecarStorageRestoreErrorWordsOther,
+		sidecar.StorageRestoreAloneReasonNoRoom:      SidecarStorageRestoreErrorNoRoom,
+		sidecar.StorageRestoreAloneReasonIndexer:     SidecarStorageRestoreErrorIndexer,
+		sidecar.StorageRestoreAloneReasonElsewhere:   SidecarStorageRestoreErrorElsewhere,
+		sidecar.StorageRestoreAloneReasonSignedIn:    SidecarStorageRestoreErrorSignedIn,
+		sidecar.StorageRestoreAloneReasonOtherHolder: SidecarStorageRestoreErrorOtherHolder,
+		sidecar.DaemonStorageRestoreUnchecked:        SidecarStorageRestoreErrorRetry,
 	} {
 		ur := newTestRestoreUr(t, ready)
 		ur.refusal = refusal

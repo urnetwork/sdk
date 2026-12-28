@@ -8,8 +8,9 @@ package sdk
 // lost.
 //
 // A copy is never called current without saying since when. What a copy may not read it doesn't hold, and its row counts
-// it. What it doesn't hold is lost once it takes the holder's place, so nothing takes that place before the person was shown
-// which repositories those are: TakeOverQuestion lists them, and ConfirmTakeOver names the question it answers.
+// it. What it doesn't hold stays with the lost holder alone once it takes the holder's place, so nothing takes that place
+// before the person was shown which repositories those are: TakeOverQuestion lists them, and ConfirmTakeOver names the
+// question it answers.
 
 import (
 	"cmp"
@@ -35,6 +36,8 @@ const (
 	SidecarStorageCopyCopying = "copying"
 	// "Copied until 14:05"
 	SidecarStorageCopyCurrent = "current"
+	// the same, "Copied until 14:05", for a copy that lacks what the holder's own disk didn't give (LeftOutCount)
+	SidecarStorageCopyPartial = "partial"
 	// "Catching up. Copied until 14:05"
 	SidecarStorageCopyBehind = "behind"
 	// "No room left on desk"
@@ -70,6 +73,8 @@ const (
 	SidecarStorageCopyActionTakeOver = "take_over"
 	// "Remove nas": RemoveLost, no row's
 	SidecarStorageCopyActionRemoveLost = "remove_lost"
+	// ConfirmHolderLost, no row's: signs OtherHolder's device out and has the copy take the place again
+	SidecarStorageCopyActionHolderLost = "holder_lost"
 )
 
 // How taking the holder's place goes (SidecarStorageCopiesSnapshot.TakeOverId).
@@ -96,6 +101,8 @@ type SidecarStorageCopyRow struct {
 	TotalByteCount int64  `json:"total_byte_count"`
 	// repositories that it may not read and doesn't hold
 	UnreadCount int64 `json:"unread_count"`
+	// not 0: "Part of your storage can't be read any more where it was kept, so it's missing here.", whatever StateId is
+	LeftOutCount int64 `json:"left_out_count"`
 	// what it holds is as of then, 0 before the first pass, and when it was last checked whole
 	CurrentAtMillis int64 `json:"current_at_millis"`
 	CheckedAtMillis int64 `json:"checked_at_millis"`
@@ -118,7 +125,8 @@ func NewSidecarStorageCopyRowList() *SidecarStorageCopyRowList {
 // How many missing repositories the question names. The rest is counted.
 const sidecarStorageTakeOverNameCount = 50
 
-// What is lost where a copy takes the holder's place. All of it stands on the page before the person can say yes. Immutable.
+// What isn't in a copy that is to take the holder's place. It stays with the lost holder: "What was saved only on nas after
+// that isn't in the copy and stays on nas." All of it stands on the page before the person can say yes. Immutable.
 type SidecarStorageTakeOverQuestion struct {
 	// ConfirmTakeOver names it: another copy, time or list of what is missing is another question
 	QuestionVersion int64 `json:"question_version"`
@@ -134,7 +142,9 @@ type SidecarStorageTakeOverQuestion struct {
 	MissingCount int64       `json:"missing_count"`
 	MissingNames *StringList `json:"missing_names"`
 	MoreCount    int64       `json:"more_count"`
-	CanConfirm   bool        `json:"can_confirm"`
+	// the row's: the same sentence
+	LeftOutCount int64 `json:"left_out_count"`
+	CanConfirm   bool  `json:"can_confirm"`
 }
 
 // The page as it is now.
@@ -155,11 +165,13 @@ type SidecarStorageCopiesSnapshot struct {
 	HolderLocked bool `json:"holder_locked"`
 
 	Rows *SidecarStorageCopyRowList `json:"rows"`
-	// the copies that hold everything as of some time. 0: "Your files are on one device only."
+	// the copies that got to their end as of some time, whose rows say what they lack. 0: "Your files are on one device only."
 	CopyCount int64 `json:"copy_count"`
 
 	// open since AskTakeOver, nil for none. It closes by itself once the holder is heard again
 	TakeOverQuestion *SidecarStorageTakeOverQuestion `json:"take_over_question"`
+	// open after a yes to it that URnetwork's servers refused, nil for none (sidecar_storage_other_holder.go)
+	OtherHolder *SidecarStorageOtherHolder `json:"other_holder"`
 
 	// a SidecarStorageTakeOver* value, with the device's name and how far it is
 	TakeOverId   string `json:"take_over_id"`
@@ -188,11 +200,16 @@ type sidecarStorageCopiesSource interface {
 	deleteCopy(ctx context.Context, sidecarId sidecar.Id) (*SidecarResult, error)
 	// missingMark is that of the question the person said yes to
 	takeOver(ctx context.Context, sidecarId sidecar.Id, missingMark string) (*SidecarResult, error)
+	// signs the device out that our servers refused a yes by
+	holderLost(ctx context.Context, sidecarId sidecar.Id) (*SidecarResult, error)
 }
 
 type SidecarStorageCopiesViewController struct {
 	*sidecarStorageAskedPage[sidecar.StorageCopies]
 	source sidecarStorageCopiesSource
+
+	// the goroutine's own: the last yes to a copy on this page, nil for none, which goes again after ConfirmHolderLost
+	lastYes func(ctx context.Context) (*SidecarResult, error)
 }
 
 func newSidecarStorageCopiesViewController(
@@ -201,10 +218,12 @@ func newSidecarStorageCopiesViewController(
 	source sidecarStorageCopiesSource,
 	settings *sidecarViewSettings,
 ) *SidecarStorageCopiesViewController {
-	return &SidecarStorageCopiesViewController{
+	self := &SidecarStorageCopiesViewController{
 		sidecarStorageAskedPage: newSidecarStorageAskedPage(ownerCtx, member, sidecarStorageAskedSource[sidecar.StorageCopies](source), settings, sidecarStorageCopiesLooksAfter, sidecarStorageCopiesShownOf),
 		source:                  source,
 	}
+	self.forgot = func() { self.lastYes = nil }
+	return self
 }
 
 func sidecarStorageCopiesLooksAfter(reading *sidecar.StorageCopies) time.Duration {
@@ -212,7 +231,12 @@ func sidecarStorageCopiesLooksAfter(reading *sidecar.StorageCopies) time.Duratio
 		return sidecarStorageAskedRunningInterval
 	}
 	for _, copy := range reading.Copies {
-		if copy != nil && copy.State != sidecar.StorageCopyNone && copy.State != sidecar.StorageCopyCurrent && copy.State != sidecar.StorageCopyLeft {
+		if copy == nil {
+			continue
+		}
+		switch copy.State {
+		case sidecar.StorageCopyNone, sidecar.StorageCopyCurrent, sidecar.StorageCopyPartial, sidecar.StorageCopyLeft:
+		default:
 			return sidecarStorageAskedWaitingInterval
 		}
 	}
@@ -303,11 +327,45 @@ func (self *SidecarStorageCopiesViewController) ConfirmTakeOver(questionVersion 
 			return
 		}
 		sidecarId, missingMark := copy.SidecarId, copy.MissingMark
-		if self.act(SidecarStorageCopyActionTakeOver, state.asked, func(reading *sidecar.StorageCopies) bool { return true }, func(ctx context.Context) (*SidecarResult, error) {
+		yes := func(ctx context.Context) (*SidecarResult, error) {
 			return self.source.takeOver(ctx, sidecarId, missingMark)
-		}) {
+		}
+		if self.act(SidecarStorageCopyActionTakeOver, state.asked, func(reading *sidecar.StorageCopies) bool { return true }, yes) {
+			self.lastYes = yes
+			self.change(func(state *sidecarStorageAskedState[sidecar.StorageCopies]) { state.kept = "" })
 			self.askAbout("")
 		}
+	})
+}
+
+// The person's word that OtherHolder's device is lost too: it is signed out for good, and the copy that they said yes to on
+// this page takes the storage's place then. Nothing happens where the page asks about another device by now.
+func (self *SidecarStorageCopiesViewController) ConfirmHolderLost(key string) {
+	self.do(func() {
+		holderId, err := sidecar.ParseId(key)
+		if err != nil || self.current().kept == key {
+			return
+		}
+		yes := self.lastYes
+		self.act(SidecarStorageCopyActionHolderLost, "", func(reading *sidecar.StorageCopies) bool {
+			return reading.OtherHolderId != nil && *reading.OtherHolderId == holderId
+		}, func(ctx context.Context) (*SidecarResult, error) {
+			result, err := self.source.holderLost(ctx, holderId)
+			if err != nil || result == nil || !result.Ok || yes == nil {
+				return result, err
+			}
+			return yes(ctx)
+		})
+	})
+}
+
+// The person still has OtherHolder's device: nothing changes.
+func (self *SidecarStorageCopiesViewController) CancelHolderLost() {
+	self.do(func() {
+		self.change(func(state *sidecarStorageAskedState[sidecar.StorageCopies]) {
+			state.kept = sidecarStorageOtherHolderOf(state.reading).Key
+		})
+		self.lastYes = nil
 	})
 }
 
@@ -409,7 +467,7 @@ func (self *SidecarStorageCopiesViewController) GetSnapshotSince(version int64) 
 		row := &SidecarStorageCopyRow{
 			Key: copy.SidecarId.String(), GroupId: SidecarStorageCopyGroupCopies, DeviceName: sidecarShownName(copy.Name), ThisDevice: copy.ThisDevice,
 			KindId: copy.Kind, StateId: copy.State, DoneByteCount: min(copy.DoneByteCount, copy.ByteCount), TotalByteCount: copy.ByteCount,
-			UnreadCount: copy.UnreadCount, CurrentAtMillis: copy.CurrentAtMs, CheckedAtMillis: copy.CheckedAtMs, HeardAtMillis: copy.HeardAtMs,
+			UnreadCount: copy.UnreadCount, LeftOutCount: copy.HolderUnreadCount, CurrentAtMillis: copy.CurrentAtMs, CheckedAtMillis: copy.CheckedAtMs, HeardAtMillis: copy.HeardAtMs,
 			CanRemove: copy.CanRemove,
 		}
 		switch {
@@ -438,6 +496,7 @@ func (self *SidecarStorageCopiesViewController) GetSnapshotSince(version int64) 
 	if reading.TakeOverId != nil && reading.HolderId != nil && *reading.TakeOverId == *reading.HolderId {
 		snapshot.TakeOverName = snapshot.HolderName
 	}
+	snapshot.OtherHolder = sidecarStorageOtherHolderOf(state.reading).shown(state.kept)
 	snapshot.TakeOverQuestion = sidecarStorageTakeOverQuestionOf(state, snapshot.HolderName)
 	return snapshot
 }
@@ -453,6 +512,7 @@ func sidecarStorageTakeOverQuestionOf(state *sidecarStorageAskedState[sidecar.St
 		DeviceName:      sidecarShownName(copy.Name),
 		OldName:         oldName,
 		CurrentAtMillis: copy.CurrentAtMs,
+		LeftOutCount:    copy.HolderUnreadCount,
 		MissingKnown:    sidecarStorageCopyMissingKnown(copy),
 		MissingNames:    NewStringList(),
 	}

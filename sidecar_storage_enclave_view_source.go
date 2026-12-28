@@ -76,7 +76,16 @@ func (self *sidecarCloudCoreSource) storageEnclave(ctx context.Context) (*sideca
 	if status.StackId != nil {
 		reading.key = status.StackId.String()
 	}
+	if status.Code == SidecarStorageEnclaveErrorOtherHolder {
+		// without it the line says why the storage stayed closed, and Unlock asks again
+		reading.otherHolder, _ = self.owner.storageOtherHolder(ctx)
+	}
 	return reading, nil
+}
+
+// See sidecarStorageEnclaveViewSource.
+func (self *sidecarCloudCoreSource) holderLost(ctx context.Context, key string) error {
+	return self.owner.storageHolderLost(ctx, key)
 }
 
 // See sidecarStorageEnclaveViewSource.

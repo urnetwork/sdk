@@ -135,6 +135,8 @@ type sidecarStorageExport struct {
 	ByteCount        int64 `json:"byte_count"`
 	WrittenByteCount int64 `json:"written_byte_count"`
 	KeptByteCount    int64 `json:"kept_byte_count,omitempty"`
+	// done: how much of the storage its disk didn't give, so that it isn't in the export.
+	LeftOutCount int64 `json:"left_out_count,omitempty"`
 	// failed: its refusal's code, and why.
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`

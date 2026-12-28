@@ -257,9 +257,12 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	daemon.on(sidecar.DaemonMethodStorageExport,
 		&sidecar.DaemonStorageExportReply{Export: &sidecar.DaemonStorageExportJob{Dir: "/x", State: sidecar.DaemonStorageExportRunning, WrittenByteCount: 1}},
 		&sidecar.DaemonStorageExportReply{Export: &sidecar.DaemonStorageExportJob{Dir: "/x", State: sidecar.DaemonStorageExportRunning, WrittenByteCount: 2}},
-		&sidecar.DaemonStorageExportReply{Export: &sidecar.DaemonStorageExportJob{Dir: "/x", State: sidecar.DaemonStorageExportDone, WrittenByteCount: 3}})
+		&sidecar.DaemonStorageExportReply{Export: &sidecar.DaemonStorageExportJob{Dir: "/x", State: sidecar.DaemonStorageExportDone, WrittenByteCount: 3, LeftOut: []*sidecar.StorageLeftOut{{Kind: sidecar.StorageLeftOutHistory, Count: 2}, {Kind: sidecar.StorageLeftOutKeys, Count: 1}}}})
 	if result := act(func(callback SidecarResultCallback) { storage.Export("/x", callback) }); !result.Ok || result.Value != "3" {
 		t.Fatalf("export: %+v", result)
+	}
+	if !strings.Contains(storage.State(), `"left_out_count":3`) {
+		t.Fatalf("what the storage's disk didn't give isn't told: %s", storage.State())
 	}
 	exports := 0
 	for _, call := range daemon.taken() {

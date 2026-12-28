@@ -148,6 +148,8 @@ type SidecarStorageBringBackSnapshot struct {
 	DeviceName   string `json:"device_name"`
 	// things in it that this app doesn't know, since a newer one made it: they stay out
 	UnknownCount int64 `json:"unknown_count"`
+	// not 0: "Part of your storage can't be read any more where it was kept, so it's missing here."
+	LeftOutCount int64 `json:"left_out_count"`
 	// from when the 12 words open it, while StateId is let_in
 	AdmitsAtMillis int64 `json:"admits_at_millis"`
 
@@ -413,6 +415,7 @@ func (self *SidecarStorageBringBackViewController) GetSnapshotSince(version int6
 		MadeAtMillis:   reading.MadeAtMs,
 		DeviceName:     sidecarShownName(reading.DeviceName),
 		UnknownCount:   reading.UnknownCount,
+		LeftOutCount:   reading.LeftOutCount,
 		AdmitsAtMillis: reading.AdmitsAtMs,
 		Rows:           NewSidecarStorageBringBackRowList(),
 		FreeByteCount:  reading.FreeByteCount,

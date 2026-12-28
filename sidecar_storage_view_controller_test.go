@@ -225,6 +225,30 @@ func TestSidecarStorageViewShows(t *testing.T) {
 		connect.AssertEqual(t, snapshot.ApartId, "")
 		page.source.show(testNetworkReading(func(status *SidecarStorageStatus) { status.Apart = "keeps_own" }), nil)
 		connect.AssertEqual(t, page.settled().ApartId, SidecarStorageApartKeeps)
+		// one that read more than the device which goes on with the storage, and a holder that was signed out, which can export
+		for core, shown := range map[string]string{
+			"further": SidecarStorageApartFurther, "signed_out": SidecarStorageApartSignedOut,
+		} {
+			page.source.show(testNetworkReading(func(status *SidecarStorageStatus) { status.Apart, status.HolderThis = core, true }), nil)
+			snapshot = page.settled()
+			connect.AssertEqual(t, snapshot.ApartId, shown)
+			connect.AssertEqual(t, snapshot.CanExport, true)
+			connect.AssertEqual(t, snapshot.ApartNames.Len(), 0)
+		}
+		// what this device couldn't add to the storage is named, and only then
+		page.source.show(testNetworkReading(func(status *SidecarStorageStatus) {
+			status.Apart, status.ApartRepos, status.ApartMoreCount = "some_left", "taxes\nnotes", 2
+		}), nil)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.ApartId, SidecarStorageApartSomeLeft)
+		connect.AssertEqual(t, snapshot.ApartNames.Len(), 2)
+		connect.AssertEqual(t, snapshot.ApartNames.Get(1), "notes")
+		connect.AssertEqual(t, snapshot.ApartMoreCount, int64(2))
+		// one that nobody gave a name is counted, also where there is no other
+		page.source.show(testNetworkReading(func(status *SidecarStorageStatus) { status.Apart = "some_left" }), nil)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.ApartNames.Len(), 0)
+		connect.AssertEqual(t, snapshot.ApartMoreCount, int64(1))
 		page.source.show(testNetworkReading(nil), nil)
 		snapshot = page.settled()
 
