@@ -73,7 +73,7 @@ func TestJourneyDeletesTheAccount(t *testing.T) {
 		t.Parallel()
 		app.startMail()
 		app.MakeAddress("dana")
-		site := "gone-" + app.NetworkId[:8] + ".example"
+		site := "gone-" + app.kind + "-" + app.NetworkId[len(app.NetworkId)-8:] + ".example"
 		app.MakeCategory(site)
 		if !app.isTaken() {
 			t.Fatalf("%s doesn't sign its person in", app.Name)

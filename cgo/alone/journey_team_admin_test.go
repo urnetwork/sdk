@@ -89,7 +89,7 @@ func TestJourneyAddsTheTeamsDomain(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.StartTeam()
-		domain := strings.ToLower("team-" + app.NetworkId[:8] + ".example")
+		domain := strings.ToLower("team-" + app.kind + "-" + app.NetworkId[len(app.NetworkId)-8:] + ".example")
 		records := app.addDomain(domain)
 		app.CheckDomainInVain(domain)
 		app.world.serveDomain(t, domain, records)

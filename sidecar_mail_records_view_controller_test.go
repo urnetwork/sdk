@@ -1030,6 +1030,43 @@ func TestMailFixIsRefusedWhenItListsMoreThanItShows(t *testing.T) {
 	}
 }
 
+// The check is over once every domain was looked at again, and a domain that isn't listed yet is waited for.
+func TestMailCheckEndsWithWhatItFound(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		checked := func(millis int64) *sidecarDeskDomain {
+			domain := testMailShopRecords()
+			domain.checkedMillis = millis
+			return domain
+		}
+		domains := newTestMailDomains(checked(1000))
+		records := openTestMailRecords(ctx, domains, "")
+		records.CheckNow()
+		sidecarViewSettle()
+		domains.do(func() { domains.records = &sidecarDeskRecords{domains: []*sidecarDeskDomain{checked(2000)}} })
+		if !records.GetSnapshot().Checking {
+			t.Fatal("the check is over before it was read")
+		}
+		time.Sleep(31 * time.Second)
+		sidecarViewSettle()
+		if records.GetSnapshot().Checking {
+			t.Fatal("the check is read, and still runs")
+		}
+		records.ShowDomain("new.example")
+		sidecarViewSettle()
+		if snapshot := records.GetSnapshot(); !snapshot.Checking || snapshot.Page != nil {
+			t.Fatalf("a domain that isn't listed yet is not waited for: %+v", snapshot)
+		}
+		found := testMailShopRecords()
+		found.domain = "new.example"
+		domains.do(func() { domains.records = &sidecarDeskRecords{domains: []*sidecarDeskDomain{checked(3000), found}} })
+		time.Sleep(31 * time.Second)
+		sidecarViewSettle()
+		if snapshot := records.GetSnapshot(); snapshot.Checking || snapshot.Page == nil {
+			t.Fatalf("the domain is listed, and it is %+v", snapshot)
+		}
+	})
+}
+
 func TestMailCheckIsFollowedForAWhile(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		domains := newTestMailDomains(testMailShopRecords())

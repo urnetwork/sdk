@@ -158,7 +158,8 @@ func (self *App) RemoveDomain(domain string, answer bool) {
 		person := self.Person
 		self.Person = func(ask Ask) bool { return ask.Kind != "consent" || answer }
 		defer func() { self.Person = person }()
-		if shown, err := self.UrTrySigningIn(self.signs(), "admin", "domains", "remove", domain); (err == nil) != answer {
+		// ur asks once, on the terminal that allows the sign-in, which names the act
+		if shown, err := self.UrTrySigningIn(nil, "admin", "domains", "remove", domain); (err == nil) != answer {
 			self.t.Fatalf("ur admin domains remove, answered %t: %s (%v)", answer, shown, err)
 		}
 		return
