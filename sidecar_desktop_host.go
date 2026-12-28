@@ -502,7 +502,7 @@ func (self *SidecarDesktopHost) Retry() {
 }
 
 // The app ends: the hold and the shell close, and nothing is asked of either any more. What runs in the app's own process
-// ends with CloseSidecarInApp. callback hears once all of it was told, and may be nil.
+// ends with CloseSidecarInApp. callback hears once all of it was told, also where the host was closed before, and may be nil.
 func (self *SidecarDesktopHost) Close(callback SidecarResultCallback) {
 	self.do(func() {
 		self.leaveSpace()
@@ -512,16 +512,29 @@ func (self *SidecarDesktopHost) Close(callback SidecarResultCallback) {
 			self.closed = true
 		}()
 		self.cancel()
-		if callback != nil {
-			callback.Result(&SidecarResult{Ok: true}, nil)
-		}
 	})
+	if callback != nil {
+		self.take(func() { callback.Result(&SidecarResult{Ok: true}, nil) })
+	}
 }
 
 // --- its goroutine ---
 
-// Does step after those before it, and then takes and publishes where everything stands.
+// Does step after those before it, and then takes and publishes where everything stands. A closed host does none.
 func (self *SidecarDesktopHost) do(step func()) {
+	self.take(func() {
+		if self.ctx.Err() != nil {
+			return
+		}
+		trace(step)
+		if self.ctx.Err() == nil {
+			trace(self.reconcile)
+		}
+	})
+}
+
+// Does step after those before it, of a closed host too.
+func (self *SidecarDesktopHost) take(step func()) {
 	start := func() bool {
 		self.stepLock.Lock()
 		defer self.stepLock.Unlock()
@@ -550,13 +563,7 @@ func (self *SidecarDesktopHost) run() {
 		return step
 	}
 	for step := next(); step != nil; step = next() {
-		if self.ctx.Err() != nil {
-			continue
-		}
 		trace(step)
-		if self.ctx.Err() == nil {
-			trace(self.reconcile)
-		}
 	}
 }
 

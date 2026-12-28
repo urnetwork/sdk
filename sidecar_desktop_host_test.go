@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
@@ -640,6 +641,26 @@ func TestSidecarDesktopHostSaysWhatAnEraseLeft(t *testing.T) {
 			test.eventually("the services stop", func() bool { return !test.services.isInApp() })
 		})
 	}
+}
+
+// Whoever closes the host hears of its end, also where it was closed before: an app that waits for it can go on.
+func TestSidecarDesktopHostTellsEachCloseOfItsEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		host := newSidecarDesktopHost(DefaultSidecarDesktopHostSettings(), defaultSidecarDesktopHostTuning(), nil)
+		for _, which := range []string{"first", "second"} {
+			closed := make(resultRecorder, 1)
+			host.Close(closed)
+			synctest.Wait()
+			select {
+			case result := <-closed:
+				if !result.Ok {
+					t.Errorf("the %s close: %+v", which, result)
+				}
+			default:
+				t.Errorf("the %s close was never answered", which)
+			}
+		}
+	})
 }
 
 // An app that ended on the way goes on at its next start, with nobody signed in and each network that was confirmed: ur asks
