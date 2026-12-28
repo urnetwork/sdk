@@ -73,3 +73,33 @@ func TestJourneyMovesItsStorageToAnotherDevice(t *testing.T) {
 		second.MakeRepository("songs")
 	})
 }
+
+// A company's plan ran out, and one person brings the storage home to their device. What only a colleague's own device can move is said
+// before the yes and stays: the storage's new holder gets no right to it. The colleague's app brings it by itself, and both go on
+// with everything they had (owner decision 1619).
+func TestJourneyLeavesEachColleagueTheirOwnToMove(t *testing.T) {
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		app.StartTeam()
+		app.MakeRepository("recipes")
+		app.AwaitStored("hosted", 1)
+		colleague := app.Beside(app.colleague())
+		app.TakeIn(colleague, "member")
+		colleague.MakeRepository("diary")
+
+		app.TeamRunsOut()
+		app.BringStorageHomeWithout(colleague)
+		app.AwaitStoredHere(1)
+		app.AwaitRepository("recipes")
+
+		colleague.Restart()
+		colleague.AwaitOnline()
+		app.AwaitFollowed(colleague)
+		colleague.AwaitRepository("diary")
+		colleague.Restart()
+		colleague.AwaitOnline()
+		colleague.AwaitRepository("diary")
+		colleague.MakeRepository("songs")
+	})
+}

@@ -349,7 +349,7 @@ type VersionView struct {
 	TimeMillis      int64  `json:"time_millis"`
 	// The removal that ended the path here.
 	Removed bool `json:"removed,omitempty"`
-	// kept, collected, drop_pending or dropped (§11.9).
+	// kept, collected, drop_pending, dropped, lost or provisional (§11.9).
 	State string `json:"state"`
 }
 

@@ -19,12 +19,40 @@ func (self *App) PlanRunsOut() {
 	self.AwaitPlan("the plan's end", isFree)
 }
 
+// Nobody paid for the company any more, so our servers take no more of its files.
+func (self *App) TeamRunsOut() {
+	self.t.Helper()
+	self.world.ask(self.t, "/plan/end", url.Values{"network_id": {self.NetworkId}})
+	self.Until("read-only for our servers", func() bool { return !self.storesMore() })
+	self.Restart()
+	self.AwaitOnline()
+}
+
 // Brings the network's storage to this device, to the end.
 func (self *App) BringStorageHome() {
 	self.t.Helper()
+	self.bringStorageHome(false)
+}
+
+// The same where a colleague's own device has a part of it to move: both the question and the end name that.
+func (self *App) BringStorageHomeWithout(colleague *App) {
+	self.t.Helper()
+	self.bringStorageHome(true)
+}
+
+// That a page names a colleague whose folders stay, or none.
+func namesWhoStays(page Snapshot) bool {
+	return slices.ContainsFunc(page.List("move.lines"), func(line Snapshot) bool {
+		return strings.HasPrefix(line.Text("word_id"), "storage_stays_people")
+	})
+}
+
+func (self *App) bringStorageHome(stays bool) {
+	self.t.Helper()
 	if self.ur != nil {
-		if shown := self.UrAnswering(self.signs(), "storage", "home"); !strings.Contains(shown, "done: ") {
-			self.t.Fatalf("ur doesn't bring the storage home: %s", shown)
+		shown := self.UrAnswering(self.signs(), "storage", "home")
+		if !strings.Contains(shown, "done: ") || strings.Contains(shown, "What only its owner can move stays with URnetwork") != stays {
+			self.t.Fatalf("ur doesn't bring the storage home, somebody's folders stay %t: %s", stays, shown)
 		}
 		return
 	}
@@ -34,6 +62,9 @@ func (self *App) BringStorageHome() {
 	offer := page.Await("what comes home", func(page Snapshot) bool { return page.Bool("move.can_start") || page.Text("move.blocked_id") != "" })
 	if !offer.Bool("move.can_start") {
 		self.t.Fatalf("%s can't bring the storage home: %s", self.Name, offer)
+	}
+	if namesWhoStays(offer) != stays {
+		self.t.Fatalf("%s doesn't say before the yes that somebody's folders stay %t: %s", self.Name, stays, offer)
 	}
 	page.Act("StartMove", offer.Number("move.plan_version"), "")
 	end := page.Await("that it is here", func(page Snapshot) bool {
@@ -65,6 +96,20 @@ func (self *App) StorageHereFor(kind string, repository string) (second *App) {
 	second.AwaitOnline()
 	second.AwaitRepository(repository)
 	return second
+}
+
+// Waits until the colleague's own device has brought what the move left to them: the page names nobody any more.
+func (self *App) AwaitFollowed(colleague *App) {
+	self.t.Helper()
+	if self.ur != nil {
+		// its list names the colleague's folders only once they are here
+		return
+	}
+	page := self.Open("StorageMove")
+	defer page.Close()
+	page.Await("what "+colleague.Name+" brings", func(page Snapshot) bool {
+		return page.Text("move.step_id") == "done" && !namesWhoStays(page)
+	})
 }
 
 // Moves the network's storage to the person's other device, to the end. That one fetches it by itself while its app is open.

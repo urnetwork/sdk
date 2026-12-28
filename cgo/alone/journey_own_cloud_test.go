@@ -3,10 +3,9 @@
 package alone
 
 // journey_own_cloud_test.go -- a machine in the person's own Google Cloud or AWS account (DESIGN-UI.md CL1 to CL10;
-// INTEGRATION.md ENC-5, ENC-6). Nothing here reaches a cloud: the first steps are walked up to the sign-in at Google and to
-// the place or the price at AWS, and nothing is made before the person's yes. The rest needs the clouds and a published
-// release: sidecartest/fault/fs145.go walks it against stand-ins of both, and build's cloud/prove-own-cloud.zsh in a real
-// account.
+// INTEGRATION.md ENC-5, ENC-6). Nothing here reaches a cloud: the steps are walked up to the sign-in at Google and to the page
+// that AWS makes the machine on, and nothing is made before the person's yes. The rest needs the clouds:
+// sidecartest/fault/fs145.go walks it against stand-ins of both, and build's cloud/prove-own-cloud.zsh in a real account.
 
 import (
 	"strings"
@@ -154,5 +153,67 @@ func TestJourneyOwnCloudAtAws(t *testing.T) {
 		page.Act("Back")
 		page.Await("what to make", func(page Snapshot) bool { return page.Text("step_id") == "kind" })
 		app.requireNoOwnMachine()
+	})
+}
+
+// The network's search on a sealed machine at AWS, made up to AWS's own page. Before that page our server gives the machine its
+// one-time key, which names it as the network's sealed indexer (decision 1628): a refusal there would end the making.
+func TestJourneyOwnCloudSealedSearchAtAws(t *testing.T) {
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		app.SignUp()
+		app.SetUp()
+		app.AddApprovalKey()
+		app.AwaitOnline()
+		app.AcceptTiers()
+		app.requireNoOwnMachine()
+		if app.ur != nil {
+			// the address is on the screen, and no browser opens it here
+			app.ur.environment = append(app.ur.environment, "BROWSER=true")
+			made := app.Terminal("cloud", "new", "--cloud=aws", "--kind=indexer_enclave", "--region=us-east-2", "--size=cpu-2")
+			made.Await("make this server? [y/N] ")
+			made.Type("y")
+			made.Await("it waits for your approval")
+			app.Approve("enclave_create")
+			made.Await("Make it in the AWS console:")
+			address := made.AwaitText("When it finishes, open its Outputs")
+			for _, part := range []string{"https://console.aws.amazon.com/cloudformation/home?region=us-east-2", "alone-templates-example.s3.us-east-2.amazonaws.com", "&param_Invite="} {
+				if !strings.Contains(address, part) {
+					t.Errorf("ur sends its person to %q to make the server, which names no %q", address, part)
+				}
+			}
+			made.Await("The link behind Return to the app: ")
+			return
+		}
+		page := app.openCloudSetup()
+		defer page.Close()
+		page.Act("ChooseCloud", "aws")
+		page.Await("what to make", func(page Snapshot) bool { return page.Text("step_id") == "kind" })
+		page.Act("ChooseKind", "indexer_enclave")
+		page.Act("Next")
+		page.Await("where and how big", func(page Snapshot) bool { return page.Text("step_id") == "place" && len(page.List("regions")) != 0 })
+		page.Act("ChooseRegion", "us-east-2")
+		page.Act("ChooseSize", "cpu-2")
+		priced := page.Await("the price", func(page Snapshot) bool {
+			return page.Text("choice.region_id") == "us-east-2" && page.Text("choice.size_id") == "cpu-2" && page.Number("price.monthly_micros") != 0
+		})
+		page.Act("Create", int64(priced.Number("price.version")))
+		// the page says whose turn it is: the person's, in Pending approvals and then at AWS
+		await := func(what string, is func(page Snapshot) bool) Snapshot {
+			return page.Await(what, func(page Snapshot) bool {
+				if page.Text("notice_error_id") != "" || page.Text("machine.error_id") != "" {
+					t.Fatalf("%s makes no sealed machine at AWS: %s", app.Name, page)
+				}
+				return is(page)
+			})
+		}
+		if !await("what waits for the person", func(page Snapshot) bool { return page.Bool("waits_for_approval") || page.Bool("waits_for_console") }).Bool("waits_for_console") {
+			app.Approve("enclave_create")
+		}
+		made := await("AWS's page", func(page Snapshot) bool { return page.Bool("waits_for_console") })
+		if made.Text("machine.kind_id") != "indexer_enclave" || made.Text("machine.confidential_id") != "sev-snp" && made.Text("machine.confidential_id") != "" {
+			t.Errorf("%s makes another machine: %s", app.Name, made)
+		}
 	})
 }

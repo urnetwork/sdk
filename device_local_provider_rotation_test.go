@@ -2,6 +2,9 @@ package sdk
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -334,5 +337,51 @@ func TestDeviceLocalProviderRotationDoesNotRaceClose(t *testing.T) {
 	defer device.stateLock.Unlock()
 	if device.remoteUserNatProvider != nil || device.remoteUserNatProviderRotationPending {
 		t.Fatal("closed DeviceLocal recreated provider state after rotation")
+	}
+}
+
+// Records the lines a device logs when it replaces its provider part.
+type testingProviderReplacedLogger struct {
+	connect.Logger
+	stateLock sync.Mutex
+	lines     []string
+}
+
+func (self *testingProviderReplacedLogger) Infof(format string, args ...any) {
+	line := fmt.Sprintf(format, args...)
+	if !strings.HasPrefix(line, "[device]provider part replaced") {
+		return
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.lines = append(self.lines, line)
+}
+
+func (self *testingProviderReplacedLogger) replacedLines() []string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return slices.Clone(self.lines)
+}
+
+// A replacement logs one line with its cause. A duplicate or late callback of
+// the replaced generation replaces nothing and logs nothing.
+func TestDeviceLocalProviderReplacementLogsItsCauseOnce(t *testing.T) {
+	fixture := newProviderRotationTestFixture(t)
+	device := fixture.device
+	log := &testingProviderReplacedLogger{Logger: connect.NewNoopLogger()}
+	device.stateLock.Lock()
+	device.log = log
+	oldGeneration := device.remoteUserNatProviderGeneration
+	device.stateLock.Unlock()
+
+	device.remoteUserNatProviderSourceLifecycleSaturated(oldGeneration)
+	device.remoteUserNatProviderSourceLifecycleSaturated(oldGeneration)
+	device.waitLifecycleWorkers()
+	device.remoteUserNatProviderSourceLifecycleSaturated(oldGeneration)
+	device.waitLifecycleWorkers()
+
+	want := []string{"[device]provider part replaced: too many gone clients not cleaned up yet\n"}
+	if lines := log.replacedLines(); !slices.Equal(lines, want) {
+		t.Fatalf("lines = %q, want %q", lines, want)
 	}
 }

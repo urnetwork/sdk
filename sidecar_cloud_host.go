@@ -103,6 +103,17 @@ func (self *sidecarCloudAppHost) openCloudSignIn(ctx context.Context, start *sid
 	return answer, nil
 }
 
+// ctx for an act that may let a machine in or open the network's storage on one: a computer's own app asks for the unlock.
+func sidecarCloudLettingIn(owner *Sidecar, ctx context.Context) context.Context {
+	if owner == nil {
+		return ctx
+	}
+	if unlocker := owner.approvalUnlocker(); unlocker != nil {
+		return unlocker.lettingIn(ctx)
+	}
+	return ctx
+}
+
 // An app asks the person before it calls, so no refusal of the engine's is about that.
 func sidecarCloudKeyReason(err error) string {
 	return ""

@@ -73,8 +73,6 @@ const (
 	SidecarStorageMoveBlockedUpdate = "update"
 	// BlockedName isn't let into the network, not even paired
 	SidecarStorageMoveBlockedLetIn = "let_in"
-	// BlockedName has to allow this device a part of the storage first
-	SidecarStorageMoveBlockedRepoAdmin = "repo_admin"
 	// this device has no space for what the move keeps here meanwhile, NeedByteCount
 	SidecarStorageMoveBlockedRoom = "room"
 	// another move isn't finished
@@ -120,6 +118,8 @@ const (
 	// the person's answer about WaitsForName, which was removed on this device and still
 	// stands in the network's list (AnswerRemovedDevice)
 	SidecarStorageMoveWaitsForRemovedDevice = "removed_device"
+	// the enclave that it goes into: that restarts once, and the person unlocks it
+	SidecarStorageMoveWaitsForEnclave = "enclave_restart"
 )
 
 // What is done while the files move (SidecarStorageMove.PhaseId): the last two come
@@ -217,6 +217,8 @@ type SidecarStorageMovePlace struct {
 	BlockedId string `json:"blocked_id"`
 	// when our servers last heard from it, 0 for not known and for this device
 	HeardAtMillis int64 `json:"heard_at_millis"`
+	// the last day of a storage in that enclave, 0 where it has none: the lines say so, and Start asks once more
+	EndsAtMillis int64 `json:"ends_at_millis"`
 }
 
 // Whether it is the device that the app runs on, named or not.
@@ -315,6 +317,13 @@ type SidecarStorageMove struct {
 	NoRoom        bool  `json:"no_room"`
 	// the start makes the device that moves an admin of repos that only the person's other devices administer, for good
 	JoinsAdmins bool `json:"joins_admins"`
+	// what stays where the storage comes from, as only its owner can move it: other members'
+	// names, the person's own devices that alone can move some of theirs, and those whose
+	// folders no device that is left can move; and when our servers delete it, 0 for no day
+	StaysNames           *StringList `json:"stays_names"`
+	StaysDeviceNames     *StringList `json:"stays_device_names"`
+	StaysLostNames       *StringList `json:"stays_lost_names"`
+	StaysDeletesAtMillis int64       `json:"stays_deletes_at_millis"`
 	// how long the rest should take, 0 when not known
 	RemainingMillis int64 `json:"remaining_millis"`
 
@@ -425,6 +434,9 @@ type SidecarStorageMove struct {
 	// lost: what the device's removal does to its app, a SidecarSignOutHint* value. The
 	// button's ConfirmLines say it
 	SignOutHintId string `json:"sign_out_hint_id"`
+
+	// it goes on to our servers by itself from the device that it arrives on
+	thenServers bool
 
 	// home, device and enclave: Cancel takes it back, and nothing has changed
 	CanCancel bool `json:"can_cancel"`
@@ -799,6 +811,7 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 			ErrorId:           migration.Code,
 			ErrorText:         sidecarShownText(migration.Message),
 			NotHere:           !migration.Driver,
+			thenServers:       migration.thenServers,
 		},
 	}
 	move := &now.move
@@ -926,6 +939,7 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 	if sidecarMoveIsOwn(move.DirectionId) {
 		now.setOwn()
 	}
+	now.setStays()
 	now.setClash(repos, int64(len(clashes)))
 	now.setPlan()
 	return now
@@ -1106,6 +1120,8 @@ func (self *sidecarMoveReading) setPlan() {
 			}
 		}
 		count(self.move.HeardAtMillis)
+		self.addStays(add)
+		count(self.move.StaysDeletesAtMillis)
 		add(self.move.DirectionId)
 		add(self.move.BlockedId)
 		add(self.move.DoneByName)

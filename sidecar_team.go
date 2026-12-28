@@ -526,6 +526,8 @@ type sidecarTeamRefusal struct {
 	Limit    int64  `json:"limit,omitempty"`
 	// The wait a 429 asks for, in milliseconds.
 	RetryAfterMs int64 `json:"retry_after_ms,omitempty"`
+	// Why this device's key didn't confirm it, for SidecarTeamErrorPresence: a SidecarPresenceKey* value.
+	PresenceId string `json:"presence_id,omitempty"`
 	// Set by a member-bound read (sidecar_team_member_reader.go) that met a lock other work held at that instant, or
 	// whose signed config moved on meanwhile: it says nothing of the member, and a new read can. No app hears it.
 	unsettled bool

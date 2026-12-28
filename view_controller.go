@@ -29,6 +29,9 @@ type ViewControllerManager interface {
 	// status and speed check in one (advanced_settings_view_controller.go)
 	OpenAdvancedSettingsViewController() *AdvancedSettingsViewController
 
+	// the connect screen's Optimize control (optimize_view_controller.go)
+	OpenOptimizeViewController() *OptimizeViewController
+
 	OpenConnectViewController() *ConnectViewController
 
 	// the connect screen's pill stack, top right, following the connect
@@ -95,6 +98,8 @@ type ViewControllerManager interface {
 	OpenCryptoInvoiceViewController() *CryptoInvoiceViewController
 
 	OpenPlanChangeViewController() *PlanChangeViewController
+
+	OpenTrialQuestionViewController() *TrialQuestionViewController
 
 	// Deprecated: use the split client/provider entry points below.
 	OpenContractDetailsViewController() *ContractDetailsViewController
@@ -169,6 +174,12 @@ func (self *viewControllerManager) OpenProviderSpeedCheckViewController() *Provi
 
 func (self *viewControllerManager) OpenAdvancedSettingsViewController() *AdvancedSettingsViewController {
 	vc := newAdvancedSettingsViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenOptimizeViewController() *OptimizeViewController {
+	vc := newOptimizeViewController(self.ctx, self.device)
 	self.openViewController(vc)
 	return vc
 }
@@ -339,6 +350,14 @@ func (self *viewControllerManager) OpenCryptoInvoiceViewController() *CryptoInvo
 // Owned by this manager until closed.
 func (self *viewControllerManager) OpenPlanChangeViewController() *PlanChangeViewController {
 	vc := newPlanChangeViewController(self.ctx, self.device.GetApi())
+	self.openViewController(vc)
+	return vc
+}
+
+// Opens the controller of the question after a free trial that didn't start.
+// Owned by this manager until closed.
+func (self *viewControllerManager) OpenTrialQuestionViewController() *TrialQuestionViewController {
+	vc := newTrialQuestionViewController(self.ctx, self.device.GetApi())
 	self.openViewController(vc)
 	return vc
 }

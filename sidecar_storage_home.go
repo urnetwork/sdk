@@ -139,6 +139,10 @@ const (
 	SidecarStorageActionKeepDevice   = "keep_device"
 	// without the device that moved the storage
 	SidecarStorageActionGoOnWithout = "go_on_without"
+	// the enclave that the storage moves into has restarted: Unlock of the page's
+	// SidecarStorageEnclaveViewController, enabled by its CanUnlock, whose own line is drawn
+	// under this move's while it has one
+	SidecarStorageActionUnlockEnclave = "unlock_enclave"
 
 	// Account, Plan
 	SidecarStorageActionOpenPlan = "open_plan"
@@ -148,6 +152,10 @@ const (
 	SidecarStorageActionOpenTakeout = "open_takeout"
 	// the export on the storage's page
 	SidecarStorageActionOpenExport = "open_export"
+	// the page of the person's devices, which says how another one is added
+	SidecarStorageActionOpenDevices = "open_devices"
+	// Full copies, on the storage's page
+	SidecarStorageActionOpenCopies = "open_copies"
 	// Compute balance
 	SidecarStorageActionOpenCredit = "open_credit"
 	// the page that the plan is paid on: the Team's purchase page, or Account, Plan where
@@ -354,16 +362,25 @@ type sidecarMigrationPlace struct {
 	Phone    bool   `json:"phone,omitempty"`
 	Browser  bool   `json:"browser,omitempty"`
 	Enclave  bool   `json:"enclave,omitempty"`
+	// the last day of a storage there, 0 for none: the yes names it
+	EndsMs int64 `json:"ends_ms,omitempty"`
+	// our servers, by way of this device: ClientId is none of a device's
+	Servers bool `json:"servers,omitempty"`
 	// the move makes it an admin of what only the person's other devices administer
-	JoinsAdmins bool   `json:"joins_admins,omitempty"`
-	Blocked     string `json:"blocked,omitempty"`
-	HeardAtMs   int64  `json:"heard_at_ms,omitempty"`
+	JoinsAdmins bool `json:"joins_admins,omitempty"`
+	// whose folders stay where they are then
+	Stays     []*sidecarMigrationStay `json:"stays,omitempty"`
+	Blocked   string                  `json:"blocked,omitempty"`
+	HeardAtMs int64                   `json:"heard_at_ms,omitempty"`
 }
 
 func (self *sidecarMigrationPlace) place() *SidecarStorageMovePlace {
 	place := sidecarMovePlaceOf(SidecarStorageStoreNetwork, self.ClientId, self.Name)
+	if self.Servers {
+		place.StoreId = SidecarStorageStoreHosted
+	}
 	place.ThisDevice, place.Phone, place.Browser, place.Enclave = self.This, self.Phone, self.Browser, self.Enclave
-	place.JoinsAdmins, place.BlockedId, place.HeardAtMillis = self.JoinsAdmins, self.Blocked, self.HeardAtMs
+	place.JoinsAdmins, place.BlockedId, place.HeardAtMillis, place.EndsAtMillis = self.JoinsAdmins, self.Blocked, self.HeardAtMs, self.EndsMs
 	return place
 }
 
@@ -377,6 +394,16 @@ func sidecarMovePlacesOf(migration *SidecarMigration) []*SidecarStorageMovePlace
 	return places
 }
 
+// The last day of a storage at the place of key, 0 for none.
+func (self *SidecarMigration) placeEndsMillis(key string) int64 {
+	for _, place := range self.places {
+		if place != nil && place.ClientId != nil && place.ClientId.String() == key {
+			return place.EndsMs
+		}
+	}
+	return 0
+}
+
 // What is offered, going to the place of key; itself where nothing or something else was
 // chosen.
 func (self *SidecarMigration) withPlace(key string) *SidecarMigration {
@@ -386,6 +413,7 @@ func (self *SidecarMigration) withPlace(key string) *SidecarMigration {
 		}
 		chosen := *self
 		chosen.Destination, chosen.DestinationId, chosen.DestinationName = SidecarStorageStoreNetwork, place.ClientId, place.Name
+		chosen.stays = place.Stays
 		if chosen.Blocked == "" {
 			chosen.Blocked, chosen.BlockedName = place.Blocked, ""
 			if place.Blocked != "" {

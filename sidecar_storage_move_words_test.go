@@ -71,9 +71,26 @@ func TestStorageMoveWordsBeforeTheYes(t *testing.T) {
 			buttons: []string{"refresh"},
 		},
 		{
-			name:    "to a cloud computer",
-			move:    &SidecarStorageMove{DirectionId: SidecarStorageMoveDirectionEnclave, To: &SidecarStorageMovePlace{Key: "b", Name: "Cloud", Enclave: true}, CanStart: true},
-			lines:   []string{"title storage_device_row", "caution storage_device_offer_enclave", "storage_home_offer_proof"},
+			name: "to a cloud computer",
+			move: &SidecarStorageMove{DirectionId: SidecarStorageMoveDirectionEnclave, To: &SidecarStorageMovePlace{Key: "b", Name: "Cloud", Enclave: true}, CanStart: true},
+			lines: []string{"title storage_device_row", "storage_device_offer_enclave_keep_on", "storage_device_offer_enclave_restart",
+				"caution storage_device_offer_enclave", "caution storage_device_offer_enclave_locks",
+				"caution storage_device_offer_enclave_two_devices", "storage_home_offer_proof"},
+			buttons: []string{"start", "open_devices", "open_export", "leave"},
+		},
+		{
+			name: "to a cloud computer that the storage has to leave again",
+			move: &SidecarStorageMove{DirectionId: SidecarStorageMoveDirectionEnclave, To: &SidecarStorageMovePlace{Key: "b", Name: "Cloud", Enclave: true, EndsAtMillis: 7}, CanStart: true},
+			lines: []string{"title storage_device_row", "storage_device_offer_enclave_keep_on", "storage_device_offer_enclave_restart",
+				"caution storage_device_offer_enclave", "caution storage_device_offer_enclave_locks",
+				"caution storage_device_offer_enclave_two_devices", "caution storage_device_offer_enclave_ends", "storage_home_offer_proof"},
+			buttons: []string{"start", "open_devices", "open_export", "leave"},
+		},
+		{
+			// out of a cloud computer: it comes here first, and one yes is enough
+			name:    "to our servers by way of this device",
+			move:    &SidecarStorageMove{DirectionId: SidecarStorageMoveDirectionDevice, To: &SidecarStorageMovePlace{Key: "s", StoreId: SidecarStorageStoreHosted}, ByteCount: 5, KeepOpen: true, CanStart: true},
+			lines:   []string{"title storage_move_title", "storage_home_offer_size", "storage_device_offer_servers", "storage_move_offer_keep_open", "storage_home_offer_proof"},
 			buttons: []string{"start", "leave"},
 		},
 	} {
@@ -82,6 +99,20 @@ func TestStorageMoveWordsBeforeTheYes(t *testing.T) {
 			lines, buttons := testMoveWords(c.move)
 			connect.AssertEqual(t, c.lines, lines)
 			connect.AssertEqual(t, c.buttons, buttons)
+			// a day by which the storage has to leave again is a question of its own, with the day in it
+			asked, endsMillis := []string{}, int64(0)
+			if c.move.To != nil {
+				endsMillis = c.move.To.EndsAtMillis
+			}
+			for _, line := range c.move.Buttons.Get(0).ConfirmLines.getAll() {
+				asked = append(asked, line.WordId)
+				connect.AssertEqual(t, endsMillis, line.AtMillis)
+			}
+			want := []string{}
+			if 0 < endsMillis {
+				want = []string{"storage_device_offer_enclave_ends_title", "storage_device_offer_enclave_ends"}
+			}
+			connect.AssertEqual(t, want, asked)
 		})
 	}
 	for _, c := range []struct {
@@ -168,6 +199,14 @@ func TestStorageMoveWordsUnderWay(t *testing.T) {
 			[]string{"title storage_move_changing_over", progress, kept}, nil},
 		{"the old copy goes", own(func(move *SidecarStorageMove) { move.PhaseId = SidecarStorageMovePhaseClear }),
 			[]string{"title storage_move_clearing"}, nil},
+		{"its new place is silent", own(func(move *SidecarStorageMove) {
+			move.To, move.DirectionId = &SidecarStorageMovePlace{Name: "nas"}, SidecarStorageMoveDirectionDevice
+			move.PhaseId, move.WaitsForId, move.NotHere = SidecarStorageMovePhaseArrive, SidecarStorageMoveWaitsForDevice, true
+		}), []string{"waiting storage_device_wait", progress, kept, "quiet storage_move_place_lost"}, []string{"open_copies"}},
+		{"its new place is silent before anything went over", own(func(move *SidecarStorageMove) {
+			move.To, move.DirectionId = &SidecarStorageMovePlace{Name: "nas"}, SidecarStorageMoveDirectionDevice
+			move.PhaseId, move.WaitsForId, move.NotHere = SidecarStorageMovePhaseFetch, SidecarStorageMoveWaitsForDevice, true
+		}), []string{"waiting storage_device_wait", progress, kept}, nil},
 		{"a full disk", own(func(move *SidecarStorageMove) { move.WaitsForId = SidecarStorageMoveWaitsForRoom }),
 			[]string{"waiting storage_move_wait_room", progress, kept}, nil},
 		{"stopped", own(func(move *SidecarStorageMove) {

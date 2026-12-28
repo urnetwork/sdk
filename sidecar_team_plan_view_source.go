@@ -15,6 +15,7 @@ import (
 	"errors"
 	"math"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -52,6 +53,8 @@ type sidecarTeamSubscription struct {
 	renews    bool
 	endMillis int64
 	metered   bool
+	// the service ended it, and only its paid time runs on
+	ended bool
 }
 
 type sidecarTeamWaitingMember struct {
@@ -117,15 +120,37 @@ func (self *sidecarTeamBilling) storageByteCount(seats int64) int64 {
 	return max(0, seats) * self.seatStorageByteCount
 }
 
-// Whether something bills the plan's first seats.
+// Whether the Team has its plan now, also one whose paid time runs out.
 func (self *sidecarTeamBilling) on() bool {
 	return 0 < len(self.subscriptions) || self.seats != nil && self.seats.fixed && 0 < self.seats.paid
 }
 
-// The subscription of market, nil for none.
+// Whether something still bills the plan's first seats, so that no plan is sold beside
+// it. One that the service ended bills nothing any more, and can be bought again.
+func (self *sidecarTeamBilling) billed() bool {
+	return self.on() && (len(self.subscriptions) == 0 || slices.ContainsFunc(self.subscriptions, func(subscription sidecarTeamSubscription) bool {
+		return !subscription.ended
+	}))
+}
+
+// The paid seats without those that only run out.
+func (self *sidecarTeamBilling) billedSeats() int64 {
+	if self.seats == nil {
+		return 0
+	}
+	seats := self.seats.paid
+	for i := range self.subscriptions {
+		if self.subscriptions[i].ended {
+			seats -= self.subscriptions[i].seats
+		}
+	}
+	return max(0, seats)
+}
+
+// The subscription that market bills, nil for none.
 func (self *sidecarTeamBilling) billedBy(market string) *sidecarTeamSubscription {
 	for i := range self.subscriptions {
-		if self.subscriptions[i].market == market {
+		if self.subscriptions[i].market == market && !self.subscriptions[i].ended {
 			return &self.subscriptions[i]
 		}
 	}
@@ -201,6 +226,7 @@ type sidecarTeamBillingAnswer struct {
 		Renews    bool      `json:"renews"`
 		EndTime   time.Time `json:"period_end_time"`
 		Metered   bool      `json:"metered"`
+		Ended     bool      `json:"ended"`
 	} `json:"subscriptions"`
 	Seats *struct {
 		Paid           int64 `json:"paid"`
@@ -252,7 +278,7 @@ func (self *sidecarTeamBillingAnswer) billing() *sidecarTeamBilling {
 		if row != nil {
 			billing.subscriptions = append(billing.subscriptions, sidecarTeamSubscription{
 				market: row.Market, term: row.Term, seats: row.Seats, nextSeats: row.NextSeats, renews: row.Renews,
-				endMillis: row.EndTime.UnixMilli(), metered: row.Metered,
+				endMillis: row.EndTime.UnixMilli(), metered: row.Metered, ended: row.Ended,
 			})
 		}
 	}

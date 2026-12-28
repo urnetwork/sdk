@@ -32,7 +32,7 @@ func TestSpeedDownloadExitsTryAProviderThatNeverAnswersOnce(t *testing.T) {
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: testingSpeedDialTimeout{}}
 	}
 	pin := func(netip.Addr, connect.Id) func() { return func() {} }
-	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, defaultSpeedDownloadSettings(), time.Now, nil, speedCheck)
+	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, defaultSpeedDownloadSettings(), time.Now, nil, speedCheck, nil, nil)
 	if len(speeds) != 0 {
 		t.Fatalf("speeds %v for a provider that answered nothing", speeds)
 	}

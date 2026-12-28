@@ -462,7 +462,7 @@ func TestSpeedDownloadExitsEndsOnAStop(t *testing.T) {
 		return nil, dialCtx.Err()
 	}
 	pin := func(netip.Addr, connect.Id) func() { return func() {} }
-	speeds := speedDownloadExits(ctx, measurements, pin, dial, defaultSpeedDownloadSettings(), time.Now, nil, pass)
+	speeds := speedDownloadExits(ctx, measurements, pin, dial, defaultSpeedDownloadSettings(), time.Now, nil, pass, nil, nil)
 	if len(speeds) != 0 || dials != 1 {
 		t.Fatalf("speeds %v after %d dials", speeds, dials)
 	}
@@ -551,7 +551,7 @@ func TestExitRpcCarriesTheSpeedFields(t *testing.T) {
 		RttMillis: 21.5, HasRtt: true, JitterMillis: 3.25, HasJitter: true, GoodputBytesPerSecond: 1234567,
 		TestedMillis: 1_700_000_000_000, TestSampleCount: 5, TestLostCount: 1, TestLatencyMillis: 33.5, TestJitterMillis: 2.5,
 		TestSpeedBytesPerSecond: 7_000_000, TestState: ProviderSpeedStateDone, TestStartedMillis: 1_699_999_990_000,
-		TestLatencyProgress: 1, TestSpeedProgress: 0.5, TestRunId: 42, TestSpeedConnecting: true, TestLegacy: true,
+		TestLatencyProgress: 1, TestSpeedProgress: 0.5, TestRunId: 42, TestSpeedConnecting: true, TestLegacy: true, TestSpeedAtLeast: true,
 	}
 	got := newExitRpc(exit).toExit()
 	if got.ProviderClientId == nil || got.ProviderClientId.Cmp(exit.ProviderClientId) != 0 ||
@@ -562,7 +562,7 @@ func TestExitRpcCarriesTheSpeedFields(t *testing.T) {
 		got.TestSpeedBytesPerSecond != exit.TestSpeedBytesPerSecond || got.TestState != exit.TestState ||
 		got.TestStartedMillis != exit.TestStartedMillis ||
 		got.TestLatencyProgress != exit.TestLatencyProgress || got.TestSpeedProgress != exit.TestSpeedProgress ||
-		got.TestRunId != exit.TestRunId || !got.TestSpeedConnecting || !got.TestLegacy {
+		got.TestRunId != exit.TestRunId || !got.TestSpeedConnecting || !got.TestLegacy || !got.TestSpeedAtLeast {
 		t.Fatalf("crossed as %+v", got)
 	}
 	if bare := (&Exit{}); newExitRpc(bare).toExit().ProviderClientId != nil {
@@ -620,7 +620,7 @@ func TestSpeedDownloadExitsMarkLegacyOnlyAProviderThatDoesNotAnswer(t *testing.T
 		}
 		return client, nil
 	}
-	speedDownloadExits(context.Background(), measurements, pin, dial, settings, testingStepClock(100*time.Millisecond), nil, speedCheck)
+	speedDownloadExits(context.Background(), measurements, pin, dial, settings, testingStepClock(100*time.Millisecond), nil, speedCheck, nil, nil)
 
 	exits := NewExitList()
 	for _, providerId := range providerIds {

@@ -474,6 +474,84 @@ paths:
         "409":
           $ref: "#/components/responses/SidecarIdentityRefused"
 
+  /sidecar/let-in:
+    post:
+      tags:
+        - Devices
+      summary: Say who let a device in
+      description: |
+        For a network whose log is kept in a store of its own, which this
+        server can't read. The server takes the removal of somebody else's
+        device or access only from a device that the network let in, and it
+        knows of that what the network's devices say here. Any other network
+        answers 409 `not_local`.
+
+        A call says one thing:
+
+        - `signed`: a config statement that the caller's sidecar signed
+          (`SidecarAdmit`, an `AuthorityProposal` that carries one, or an
+          `AuthorityCosign` with its `proposal`), which lets another device
+          of a person's in. A device sends it once its own log shows that it
+          took effect. The caller must count as let in, and must be a device
+          of the same person or of an Owner, Admin or IT admin; of an Owner or
+          Admin where the other device is an Owner's or Admin's.
+        - `signed`: the caller's own `KeyRegister` or `KeyRevoke` of a
+          presence key. The server keeps the public key alone.
+        - `stands`: the caller stands in the log, with `began` where it began
+          it. The first Owner's device that says `began` is taken at once. One
+          that no counting device let in is taken once it signed up 7 days ago
+          and its person has had no other device that counts for 7 days: the
+          way back for a person who lost them all.
+
+        Statements of a device that has a live presence key carry that key's
+        countersignature, and a browser's always do. Sending the same again
+        does nothing.
+
+        A refusal answers `{"error", "code"}`: 400 `let_in_invalid`, 403
+        `caller_refused`, 403 `not_let_in` (the caller doesn't count yet), 403
+        `presence`, 403 `forbidden`, 404 `no_subject`, 409 `not_local` and 409
+        `wait` (the 7 days aren't over).
+      operationId: sidecarLetIn
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SidecarLetInArgs"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SidecarLetInResult"
+        "400":
+          $ref: "#/components/responses/SidecarIdentityRefused"
+        "403":
+          description: |
+            The code says why. An agent key is refused with 403 too, with the
+            plain text message of `AgentKeyRefused`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - error
+                  - code
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+        "404":
+          $ref: "#/components/responses/SidecarIdentityRefused"
+        "409":
+          $ref: "#/components/responses/SidecarIdentityRefused"
+        "503":
+          $ref: "#/components/responses/SidecarIdentityRefused"
+
   /sidecar/identity/{sidecarId}:
     get:
       tags:
@@ -12072,7 +12150,9 @@ components:
       description: |
         A refusal of a sidecar identity route, with its code: `binding_invalid`,
         `sidecar_revoked`, `other_member`, `generation_conflict`,
-        `client_bound` or `team_unpaid`.
+        `client_bound` or `team_unpaid`; and of `POST /sidecar/let-in`:
+        `not_local`, `caller_refused`, `not_let_in`, `wait`, `let_in_invalid`,
+        `presence`, `no_subject` or `forbidden`.
       content:
         application/json:
           schema:
@@ -14260,6 +14340,34 @@ components:
           description: The generation the server recorded for the client.
           type: integer
           format: int64
+
+    SidecarLetInArgs:
+      type: object
+      properties:
+        signed:
+          description: |
+            A marshalled `Signed` config statement of the caller's sidecar,
+            base64.
+          type: string
+          format: byte
+        proposal:
+          description: |
+            Beside an `AuthorityCosign` in `signed`: the marshalled `Signed`
+            `AuthorityProposal` that it names, base64.
+          type: string
+          format: byte
+        stands:
+          description: The caller stands in the network's log. Without `signed`.
+          type: boolean
+        began:
+          description: Beside `stands`, whether the caller began the network.
+          type: boolean
+        browser:
+          description: Beside `stands`, whether the caller is a browser.
+          type: boolean
+
+    SidecarLetInResult:
+      type: object
 
     SidecarPushTokenArgs:
       type: object

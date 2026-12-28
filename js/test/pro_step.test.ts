@@ -204,6 +204,7 @@ test("pro offer: the trial and the price are the server's", () => {
     trialDays: 14,
     buttonKey: "start_free_trial",
     termsKey: "plan_terms_yearly",
+    noteKey: "trial_rule_note",
   });
   assert.deepEqual(proOfferTermsValues(offer!, "en"), { days: "14", price: "$40" });
 });
@@ -214,8 +215,17 @@ test("pro offer: no trial from the server is Get Pro", () => {
     assert.equal(offer?.trialDays, 0);
     assert.equal(offer?.buttonKey, "get_pro");
     assert.equal(offer?.termsKey, "plan_terms_yearly_billed_today");
+    assert.equal(offer?.noteKey, "");
     assert.deepEqual(proOfferTermsValues(offer!, "en"), { yearly_price: "$40" });
   }
+});
+
+test("pro offer: an account that had its free trial reads so, also past the welcome offer's end", () => {
+  const used = { ...PRICES, yearly_trial_days: 0, yearly_trial_used: true, offer_eligible: true };
+  const offer = proOfferFor(used, WELCOME, NOW)!;
+  assert.equal(offer.noteKey, "trial_used_account_note");
+  assert.equal(offer.buttonKey, "get_pro");
+  assert.equal(proOfferAt(offer, NOW + HOUR).noteKey, "trial_used_account_note");
 });
 
 test("pro offer: the welcome offer's first year, only while checkout applies it", () => {
@@ -229,7 +239,7 @@ test("pro offer: the welcome offer's first year, only while checkout applies it"
   assert.deepEqual(proOfferTermsValues(offer!, "en"), { days: "14", offer_price: "$30", regular_price: "$40" });
 
   const noTrial = proOfferFor({ ...eligible, yearly_trial_days: 0 }, WELCOME, NOW);
-  assert.equal(noTrial?.termsKey, "plan_terms_first_year_price");
+  assert.equal(noTrial?.termsKey, "plan_terms_first_year_billed_today");
   assert.equal(noTrial?.buttonKey, "get_pro");
   assert.deepEqual(proOfferTermsValues(noTrial!, "en"), { first_year_price: "$30", yearly_price: "$40" });
 

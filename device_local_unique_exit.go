@@ -36,7 +36,8 @@ package sdk
 //     Disconnecting keeps the exit for the next connect.
 //   - RotateUniqueIp moves the exit to a new one (/network/client-exit/rotate),
 //     as one idempotent operation per rotation, which a failed rotation
-//     never repeats.
+//     never repeats. What it came to is GetUniqueIpRotationState
+//     (device_local_unique_exit_rotation.go).
 //   - The status (GetExitFilterStatus): ExitFilterStatusNoUniqueSupply while
 //     the platform has no unique exit for the destination (no exit, an exit
 //     kept beside error.no_unique_supply, or an exit in state no_supply),
@@ -49,6 +50,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -82,6 +84,9 @@ type deviceUniqueExitSettings struct {
 	// until the operation's deadline. The default's deadline is RequestTimeout,
 	// one request's budget, as the rotation had before keys.
 	RotateOperation *connect.IdempotentOperationSettings
+	// How long the rotation state keeps what a rotation came to before it is
+	// ready again: the minute the platform waits between two rotations.
+	RotationOutcomeDuration time.Duration
 }
 
 func defaultDeviceUniqueExitSettings() *deviceUniqueExitSettings {
@@ -89,11 +94,12 @@ func defaultDeviceUniqueExitSettings() *deviceUniqueExitSettings {
 	rotateOperation := connect.DefaultIdempotentOperationSettings()
 	rotateOperation.Timeout = requestTimeout
 	return &deviceUniqueExitSettings{
-		PollInterval:    15 * time.Second,
-		MinPollInterval: 5 * time.Second,
-		RetryInterval:   15 * time.Second,
-		RequestTimeout:  requestTimeout,
-		RotateOperation: rotateOperation,
+		PollInterval:            15 * time.Second,
+		MinPollInterval:         5 * time.Second,
+		RetryInterval:           15 * time.Second,
+		RequestTimeout:          requestTimeout,
+		RotateOperation:         rotateOperation,
+		RotationOutcomeDuration: time.Minute,
 	}
 }
 
@@ -213,6 +219,8 @@ type deviceUniqueExit struct {
 	// the listeners' notification. Called with stateLock held, so it takes
 	// only its own lock and calls nothing of this.
 	statusChanged func(status string) func()
+	// the rotation state changed: as statusChanged, for the rotation state
+	rotationStateChanged func(rotationState string) func()
 
 	stateLock sync.Mutex
 	// whether update has run, so the first one acts on a mark left by an
@@ -231,6 +239,13 @@ type deviceUniqueExit struct {
 	loopGeneration uint64
 	loopCancel     context.CancelFunc
 	loopRotate     chan struct{}
+	// the rotation asked for, or what the last one came to while that is
+	// still told; UniqueIpRotationStateUnavailable for neither. Each change
+	// takes the next generation, so an old outcome's end clears no later one.
+	rotation           string
+	rotationGeneration uint64
+	// what the device was last told (rotationStateWithLock)
+	rotationState string
 	// in memory, for a device with no store
 	held bool
 }
@@ -242,14 +257,16 @@ func newDeviceUniqueExit(
 	heldStore uniqueExitHeldStore,
 	pinChanged func(),
 	statusChanged func(status string) func(),
+	rotationStateChanged func(rotationState string) func(),
 ) *deviceUniqueExit {
 	return &deviceUniqueExit{
-		ctx:           ctx,
-		settings:      settings,
-		api:           api,
-		heldStore:     heldStore,
-		pinChanged:    pinChanged,
-		statusChanged: statusChanged,
+		ctx:                  ctx,
+		settings:             settings,
+		api:                  api,
+		heldStore:            heldStore,
+		pinChanged:           pinChanged,
+		statusChanged:        statusChanged,
+		rotationStateChanged: rotationStateChanged,
 	}
 }
 
@@ -273,6 +290,7 @@ func (self *deviceUniqueExit) pinWithLock(want uniqueExitWant) uniqueExitPin {
 func (self *deviceUniqueExit) update(want uniqueExitWant) func() {
 	release := false
 	var notify func()
+	var rotationNotify func()
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -299,29 +317,126 @@ func (self *deviceUniqueExit) update(want uniqueExitWant) func() {
 		if !self.refused {
 			notify = self.setStatusWithLock(ExitFilterStatusNone)
 		}
+		// a rotation of the earlier want is no longer anyone's
+		rotationNotify = self.setRotationWithLock(UniqueIpRotationStateUnavailable)
 	}()
 	if release {
 		go connect.HandleError(func() {
 			self.release(self.ctx)
 		})
 	}
-	return notify
+	return joinNotifications(notify, rotationNotify)
+}
+
+// One notification of those that are set, nil for none.
+func joinNotifications(notifications ...func()) func() {
+	notifications = slices.DeleteFunc(slices.Clone(notifications), func(notify func()) bool {
+		return notify == nil
+	})
+	if len(notifications) == 0 {
+		return nil
+	}
+	return func() {
+		for _, notify := range notifications {
+			notify()
+		}
+	}
 }
 
 // Asks the platform for a new exit for the current want, after any request
-// in flight. Returns false while there are no requests to ask with: Unique IP
-// is not on, or the platform refused it.
+// in flight. Returns false while there is no exit to move: Unique IP is not
+// on, the platform refused it, or it gave no exit yet. A rotation asked for
+// while another runs is that one.
 func (self *deviceUniqueExit) rotate() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	if self.loopRotate == nil {
-		return false
+	rotating := false
+	var notify func()
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		switch self.rotationStateWithLock() {
+		case UniqueIpRotationStateUnavailable, UniqueIpRotationStateWaiting:
+			return
+		case UniqueIpRotationStateChanging:
+			rotating = true
+			return
+		}
+		select {
+		case self.loopRotate <- struct{}{}:
+		default:
+		}
+		rotating = true
+		notify = self.setRotationWithLock(UniqueIpRotationStateChanging)
+	}()
+	if notify != nil {
+		notify()
 	}
-	select {
-	case self.loopRotate <- struct{}{}:
+	return rotating
+}
+
+// Must be called with stateLock. The rotation state: what the last rotation
+// came to, else whether there is an exit to move.
+func (self *deviceUniqueExit) rotationStateWithLock() string {
+	switch {
+	case self.loopRotate == nil:
+		return UniqueIpRotationStateUnavailable
+	case self.rotation != UniqueIpRotationStateUnavailable:
+		return self.rotation
+	case self.providerClientId == (connect.Id{}):
+		return UniqueIpRotationStateWaiting
 	default:
+		return UniqueIpRotationStateReady
 	}
-	return true
+}
+
+// Must be called with stateLock. Takes the rotation asked for, what one came
+// to, or neither (UniqueIpRotationStateUnavailable), and returns the rotation
+// state's notification, to run with no lock held. What a rotation came to ends
+// after RotationOutcomeDuration.
+func (self *deviceUniqueExit) setRotationWithLock(rotation string) func() {
+	self.rotationGeneration += 1
+	self.rotation = rotation
+	switch rotation {
+	case UniqueIpRotationStateUnavailable, UniqueIpRotationStateChanging:
+	default:
+		generation := self.rotationGeneration
+		time.AfterFunc(self.settings.RotationOutcomeDuration, func() {
+			connect.HandleError(func() {
+				self.endRotationOutcome(generation)
+			})
+		})
+	}
+	return self.tellRotationStateWithLock()
+}
+
+// The outcome of generation has been told long enough.
+func (self *deviceUniqueExit) endRotationOutcome(generation uint64) {
+	var notify func()
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if generation != self.rotationGeneration || self.ctx.Err() != nil {
+			return
+		}
+		notify = self.setRotationWithLock(UniqueIpRotationStateUnavailable)
+	}()
+	if notify != nil {
+		notify()
+	}
+}
+
+// Must be called with stateLock, after anything the rotation state is made of
+// changed. Applies a changed state at once and returns its notification, to
+// run with no lock held.
+func (self *deviceUniqueExit) tellRotationStateWithLock() func() {
+	rotationState := self.rotationStateWithLock()
+	if self.rotationState == rotationState {
+		return nil
+	}
+	self.rotationState = rotationState
+	if self.rotationStateChanged == nil {
+		return nil
+	}
+	return self.rotationStateChanged(rotationState)
 }
 
 // Must be called with stateLock.
@@ -353,11 +468,14 @@ func (self *deviceUniqueExit) stopLoopWithLock() {
 // takes starts one rotation: one idempotent operation
 // (deviceUniqueExitSettings.RotateOperation), which its request carries and
 // which ends with that request. A rotation that failed is not sent again: the
-// loop reads the exit next (handle), and only a new signal rotates again.
+// loop goes on with the request the signal came before (a set while the want
+// is not met, else a read), and only a new signal rotates again.
 func (self *deviceUniqueExit) run(ctx context.Context, generation uint64, want uniqueExitWant, rotate chan struct{}) {
 	request := uniqueExitRequestSet
-	// the rotation the loop took a signal for, nil while none is asked for
+	// the rotation the loop took a signal for, nil while none is asked for,
+	// and the request its signal came before
 	var rotation *connect.IdempotentOperation
+	rotationNext := uniqueExitRequestGet
 	for {
 		result, err := self.request(ctx, request, want, rotation)
 		rotation = nil
@@ -368,6 +486,9 @@ func (self *deviceUniqueExit) run(ctx context.Context, generation uint64, want u
 		if done {
 			return
 		}
+		if request == uniqueExitRequestRotate && (err != nil || result.Exit != nil) {
+			next = rotationNext
+		}
 		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
@@ -376,6 +497,7 @@ func (self *deviceUniqueExit) run(ctx context.Context, generation uint64, want u
 		case <-timer.C:
 		case <-rotate:
 			timer.Stop()
+			rotationNext = next
 			next = uniqueExitRequestRotate
 			rotation = connect.NewIdempotentOperation(self.settings.RotateOperation)
 		}
@@ -421,6 +543,7 @@ func (self *deviceUniqueExit) handle(
 	release := false
 	var markHeld *bool
 	var notify func()
+	var rotationNotify func()
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -429,14 +552,29 @@ func (self *deviceUniqueExit) handle(
 			return
 		}
 		previousPin := self.pinWithLock(self.want)
+		previousProviderClientId := self.providerClientId
+		defer func() {
+			// after the switch, which the rotation state follows
+			rotation := self.rotation
+			switch {
+			case request == uniqueExitRequestRotate:
+				rotation = uniqueExitRotationOutcome(previousProviderClientId, result, err)
+			case rotation == UniqueIpRotationStateUnconfirmed && self.providerClientId != (connect.Id{}) &&
+				self.providerClientId != previousProviderClientId:
+				// the rotation whose answer was lost moved the exit
+				rotation = UniqueIpRotationStateChanged
+			}
+			if request == uniqueExitRequestRotate || rotation != self.rotation {
+				rotationNotify = self.setRotationWithLock(rotation)
+			} else {
+				rotationNotify = self.tellRotationStateWithLock()
+			}
+		}()
 		switch {
 		case err != nil:
 			// nothing changes: ask again, a set until an exit came
 			wait = self.settings.RetryInterval
 			next = request
-			if request == uniqueExitRequestRotate {
-				next = uniqueExitRequestGet
-			}
 			return
 		case result.Error != nil && result.Error.UpgradeRequired:
 			// not on UR Pro: connect without Unique IP, release the exit, and
@@ -453,7 +591,10 @@ func (self *deviceUniqueExit) handle(
 			self.providerClientId = result.Exit.ProviderClientId
 			held := true
 			markHeld = &held
-			notify = self.setStatusWithLock(uniqueExitStatus(result))
+			if request != uniqueExitRequestRotate || result.Error == nil {
+				// a refused rotation says nothing about the connection
+				notify = self.setStatusWithLock(uniqueExitStatus(result))
+			}
 			wait = self.pollInterval(result.Exit.PollSeconds)
 			next = uniqueExitRequestGet
 			if result.Error != nil {
@@ -474,7 +615,7 @@ func (self *deviceUniqueExit) handle(
 	if markHeld != nil {
 		self.setHeld(*markHeld)
 	}
-	if notify != nil {
+	if notify := joinNotifications(notify, rotationNotify); notify != nil {
 		notify()
 	}
 	if pinChanged && self.pinChanged != nil {
@@ -729,8 +870,8 @@ func uniqueExitConnectSpecs(
 
 // RotateUniqueIp moves the device's unique exit to a new one in its
 // destination (once a minute, 60 times a day). The new exit arrives as a new
-// connection; a refusal shows on GetExitFilterStatus. Returns false, and does
-// nothing, while Unique IP is not on.
+// connection, and GetUniqueIpRotationState says what the rotation came to.
+// Returns false, and does nothing, while there is no exit to move.
 func (self *DeviceLocal) RotateUniqueIp() bool {
 	if self.uniqueExit == nil {
 		return false

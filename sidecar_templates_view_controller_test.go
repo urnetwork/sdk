@@ -106,6 +106,8 @@ func testTemplatePendingResult() map[string]any {
 
 // The templates of a test. Safe for concurrent use.
 type testTemplatesSource struct {
+	// the person's own repositories
+	testStorageRepositorySource
 	stateLock sync.Mutex
 	left      bool
 	// whether it can be installed, or that this can't be read

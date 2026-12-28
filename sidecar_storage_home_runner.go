@@ -34,8 +34,12 @@ func (self *sidecarStorageMoveRunner) homeOfCore(record *sidecar.SidecarMigratio
 	migration.Direction, migration.Phase = sidecarMigrationDirectionOf(record), string(record.Home.Stage)
 	migration.WaitsFor, migration.Running, migration.InApp = string(view.WaitsFor), view.Active, true
 	migration.CanCancel = record.Cancels()
-	migration.RepoCount, migration.ByteCount = int64(len(record.Repos)), record.ByteCount
+	migration.RepoCount, migration.ByteCount = int64(len(record.MovingRepos())), record.ByteCount
 	migration.MovedRepoCount, migration.MovedByteCount = record.HomeProgress()
+	migration.thenServers = record.Home.ThenUp
+	if code := sidecar.StorageEnclaveStopped(record); code != "" {
+		migration.Code = code
+	}
 	return migration
 }
 
@@ -52,13 +56,15 @@ func (self *sidecarStorageMoveRunner) lookForHome(ctx context.Context, direction
 	offer.MigrationId = sidecarIdOfValue(look.MigrationId)
 	offer.Source, offer.SourceName = string(look.Source.Mode), look.Source.Name
 	offer.Destination = SidecarStorageStoreNetwork
-	offer.ByteCount, offer.EstimateMillis, offer.RepoCount = look.ByteCount, look.Estimate.Milliseconds(), int64(len(look.Repos))
+	offer.ByteCount, offer.EstimateMillis, offer.RepoCount = look.ByteCount, look.Estimate.Milliseconds(), int64(len(sidecar.StorageMovingRepos(look.Repos)))
 	offer.Blocked, offer.BlockedName = look.Blocked, look.BlockedName
 	offer.NeedByteCount, offer.NeedsSecond = look.NeedByteCount, look.NeedsSecond
+	offer.setStays(nil, self.local.StorageStaysDeleteTime(look.Source))
 	for _, place := range look.Places {
 		row := &sidecarMigrationPlace{
 			ClientId: sidecarIdOfValue(place.ClientId), Name: place.Name, This: place.This, Phone: place.Phone,
-			Browser: place.Browser, Enclave: place.Enclave, JoinsAdmins: place.JoinsAdmins, Blocked: place.Blocked,
+			Browser: place.Browser, Enclave: place.Enclave, EndsMs: place.EndsMs, Servers: place.Servers, JoinsAdmins: place.JoinsAdmins, Blocked: place.Blocked,
+			Stays: sidecarMigrationStaysOf(place.Stays),
 		}
 		if !place.HeardAt.IsZero() {
 			row.HeardAtMs = place.HeardAt.UnixMilli()
@@ -74,11 +80,11 @@ func (self *sidecarStorageMoveRunner) lookForHome(ctx context.Context, direction
 
 func (self *sidecarStorageMoveRunner) startHome(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {
 	return self.moveAct(ctx, func(moves *sidecar.StorageMoves) (*sidecar.SidecarMigration, error) {
-		placeId := sidecar.Id{}
+		yes := sidecar.StorageHomeYes{EndsMs: args.endsMillis}
 		if args.destinationId != nil {
-			placeId = sidecar.Id(args.destinationId.id)
+			yes.PlaceId = sidecar.Id(args.destinationId.id)
 		}
-		return moves.StartAt(ctx, sidecar.Id(args.migrationId.id), placeId, sidecar.SidecarActConfirmed, self.check)
+		return moves.StartAt(ctx, sidecar.Id(args.migrationId.id), yes, sidecar.SidecarActConfirmed, self.check)
 	})
 }
 
@@ -88,4 +94,12 @@ func (self *sidecarStorageMoveRunner) cancelMove(ctx context.Context, migrationI
 		return self.local.StorageMoves().Cancel(ctx, sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed)
 	})
 	return nil, sidecarStorageLocalErr(err)
+}
+
+func sidecarMigrationStaysOf(stays []*sidecar.StorageStaysMember) []*sidecarMigrationStay {
+	rows := []*sidecarMigrationStay{}
+	for _, who := range stays {
+		rows = append(rows, &sidecarMigrationStay{Name: who.Name, Device: who.Device, NoDevice: who.NoDevice})
+	}
+	return rows
 }

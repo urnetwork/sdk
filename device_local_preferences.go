@@ -247,6 +247,37 @@ func (self *DeviceLocal) Load() (*DeviceLocalLoadResult, error) {
 	return result, err
 }
 
+// Applies the performance profile as it is saved now, and saves nothing: for an
+// app that shares this device's local state and has just saved the profile there
+// (LocalState.SaveConnectOptionsPerformanceProfile). SetPerformanceProfile saves
+// its value again, as the app built it, over what was saved since.
+func (self *DeviceLocal) LoadPerformanceProfile() error {
+	notify, err := func() (func(), error) {
+		self.preferenceMutationLock.Lock()
+		defer self.preferenceMutationLock.Unlock()
+		if self.authPublication != nil {
+			release := self.authPublication.Begin()
+			if release == nil {
+				return nil, errors.New(localPreferencesClosedMessage)
+			}
+			defer release()
+		}
+		var performanceProfile *PerformanceProfile
+		err := self.withOwnedPreferenceStore(func(localState *LocalState) error {
+			performanceProfile = localState.GetPerformanceProfile()
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return self.applyPerformanceProfileWithLock(performanceProfile)
+	}()
+	if notify != nil {
+		notify()
+	}
+	return err
+}
+
 // Preserves Set's no-rebuild behavior while returning its actual save error.
 func (self *DeviceLocal) SetConnectLocationChecked(location *ConnectLocation) error {
 	return self.setConnectLocationChecked(location, false)

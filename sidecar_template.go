@@ -163,9 +163,11 @@ type SidecarTemplateTeachPlan struct {
 // What installing, updating or changing a template would do. Immutable.
 type SidecarTemplatePlan struct {
 	Template *SidecarTemplate `json:"template"`
-	// untrusted, and the commit it was read at
-	Repository string `json:"repository"`
-	Base       string `json:"base"`
+	// untrusted, and the commit it was read at. One of the person's own has its name in
+	// RepositoryName, and then Repository is ""
+	Repository     string `json:"repository"`
+	RepositoryName string `json:"repository_name"`
+	Base           string `json:"base"`
 	// the version installed now, "" for a new one
 	Previous string `json:"previous"`
 	// a SidecarTemplate* value: why it can't be installed, "" when it can

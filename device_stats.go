@@ -122,7 +122,9 @@ func (self *DeviceStats) UpdateRemoteSend(remoteSendByteCount ByteCount) {
 }
 
 // DeviceStatsRpc is the explicit gob mirror of DeviceStats, whose fields are
-// unexported: gob has nothing to send for it.
+// unexported: gob has nothing to send for it. The mobile bindings take it in as
+// an exported type, so its byte counts are int64 and not ByteCount: the Java
+// that gobind writes for an alias of a number doesn't compile.
 //
 //gomobile:noexport
 type DeviceStatsRpc struct {

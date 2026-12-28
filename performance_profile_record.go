@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 )
 
+const performanceProfileFileName = ".performance_profile"
+
 // The record carries the post-quantum default version. Post-quantum
 // encryption used to be off by default, and every app saves the whole profile
 // when any connect option changes, so an unversioned record's

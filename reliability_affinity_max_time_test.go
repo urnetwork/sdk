@@ -197,6 +197,9 @@ func TestSdkAffinityMaxTimeRuntimeOverrideAndReset(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	settings := connect.DefaultMultiClientSettings()
 	settings.Log = connect.NewNoopLogger()
+	// as the device builds its window: a reset puts the routing tier back, and
+	// keeps an override only where the window was built with another
+	applyRoutingTierToMultiClientSettings(settings, RoutingTierOff)
 	multi := connect.NewRemoteUserNatMultiClient(ctx, &sdkAffinitySettingsGenerator{}, nil, protocol.ProvideMode_Network, settings)
 	defer func() {
 		cancel()

@@ -364,6 +364,9 @@
   "skillCopy": {
     "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
   },
+  "skillFile": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
   "skillImport": {
     "unversioned": ["refresh", "ask", "closeAct", "setLimit", "review", "closeFile", "talk", "closeTalk"]
   },
@@ -1079,7 +1082,7 @@
     "unversioned": ["loadNewer", "loadOlder", "openNewest", "refresh", "setAtNewest", "setDevice", "setSearch"]
   },
   "assistants": {
-    "unversioned": ["askRemove", "askTurnOff", "askTurnOn", "cancelReview", "connect", "dismissNotice", "refresh"]
+    "unversioned": ["askRemove", "askTurnOff", "askTurnOffCloud", "askTurnOn", "askTurnOnCloud", "cancelReview", "connect", "connectCloud", "dismissNotice", "refresh"]
   },
   "directLinks": {
     "unversioned": ["setOn"]
