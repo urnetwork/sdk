@@ -41,7 +41,7 @@ func TestJourneyJoinsATeam(t *testing.T) {
 		app.AwaitWaiting()
 		owner.LetIn(app, number)
 		app.AwaitOnline()
-		app.AwaitRole(owner, "owner")
+		app.AwaitRole(app, "member")
 		owner.AwaitRole(app, "member")
 		app.Restart()
 		app.AwaitOnline()

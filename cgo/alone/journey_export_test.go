@@ -59,7 +59,9 @@ func TestJourneyRestoresFromAnExport(t *testing.T) {
 			export.Return()
 			back.requireNowhere(words)
 			back.Restart()
-			page = back.openRestore()
+			// its page stands in place of the set-up from now on
+			back.awaitStanding("to go on with the restore", isRestoring)
+			page = back.openRestorePage()
 			page.CheckExport(export)
 			page.Await("the same export", func(page Snapshot) bool { return page.at("export") != nil })
 			if page.Read("Restore", &taken, strings.Join(words, " ")); !taken {
@@ -174,6 +176,16 @@ func TestJourneyRestoresWithAnotherAttemptOpen(t *testing.T) {
 func (self *App) openRestore() *View {
 	self.t.Helper()
 	self.awaitSetUpDue()
+	return self.openRestorePage()
+}
+
+// A restore has begun here, and needs its words again (SidecarWaitingRestoreWords).
+func isRestoring(standing Snapshot) bool {
+	return standing.Text("state_id") == "waiting" && standing.Text("reason_id") == "restore_words"
+}
+
+func (self *App) openRestorePage() *View {
+	self.t.Helper()
 	page := self.Open("StorageRestore")
 	page.Await("that an export can be picked", func(page Snapshot) bool {
 		return page.Text("act_id") == "" && slices.Contains([]string{"ready", "stopped"}, page.Text("state_id"))

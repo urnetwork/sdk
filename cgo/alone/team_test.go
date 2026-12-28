@@ -399,17 +399,23 @@ func (self *App) TakeIn(member *App, role string) {
 	member.AwaitOnline()
 }
 
+// The line of ur admin members with address, as the apps' row has it, and an empty one for none.
+func urPerson(shown string, address string) (row Snapshot) {
+	row = Snapshot{}
+	for _, line := range strings.Split(shown, "\n") {
+		if fields := strings.Fields(line); 2 < len(fields) && fields[2] == address {
+			row = Snapshot{"key": fields[0], "role_id": fields[1], "email": address}
+		}
+	}
+	return row
+}
+
 // The row of the Team's people with address, once is says so.
 func (self *App) awaitPerson(address string, what string, is func(row Snapshot) bool) (row Snapshot) {
 	self.t.Helper()
 	if self.ur != nil {
 		self.Until(what, func() bool {
-			row = Snapshot{}
-			for _, line := range strings.Split(self.UrSigningIn(nil, "admin", "members"), "\n") {
-				if fields := strings.Fields(line); 2 < len(fields) && fields[2] == address {
-					row = Snapshot{"key": fields[0], "role_id": fields[1], "email": address}
-				}
-			}
+			row = urPerson(self.UrSigningIn(nil, "admin", "members"), address)
 			return is(row)
 		})
 		return row
@@ -431,9 +437,71 @@ func (self *App) awaitPerson(address string, what string, is func(row Snapshot) 
 	return row
 }
 
+// What this person holds, their own app says on the Team's page: the list of its people is for some roles only.
 func (self *App) AwaitRole(member *App, role string) {
 	self.t.Helper()
+	if member == self {
+		self.awaitOwnRole(role)
+		return
+	}
 	self.awaitPerson(member.Address, "that "+member.Address+" is "+role, func(row Snapshot) bool { return row.Text("role_id") == role })
+}
+
+func (self *App) awaitOwnRole(role string) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.ur.awaitStatus(self.t, "their role "+role, func(status *urStatus) bool {
+			for _, network := range status.Networks {
+				if network.NetworkId == self.NetworkId {
+					return network.Standing.Role == role
+				}
+			}
+			return false
+		})
+		return
+	}
+	on := ""
+	if self.Name == "browser" {
+		on = "site"
+	}
+	page := self.openOn(on, "Team")
+	defer page.Close()
+	page.Await("that they are "+role, func(page Snapshot) bool { return page.Text("role_id") == role })
+}
+
+// The key of member's row among the Team's people, or how the app says that this person's role doesn't see them.
+func (self *App) findPerson(member *App) (key string, refused string) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.Until(member.Address, func() bool {
+			shown, err := self.UrTrySigningIn(nil, "admin", "members")
+			switch {
+			case err != nil && strings.Contains(shown, urRoleRefusal):
+				refused = shown
+				return true
+			case err != nil:
+				self.t.Fatalf("ur admin members: %v: %s", err, shown)
+			}
+			key = urPerson(shown, member.Address).Text("key")
+			return key != ""
+		})
+		return key, refused
+	}
+	on := ""
+	if self.Name == "browser" {
+		on = "site"
+	}
+	page := self.openOn(on, "TeamPeople")
+	defer page.Close()
+	page.Await(member.Address, func(page Snapshot) bool {
+		if page.Text("read.state") == "not_allowed" && page.Text("read.error_id") == "role" {
+			refused = "not_allowed"
+			return true
+		}
+		key = page.Row("rows", "email", member.Address).Text("key")
+		return page.Text("read.state") == "content" && key != ""
+	})
+	return key, refused
 }
 
 func (self *App) AwaitGone(member *App) {
@@ -460,7 +528,10 @@ func (self *App) ChangeRole(member *App, role string) (changed roleChanged) {
 		}
 		return roleChanged{signature: "done"}
 	}
-	key := self.awaitPerson(member.Address, member.Address, func(row Snapshot) bool { return row.Text("key") != "" }).Text("key")
+	key, refused := self.findPerson(member)
+	if refused != "" {
+		return roleChanged{error: refused}
+	}
 	page := self.Open("TeamPeople")
 	defer page.Close()
 	self.openPerson(page, key, member)
@@ -525,7 +596,10 @@ func (self *App) KeepPerson(member *App) {
 // The person removes member from the Team, and answers what ended it, "" where it was done.
 func (self *App) RemovePerson(member *App) (refused string) {
 	self.t.Helper()
-	key := self.awaitPerson(member.Address, member.Address, func(row Snapshot) bool { return row.Text("key") != "" }).Text("key")
+	key, refused := self.findPerson(member)
+	if refused != "" {
+		return refused
+	}
 	if self.ur != nil {
 		if shown, err := self.UrTrySigningIn(self.signs(), "admin", "members", "remove", key); err != nil {
 			return shown
