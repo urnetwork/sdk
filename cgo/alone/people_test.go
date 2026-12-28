@@ -311,16 +311,20 @@ func (self *App) urRecover(words []string) (shown string) {
 	return self.UrAnswering(answers, "login", "--recover")
 }
 
+// What ur logout asks before it deletes a storage that no other device has.
+const urDeletesStorage = "delete the storage on this device for good? [y/N] "
+
 // The person signs this device out, and deletes the network's storage where it is on this device alone and they mean it.
 func (self *App) SignOut(deletesStorage bool) {
 	self.t.Helper()
 	switch {
 	case self.ur != nil:
-		args := []string{"logout"}
+		answers := []typed{{prompt: "[y/N] ", answer: "y"}}
 		if deletesStorage {
-			args = append(args, "--delete-storage")
+			// asked apart, and only where the storage is on this device alone
+			answers = append([]typed{{prompt: urDeletesStorage, answer: "y", optional: true}}, answers...)
 		}
-		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, args...)
+		self.UrAnswering(answers, "logout")
 	case self.Name == "browser":
 		var storage string
 		read := func(deletes bool) {

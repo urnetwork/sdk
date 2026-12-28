@@ -6,6 +6,7 @@ package alone
 // 1187); DESIGN-UI.md D-UI-142 and D-UI-151.
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -78,7 +79,13 @@ func TestJourneySignsOutWithItsOwnStorage(t *testing.T) {
 		app.SignUp()
 		app.SetUpWithCode()
 		app.MakeRepository("recipes")
-		if app.ur == nil && app.Name != "browser" {
+		switch {
+		case app.ur != nil:
+			if shown := app.UrAnswering([]typed{{prompt: urDeletesStorage, answer: "n"}}, "logout"); !strings.Contains(shown, "nothing changed") {
+				t.Fatalf("ur doesn't say that the sign-out waits for a yes to the storage's end: %s", shown)
+			}
+			app.AwaitRepository("recipes")
+		case app.Name != "browser":
 			page := app.Open("SignOut")
 			page.Act("Ask")
 			asks := page.Await("its question", func(page Snapshot) bool { return page.Text("step_id") == "ask" })
