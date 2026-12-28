@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !js
 
 package sdk
 

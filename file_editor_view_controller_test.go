@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !js
 
 // Drive the same public actions as the device screen. The blocking
 // channels force stale replies without sleeps or timing assumptions.
