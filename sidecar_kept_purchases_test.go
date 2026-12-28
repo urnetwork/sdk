@@ -240,6 +240,8 @@ func TestSidecarComputeTwoWindowsSellOnce(t *testing.T) {
 			buying.opened(first)
 			url := first.vc.GetSnapshot().Purchase.Url
 			buying.press(second)
+			// its own press may ask the service for a page, and finds the first one's payment as it would open that
+			second.settle()
 			buying.requireTold(second, "in the second window")
 			connect.AssertEqual(t, second.vc.GetSnapshot().Purchase.Url, url)
 			if buying.inPlace {
