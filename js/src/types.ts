@@ -1837,8 +1837,6 @@ export interface SubscriptionBalanceViewController {
   getLastFetchError(): string;
   /** The last successful balance response, whole (price tier, offer, experiments); null before one loads. */
   getSubscriptionBalanceResult(): any | null;
-  /** The beta snapshot for a program ("sidecar") from the last plan read: view hidden | guest | request | waiting | paused | admitted, the daily admission count, the place in line, the pause and a member's links. After the account host's earlyAccessRequest or earlyAccessLeave resolves without an error, refresh() reads the plan again. */
-  getEarlyAccess(program: string): import("./generated/types").EarlyAccessSnapshot;
 
   refresh(): void;
   setForeground(foreground: boolean): void;
@@ -2001,11 +1999,6 @@ export interface AccountHost {
   /** The closed list of event names a page may send. */
   clientEventNames(): string[];
 
-  // ----- the beta's early access (sdk early_access.go) -----
-  /** Put the network on a program's waitlist (POST /early-access/request); resolves with error.code "guest" for a guest account. The state shows at the next plan read. */
-  earlyAccessRequest(program: string): Promise<import("./generated/types").EarlyAccessResult>;
-  /** Leave a program's waitlist or beta (POST /early-access/leave). Nothing on the device is deleted. */
-  earlyAccessLeave(program: string): Promise<import("./generated/types").EarlyAccessResult>;
   /** Prepare an inline Stripe PaymentSheet purchase (plan yearly | monthly). */
   stripePaymentSheet(plan: string, storefrontCountry?: string, stripeVersion?: string, skipTrial?: boolean): Promise<any>;
   /** The caller's tier's Stripe price ids and the welcome coupon when redeemable. */
