@@ -196,6 +196,37 @@ func TestSidecarComputeTierReviewRequired(t *testing.T) {
 	}
 }
 
+// A person whose plan a store sold still buys the next one here (COMPUTE 48.6):
+// each read of the plans has its own copy of the id of the device that reported
+// the store's plan, and the review of one read holds at the next.
+func TestSidecarComputeSubscribeBesideAStoresPlan(t *testing.T) {
+	network, phone := sidecar.NewId(), sidecar.NewId()
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeTiers: &sidecar.ComputeTiers{
+			NetworkId: &network, SalesOpen: true, MayBuy: true, NetworkPlan: "community",
+			PriceList: json.RawMessage(`{}`), Plans: []*sidecar.ComputePlan{{Plan: "pro", Tier: "pro", MonthNanoUsd: 29_990_000_000}},
+			Period: &sidecar.ComputePeriod{Market: "app_store", Tier: "mini", State: "active", StoreSidecarId: &phone},
+		},
+		sidecarControlMethodComputeCheckout: &sidecar.ComputeCheckout{Changed: true},
+	})
+	client := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+	if _, err := client.Tiers(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Subscribe("pro"); err != nil {
+		t.Fatalf("a plan beside one of the App Store's: %v", err)
+	}
+	checkouts := 0
+	for _, call := range daemon.taken() {
+		if call.method == sidecarControlMethodComputeCheckout {
+			checkouts++
+		}
+	}
+	if checkouts != 1 {
+		t.Fatalf("the plan was asked for %d times", checkouts)
+	}
+}
+
 // Test the actual paired device call. Never return a different amount,
 // credentials or arbitrary refusal text, even from a successful daemon.
 func TestSidecarComputeInvoiceMatchesReviewedPurchase(t *testing.T) {
