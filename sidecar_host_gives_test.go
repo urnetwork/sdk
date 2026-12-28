@@ -27,6 +27,7 @@ var sidecarHostGoesWithout = map[string]string{
 	"set TrustFirstUse":                     "OpenMemberReplica's follower trusts the first record as the daemon's does; the setting here is a cloud computer's",
 	"call FollowConfig":                     "OpenMemberReplica follows the network",
 	"call AddStoreListener":                 "the member replica points its own clients at a store that moved",
+	"call FollowDirectory":                  "OpenMemberReplica's follower hosts the team's directory as it binds the record (SidecarConfigFollower.hostDirectory)",
 	"call FollowBridgeNameZones":            "followForwardingNameZones follows them, over an interface, and hands them to the VPN's program (sidecar_forward_setup.go)",
 	"call InstallGroupRevokeEffects":        "OpenMemberReplica's replica installs it over its own group client",
 	"call InstallNetworkRecovery":           "FollowConfig's connect half installs it for a member replica",
@@ -42,9 +43,13 @@ var sidecarHostGoesWithout = map[string]string{
 	"call NewExitAddressesComponent":        "an app's own core serves no exit to the network, so nobody asks it for an exit's addresses",
 
 	// what an app has no use for
+	"set Enclave.AlwaysOn":                                             "only a daemon that its service manager keeps running keeps an enclave (DESIGN-COMPUTE 11.7), and an app ends with its person",
+	"set Enclave.UnitInstalled":                                        "the unit of ur's daemon, which an app is not",
+	"set LocalSettings.EgressOnly":                                     "a cloud VM's and an enclave's daemon opens no port of its own to the internet, and an app runs in neither",
 	"set LocalSettings.FirstPort":                                      "--port moves a daemon's local services; an app serves none on ports of the computer",
 	"set Ingest.Scrub.Environment":                                     "an app is started by the system and not from a person's terminal, so no secret of theirs is in its environment",
 	"set Connect.ClientStrategySettings.ConnectSettings.ProxySettings": "HTTPS_PROXY is a terminal's setting; an app has the network space's",
+	"call ServeAssistants":                                             "the tools are the MCP server's, which no app has in it: a Mac's app says that ur on the same computer serves (AssistantServeRefusedApp), and a phone serves nobody (owner decision 1597)",
 	"call RunScimSigner":                                               "a Team's directory removals are signed by the network's indexer, an ur that is always on (DESIGN-DETAILS, scim_signer)",
 	"call StartEnclaveIndexer":                                         "a cloud computer's own daemon",
 	"call NewCloudAwsAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
@@ -70,7 +75,10 @@ var sidecarPageGoesWithout = map[string]string{
 const sidecarHostGivesTable = "the host table"
 
 // The names in ur that stand for a command's own question and not for what a network's core runs with.
-var sidecarHostGivesCall = regexp.MustCompile(`^(Install|Serve|Host|Run|Follow|SetInferLocalEngine$|SetFileFolderWatch$|SetLocal|SetSafetyClassifierHost$|Start|Add\w+Listener$|Register\w*(Lookup|HostKey)$|New\w+(Component|SshDial|SshBinding|AdapterOn)$)`)
+var sidecarHostGivesCall = regexp.MustCompile(`^(Install|Serve|Host|Run[A-Z]|Follow|SetInferLocalEngine$|SetFileFolderWatch$|SetLocal|SetSafetyClassifierHost$|Start|Add\w+Listener$|Register\w*(Lookup|HostKey)$|New\w+(Component|SshDial|SshBinding|AdapterOn)$)`)
+
+// The defaults of some settings, by the name of the function that gives them.
+var sidecarHostGivesDefaults = regexp.MustCompile(`(^|\.)[dD]efault\w*Settings$`)
 
 func TestAnAppsCoreIsGivenWhatUrsDaemonGives(t *testing.T) {
 	ur := sidecarHostGives(t, build.Default, filepath.Join("..", "sidecar", "cli"))
@@ -183,7 +191,8 @@ func sidecarHostGives(t *testing.T, leg build.Context, directory string) map[str
 	return gives
 }
 
-// Adds what node gives to gives. core is the name that node's file has for the core's package, "" inside it.
+// Adds what node gives to gives. core is the name that node's file has for the core's package, "" inside it. A name counts in
+// its whole file, but not in a function that gives the same name to the defaults of other settings, as the bridge's are.
 func sidecarHostGivesOf(node ast.Node, core string, gives map[string]bool) {
 	isType := func(expression ast.Expr, name string) bool {
 		star, ok := expression.(*ast.StarExpr)
@@ -198,8 +207,16 @@ func sidecarHostGivesOf(node ast.Node, core string, gives map[string]bool) {
 		return ok && fmt.Sprint(selector.X) == core && selector.Sel.Name == name
 	}
 	settings, cores := map[string]bool{}, map[string]bool{}
+	type otherSettings struct {
+		name     string
+		function *ast.FuncDecl
+	}
+	others := []otherSettings{}
+	var function *ast.FuncDecl
 	ast.Inspect(node, func(node ast.Node) bool {
 		switch node := node.(type) {
+		case *ast.FuncDecl:
+			function = node
 		case *ast.Field:
 			for _, name := range node.Names {
 				settings[name.Name] = settings[name.Name] || isType(node.Type, "SidecarSettings")
@@ -210,6 +227,9 @@ func sidecarHostGivesOf(node ast.Node, core string, gives map[string]bool) {
 				if call, ok := value.(*ast.CallExpr); ok && i < len(node.Lhs) {
 					name, path := fmt.Sprint(node.Lhs[i]), sidecarHostGivesPath(call.Fun)
 					settings[name] = settings[name] || path == core+".DefaultSidecarSettings"
+					if function != nil && path != core+".DefaultSidecarSettings" && sidecarHostGivesDefaults.MatchString(path) {
+						others = append(others, otherSettings{name: name, function: function})
+					}
 					cores[name] = cores[name] || path == core+".NewSidecar"
 				}
 			}
@@ -221,6 +241,11 @@ func sidecarHostGivesOf(node ast.Node, core string, gives map[string]bool) {
 		case *ast.AssignStmt:
 			for _, target := range node.Lhs {
 				names := strings.Split(sidecarHostGivesPath(target), ".")
+				if slices.ContainsFunc(others, func(other otherSettings) bool {
+					return other.name == names[0] && other.function.Pos() <= target.Pos() && target.Pos() < other.function.End()
+				}) {
+					continue
+				}
 				for i := range names[:len(names)-1] {
 					if settings[names[i]] {
 						gives["set "+strings.Join(names[i+1:], ".")] = true
