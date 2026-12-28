@@ -18,6 +18,27 @@ func apiCredentialNoExtensionCases() []apiCredentialCase {
 	// the agent key calls' cases are with their tests
 	// (api_agent_key_calls_test.go)
 	return append([]apiCredentialCase{
+		{"teamLeave", "POST /network/member-leave", "/network/member-leave", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*apiTeamLeaveResult]) {
+				api.teamLeave(&teamDeletionConfirmation{NetworkId: credentialTestNetworkId, NetworkName: "credential-test", MemberId: credentialTestUserId}, cb)
+			})
+		}},
+		{"teamOpenInvites", "GET /network/member-invites", "/network/member-invites", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamOpenInvites(ctx, credentialTestUserId, api.captureTeamMemberSession())
+			return err
+		}},
+		{"teamInviteRevoke", "POST /network/member-invite-revoke", "/network/member-invite-revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamInviteRevoke(ctx, []byte("{}"), api.captureTeamMemberSession())
+			return err
+		}},
+		{"teamIdpKey", "POST /network/idp-key", "/network/idp-key", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpKey(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamIdpKeyUse", "POST /network/idp-key-use", "/network/idp-key-use", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpKeyUse(ctx, []byte("{}"))
+			return err
+		}},
 		// somebody signed in, or not, and never a device
 		{"nameRights", "POST /names/claim", "/names/claim", sendsNetworkIfHeld, func(ctx context.Context, api *Api) error {
 			_, err := (&sidecarNameFormApi{api: api}).rights(ctx, &nameApiRightsArgs{})

@@ -21,9 +21,6 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// How long a test waits on a Sidecar before calling itself broken. Every wait is on an event or a channel.
-var testSidecarTimeout = testingScaled(30 * time.Second)
-
 // One test's app: a state directory, an app key store, and a space.
 type testSidecarWorld struct {
 	stateDir string
