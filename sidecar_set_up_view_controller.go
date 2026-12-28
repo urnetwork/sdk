@@ -725,7 +725,10 @@ func (self *sidecarSetUpLocalCore) goesBack() bool {
 }
 
 func (self *sidecarSetUpLocalCore) bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error) {
-	return self.local.BindRecoveryCode(ctx, code, false, sidecar.SidecarActConfirmed, check)
+	rotation, err := self.local.BindRecoveryCode(ctx, code, false, sidecar.SidecarActConfirmed, check)
+	// "done" says that the words let the person back in
+	self.local.AwaitRecoveryWraps(ctx, rotation)
+	return rotation, err
 }
 
 func (self *sidecarSetUpLocalCore) askLog() {
