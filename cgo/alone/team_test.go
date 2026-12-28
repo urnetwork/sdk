@@ -48,22 +48,53 @@ func (self *App) BuyTeam() {
 		}
 		return
 	}
-	standing := Snapshot(nil)
-	if self.Name != "windows" && self.Name != "linux" {
-		// the app takes the device into the network by itself, and from then on its storage counts as the device's. A desktop's
-		// person adds the computer themselves, after they have paid
-		standing = self.awaitStanding("to be set up, or to offer it", func(standing Snapshot) bool { return isOnline(standing) || isSetUpDue(standing) })
+	moves := self.moveSettingsForTeam()
+	self.buyOfferedTeam()
+	if moves {
+		self.awaitFilesOfTeam()
 	}
+}
+
+// What comes before a Team is paid. A network whose device holds its storage moves its settings and its list of devices to us
+// first, and its files stay on the device until the payment has come. Says whether it was one.
+func (self *App) moveSettingsForTeam() (moves bool) {
+	self.t.Helper()
+	if self.Name == "windows" || self.Name == "linux" {
+		// a desktop's person adds the computer themselves, after they have paid
+		return false
+	}
+	// the app takes the device into the network by itself, and from then on its storage counts as the device's
+	standing := self.awaitStanding("to be set up, or to offer it", func(standing Snapshot) bool { return isOnline(standing) || isSetUpDue(standing) })
 	page, offer := self.openTeamOffer()
-	defer func() { page.Close() }()
-	if offer.Text("button.reason") == "own_storage" {
-		page.Close()
-		if !isOnline(standing) {
-			self.setUpWithoutCode()
-		}
-		self.MoveStorage()
-		page, offer = self.openTeamOffer()
+	page.Close()
+	if offer.Text("button.reason") != "own_storage" {
+		return false
 	}
+	if offer.Text("button.act") != "move_storage" || offer.Text("button.state") != "ready" {
+		self.t.Fatalf("%s sells no Team to a device with a storage of its own, and moves none: %s", self.Name, offer)
+	}
+	if !isOnline(standing) {
+		self.setUpWithoutCode()
+	}
+	move := self.startStorageMove("LookForTeam")
+	defer move.Close()
+	move.awaitMove("that the settings moved", "unpaid")
+	return true
+}
+
+// The Team is paid, and the files follow the settings by themselves.
+func (self *App) awaitFilesOfTeam() {
+	self.t.Helper()
+	move := self.Open("StorageMove")
+	defer move.Close()
+	move.Act("LookForTeam")
+	move.awaitMove("that the files followed the payment", "done")
+}
+
+func (self *App) buyOfferedTeam() {
+	self.t.Helper()
+	page, offer := self.openTeamOffer()
+	defer page.Close()
 	if offer.Text("button.act") != "buy_plan" || offer.Text("button.state") != "ready" {
 		self.t.Fatalf("%s sells no Team: %s", self.Name, offer)
 	}

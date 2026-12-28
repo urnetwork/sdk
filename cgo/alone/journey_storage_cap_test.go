@@ -59,7 +59,7 @@ func (self *App) CapStorage(byteCount int64, effect string) {
 func (self *App) awaitFull(full bool) {
 	self.t.Helper()
 	if self.ur != nil {
-		if shown := self.Ur("storage"); strings.Contains(shown, "Storage full on ") != full {
+		if shown := self.Ur("storage", "status"); strings.Contains(shown, "Storage full on ") != full {
 			self.t.Fatalf("ur says of a store at its cap (%v): %s", full, shown)
 		}
 		return

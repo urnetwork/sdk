@@ -67,12 +67,22 @@ echo "this journey's service manager doesn't know $*" >&2
 exit 1
 `
 
+// What ur asks of the login itself (loginctl) on a computer with no screen, as here: that its service goes on when nobody is
+// signed in.
+const loginManager = `#!/bin/sh
+[ "$*" != enable-linger ] || exit 0
+echo "this journey's login doesn't know $*" >&2
+exit 1
+`
+
 // The first run is ur's own: its daemon, as its service starts it.
 func (self *App) startUr() {
 	self.t.Helper()
 	manager := self.t.TempDir()
-	if err := os.WriteFile(filepath.Join(manager, "systemctl"), []byte(serviceManager), 0o700); err != nil {
-		self.t.Fatal(err)
+	for name, program := range map[string]string{"systemctl": serviceManager, "loginctl": loginManager} {
+		if err := os.WriteFile(filepath.Join(manager, name), []byte(program), 0o700); err != nil {
+			self.t.Fatal(err)
+		}
 	}
 	self.ur.environment = append(self.environment(), "PATH="+manager+":/usr/local/bin:/usr/bin:/bin", "UR_INSTANCE=alone",
 		"XDG_STATE_HOME="+self.directory, "XDG_CONFIG_HOME="+self.directory, "XDG_CACHE_HOME="+self.directory)
