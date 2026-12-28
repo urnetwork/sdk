@@ -13,6 +13,7 @@ func TestJourneyFindsADevice(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()
+		app.Pay(Compute)
 		app.SetUpWithCode()
 		app.Second()
 		app.FindDevice()

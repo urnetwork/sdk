@@ -21,7 +21,12 @@ const (
 // A person with a repository and an agent at work.
 func (self *App) startRules() (agent *bot, repoId string) {
 	self.t.Helper()
-	agent = self.StartBot()
+	return self.startRulesOn(Pro)
+}
+
+func (self *App) startRulesOn(plan Plan) (agent *bot, repoId string) {
+	self.t.Helper()
+	agent = self.StartBotOn(plan)
 	self.AddApprovalKey()
 	self.MakeRepository("house")
 	return agent, self.RepositoryId("house")
@@ -161,7 +166,7 @@ func TestJourneyAnotherDeviceAnswersFirst(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		agent, repoId := app.startRules()
+		agent, repoId := app.startRulesOn(Compute)
 		second := app.Second()
 		agent.Script(
 			turn{After: "say", Has: "Write down your rules", Calls: evsWrite(repoId, rulesFile, "Always be brief.\n", 0)},

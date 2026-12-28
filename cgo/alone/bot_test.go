@@ -56,8 +56,14 @@ func (self *App) openBotScreen() *View {
 // A person with an account, credits and the page of the privacy tiers read and accepted, before their Bot.
 func (self *App) StartBot() *bot {
 	self.t.Helper()
+	return self.StartBotOn(Pro)
+}
+
+// StartBot on plan. A second device of theirs waits to be let in on Compute alone: with less, each begins with a storage of its own.
+func (self *App) StartBotOn(plan Plan) *bot {
+	self.t.Helper()
 	self.SignUp()
-	self.Pay(Pro)
+	self.Pay(plan)
 	self.SetUp()
 	self.AwaitOnline()
 	self.world.credit(self.t, self.NetworkId, 5*usd)

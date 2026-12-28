@@ -77,7 +77,7 @@ func TestJourneyStopsADeletionFromAnotherDevice(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		other := app.Beside(app.next())
-		agent := other.StartBot()
+		agent := other.StartBotOn(Compute)
 		other.AddApprovalKey()
 		other.MakeRepository("kitchen")
 		repoId := other.RepositoryId("kitchen")
