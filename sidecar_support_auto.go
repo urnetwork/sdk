@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The person's grants of automatic failure reports (DESIGN-COMPUTE §28.6; the core's support_auto.go), on Support()'s
 // class as JSON text: off until the person turns them on in the app's UI, each with an end, and what would go shown
