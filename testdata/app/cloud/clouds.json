@@ -20,7 +20,8 @@
       "cpu-4": "m6a.xlarge",
       "cpu-8": "m6a.2xlarge"
     },
-    "sign_in": true
+    "sign_in": true,
+    "store": true
   },
   {
     "cloud": "gcp",
@@ -45,6 +46,7 @@
       "cpu-4": "n2d-standard-4",
       "cpu-8": "n2d-standard-8"
     },
-    "sign_in": true
+    "sign_in": true,
+    "store": true
   }
 ]
