@@ -12,7 +12,7 @@ import (
 // The remote settings read's refusals (SAFE-M13-10): no live pairing to name the network, an answer that crossed a
 // change of the paired identity, and an answer that leaves out the switch or the acknowledgment.
 var (
-	errSidecarAutoApprovalsUnpaired     = errors.New("approval settings require a paired network")
+	errSidecarAutoApprovalsUnpaired     = errors.New("automatic approvals require a paired network")
 	errSidecarAutoApprovalsScopeChanged = errors.New("the approval settings scope changed")
 	errSidecarAutoApprovalsIncomplete   = errors.New("the daemon returned incomplete approval settings")
 )
@@ -103,6 +103,16 @@ func (self *SidecarAutoApprovals) remoteSettings(remote sidecarBackend) (string,
 	return string(data), err
 }
 
+// The network that remote is paired with. Before a pairing nothing is asked: the daemon would answer a call that names
+// no network for the one it serves, which is another person's or another network's.
+func sidecarAutoApprovalsNetwork(remote sidecarBackend) (string, error) {
+	network := sidecarSupportNetwork(remote)
+	if network == "" {
+		return "", errSidecarAutoApprovalsUnpaired
+	}
+	return network, nil
+}
+
 // Whether the owner closed this wrapper or the remote backend ended.
 func (self *SidecarAutoApprovals) closed(remote sidecarBackend) bool {
 	if self.ctx != nil && self.ctx.Err() != nil {
@@ -125,9 +135,13 @@ func (self *SidecarAutoApprovals) History() (string, error) {
 			return "", err
 		}
 		if remote != nil {
+			network, err := sidecarAutoApprovalsNetwork(remote)
+			if err != nil {
+				return "", err
+			}
 			var result json.RawMessage
 			if err := remote.call(self.ctx, sidecarControlMethodApprovalsHistory,
-				&sidecarControlApprovalsParams{Network: sidecarSupportNetwork(remote)}, false, &result); err != nil {
+				&sidecarControlApprovalsParams{Network: network}, false, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
@@ -158,8 +172,12 @@ func (self *SidecarAutoApprovals) SetSettings(settingsJson string) error {
 			if err != nil {
 				return err
 			}
+			network, err := sidecarAutoApprovalsNetwork(remote)
+			if err != nil {
+				return err
+			}
 			return sidecarSaveApart(self.ctx, remote, sidecarControlMethodApprovalsMode,
-				&sidecarControlApprovalsModeParams{Network: sidecarSupportNetwork(remote), Mode: mode})
+				&sidecarControlApprovalsModeParams{Network: network, Mode: mode})
 		}
 		return local.SetSafetyApprovalSettings(self.ctx, &sidecar.MemberHarnessConfigUpdateArgs{
 			Origin: sidecar.SidecarActConfirmed,

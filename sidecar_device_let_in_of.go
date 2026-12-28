@@ -19,7 +19,7 @@ func sidecarDeviceLetInOf(letIn *sidecar.DeviceLetIn) *SidecarDeviceLetIn {
 		return nil
 	}
 	return &SidecarDeviceLetIn{
-		WayId: letIn.Way, Person: sidecarShownText(letIn.Person), KeyName: sidecarShownText(letIn.KeyName), Role: sidecarShownText(letIn.Role),
+		WayId: letIn.Way, Person: sidecarShownName(letIn.Person), KeyName: sidecarShownName(letIn.KeyName), Role: sidecarShownName(letIn.Role),
 		AtMillis: letIn.AtMs, KeyStands: letIn.KeyStands,
 	}
 }

@@ -1147,8 +1147,8 @@ func TestPendingForAnotherNetworkRefused(t *testing.T) {
 	}
 }
 
-// A device that runs the role with no storage to keep its posture in is refused, since its posture would come back
-// legacy after a restart.
+// A device with no storage to keep its posture in doesn't run the role: each call that sets a posture is refused, since
+// the posture would come back legacy after a restart.
 func TestBridgeWithoutStorageRefused(t *testing.T) {
 	role := newTestingDeviceRole(t)
 	space := newNetworkSpace(context.Background(), *NewNetworkSpaceKey("device-role-memory.test", "test"),
@@ -1159,8 +1159,20 @@ func TestBridgeWithoutStorageRefused(t *testing.T) {
 	settings.AllowProvider = false
 	settings.setBridgeReleaseGates(true, false, false)
 	device, err := newDeviceLocalWithOverrides(space, role.clientJwt, "device-role", "test", "0", NewId(), settings, connect.NewId())
-	if err == nil {
-		testingJoinDeviceRole(t, device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testingJoinDeviceRole(t, device)
+	if device.sendRoute.Load().bridge != nil || device.bridgeOwner.store != nil {
 		t.Fatal("a device ran the role with nowhere to keep its posture")
+	}
+	for _, err := range []error{
+		device.setBridgePending(role.vectors.pending),
+		device.setBridgeState(role.vectors.state(t, 3, testingBridgeRules()), role.vectors.log(1, 3)),
+		device.applyBridgeDeltas(role.vectors.log(4, 4)),
+	} {
+		if !errors.Is(err, errDeviceBridgeStorage) {
+			t.Errorf("a bridge call on a device with nowhere to keep its posture gave %v", err)
+		}
 	}
 }

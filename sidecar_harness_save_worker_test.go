@@ -3,6 +3,7 @@
 package sdk
 
 import (
+	"go/ast"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -20,6 +21,10 @@ func TestPageWorkerNamesEverySaveOfTheCore(t *testing.T) {
 			continue
 		}
 		saveCount += 1
+		if !ast.IsExported(name) {
+			// the core's own, which takes no presence, so no page is asked for one
+			continue
+		}
 		if !regexp.MustCompile(`\bsidecar\.` + name + `\b`).MatchString(worker) {
 			t.Errorf("the page's Worker doesn't name %s", declared)
 		}

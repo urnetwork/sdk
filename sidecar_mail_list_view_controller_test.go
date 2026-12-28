@@ -1121,10 +1121,12 @@ func TestMailListShowsTheMailThatWaits(t *testing.T) {
 			}
 		})
 
-		// more than a page waits
-		box.do(func() { box.waiting = []*sidecarDeskMail{waits(7), waits(6), waits(5), waits(4)} })
-		if now = list.act(list.Refresh); waiting(now) != "7 6 5" || !now.WaitingMore {
-			t.Errorf("of four %q wait, more %t", waiting(now), now.WaitingMore)
+		// more waits than one read of the list has rows
+		box.do(func() {
+			box.waiting = []*sidecarDeskMail{waits(10), waits(9), waits(8), waits(7), waits(6), waits(5), waits(4)}
+		})
+		if now = list.act(list.Refresh); waiting(now) != "10 9 8 7 6 5" || !now.WaitingMore {
+			t.Errorf("of seven %q wait, more %t", waiting(now), now.WaitingMore)
 		}
 
 		// let in

@@ -231,6 +231,7 @@ func (self *testAlonePhone) open() {
 					// what the broker and the zone service take a token of
 					&settings.AuthUrl:                 self.coreUrl,
 					&settings.PlatformUrl:             "wss://127.0.0.1:1",
+					&settings.SocketsUrl:              "https://127.0.0.1:1",
 					&settings.DnsUrl:                  self.zone.server.URL,
 					&settings.Infer.ComputeServiceUrl: self.broker.server.URL,
 				} {
@@ -300,7 +301,11 @@ func (self *testAlonePhone) registerKey() {
 	defer keys.Close()
 	keys.Start()
 	self.await("the page's offer of an approval key", func() bool { return keys.GetSnapshot().CanAdd })
-	keys.Add()
+	// their only device, and no recovery code: the page asks for one first, and this person goes on without it
+	if !keys.GetSnapshot().AsksRecoveryCode {
+		self.t.Fatal("the page doesn't ask for a recovery code first")
+	}
+	keys.AddWithoutRecoveryCode()
 	self.await("the approval key", func() bool {
 		return keys.GetSnapshot().OutcomeId != SidecarPresenceKeyOutcomeNone
 	})
@@ -369,6 +374,7 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionThreadsFinish:          "",
 	sidecar.SidecarActionGitRepositoryUse:       "",
 	sidecar.SidecarActionGitPush:                "",
+	sidecar.SidecarActionAssistantUse:           "only a computer serves an outside assistant: a phone's app has no server for one",
 	sidecar.SidecarActionGivenFolderChange:      "",
 }
 
@@ -980,8 +986,8 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 	}
 }
 
-// Support takes no message in this release, from an app as from ur: the switch refuses it, not the gate, so nothing is
-// asked. The message at the gate is TestSupportMessageWaitsAtTheApprovalGate's.
+// Support's conversation opens by a line of the signed list, which this app has none of: that refuses the message, not the
+// gate, so nothing is asked. The message at the gate is TestSupportMessageWaitsAtTheApprovalGate's.
 func TestAPhoneAloneHoldsNoSupportMessageBack(t *testing.T) {
 	phone := newTestAlonePhone(t)
 	client, err := phone.local.Core().Support()
@@ -992,11 +998,11 @@ func TestAPhoneAloneHoldsNoSupportMessageBack(t *testing.T) {
 		Surface: sidecar.SupportSurfaceHarness, Sender: &sidecar.SupportSender{AgentName: "Bot"}, Text: "the tunnel stops every hour",
 		Run: &sidecar.SupportRun{RunId: sidecar.NewId(), ToolCallId: "1", Private: true, MarksKnown: true},
 	})
-	if !errors.Is(err, sidecar.ErrSupportUnavailable) || phone.local.GetApprovals().GetPending().Len() != 0 {
+	if sidecar.SupportRefusalOf(err) != sidecar.SupportRefusalNoHost || phone.local.GetApprovals().GetPending().Len() != 0 {
 		t.Fatalf("a message to support: %+v, %v", result, err)
 	}
 	if err := phone.local.Core().OutwardActionReady(sidecar.SidecarActionSupportSend); err != nil {
-		t.Fatalf("the gate, once the release takes messages: %v", err)
+		t.Fatalf("the gate, once the list has the line: %v", err)
 	}
 }
 

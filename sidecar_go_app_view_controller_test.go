@@ -920,7 +920,7 @@ func TestGoAppShowsTheLogOfTheDeviceItRanOn(t *testing.T) {
 	})
 }
 
-// A page in a browser says who can publish instead, and offers nothing it can't.
+// A page in a browser says who can publish instead, and still starts the app on another device.
 func TestGoAppInAPageCantPublishAndSaysWhoCan(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		app, _ := openTestGoApp(t, ownerCtx, func(page *sidecarGoAppPage, app *sidecarGoApp) {
@@ -931,7 +931,7 @@ func TestGoAppInAPageCantPublishAndSaysWhoCan(t *testing.T) {
 		snapshot := app.settle()
 		connect.AssertEqual(t, true, snapshot.PublishRefused)
 		connect.AssertEqual(t, 2, snapshot.PublisherNames.Len())
-		connect.AssertEqual(t, false, snapshot.CanRunOn)
+		connect.AssertEqual(t, true, snapshot.CanRunOn)
 	})
 }
 

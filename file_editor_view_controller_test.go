@@ -1,4 +1,4 @@
-//go:build !ios_extension
+//go:build !ios_extension && !js
 
 // Drive the same public actions as the device screen. The blocking
 // channels force stale replies without sleeps or timing assumptions.
@@ -369,5 +369,22 @@ func TestFileEditorViewHandsOverFromTheCard(t *testing.T) {
 	view.HandOver("map.png", true)
 	if asked := source.take(); len(asked) != 0 {
 		t.Errorf("a card that offers no hand-over asked for %q", asked)
+	}
+}
+
+// Leave no editor or worker reachable from the device after a screen
+// closes, even if the native host reports its disposal twice.
+func TestCloseConcreteFileEditorViewControllerReleasesOwnership(t *testing.T) {
+	manager := newViewControllerManager(t.Context(), nil)
+	defer manager.Close()
+	view := manager.OpenFileEditorViewController()
+	if !manager.openedViewControllers[view] {
+		t.Fatal("editor never registered")
+	}
+	manager.CloseFileEditorViewController(view)
+	manager.CloseFileEditorViewController(view)
+	manager.CloseFileEditorViewController(nil)
+	if len(manager.openedViewControllers) != 0 || view.ctx.Err() == nil {
+		t.Fatal("closed editor remained owned")
 	}
 }

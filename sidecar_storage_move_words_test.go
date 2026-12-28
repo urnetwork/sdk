@@ -131,7 +131,7 @@ func TestStorageMoveWordsBeforeTheYes(t *testing.T) {
 	}
 	names := NewStringList()
 	names.Add("photos")
-	up := &SidecarStorageMove{StepId: SidecarStorageMoveStepOffer, DirectionId: SidecarStorageMoveDirectionUp, WholeArrivalNames: names, CanStart: true}
+	up := &SidecarStorageMove{StepId: SidecarStorageMoveStepOffer, DirectionId: SidecarStorageMoveDirectionUp, ReasonId: sidecarMigrationUpgrade, WholeArrivalNames: names, CanStart: true}
 	if lines, _ := testMoveWords(up); !slices.Contains(lines, "card storage_move_whole_arrival") {
 		t.Errorf("a move up that a folder waits for doesn't say so before the yes: %v", lines)
 	}

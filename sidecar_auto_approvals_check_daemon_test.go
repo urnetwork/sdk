@@ -47,6 +47,12 @@ func TestAutoApprovalsCheckAndMarkOverControlSocket(t *testing.T) {
 	if err := approvals.mark(t.Context(), approvalId); err == nil {
 		t.Fatal("an app that isn't paired marks an approval")
 	}
+	if _, err := approvals.History(); err == nil {
+		t.Fatal("an app that isn't paired reads the history")
+	}
+	if err := approvals.SetSettings(`{"mode":"ask"}`); err == nil {
+		t.Fatal("an app that isn't paired sets the mode")
+	}
 	for _, method := range daemon.seenMethods() {
 		if strings.HasPrefix(method, "approvals.") {
 			t.Fatalf("%s reached the daemon before the pairing", method)

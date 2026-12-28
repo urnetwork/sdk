@@ -28,6 +28,7 @@ import (
 // sets up forwarding, listed ports and a harness's route on a device of one's own.
 // No app of ours calls one on a hosted device.
 var testingHostedRpcRefusedMethodNames = []string{
+	"DeviceLogText",
 	"DiagnosticManifestJson",
 	"DropExit",
 	"ForwardingCommunity",

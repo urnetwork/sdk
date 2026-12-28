@@ -705,7 +705,9 @@ func TestAppSupportGoldens(t *testing.T) {
 	// each refusal's fields as the core's SendAnswer makes them, which ur daemon's support.send answers;
 	// TestSidecarSupportSendRefusalsCarryTheirFields holds the same fields from the core's own scan and limits on both
 	// backends, and the rate limit's wait here is fixed where the core's moves with its clock
-	local := newTestSidecarWorld(t).open(t)
+	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) { settings.Support.ServiceEnabled = false },
+	})
 	core, err := local.Core().Support()
 	if err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -99,20 +100,21 @@ func (self testKeptBuying) press(holder *testComputePlansHolder) {
 	}
 }
 
-// What takes the money is open, or was sent.
-func (self testKeptBuying) opened(holder *testComputePlansHolder) {
+// What takes the money is open, or was sent. Answers what the app shows for it, nil for nothing.
+func (self testKeptBuying) opened(holder *testComputePlansHolder) (shown *SidecarComputeHandoff) {
 	holder.t.Helper()
 	switch {
 	case self.store():
-		holder.take(SidecarComputeHandoffBuyInStore)
+		shown = holder.take(SidecarComputeHandoffBuyInStore)
 	case self.inPlace:
 		holder.purchase(SidecarComputePurchaseChecking)
 	case self.restarted == SidecarComputePurchaseInvoice:
 		holder.purchase(SidecarComputePurchaseInvoice)
 	default:
-		holder.take(SidecarComputeHandoffOpenUrl)
+		shown = holder.take(SidecarComputeHandoffOpenUrl)
 	}
 	holder.settle()
+	return shown
 }
 
 // The sheet tells of the payment and sells nothing beside it, also not when it is pressed.
@@ -237,9 +239,11 @@ func TestSidecarComputeTwoWindowsSellOnce(t *testing.T) {
 			first := openTestComputePlansOf(ownerCtx, t, buying.distribution, source, store, SidecarComputeGuestNo)
 			second := openTestComputePlansOf(ownerCtx, t, buying.distribution, source, store, SidecarComputeGuestNo)
 			buying.press(first)
-			buying.opened(first)
+			shown := buying.opened(first)
 			url := first.vc.GetSnapshot().Purchase.Url
 			buying.press(second)
+			// a page is asked for before the first one's is found, and doesn't open
+			synctest.Wait()
 			buying.requireTold(second, "in the second window")
 			connect.AssertEqual(t, second.vc.GetSnapshot().Purchase.Url, url)
 			if buying.inPlace {
@@ -247,6 +251,10 @@ func TestSidecarComputeTwoWindowsSellOnce(t *testing.T) {
 			}
 
 			close(answered)
+			if buying.store() {
+				// the sheet waits for the store's own answer, whatever the plans say meanwhile
+				first.vc.HandoffDone(shown.HandoffId, SidecarComputeHandoffBuyInStore, SidecarComputeOutcomeDone)
+			}
 			switch {
 			case buying.sheet == SidecarComputeSheetCredits:
 				source.set(func(source *testComputePlansSource) { source.testAddCredits(25) })

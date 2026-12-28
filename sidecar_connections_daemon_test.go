@@ -18,9 +18,13 @@ import (
 // person leaving the page ends the daemon's wait, since the session goes with it.
 func TestSidecarConnectionsSignInOverTheSocket(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
+	// a sign-in is the person's alone: whose call it is, the daemon reads from the processes above the caller
+	ingest := sidecar.DefaultSidecarSettings().Ingest
+	ingest.Processes = testSidecarProcesses
 	daemon, err := sidecar.NewDaemon(t.Context(), &sidecar.DaemonSettings{
 		Instance: "default", StateDirectory: filepath.Join(t.TempDir(), "state"), SocketPath: socketPath,
 		Local: sidecar.DefaultSidecarSettings().LocalSettings, Version: testRemoteDaemonVersion, Log: sidecar.NewNoopLogger(),
+		Processes: testSidecarProcesses, Ingest: ingest,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -132,6 +136,10 @@ func TestSidecarConnectionsSignInWithoutADaemon(t *testing.T) {
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		if request.Method != sidecar.DaemonMethodConnectionsConnect {
 			return nil, nil, false
+		}
+		params := &sidecar.DaemonConnectionConnectParams{}
+		if err := json.Unmarshal(request.Params, params); err != nil || params.Purpose == sidecar.ConnectPurposeReplace {
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no such connection"}, true
 		}
 		// called with the daemon's lock: every session ends before the answer
 		for _, conn := range daemon.conns {

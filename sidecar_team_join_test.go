@@ -279,10 +279,15 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 		if request.Method != sidecar.DaemonMethodPair {
 			return nil, nil, false
 		}
-		return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no pairing by " + link}, true
+		// all that the daemon was given to repeat: the invite is none of it, as pairings() is held to below
+		params := &sidecar.DaemonPairParams{}
+		if err := json.Unmarshal(request.Params, params); err != nil || params.ChildJwt == "" {
+			t.Errorf("the pairing is asked by no token: %v", err)
+		}
+		return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no pairing by " + params.ChildJwt}, true
 	})
 	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); !errors.Is(err, errSidecarRemotePairRefused) {
-		t.Fatalf("a refusal repeating the invite: %v", err)
+		t.Fatalf("a refusal repeating the token: %v", err)
 	}
 	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
 		t.Fatalf("a refused pairing lost the invite: %v", err)
@@ -332,8 +337,18 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 	if shown["ok"] != true || shown["waiting"] != false || shown["admitted"] != true || shown["approve_safety_number"] != number || shown["safety_number"] != nil {
 		t.Errorf("the device an Admin let in reads %v", shown)
 	}
+	if invite, err := remote.teamJoins().inviteOf(connect.Id(daemon.networkId), credentialTestUserId); err != nil || invite != "" {
+		t.Errorf("the link of a device that is in is still kept: %v", err)
+	}
+	// the other Team's device isn't in yet, and with the last link the item goes
+	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
+		t.Errorf("the link to another Team went too: %v", err)
+	}
+	if err := remote.teamJoins().erase(networkId, credentialTestUserId); err != nil {
+		t.Fatal(err)
+	}
 	if status := keyStore.GetSecret(sidecarTeamJoinsItemName).Status; status != SidecarSecretAbsent {
-		t.Errorf("the link of a device that is in is still kept: %d", status)
+		t.Errorf("a store with no link keeps its item: %d", status)
 	}
 }
 

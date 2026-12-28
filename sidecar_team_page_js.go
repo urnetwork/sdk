@@ -435,6 +435,11 @@ func (self *sidecarTeamCoreSource) approve(ctx context.Context, admission *sidec
 	return errSidecarTeamNotBuilt()
 }
 
+// A browser that is no device of the network has no admissions, and so none that signs others out.
+func (self *SidecarTeamWaitingRequest) setSignsOut(admission *sidecarTeamAdmission) {
+	self.SignsOutBrowsers = &SidecarTeamSignedOutBrowserList{}
+}
+
 // See sidecarTeamWaitingSource.
 func (self *sidecarTeamCoreSource) refuse(ctx context.Context, sidecarId string) error {
 	return errSidecarTeamNotBuilt()

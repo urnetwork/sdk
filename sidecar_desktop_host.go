@@ -526,6 +526,12 @@ func (self *SidecarDesktopHost) Retry() {
 // The app ends: the hold and the shell close, and nothing is asked of either any more. What runs in the app's own process
 // ends with CloseSidecarInApp. callback hears once all of it was told, and may be nil.
 func (self *SidecarDesktopHost) Close(callback SidecarResultCallback) {
+	if callback != nil {
+		// a host that is closed does no step any more, and answers all the same
+		context.AfterFunc(self.ctx, func() {
+			connect.HandleError(func() { callback.Result(&SidecarResult{Ok: true}, nil) })
+		})
+	}
 	self.do(func() {
 		self.leaveSpace()
 		func() {
@@ -534,9 +540,6 @@ func (self *SidecarDesktopHost) Close(callback SidecarResultCallback) {
 			self.closed = true
 		}()
 		self.cancel()
-		if callback != nil {
-			callback.Result(&SidecarResult{Ok: true}, nil)
-		}
 	})
 }
 

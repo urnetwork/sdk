@@ -40,6 +40,8 @@ var sidecarHostGoesWithout = map[string]string{
 	"component NewBridgeComponent":          "a phone's or a Mac's packets go through its VPN, whose program has the forwarding role (device_sidecar_forward.go)",
 	"component NewBridgeDiscoveryComponent": "it looks for routes and services beside a computer that stays up, which the bridge then offers",
 	"call NewExitAddressesComponent":        "an app's own core serves no exit to the network, so nobody asks it for an exit's addresses",
+	"call FollowDirectory":                  "OpenMemberReplica's follower hosts the directory for its person (SidecarConfigFollower.hostDirectory)",
+	"call FollowAssistants":                 "mcp.ServeOwnAssistants calls it for a Mac's app (serveSidecarAssistants, owner decision 1648), and a phone, which is there only while its app is open, serves no outside assistant",
 
 	// what an app has no use for
 	"set LocalSettings.FirstPort":                                      "--port moves a daemon's local services; an app serves none on ports of the computer",
@@ -49,6 +51,9 @@ var sidecarHostGoesWithout = map[string]string{
 	"call StartEnclaveIndexer":                                         "a cloud computer's own daemon",
 	"call NewCloudAwsAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
 	"call NewCloudGcpAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
+	"set LocalSettings.EgressOnly":                                     "a cloud computer's own daemon",
+	"set Enclave.AlwaysOn":                                             "no service manager keeps an app running, so it keeps no enclave (DESIGN-COMPUTE §11.7)",
+	"set Enclave.UnitInstalled":                                        "the service unit of ur's daemon, which only a keeper of an enclave asks about",
 }
 
 // What a phone goes without besides, and the settings that the page does.
@@ -70,7 +75,7 @@ var sidecarPageGoesWithout = map[string]string{
 const sidecarHostGivesTable = "the host table"
 
 // The names in ur that stand for a command's own question and not for what a network's core runs with.
-var sidecarHostGivesCall = regexp.MustCompile(`^(Install|Serve|Host|Run|Follow|SetInferLocalEngine$|SetFileFolderWatch$|SetLocal|SetSafetyClassifierHost$|Start|Add\w+Listener$|Register\w*(Lookup|HostKey)$|New\w+(Component|SshDial|SshBinding|AdapterOn)$)`)
+var sidecarHostGivesCall = regexp.MustCompile(`^(Install|Serve|Host|Run[A-Z]|Follow|SetInferLocalEngine$|SetFileFolderWatch$|SetLocal|SetSafetyClassifierHost$|Start|Add\w+Listener$|Register\w*(Lookup|HostKey)$|New\w+(Component|SshDial|SshBinding|AdapterOn)$)`)
 
 func TestAnAppsCoreIsGivenWhatUrsDaemonGives(t *testing.T) {
 	ur := sidecarHostGives(t, build.Default, filepath.Join("..", "sidecar", "cli"))
@@ -216,13 +221,23 @@ func sidecarHostGivesOf(node ast.Node, core string, gives map[string]bool) {
 		}
 		return true
 	})
+	// a function's own names for the settings of another package, as the bridge's
+	others := map[string]bool{}
 	ast.Inspect(node, func(node ast.Node) bool {
 		switch node := node.(type) {
+		case *ast.FuncDecl:
+			others = map[string]bool{}
 		case *ast.AssignStmt:
+			if name, ok := node.Lhs[0].(*ast.Ident); ok && len(node.Rhs) == 1 {
+				if call, ok := node.Rhs[0].(*ast.CallExpr); ok {
+					maker, defaults, _ := strings.Cut(sidecarHostGivesPath(call.Fun), ".")
+					others[name.Name] = maker != core && strings.HasPrefix(defaults, "Default") && strings.HasSuffix(defaults, "Settings")
+				}
+			}
 			for _, target := range node.Lhs {
 				names := strings.Split(sidecarHostGivesPath(target), ".")
 				for i := range names[:len(names)-1] {
-					if settings[names[i]] {
+					if settings[names[i]] && !(i == 0 && others[names[0]]) {
 						gives["set "+strings.Join(names[i+1:], ".")] = true
 						break
 					}

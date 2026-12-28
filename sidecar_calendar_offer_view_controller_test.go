@@ -120,6 +120,8 @@ func TestCalendarOfferAddsAnEvent(t *testing.T) {
 		vc := openTestCalendarOffer(t, ownerCtx, source)
 		defer vc.Close()
 		// before an answer is read, the events are there and Add works
+		connect.AssertEqual(t, true, vc.GetSnapshot().Events.Get(0).CanAdd)
+		sidecarViewSettle()
 		first := vc.GetSnapshot().Events.Get(0)
 		connect.AssertEqual(t, true, first.CanAdd)
 		connect.AssertEqual(t, false, strings.Contains(first.Title, "\u202e"))

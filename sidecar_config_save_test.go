@@ -278,7 +278,7 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 			return err
 		}),
 		sidecarControlMethodDevicesRevokeFinish: inApprovals(func(ctx context.Context) error {
-			_, err := approvalsRemote.revoke(ctx, sidecar.NewId(), nil, nil)
+			_, err := approvalsRemote.revoke(ctx, sidecar.NewId(), &sidecarRevokeChoice{}, nil)
 			return err
 		}),
 		sidecarControlMethodApprovalsDecideFinish: inApprovals(func(ctx context.Context) error {

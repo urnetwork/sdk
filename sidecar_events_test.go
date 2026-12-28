@@ -256,6 +256,9 @@ func testSetSyntheticEventField(field reflect.Value, name string) bool {
 		field.SetBytes([]byte{1, 2, 3})
 	case field.Type() == reflect.TypeFor[[]*sidecar.SidecarErasureHolder]():
 		field.Set(reflect.ValueOf([]*sidecar.SidecarErasureHolder{{SidecarId: sidecar.NewId()}}))
+	case field.Type() == reflect.TypeFor[*sidecar.QuotaPlanEnd]():
+		// each of its fields is TestStorageEventCarriesTheDaemonSnapshot's
+		field.Set(reflect.ValueOf(&sidecar.QuotaPlanEnd{State: "kept", EndTime: time.UnixMilli(1_700_000_000_123)}))
 	default:
 		return false
 	}

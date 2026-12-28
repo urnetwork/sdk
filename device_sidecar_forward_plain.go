@@ -32,3 +32,22 @@ func (self *deviceLocalForwardingHost) restoreWithoutDirectory(owner *deviceLoca
 	owner.waitsPlain = true
 	return nil
 }
+
+// What was set up while the device waited can't be restored: from here on it refuses every bridged destination, as a
+// device does that starts with it there, until the directory is taken after all.
+func (self *deviceLocalBridgeOwner) endPlainWait() {
+	self.operationLock.Lock()
+	defer self.operationLock.Unlock()
+	if self.closed || self.ctx.Err() != nil || !self.waitsPlain {
+		return
+	}
+	if err := self.holdPendingForwarding(); err != nil {
+		self.log.Infof("[forward]the bridged destinations could not be refused: %v\n", err)
+		return
+	}
+	self.waitsPlain = false
+	if self.receive != nil {
+		self.pendingBridge.SetReceivePacket(self.receive)
+	}
+	self.holdWithLock()
+}

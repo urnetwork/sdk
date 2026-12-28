@@ -146,7 +146,7 @@ func TestSidecarAppHostFollowsTheNoticeSettings(t *testing.T) {
 
 		waiting := testAppApprovals("one")
 		waiting.securityIds = []string{"device"}
-		result := host.wokenTo(waiting, false)
+		result := host.wokenToWith(waiting, false, "hold-approvals-security")
 		quiet := map[string]bool{}
 		for _, notice := range result.Notices.getAll() {
 			quiet[notice.KindId] = notice.Quiet

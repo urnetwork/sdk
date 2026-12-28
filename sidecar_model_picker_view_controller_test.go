@@ -133,6 +133,9 @@ func (self *testModelsSource) set(ctx context.Context, change *sidecar.InferMode
 		if change.CacheLonger != nil {
 			settings.CacheLonger = *change.CacheLonger
 		}
+		if change.SearchEngine != nil {
+			settings.SearchEngine = *change.SearchEngine
+		}
 		if change.Egress != nil {
 			egress := map[string]sidecar.ModelEgress{}
 			maps.Copy(egress, settings.Egress)

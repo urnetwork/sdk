@@ -83,6 +83,8 @@ func TestSidecarTeamJoinKeepsTheInvitation(t *testing.T) {
 			view := openTestTeamJoinKeptView(t, ownerCtx, source)
 			defer view.Close()
 			view.SetInvite(test.text)
+			// the page shows the Team first
+			sidecarViewSettle()
 			view.Join(test.text)
 			sidecarViewSettle()
 			snapshot := view.GetSnapshot()

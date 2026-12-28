@@ -62,7 +62,8 @@ type SidecarTeamSignInChange struct {
 	// from then on
 	EndsRequired bool `json:"ends_required"`
 	// remove: what it does to the people's access, to read before it is confirmed,
-	// and once it is done what it did, nil until that is known
+	// and once it is done what it did, nil until that is known and in a repair
+	// (TeamRepairSnapshot), which can't read it
 	Effect *SidecarTeamProviderEffect `json:"effect"`
 	// readmit: whom, and once it is done how many of them were let in
 	People     *SidecarTeamLatePersonList `json:"people"`
@@ -86,6 +87,8 @@ type sidecarTeamSignInChange struct {
 	issuer       string
 	endsRequired bool
 	effect       *sidecarTeamProviderEffect
+	// a removal in a repair: nothing says what it does, so it waits for nothing
+	effectUnknown bool
 	// where the send of a removal puts what it did, read once it ended
 	made   *sidecarTeamProviderEffect
 	secret *sidecarTeamSecret
@@ -133,7 +136,7 @@ func (self *sidecarTeamSignInChange) open() bool {
 
 // Whether it is whole, so that a press sends it.
 func (self *sidecarTeamSignInChange) whole(settings *sidecarTeamSignInSettings) bool {
-	return self.open() && self.step != SidecarTeamStepChecking && (self.act != SidecarTeamSignInRemove || self.effect != nil) && (self.act != SidecarTeamSignInRenew || 0 < self.secretByteCount && self.secretByteCount <= settings.SecretByteCount)
+	return self.open() && self.step != SidecarTeamStepChecking && (self.act != SidecarTeamSignInRemove || self.effect != nil || self.effectUnknown) && (self.act != SidecarTeamSignInRenew || 0 < self.secretByteCount && self.secretByteCount <= settings.SecretByteCount)
 }
 
 // The change as it is sent.
@@ -150,7 +153,7 @@ func (self *sidecarTeamSignInChange) sent(letInCount int, err error) *sidecarTea
 	next.step, next.letInCount, next.err = SidecarTeamStepDone, letInCount, sidecarTeamErrorOf(err)
 	if err != nil {
 		next.step = SidecarTeamStepFailed
-	} else if self.act == SidecarTeamSignInRemove {
+	} else if self.act == SidecarTeamSignInRemove && !self.effectUnknown {
 		next.effect = self.made
 	}
 	return &next

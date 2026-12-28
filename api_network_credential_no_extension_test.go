@@ -23,6 +23,10 @@ func apiCredentialNoExtensionCases() []apiCredentialCase {
 				api.teamLeave(&teamDeletionConfirmation{NetworkId: credentialTestNetworkId, NetworkName: "credential-test", MemberId: credentialTestUserId}, cb)
 			})
 		}},
+		{"teamInviteRead", "POST /network/member-invite-read", "/network/member-invite-read", sendsNone, func(ctx context.Context, api *Api) error {
+			_, err := api.teamInviteRead(ctx, []byte("{}"))
+			return err
+		}},
 		{"teamOpenInvites", "GET /network/member-invites", "/network/member-invites", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamOpenInvites(ctx, credentialTestUserId, api.captureTeamMemberSession())
 			return err

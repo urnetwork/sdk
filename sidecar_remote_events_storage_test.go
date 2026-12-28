@@ -111,7 +111,12 @@ func TestStorageEventKeepsEveryFieldOfTheStatusRead(t *testing.T) {
 		case reflect.Int, reflect.Int64:
 			field.SetInt(int64(1000 + i))
 		case reflect.Pointer:
-			field.Set(reflect.ValueOf(NewId()))
+			if field.Type() == reflect.TypeFor[*Id]() {
+				field.Set(reflect.ValueOf(NewId()))
+				break
+			}
+			field.Set(reflect.New(field.Type().Elem()))
+			testSetEveryDaemonField(t, field.Elem())
 		default:
 			t.Fatalf("%s is a %s, which this test does not fill", value.Type().Field(i).Name, field.Kind())
 		}

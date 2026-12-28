@@ -306,9 +306,11 @@ func TestSidecarTakeoutByTheWord(t *testing.T) {
 		screen := openTestTakeout(t, ownerCtx)
 		screen.Start()
 		screen.Measure()
+		screen.shows("measure")
 		screen.ChoosePlace("/disk", "")
+		screen.shows("room /disk false")
 		screen.SetLogins(true)
-		screen.shows("measure, room /disk false, room /disk true")
+		screen.shows("room /disk true")
 		screen.source.set(func(source *testTakeoutSource) {
 			source.actErr = errSidecarTakeoutAsksWord
 			source.stands.AsksWord, source.stands.CanLogins = sidecar.TakeoutWord, false
@@ -417,9 +419,10 @@ func TestSidecarTakeoutOfAPage(t *testing.T) {
 		screen.source.set(func(source *testTakeoutSource) { source.where = sidecarTakeoutHost{partByteCount: 256, noLogins: true} })
 		screen.Start()
 		screen.Measure()
+		screen.shows("measure")
 		screen.ChoosePlace("picked", "Copies")
 		screen.SetLogins(true)
-		if snapshot := screen.shows("measure, room picked false"); snapshot.CanLogins || snapshot.Logins || snapshot.PlaceName != "Copies" {
+		if snapshot := screen.shows("room picked false"); snapshot.CanLogins || snapshot.Logins || snapshot.PlaceName != "Copies" {
 			t.Fatalf("it is %+v", snapshot)
 		}
 		screen.Begin("")

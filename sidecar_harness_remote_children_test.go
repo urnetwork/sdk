@@ -93,14 +93,10 @@ func TestSidecarHarnessFollowsRemoteChildren(t *testing.T) {
 		!last.Decode("providerMove", &move) || move == "" {
 		t.Fatalf("the listener heard %s of the child: %v", raws[len(raws)-1], err)
 	}
+	// what the view knows of by itself: this daemon has no list of its agents
 	listed := func() map[string]string {
-		encoded, err := view.Agents()
-		states := []sidecarHarnessAgentState{}
-		if err != nil || json.Unmarshal([]byte(encoded), &states) != nil {
-			t.Fatalf("the agents are %s: %v", encoded, err)
-		}
 		names := map[string]string{}
-		for _, state := range states {
+		for _, state := range view.agentStates() {
 			names[state.Agent] = state.Name + " on " + state.Model
 		}
 		return names
