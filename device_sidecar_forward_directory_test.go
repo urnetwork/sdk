@@ -579,7 +579,8 @@ func TestForwardDirectoryTimeoutRetriesAndCloseCancels(t *testing.T) {
 		defer host.stateLock.Unlock()
 		return !host.waiting
 	})
-	if status := second.GetBridgeStatus(); status.State != "pending" {
+	// nobody ever set up forwarding here, so the device routes as one without a Sidecar while it waits
+	if status := second.GetBridgeStatus(); status.State != "legacy" {
 		t.Fatalf("the timed-out device reached %q", status.State)
 	}
 	testingJoinDeviceRole(t, first)
