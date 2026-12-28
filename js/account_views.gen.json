@@ -3748,6 +3748,7 @@
       "change.effect.bounded_count",
       "change.effect.over_count",
       "change.effect.ends_sync",
+      "change.effect_unknown",
       "change.people",
       "change.people.member_id",
       "change.people.email",
