@@ -440,6 +440,7 @@ func (self *FileEditorViewController) Search(words string, namesOnly bool) {
 	}
 	target := *self.editor.Selection
 	if words != "" {
+		target.More = target.More && target.Path == "" && target.Query == words
 		target.Path, target.Query, target.DraftId = "", words, ""
 	}
 	target.NamesOnly = namesOnly
@@ -493,7 +494,7 @@ func (self *FileEditorViewController) Choose(path, draftId string) {
 			continue
 		}
 		target := *editor.Selection
-		target.Path, target.Query, target.DraftId = path, "", draftId
+		target.Path, target.Query, target.DraftId, target.More = path, "", draftId, false
 		if target.NamesOnly {
 			target.NamesOnly = false
 			self.cards(target)
@@ -712,7 +713,7 @@ func (self *FileEditorViewController) HandOver(path string, share bool) {
 		return
 	}
 	target := *editor.Selection
-	target.Path, target.Query, target.DraftId, target.HandOver = path, "", "", true
+	target.Path, target.Query, target.DraftId, target.More, target.HandOver = path, "", "", false, true
 	data, _ := json.Marshal(target)
 	action := "export"
 	if share {

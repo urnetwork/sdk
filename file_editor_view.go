@@ -167,6 +167,13 @@ type FileEditorView struct {
 	Cards     *FileEditorCardList `json:"cards"`
 	MoreCount int                 `json:"more_count"`
 	Coverage  *StringList         `json:"coverage"`
+	// the repos whose names this device put away and that weren't searched, in the core's
+	// words, "" for none: "1 repo not searched on this phone: Search more". It is no line of
+	// Coverage but a button, for SearchMore. It stands until they are read
+	Away          string `json:"away"`
+	CanSearchMore bool   `json:"can_search_more"`
+	// they are being read: the button is busy
+	SearchingMore bool `json:"searching_more"`
 	// what deleted mail alone found, nil or empty for nothing, and how many there are in
 	// all. They stand under a fold of the app's, closed for each new search
 	DeletedCards *FileEditorCardList `json:"deleted_cards"`
@@ -300,6 +307,8 @@ func (self *fileViewEditor) view(version int64) *FileEditorView {
 	if self.cards != nil {
 		view.Cards, view.MoreCount, view.Coverage = self.cards.cards, self.cards.moreCount, self.cards.coverage
 		view.DeletedCards, view.DeletedCount = self.cards.deleted, self.cards.deletedCount
+		view.Away, view.SearchingMore = self.cards.away, self.look != nil && self.look.target.More
+		view.CanSearchMore = !now.Busy && self.canSearchMore()
 	}
 	if file := now.Revision; file != nil {
 		view.File = &FileEditorFile{
@@ -372,6 +381,8 @@ type fileViewCards struct {
 	cards     *FileEditorCardList
 	moreCount int
 	coverage  *StringList
+	// the line that SearchMore answers, which coverage hasn't
+	away string
 	// what deleted mail alone found
 	deleted      *FileEditorCardList
 	deletedCount int
@@ -434,11 +445,12 @@ func newFileViewCards(encoded []byte, words string) *fileViewCards {
 		DeletedCount int             `json:"deleted_count"`
 		More         int             `json:"more"`
 		Coverage     []string        `json:"coverage"`
+		Away         string          `json:"away"`
 	}
 	if json.Unmarshal(encoded, &result) != nil || result.Cards == nil || slices.Contains(result.Cards, nil) || slices.Contains(result.Deleted, nil) {
 		return nil
 	}
-	cards := &fileViewCards{cards: NewFileEditorCardList(), moreCount: result.More, coverage: NewStringList(), deleted: NewFileEditorCardList(), deletedCount: result.DeletedCount}
+	cards := &fileViewCards{cards: NewFileEditorCardList(), moreCount: result.More, coverage: NewStringList(), away: sidecarShownText(result.Away), deleted: NewFileEditorCardList(), deletedCount: result.DeletedCount}
 	for _, one := range result.Cards {
 		cards.cards.Add(one.shown(words))
 	}
@@ -446,7 +458,9 @@ func newFileViewCards(encoded []byte, words string) *fileViewCards {
 		cards.deleted.Add(one.shown(words))
 	}
 	for _, place := range result.Coverage {
-		cards.coverage.Add(sidecarShownText(place))
+		if place != result.Away {
+			cards.coverage.Add(sidecarShownText(place))
+		}
 	}
 	return cards
 }

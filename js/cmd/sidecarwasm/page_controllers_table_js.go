@@ -2063,6 +2063,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"renameSheet", pageControllerParams{{"id", pageControllerArgInteger}, {"name", pageControllerArgText}}},
 			{"save", pageControllerParams{{"choice", pageControllerArgText}}},
 			{"search", pageControllerParams{{"words", pageControllerArgText}, {"names_only", pageControllerArgBool}}},
+			{"searchMore", nil},
 			{"selectRow", pageControllerParams{{"row_id", pageControllerArgInteger}, {"row", pageControllerArgInteger}, {"column", pageControllerArgInteger}, {"start", pageControllerArgInteger}, {"end", pageControllerArgInteger}}},
 			{"setCell", pageControllerParams{{"row", pageControllerArgInteger}, {"column", pageControllerArgInteger}, {"text", pageControllerArgText}}},
 			{"setRowKind", pageControllerParams{{"row_id", pageControllerArgInteger}, {"kind_id", pageControllerArgText}, {"level", pageControllerArgInteger}}},
@@ -2186,6 +2187,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Save(args.text("choice"))
 					case "search":
 						controller.Search(args.text("words"), args.bool("names_only"))
+					case "searchMore":
+						controller.SearchMore()
 					case "selectRow":
 						controller.SelectRow(args.integer("row_id"), int(args.integer("row")), int(args.integer("column")), int(args.integer("start")), int(args.integer("end")))
 					case "setCell":

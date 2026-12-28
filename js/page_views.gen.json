@@ -5941,6 +5941,9 @@
           }
         ]
       },
+      "searchMore": {
+        "params": []
+      },
       "selectRow": {
         "params": [
           {
@@ -6114,6 +6117,9 @@
       "view.cards.open_on",
       "view.more_count",
       "view.coverage",
+      "view.away",
+      "view.can_search_more",
+      "view.searching_more",
       "view.deleted_cards",
       "view.deleted_cards.key",
       "view.deleted_cards.name",
