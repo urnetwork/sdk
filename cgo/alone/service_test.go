@@ -279,7 +279,7 @@ func (self *App) awaitPrivateAsk(ask *privateAsk) (page *View, version int64) {
 	shown := page.Await("what the agent asks for", func(page Snapshot) bool { return page.Text("request_id") != "" })
 	fields := shown.List("fields")
 	if len(fields) != 1 || fields[0].Text("label") != ask.name || fields[0].Bool("saved") != ask.saved ||
-		fields[0].Bool("can_save") != (!ask.saved && ask.savedFor == "") {
+		fields[0].Bool("can_save") != (!ask.saved && ask.savedFor == "" && self.hasApprovalKey()) {
 		self.t.Fatalf("%s asks its person for something else than %s: %s", self.Name, ask.name, shown)
 	}
 	if shown.Text("destination") != ask.destination() || !strings.Contains(shown.Text("call"), ask.standIn()) || !shown.Bool("can_submit") {
@@ -313,7 +313,8 @@ func (self *App) urAnswerPrivate(ask *privateAsk, answers []typed, says string, 
 }
 
 // The person types value for what an agent asks, and confirms it as this device does. It is for this call alone, or saved for
-// its host. One that they saved before is only confirmed, and value is "".
+// its host. One that they saved before is only confirmed, and value is "". A computer without an approval key asks for its unlock,
+// which is good for this call alone.
 func (self *App) AnswerPrivate(ask *privateAsk, value string, saves bool) {
 	self.t.Helper()
 	if self.ur != nil {
@@ -324,6 +325,9 @@ func (self *App) AnswerPrivate(ask *privateAsk, value string, saves bool) {
 		if !ask.saved {
 			answers = []typed{{prompt: "answer later: ", answer: value}, {prompt: "[once/run", answer: use}}
 		}
+		if !self.hasApprovalKey() {
+			answers = append(answers[:1], self.unlocking(true))
+		}
 		self.urAnswerPrivate(ask, answers, "Submitted.")
 		return
 	}
@@ -332,6 +336,26 @@ func (self *App) AnswerPrivate(ask *privateAsk, value string, saves bool) {
 	self.called("HumanInput.Submit")
 	self.must(&request{Op: "submit_private", View: page.id, Args: []any{version, []map[string]any{{"value": value, "save": saves}}}})
 	self.requirePrivateOver(page)
+}
+
+// ur secrets add: the person saves value as name for the host of ask, chosen from the hosts of their services.
+func (self *App) SavePrivate(ask *privateAsk, value string) {
+	self.t.Helper()
+	answers := []typed{{}, {prompt: "[y/N] ", answer: "y"}, {prompt: "(hidden, no one-time codes): ", answer: value}}
+	answers[0].does = func(shown string) bool {
+		if !strings.Contains(shown, "Choose a destination number: ") {
+			return false
+		}
+		for _, line := range strings.Split(shown, "\n") {
+			if number, choice, ok := strings.Cut(line, ". "); ok && strings.Contains(choice, ask.host) {
+				answers[0].answer = number
+			}
+		}
+		return answers[0].answer != ""
+	}
+	if shown := self.UrAnswering(answers, "secrets", "add", ask.name); !strings.Contains(shown, fmt.Sprintf("Saved %q.", ask.name)) || strings.Contains(shown, value) {
+		self.t.Fatalf("ur saves nothing: %s", shown)
+	}
 }
 
 // The person's no to what an agent asks.

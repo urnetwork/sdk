@@ -237,6 +237,7 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 			}
 			from += at + len(answers[0].prompt)
 			if strings.HasPrefix(answers[0].prompt, "Password") || strings.HasSuffix(answers[0].prompt, "(not shown): ") ||
+				strings.HasPrefix(answers[0].prompt, "(hidden") ||
 				strings.HasSuffix(answers[0].prompt, "answer later: ") {
 				typeHidden(screen, answers[0].answer)
 			} else {

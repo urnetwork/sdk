@@ -48,7 +48,7 @@ var (
 		"sidecar_connected_apps_view_api.go ctx":                                                         "the page of an Api alone, and no Sidecar is behind it",
 		"sidecar_session_thread_source_link.go ownerCtx":                                                 "openSidecarLinkThread is given its Sidecar's ctx, which is checked where it is called",
 		"sidecar_kept_storage_view_controller.go context.WithValue(ownerCtx, sidecarViewUserKey{}, nil)": "openSidecarKeptStorageViewController is given its owner's ctx, which is checked where it is called, and goes on without the person's keychain",
-		"sidecar_human_input_host.go self.host.human":                                                    testPrivateInputDialogs,
+		"sidecar_human_input_host.go dialogs":                                                            testPrivateInputDialogs,
 		"sidecar_human_input_page_js.go newSidecarInputDialogsOf(self.ctx, nil)":                         testPrivateInputDialogs,
 		"sidecar_human_input_page_js.go inputs.dialogs":                                                  testPrivateInputDialogs,
 		"sidecar_deleted_network_source.go ctx":                                                          "its Sidecar's ctx, without the person's keychain",
