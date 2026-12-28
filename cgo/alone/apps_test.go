@@ -124,6 +124,8 @@ type App struct {
 	// nil until then. Whoever needs the running app asks process().
 	running *process
 	ur      *urApp
+	// the id that sidecarId answered last, for an app that quit
+	lastSidecarId string
 }
 
 // A prompt of the platform's.
@@ -412,6 +414,7 @@ func (self *App) end() {
 // Ends the app at once, with the processes a browser started.
 func (self *App) kill() {
 	running := self.process()
+	self.views = nil
 	running.command.Process.Kill()
 	commands, _ := filepath.Glob("/proc/[0-9]*/cmdline")
 	for _, path := range commands {
@@ -500,6 +503,7 @@ func (self *App) Quit() {
 	if _, err := self.process().send(&request{Op: "quit"}); err != nil {
 		self.t.Fatalf("%s: quit: %v; what still closes:\n%s", self.Name, err, stillCloses(self.logPath()))
 	}
+	self.views = nil
 	<-self.running.ended
 	if self.running.err != nil {
 		self.t.Fatalf("%s quit with %v", self.Name, self.running.err)

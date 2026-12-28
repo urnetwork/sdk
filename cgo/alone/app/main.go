@@ -263,6 +263,12 @@ func (self *app) do(request *Request) (any, error) {
 		return self.renameNetwork(request.Args)
 	case "standing":
 		return self.waitChange(request, func() (any, error) { return self.standing(), nil })
+	case "device_id":
+		target, err := self.target(&Request{On: "sidecar"})
+		if err != nil {
+			return nil, err
+		}
+		return target.Interface().(*sdk.Sidecar).GetSidecarId(), nil
 	case "open":
 		return self.openView(request)
 	case "read":

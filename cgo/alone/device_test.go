@@ -46,10 +46,22 @@ func (self *App) OpenPairing() {
 	page.Await("that pairing is open", func(page Snapshot) bool { return page.Bool("open") })
 }
 
+// Takes the offer of another device, which both show their number after. ur alone shows it as soon as it offered.
+func (self *App) acceptPairing() {
+	self.t.Helper()
+	page := self.openPairings()
+	defer page.Close()
+	found := page.Await("the other device's offer", func(page Snapshot) bool { return pairingRow(page, "waiting").Text("action_id") == "offer" })
+	page.Act("Offer", pairingRow(found, "waiting").Text("key"))
+	page.Await("the number", func(page Snapshot) bool { return digits(page.Text("number.number_text")) != "" })
+}
+
 // Offers other the pairing, or takes its offer. The person reads the number here and says whether it is the one that other shows.
 func (self *App) PairWith(other *App, same func(number string) bool) {
 	self.t.Helper()
 	if self.ur != nil {
+		id, asked, matches := other.sidecarId(), false, false
+		self.Until("the other device", func() bool { return strings.Contains(self.Ur("pair", "ls"), id) })
 		// a match lets the other device in, so the computer's unlock comes after it
 		unlock := self.unlocking(true)
 		unlock.optional = true
@@ -62,23 +74,31 @@ func (self *App) PairWith(other *App, same func(number string) bool) {
 				return false
 			}
 			text, _, _ = strings.Cut(text, "on the other device")
-			answers[1].answer = "n"
-			if same(digits(text)) {
+			asked, answers[1].answer = true, "n"
+			if matches = same(digits(text)); matches {
 				answers[1].answer = "y"
 			}
 			return true
 		}
-		self.UrAnswering(answers, "pair", "add", other.sidecarId())
+		// numbers that differ are no pairing, and ur ends as with every command that did nothing
+		if shown, err := self.ur.enter(self.t.Context(), answers, "pair", "add", id); !asked || (err == nil) != matches {
+			self.t.Fatalf("ur asked for the numbers %t, which were the same %t: %v: %s", asked, matches, err, shown)
+		}
 		return
 	}
 	page := self.openPairings()
 	defer page.Close()
-	found := page.Await("the other device", func(page Snapshot) bool { return pairingRow(page, "candidate", "waiting") != nil })
-	if row := pairingRow(found, "candidate", "waiting"); row.Text("action_id") == "offer" {
+	found := page.Await("the other device", func(page Snapshot) bool { return pairingRow(page, "candidate", "waiting").Text("action_id") != "" })
+	switch row := pairingRow(found, "candidate", "waiting"); {
+	case row.Text("action_id") != "offer":
+		page.Act("Compare", row.Text("key"))
+	case row.Text("group_id") == "waiting":
+		// the other one offered, and the number shows by itself from here on
 		page.Act("Offer", row.Text("key"))
+	default:
+		page.Act("Offer", row.Text("key"))
+		other.acceptPairing()
 	}
-	found = page.Await("the number to compare", func(page Snapshot) bool { return pairingRow(page, "waiting").Text("action_id") == "compare" })
-	page.Act("Compare", pairingRow(found, "waiting").Text("key"))
 	shown := page.Await("the number", func(page Snapshot) bool { return digits(page.Text("number.number_text")) != "" })
 	page.Act("Confirm", shown.Number("number.version"), same(digits(shown.Text("number.number_text"))))
 	page.Await("that the answer counts", func(page Snapshot) bool { return page.at("number") == nil && page.Text("acting_key") == "" })
