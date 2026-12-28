@@ -30,6 +30,7 @@
 //
 // "before_admission" opens a controller in a browser that is enrolled and not admitted, for what it needs to get there.
 // "after_deletion" opens one only in a browser whose network the server said is deleted, where nothing else opens.
+// "after_removal" opens one also in a browser that was removed from the network and still keeps its storage.
 //
 // Run it with make generate_views, and make check_views to compare.
 
@@ -121,6 +122,8 @@ type pageView struct {
 	BeforeAdmission string `json:"before_admission,omitempty"`
 	// why it is for a network that was deleted, "" for any other
 	AfterDeletion string `json:"after_deletion,omitempty"`
+	// why a browser that was removed still has it, "" for what it hasn't
+	AfterRemoval string `json:"after_removal,omitempty"`
 	// the rows of a window whose name does not say them: "inbox_list" to "inboxes"
 	Lists map[string]string `json:"lists,omitempty"`
 }
@@ -162,6 +165,7 @@ type viewController struct {
 	// it opens on the enrollment alone
 	beforeAdmission bool
 	afterDeletion   bool
+	afterRemoval    bool
 }
 
 // The sdk's declarations on the page Worker's leg.
@@ -340,11 +344,11 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		return nil, fmt.Errorf("%s: *sdk.%s has no %s on the leg of %s", name, leg.owner, opener, leg.goPath)
 	}
 	controller := &viewController{opener: opener, Params: []*viewParam{}, Actions: map[string]*viewAction{},
-		Frame: map[string]*viewAction{}, FrameOnly: view.FrameOnly != "", beforeAdmission: view.BeforeAdmission != "", afterDeletion: view.AfterDeletion != ""}
-	if leg != pageLeg && (0 < len(view.Frame) || controller.FrameOnly || controller.beforeAdmission || controller.afterDeletion) {
-		fail("frame, frame_only, before_admission and after_deletion are the page Worker's")
+		Frame: map[string]*viewAction{}, FrameOnly: view.FrameOnly != "", beforeAdmission: view.BeforeAdmission != "", afterDeletion: view.AfterDeletion != "", afterRemoval: view.AfterRemoval != ""}
+	if leg != pageLeg && (0 < len(view.Frame) || controller.FrameOnly || controller.beforeAdmission || controller.afterDeletion || controller.afterRemoval) {
+		fail("frame, frame_only, before_admission, after_deletion and after_removal are the page Worker's")
 	}
-	if controller.FrameOnly && (0 < len(view.Unversioned) || controller.beforeAdmission || controller.afterDeletion) {
+	if controller.FrameOnly && (0 < len(view.Unversioned) || controller.beforeAdmission || controller.afterDeletion || controller.afterRemoval) {
 		fail("one that the frame alone opens is an admitted browser's, and has no action of the page's")
 	}
 	params, err := paramsOf(open.Type.Params, false)
@@ -642,6 +646,9 @@ type %sListener func()
 		}
 		if controller.afterDeletion {
 			opens += "afterDeletion: true,\n"
+		}
+		if controller.afterRemoval {
+			opens += "afterRemoval: true,\n"
 		}
 		all := maps.Clone(controller.Actions)
 		maps.Copy(all, controller.Frame)

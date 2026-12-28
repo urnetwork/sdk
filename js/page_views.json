@@ -382,6 +382,7 @@
   },
   "storage": {
     "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap", "setRepositoryKeptOffline"],
+    "after_removal": "a browser that was removed still keeps what was saved only there, and the person exports it",
     "left_out": {
       "getCapEffect": "the page says it by the sizes in the snapshot, and the core keeps the cap",
       "setBackupOn": "a phone's backup of the store it holds",

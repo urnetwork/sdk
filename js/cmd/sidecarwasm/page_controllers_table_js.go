@@ -6776,6 +6776,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"saveCap", pageControllerParams{{"part_id", pageControllerArgText}, {"byte_count", pageControllerArgInteger}}},
 			{"setRepositoryKeptOffline", pageControllerParams{{"key", pageControllerArgText}, {"keep", pageControllerArgBool}}},
 		},
+		afterRemoval: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageViewController(nil)
 			if controller == nil {
