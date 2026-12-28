@@ -588,6 +588,24 @@ func TestMailRecordsFollowMailThatWasTurnedOffElsewhere(t *testing.T) {
 	})
 }
 
+// Another device takes the network's mail from now on, or no longer does: that changes nothing of the network's own, and the open
+// page says so all the same.
+func TestMailRecordsFollowTheOtherDevicesThatTakeMail(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		domains := newTestMailDomains()
+		domains.others = SidecarMailOthersNone
+		records := openTestMailRecords(ctx, domains, "")
+		for _, others := range []string{SidecarMailOthersReceive, SidecarMailOthersNone} {
+			domains.do(func() { domains.others = others })
+			time.Sleep(records.settings.MailInterval)
+			sidecarViewSettle()
+			if snapshot := records.GetSnapshot(); snapshot.Others != others {
+				t.Fatalf("the page says %q of the other devices, not %q", snapshot.Others, others)
+			}
+		}
+	})
+}
+
 // While a device that was just allowed to receive waits for its key to be known, the switch says from when mail comes in.
 func TestMailRecordsSayWhenMailComesInHere(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {

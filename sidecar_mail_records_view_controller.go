@@ -939,8 +939,8 @@ func (self *SidecarMailRecordsViewController) start() {
 	self.followMail()
 }
 
-// Follows whether the network's mail is on, which another device may change while
-// the page shows. A read that fails leaves what shows.
+// Follows whether the network's mail is on and whether another device takes it, which
+// may change elsewhere while the page shows. A read that fails leaves what shows.
 func (self *SidecarMailRecordsViewController) followMail() {
 	if !self.showing {
 		return
@@ -956,6 +956,9 @@ func (self *SidecarMailRecordsViewController) followMail() {
 			// which domains there are, and mail on this device, change with it
 			self.readMail()
 			self.readRecords(false)
+		} else {
+			// a device that the person lets take mail, or turns off, changes nothing of the network's own
+			self.readOthers(func(state *sidecarMailRecordsState) {})
 		}
 		self.followMail()
 	})
@@ -998,12 +1001,20 @@ func (self *SidecarMailRecordsViewController) readMail() {
 			}
 		})
 	})
+	self.readOthers(func(state *sidecarMailRecordsState) {
+		state.others = SidecarMailOthersUnknown
+	})
+}
+
+// Whether another device takes the network's mail. failed says what shows where that didn't read.
+func (self *SidecarMailRecordsViewController) readOthers(failed func(state *sidecarMailRecordsState)) {
 	sidecarViewAsk(self.sidecarView, &self.otherAsks, self.source.readOtherReceivers, func(others string, err error) {
 		self.change(func(state *sidecarMailRecordsState) {
-			state.others = SidecarMailOthersUnknown
-			if err == nil {
-				state.others = others
+			if err != nil {
+				failed(state)
+				return
 			}
+			state.others = others
 		})
 	})
 }
