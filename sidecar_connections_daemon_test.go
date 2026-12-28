@@ -21,6 +21,7 @@ func TestSidecarConnectionsSignInOverTheSocket(t *testing.T) {
 	daemon, err := sidecar.NewDaemon(t.Context(), &sidecar.DaemonSettings{
 		Instance: "default", StateDirectory: filepath.Join(t.TempDir(), "state"), SocketPath: socketPath,
 		Local: sidecar.DefaultSidecarSettings().LocalSettings, Version: testRemoteDaemonVersion, Log: sidecar.NewNoopLogger(),
+		Ingest: newTestDaemonIngest(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +131,10 @@ func TestSidecarConnectionsSignInWithoutADaemon(t *testing.T) {
 
 	daemon := newTestRemoteDaemon(t, socketPath)
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
-		if request.Method != sidecar.DaemonMethodConnectionsConnect {
+		params := &sidecar.DaemonConnectionConnectParams{}
+		if request.Method != sidecar.DaemonMethodConnectionsConnect || json.Unmarshal(request.Params, params) != nil ||
+			params.Purpose == sidecar.ConnectPurposeReplace {
+			// a refusal
 			return nil, nil, false
 		}
 		// called with the daemon's lock: every session ends before the answer

@@ -68,6 +68,13 @@ func (self *testSidecarWorld) openWith(t *testing.T, settings *SidecarSettings, 
 // What the tests' cores read their callers' processes from; nil takes the system's (sidecar_process_top_test.go).
 var testSidecarProcesses sidecar.ProcessTable
 
+// How a test's daemon that hosts no network reads its callers' processes, as the tests' cores do.
+func newTestDaemonIngest() *sidecar.SidecarIngestSettings {
+	ingest := sidecar.DefaultSidecarSettings().Ingest
+	ingest.Processes = testSidecarProcesses
+	return ingest
+}
+
 // newSidecarLocal with the test's own processes and no address of the signed list, unless the test gives it others.
 func newTestSidecarLocal(ctx context.Context, space *NetworkSpace, keyStore SidecarKeyStore, signer SidecarPresenceSigner, settings *SidecarSettings, options *sidecarLocalOptions) (*Sidecar, error) {
 	own := *options
