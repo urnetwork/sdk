@@ -68,7 +68,8 @@ func TestJourneyPushesWithThePersonsKey(t *testing.T) {
 	})
 }
 
-// T83, kind 33: a repository that isn't on the list is asked about when the agent wants it: no, and then yes.
+// T83, kind 33: a repository that isn't on the list is asked about when the agent wants it. A no holds for the whole session, and a
+// new session asks anew.
 func TestJourneyAnAgentAsksForARepository(t *testing.T) {
 	// Alone on its server: it reads every key that the Git host heard of.
 	forEachApp(t, func(t *testing.T, app *App) {
@@ -89,9 +90,7 @@ func TestJourneyAnAgentAsksForARepository(t *testing.T) {
 			waitsForYes(),
 			turn{After: "say", Has: refusedByThem, Text: "Then I leave it."},
 			turn{After: "say", Has: "after all", Calls: git("clone", address, "other")},
-			waitsForYes(),
-			turn{After: "say", Has: approvedAndRan, Calls: []call{{Name: "read", Arguments: map[string]any{"path": "other/README.md"}}}},
-			turn{After: "result", Has: "The other one.", Text: "I have read it."},
+			turn{After: "result", Has: "approval denied", Text: "You said no to that."},
 		)
 		bot.Say("Read my other repository.")
 		app.Refuse("git_repository_use", other)
@@ -101,9 +100,22 @@ func TestJourneyAnAgentAsksForARepository(t *testing.T) {
 			t.Fatalf("%s opened the repository that the person refused", app.Name)
 		}
 		bot.Say("Read it after all.")
-		app.Approve("git_repository_use", other)
-		bot.AwaitReply("I have read it.")
-		app.world.requireOwnKeyAlone(t, key)
+		bot.AwaitReply("You said no to that.")
+		app.requireNoRequest("git_repository_use")
 		bot.AwaitScriptEnd()
+		bot.Close()
+
+		next := app.NewBot(privateModel)
+		next.Script(
+			turn{After: "say", Has: "my other repository", Calls: git("clone", address, "other")},
+			waitsForYes(),
+			turn{After: "say", Has: approvedAndRan, Calls: []call{{Name: "read", Arguments: map[string]any{"path": "other/README.md"}}}},
+			turn{After: "result", Has: "The other one.", Text: "I have read it."},
+		)
+		next.Say("Read my other repository, please.")
+		app.Approve("git_repository_use", other)
+		next.AwaitReply("I have read it.")
+		app.world.requireOwnKeyAlone(t, key)
+		next.AwaitScriptEnd()
 	})
 }
