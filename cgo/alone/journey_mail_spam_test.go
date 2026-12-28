@@ -30,7 +30,7 @@ func TestJourneyChoosesWhatLooksForSpam(t *testing.T) {
 
 func (self *App) spamPage() (page *View, shown Snapshot) {
 	self.t.Helper()
-	page = self.Open("MailSpam")
+	page = self.openToRead("MailSpam")
 	return page, page.Await("the page Spam", func(page Snapshot) bool { return page.Text("read.state") == "content" })
 }
 

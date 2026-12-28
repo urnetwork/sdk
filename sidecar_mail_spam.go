@@ -10,6 +10,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -125,7 +126,23 @@ func (self *SidecarMail) deskSpamOf(ctx context.Context, reply *sidecar.MailSpam
 }
 
 // See sidecarMailSpamSource. A daemon from before the spam model has none to show.
+// The mailbox of a network's first address stands moments after the address: until then a read waits, for this long at most.
 func (self *sidecarMailOwnerSource) readMailSpam(ctx context.Context) (*sidecarDeskMailSpam, error) {
+	const askInterval = 500 * time.Millisecond
+	const askTimeout = 10 * time.Second
+	for end := time.Now().Add(askTimeout); ; {
+		spam, err := self.readMailSpamNow(ctx)
+		var readError *sidecarReadError
+		if !errors.As(err, &readError) || readError.id != sidecarMailCodeUnavailable || !time.Now().Before(end) {
+			return spam, err
+		}
+		if err := sidecarViewWait(ctx, askInterval); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func (self *sidecarMailOwnerSource) readMailSpamNow(ctx context.Context) (*sidecarDeskMailSpam, error) {
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskMailSpam, error) {
 		reply, err := mail.spamRequest(ctx, &sidecar.MailSpamRequest{Action: "status"})
 		var spam *sidecarDeskMailSpam

@@ -6,6 +6,7 @@ package alone
 // answer that leaves from a category; and the address that an agent has of its own.
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
