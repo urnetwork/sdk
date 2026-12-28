@@ -666,7 +666,7 @@ func TestSidecarPublishNameSaysWhyANameEnded(t *testing.T) {
 			t.Errorf("%q: %+v", ended, name)
 		}
 	}
-	if len(sidecarPublishNameEnds) != 13 || !slices.Equal(sidecarPublishNameStates, []string{sidecar.TlsNameAsking, sidecar.TlsNameOpening, sidecar.TlsNameOpen, sidecar.TlsNameEnded}) {
+	if len(sidecarPublishNameEnds) != 13 || !slices.Equal(sidecarPublishNameStates, []string{sidecar.TlsNameAsking, sidecar.TlsNameOpening, sidecar.TlsNameOpen, sidecar.TlsNameWaiting, sidecar.TlsNameEnded}) {
 		t.Fatal("the core's states and ends are others")
 	}
 	state := &sidecarPublishNameState{}

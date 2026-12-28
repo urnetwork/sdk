@@ -262,6 +262,16 @@ func startTestTeamInvite(team *SidecarTeam, api *Api, memberId string) <-chan te
 	return done
 }
 
+// Whether an invite that startTestTeamInvite started stands where this device keeps its link.
+func testTeamInviteKeepsLink() bool {
+	for stack := range captureGoroutineStacks() {
+		if strings.Contains(stack, "startTestTeamInvite") && strings.Contains(stack, "(*SidecarTeam).inviteLink") {
+			return true
+		}
+	}
+	return false
+}
+
 func testTeamInviteAnswer(t *testing.T, result string, err error, hidden ...string) sidecarTeamInviteAnswer {
 	t.Helper()
 	var answer sidecarTeamInviteAnswer
@@ -555,13 +565,25 @@ func TestSidecarTeamMemberInviteOutwaitsOtherWork(t *testing.T) {
 				}
 				release()
 			}
-			select {
-			case <-unsettled:
-			case reply := <-done:
-				answer := testTeamInviteAnswer(t, reply.data, reply.err, wire.jwt)
-				t.Fatalf("the invite answered %q at its %s while the %s was held (posts=%d)", answer.Code, test.stage, test.work, wire.posts.Load())
-			case <-ctx.Done():
-				t.Fatalf("the invite's %s met no lock while the %s was held", test.stage, test.work)
+			// It meets the other work at a check, which it makes again, or as this device keeps the link, which waits for the
+			// device's own files itself.
+			tick := time.NewTicker(10 * time.Millisecond)
+			defer tick.Stop()
+			for met, keeps := false, 0; !met && keeps < 5; {
+				select {
+				case <-unsettled:
+					met = true
+				case reply := <-done:
+					answer := testTeamInviteAnswer(t, reply.data, reply.err, wire.jwt)
+					t.Fatalf("the invite answered %q at its %s while the %s was held (posts=%d)", answer.Code, test.stage, test.work, wire.posts.Load())
+				case <-ctx.Done():
+					t.Fatalf("the invite's %s met no lock while the %s was held", test.stage, test.work)
+				case <-tick.C:
+					keeps += 1
+					if !testTeamInviteKeepsLink() {
+						keeps = 0
+					}
+				}
 			}
 			end()
 			reply := awaitTestSidecarCloseValue(t, done)

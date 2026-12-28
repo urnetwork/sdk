@@ -337,8 +337,18 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 	if shown["ok"] != true || shown["waiting"] != false || shown["admitted"] != true || shown["approve_safety_number"] != number || shown["safety_number"] != nil {
 		t.Errorf("the device an Admin let in reads %v", shown)
 	}
+	if invite, err := remote.teamJoins().inviteOf(connect.Id(daemon.networkId), credentialTestUserId); err != nil || invite != "" {
+		t.Errorf("the link of a device that is in is still kept: %v", err)
+	}
+	// the other Team's device isn't in yet, and with the last link the item goes
+	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
+		t.Errorf("the link to another Team went too: %v", err)
+	}
+	if err := remote.teamJoins().erase(networkId, credentialTestUserId); err != nil {
+		t.Fatal(err)
+	}
 	if status := keyStore.GetSecret(sidecarTeamJoinsItemName).Status; status != SidecarSecretAbsent {
-		t.Errorf("the link of a device that is in is still kept: %d", status)
+		t.Errorf("a store with no link keeps its item: %d", status)
 	}
 }
 

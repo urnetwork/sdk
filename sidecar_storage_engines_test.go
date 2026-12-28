@@ -6,7 +6,7 @@ package sdk
 // with no store indexer a phone enrolled as a device client's child signs its own store's Genesis once its person starts
 // the network, keeps its repos in its own container with its own evs and gkm, and reads them back after the app closes, reopens, and finds no api at
 // all. The api is in process and counts what an island must never send it: a config log call, a token exchange, an evs
-// or gkm request. Synthetic values only.
+// or gkm request. That the island asks whether api has its log says nothing of the log, and is none. Synthetic values only.
 
 import (
 	"bytes"
@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -60,7 +61,7 @@ func newTestIslandApi(networkId sidecar.Id, childId sidecar.Id, childToken strin
 		_, pattern := routes.Handler(request)
 		self.stateLock.Lock()
 		offline := self.offline
-		if pattern == "" {
+		if pattern == "" && !testIslandAsksForItsLog(request) {
 			self.others = append(self.others, request.Method+" "+request.URL.Host+request.URL.Path)
 		}
 		self.stateLock.Unlock()
@@ -71,6 +72,29 @@ func newTestIslandApi(networkId sidecar.Id, childId sidecar.Id, childToken strin
 		routes.ServeHTTP(reply, request)
 	})
 	return self
+}
+
+// Whether request asks where the network's log is and has nothing of the log in it.
+func testIslandAsksForItsLog(request *http.Request) bool {
+	if request.Method+" "+request.URL.Path != "POST /network/config/adopt" {
+		return false
+	}
+	body, err := io.ReadAll(request.Body)
+	if err != nil {
+		return false
+	}
+	request.Body = io.NopCloser(bytes.NewReader(body))
+	fields := map[string]any{}
+	if json.Unmarshal(body, &fields) != nil || fields["step"] != "state" {
+		return false
+	}
+	delete(fields, "step")
+	for _, value := range fields {
+		if value != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // The requests that carry a network's content, log or tokens, which an island sends no one.
