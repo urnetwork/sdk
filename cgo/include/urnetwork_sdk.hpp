@@ -117713,7 +117713,7 @@ public:
 	void setLocale(const std::string& language_tag) const;
 	void setNetworkSpace(const NetworkSpace& network_space) const;
 	void setPageOpener(SidecarPageOpener opener) const;
-	void setWindow(int64_t handle) const;
+	void setWindow(int64_t handle_param) const;
 	void signedOut() const;
 };
 
@@ -121235,8 +121235,8 @@ public:
 	explicit SidecarWindowsPasskeyRequest(uint64_t h) : detail::Handle(h) {}
 	void addAlgorithm(int64_t algorithm) const;
 	void addCredential(const uint8_t* id, int32_t id_len) const;
-	void setUser(const uint8_t* handle, int32_t handle_len, const std::string& name) const;
-	void setWindow(int64_t handle) const;
+	void setUser(const uint8_t* handle_param, int32_t handle_param_len, const std::string& name) const;
+	void setWindow(int64_t handle_param) const;
 	void setWithoutPerson() const;
 };
 
@@ -152043,8 +152043,8 @@ URNETWORK_SDK_INLINE void SidecarDesktopHost::setPageOpener(SidecarPageOpener op
 	}
 	urnet_sidecar_desktop_host_set_page_opener(handle(), opener_fn ? &detail::retained_sidecar_page_opener : nullptr, opener_fn.get());
 }
-URNETWORK_SDK_INLINE void SidecarDesktopHost::setWindow(int64_t handle) const {
-	urnet_sidecar_desktop_host_set_window(handle(), handle);
+URNETWORK_SDK_INLINE void SidecarDesktopHost::setWindow(int64_t handle_param) const {
+	urnet_sidecar_desktop_host_set_window(handle(), handle_param);
 }
 URNETWORK_SDK_INLINE void SidecarDesktopHost::signedOut() const {
 	urnet_sidecar_desktop_host_signed_out(handle());
@@ -164011,11 +164011,11 @@ URNETWORK_SDK_INLINE void SidecarWindowsPasskeyRequest::addAlgorithm(int64_t alg
 URNETWORK_SDK_INLINE void SidecarWindowsPasskeyRequest::addCredential(const uint8_t* id, int32_t id_len) const {
 	urnet_sidecar_windows_passkey_request_add_credential(handle(), id, id_len);
 }
-URNETWORK_SDK_INLINE void SidecarWindowsPasskeyRequest::setUser(const uint8_t* handle, int32_t handle_len, const std::string& name) const {
-	urnet_sidecar_windows_passkey_request_set_user(handle(), handle, handle_len, name.c_str());
+URNETWORK_SDK_INLINE void SidecarWindowsPasskeyRequest::setUser(const uint8_t* handle_param, int32_t handle_param_len, const std::string& name) const {
+	urnet_sidecar_windows_passkey_request_set_user(handle(), handle_param, handle_param_len, name.c_str());
 }
-URNETWORK_SDK_INLINE void SidecarWindowsPasskeyRequest::setWindow(int64_t handle) const {
-	urnet_sidecar_windows_passkey_request_set_window(handle(), handle);
+URNETWORK_SDK_INLINE void SidecarWindowsPasskeyRequest::setWindow(int64_t handle_param) const {
+	urnet_sidecar_windows_passkey_request_set_window(handle(), handle_param);
 }
 URNETWORK_SDK_INLINE void SidecarWindowsPasskeyRequest::setWithoutPerson() const {
 	urnet_sidecar_windows_passkey_request_set_without_person(handle());
@@ -165527,7 +165527,7 @@ void setMemoryLimit(int64_t limit);
 void setMemoryProfileRate(int64_t byte_count);
 void setMessagePoolMemoryTargets(int64_t packet_pool_byte_count, int64_t large_object_pool_byte_count);
 void setNetworkCountryCode(const std::string& country_code);
-void setSidecarInAppPromptWindow(int64_t handle);
+void setSidecarInAppPromptWindow(int64_t handle_param);
 bool setTransferDiagnosticSnapshotsEnabled(bool enabled);
 std::string shortClientId(const std::string& client_id);
 std::string shortSs58(const std::string& address);
@@ -168740,8 +168740,8 @@ URNETWORK_SDK_INLINE void setMessagePoolMemoryTargets(int64_t packet_pool_byte_c
 URNETWORK_SDK_INLINE void setNetworkCountryCode(const std::string& country_code) {
 	urnet_set_network_country_code(country_code.c_str());
 }
-URNETWORK_SDK_INLINE void setSidecarInAppPromptWindow(int64_t handle) {
-	urnet_set_sidecar_in_app_prompt_window(handle);
+URNETWORK_SDK_INLINE void setSidecarInAppPromptWindow(int64_t handle_param) {
+	urnet_set_sidecar_in_app_prompt_window(handle_param);
 }
 URNETWORK_SDK_INLINE bool setTransferDiagnosticSnapshotsEnabled(bool enabled) {
 	bool r = urnet_set_transfer_diagnostic_snapshots_enabled(enabled);
