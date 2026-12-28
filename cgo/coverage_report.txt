@@ -2219,7 +2219,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (1803) ==
+== skipped (1804) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -3695,6 +3695,7 @@ SetNetworkReferralArgs: data: crosses as json
 SetNetworkReferralCallback: callback interface: crosses as c function pointer
 SetNetworkReferralError: data: crosses as json
 SetNetworkReferralResult: data: crosses as json
+SetPhoneRuntimeForTesting: skipped: test only (left out of the apps by its build tag)
 SetPointsLeaderboardPublicArgs: data: crosses as json
 SetPointsLeaderboardPublicCallback: callback interface: crosses as c function pointer
 SetPointsLeaderboardPublicError: data: crosses as json
