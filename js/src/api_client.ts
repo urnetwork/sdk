@@ -13,6 +13,7 @@ import {
   type IdempotentOperationSettings,
 } from "./idempotent_operation";
 import { apiErrorKindOfCallFailure, markApiErrorNotSent, type ApiErrorKind } from "./api_error_kind";
+import { withSignInSecret } from "./sign_in_secret";
 
 export type { FetchLike, GetRetryOptions } from "./utils/fetch_retry";
 
@@ -416,7 +417,7 @@ export class URNetworkApiClientBase {
       switch (op.body) {
         case "json":
           headers["Content-Type"] = "application/json";
-          requestBody = JSON.stringify(body);
+          requestBody = JSON.stringify(withSignInSecret(body));
           break;
         case "scim":
           headers["Content-Type"] = "application/scim+json";

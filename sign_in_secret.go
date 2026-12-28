@@ -44,8 +44,9 @@ func signInNonceForSecret(secret string) string {
 var appSignInSecrets = newSignInSecrets()
 
 // NewGoogleSignInNonce begins a sign-in with Google and returns the nonce to ask
-// Google's own sign-in for (Android's Credential Manager). The Api finds the
-// sign-in's secret by the nonce in the token that comes back.
+// Google's own sign-in for (Android's Credential Manager, GoogleSignIn on iOS and
+// macOS). The Api finds the sign-in's secret by the nonce in the token that comes
+// back.
 func NewGoogleSignInNonce() string {
 	return appSignInSecrets.newNonce()
 }
