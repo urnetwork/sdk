@@ -52,7 +52,7 @@ func (self *FileEditorViewController) GetSnapshotSince(version int64) *fileEdito
 	return self.pageSnapshotSince(version)
 }
 
-// What the page did with the copy of file: share or download, "" for neither.
+// What the page did with the copy of file: share or download, "" for a closed sheet, or failed.
 func (self *FileEditorViewController) Copied(file string, kind string) {
 	self.pageCopied(file, kind)
 }
