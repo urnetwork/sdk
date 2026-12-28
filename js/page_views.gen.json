@@ -2259,20 +2259,6 @@
     ],
     "actions": {},
     "frame": {
-      "cancelGetCheck": {
-        "params": []
-      },
-      "getCheck": {
-        "params": []
-      },
-      "markShouldHaveAsked": {
-        "params": [
-          {
-            "name": "row_key",
-            "kind": "text"
-          }
-        ]
-      },
       "refresh": {
         "params": []
       },
