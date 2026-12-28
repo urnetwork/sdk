@@ -244,10 +244,10 @@ func TestSidecarTeamJoinShowsWhatTheInvitationIsFor(t *testing.T) {
 		view.SetInvite(invite + "#the-device's-own-part")
 		view.SetInvite(invite)
 		view.Join(invite)
-		if snapshot := view.shown(); snapshot.Invitation == nil || snapshot.Invitation.StateId != SidecarTeamInvitationReading || snapshot.CanJoin || len(source.joined) != 0 {
+		time.Sleep(100 * time.Millisecond)
+		if snapshot := view.GetSnapshot(); snapshot.Invitation == nil || snapshot.Invitation.StateId != SidecarTeamInvitationReading || snapshot.CanJoin || len(source.joined) != 0 {
 			t.Fatalf("while it is read: %s", sidecarTestJson(t, snapshot))
 		}
-		time.Sleep(2 * time.Second)
 		snapshot := view.shown()
 		if !slices.Equal(source.invitations, []string{invite}) || !snapshot.CanJoin || *snapshot.Invitation != (SidecarTeamInvitation{
 			StateId: SidecarTeamInvitationReady, TeamName: "acme", RoleId: SidecarTeamRoleAuditor, InviterEmail: "ada@example.com", ExpiresMillis: 1000,
@@ -327,6 +327,7 @@ func TestSidecarTeamJoinRefusals(t *testing.T) {
 		view := openTestTeamJoinView(t, ownerCtx, source)
 		invite := testTeamInvite(7)
 		view.SetInvite(invite)
+		view.shown()
 		for i, err := range []error{
 			&sidecarTeamError{code: "refused", message: "The invite expired."},
 			&sidecarTeamError{code: SidecarTeamErrorUnknown},
@@ -404,6 +405,7 @@ func TestSidecarTeamJoinEndsWithThePerson(t *testing.T) {
 		view := openTestTeamJoinView(t, ownerCtx, source)
 		invite := testTeamInvite(7)
 		view.SetInvite(invite)
+		view.shown()
 		view.Join(invite)
 		view.shown()
 		source.delay = 10 * time.Second
