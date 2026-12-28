@@ -55,9 +55,15 @@ func (self *testComputePlansHolder) openChange() *SidecarComputeChange {
 	return self.await("the plan in force", func(snapshot *SidecarComputePlansSnapshot) bool { return snapshot.Change.Open && snapshot.Change.Shows }).Change
 }
 
-// Asks for plan and answers the question once it can be sent.
+// Asks for plan as a person does, once its row shows the change, and answers the question once it can be sent. Before the
+// plans are read there is no row, and nothing to ask.
 func (self *testComputePlansHolder) askChange(plan string) *SidecarComputeChangeAsk {
 	self.t.Helper()
+	self.await("a row that changes to "+plan, func(snapshot *SidecarComputePlansSnapshot) bool {
+		return slices.ContainsFunc(snapshot.Change.Rows.getAll(), func(row *SidecarComputeChangeRow) bool {
+			return row.Plan.Plan == plan && row.AtRenewalId != ""
+		})
+	})
 	self.vc.AskChange(plan)
 	return self.await("a question about "+plan, func(snapshot *SidecarComputePlansSnapshot) bool {
 		return snapshot.Change.Ask.Revision != "" && snapshot.Change.Ask.To.Plan == plan

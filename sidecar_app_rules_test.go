@@ -191,16 +191,17 @@ func TestSidecarComputePlansReadAgainAtTheReturn(t *testing.T) {
 		source := newTestComputePlansSource(testComputeCatalog())
 		plans := openTestComputePlans(ownerCtx, t, ClientDistributionWeb, source)
 		read := func() int { return source.counted("tiers") + source.counted("balance") }
-		plans.settle()
+		// a read is off the controller's goroutine, so that has ended too before it is counted
+		synctest.Wait()
 		before := read()
 		plans.vc.Returned()
-		plans.settle()
+		synctest.Wait()
 		connect.AssertEqual(t, read(), before)
 		plans.vc.Open(SidecarComputeSheetPlans, "")
-		plans.settle()
+		synctest.Wait()
 		before = read()
 		plans.vc.Returned()
-		plans.settle()
+		synctest.Wait()
 		if read() == before {
 			t.Error("an open sheet keeps its old numbers")
 		}
