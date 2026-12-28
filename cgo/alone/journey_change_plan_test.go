@@ -90,7 +90,7 @@ func TestJourneyTakesThePlansChangeBack(t *testing.T) {
 			payment := app.BuyCompute("mini", 0)
 			app.urChangesPlan(t, []string{"Mini stays until ", "Ultra at $99.99 a month"}, "Ultra starts on ", "ultra", "--at-renewal")
 			app.urChangesPlan(t, []string{"Mini stays until ", "Pro at $29.99 a month"}, "Pro starts on ", "pro", "--at-renewal")
-			app.urChangesPlan(t, []string{"Mini stays, at $14.99 a month", "The change to Pro is taken back"}, "Mini stays and renews on ", "--keep")
+			app.urChangesPlan(t, []string{"Mini stays, at $14.99 a month", "The change to Compute Pro is taken back"}, "Mini stays and renews on ", "--keep")
 			app.requireCharged(1, 1499)
 			app.renewCompute(payment)
 			bar.requireStays(planMonths("mini", "mini"))
