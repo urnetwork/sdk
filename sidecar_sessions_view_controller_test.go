@@ -390,6 +390,68 @@ func TestSidecarSessionsReadAgainWhileNoHolderIsKnown(t *testing.T) {
 	})
 }
 
+// After a crash the store says at once that this device holds the session, and its harness opens it again a little later.
+func TestSidecarSessionsReadAgainUntilTheHarnessHereHasItsOwn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestSessionsSource(testSessionRun("a", 1, testSessionHeldBy(testSessionsHere)), testSessionRun("b", 2))
+		screen := openTestSessions(t, ownerCtx, source)
+		defer screen.Close()
+		screen.Start()
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if row := screen.row("a"); row.Action != SidecarSessionActionUnavailable {
+			t.Fatalf("a session that no agent has yet offers %s", row.Action)
+		}
+		source.set(func(source *testSessionsSource) {
+			source.answer.agents = []sidecarSessionAgent{{agentId: "a9", runId: "a"}}
+		})
+		time.Sleep(24 * time.Hour)
+		screen.calls("read, read")
+		if row := screen.row("a"); row.Action != SidecarSessionActionOpen || row.AgentId != "a9" {
+			t.Fatalf("a session that is open here again offers %s, %q", row.Action, row.AgentId)
+		}
+	})
+}
+
+// The list was read before the harness here opened the session again: what the person chose is shown once it stands.
+func TestSidecarSessionsASessionThatIsLiveHereIsOpened(t *testing.T) {
+	for _, opens := range []bool{true, false} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestSessionsSource(testSessionRun("a", 1))
+			source.planned = testSessionPlan()
+			source.planned.deviceId, source.planned.live = testSessionsHere, true
+			screen := openTestSessions(t, ownerCtx, source)
+			defer screen.Close()
+			screen.Start()
+			screen.calls("read")
+			screen.choose("a")
+			// the first look is at once, the second three seconds later
+			time.Sleep(2 * time.Second)
+			synctest.Wait()
+			if calls := source.take(); calls != "plan a, read, plan a" {
+				t.Fatalf("the source was asked %q", calls)
+			}
+			if switching := screen.app.read().Switching; switching == nil || switching.State != SidecarSessionSwitchPlanning || switching.CanSwitch {
+				t.Fatalf("while it is looked for: %+v", switching)
+			}
+			if opens {
+				source.set(func(source *testSessionsSource) {
+					source.answer.agents = []sidecarSessionAgent{{agentId: "a9", runId: "a"}}
+				})
+				screen.calls("read")
+				if snapshot := screen.settled(); snapshot.Switching != nil || snapshot.OpenAgentId != "a9" {
+					t.Fatalf("once it is open here: %+v, %q", snapshot.Switching, snapshot.OpenAgentId)
+				}
+				return
+			}
+			screen.calls("read, plan a, read, plan a, read, plan a, read, plan a")
+			if switching := screen.settled().Switching; switching.State != SidecarSessionSwitchRefused || switching.ErrorId != SidecarSessionErrorLive {
+				t.Fatalf("one that nothing here opens: %+v", *switching)
+			}
+		})
+	}
+}
+
 func TestSidecarSessionsReadStates(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestSessionsSource()
