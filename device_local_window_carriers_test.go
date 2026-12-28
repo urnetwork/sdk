@@ -46,14 +46,14 @@ func newWindowCarrierTierDevice(t *testing.T, fixture *testingAuthClientShape, t
 // windows each tier configures: the carriers its budget holds in window
 // transport claims beside the provider's three control paths (its standby,
 // v4 and v6), within its slots. Every tier's windows ask for more than that,
-// or leave no carrier for a candidate:
+// or leave one carrier at most for a candidate:
 //
 //	tier              carriers  provider  windows   configured (quality, speed, limited)
-//	desktop 20 MiB    7         3         4         6, 1, 6
+//	desktop 20 MiB    9         3         6         6, 1, 6
 //	macOS 128 MiB     16        3         13        6, 1, 6 (no candidate)
-//	28 MiB            10        3         7         4, 1, 2 (no candidate)
+//	28 MiB            11        3         8         4, 1, 2 (one candidate)
 //	iOS, low 32 MiB   12        3         9         5, 1, 2 (one candidate)
-//	phone 48 MiB      14        3         11        8, 2, 8
+//	phone 48 MiB      15        3         12        8, 2, 8
 //	Android 64 MiB    16        3         13        10, 2, 10 (the S21)
 //
 // The desktop's carriers are bytes (a quarter of its target in claims) and
@@ -69,14 +69,14 @@ func TestDeviceWindowCarrierCapacityAtEachTier(t *testing.T) {
 		// on h3 and the provider's paths on Auto
 		none, auto, h3 int
 	}{
-		{"desktop", 20 * 1024 * 1024, false, 7, 4, 3},
+		{"desktop", 20 * 1024 * 1024, false, 9, 6, 3},
 		// a desktop's h3 claim at a large target is 16 MiB: one fits
 		{"macOS", 128 * 1024 * 1024, false, 16, 13, 1},
 		// the iOS packet tunnel's target from 2026-12-15 to 2026-12-17 (28/32)
-		{"28 MiB", 28 * 1024 * 1024, true, 10, 7, 5},
+		{"28 MiB", 28 * 1024 * 1024, true, 11, 8, 5},
 		// the iOS packet tunnel's (32/32, owner 2026-12-17) and the hosted proxies'
-		{"iOS and low 32 MiB", 32 * 1024 * 1024, true, 12, 9, 6},
-		{"phone 48 MiB", 48 * 1024 * 1024, true, 14, 11, 10},
+		{"iOS and low 32 MiB", 32 * 1024 * 1024, true, 12, 9, 7},
+		{"phone 48 MiB", 48 * 1024 * 1024, true, 15, 12, 10},
 		{"Android", 64 * 1024 * 1024, true, 16, 13, 14},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -161,7 +161,7 @@ func requireH3PolicyTarget(t *testing.T, device *DeviceLocal, want int) *connect
 
 // The window target of a device with no provider and held discovery under
 // its h3 limit. Since R20 the limit is the claims its carrier budget fits,
-// nine at 32 MiB and eighteen at 64 (one before, for a target of two), which
+// nine at 32 MiB and seventeen at 64 (one before, for a target of two), which
 // no longer narrows the windows: the quality window keeps its 5 at 32 MiB and
 // 10 at 64, the speed window its 1 and 2.
 func h3PolicyWindowTarget(target ByteCount) int {
@@ -380,22 +380,24 @@ func TestDeviceH3WindowPolicyReservesConfiguredControlGraphs(t *testing.T) {
 // (h1 control paths) and a provider on h3, each with its v4, v6 and standby
 // paths. Before R20 every 20- to 64-MiB target composed a 3- to 9.6-MiB claim
 // that only one transport fit beside no control path (two at 24 MiB), and
-// none beside a provider on h3. Every claim is now the phone sizes', 923,532
-// bytes, so the budget holds a carrier for each of six to ten peers beside
+// none beside a provider on h3. Every claim is now the phone sizes', 903,052
+// bytes and a little more where the target has room for more messages to send,
+// so the budget holds a carrier for each of six to ten peers beside
 // the provider's three h3 paths from 32 MiB, and a phone's budget has the
 // slots for them: 32 at 64 MiB.
 func TestDeviceH3WindowLimitAtPhoneTargets(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	for _, c := range []struct {
 		target ByteCount
+		claim  ByteCount
 		// limits with no provider, the provider on Auto and the provider on h3
 		none, auto, h3 int
 	}{
-		{20 * 1024 * 1024, 5, 3, 2},
-		{24 * 1024 * 1024, 6, 4, 3},
-		{32 * 1024 * 1024, 9, 6, 6},
-		{48 * 1024 * 1024, 13, 10, 10},
-		{64 * 1024 * 1024, 18, 14, 15},
+		{20 * 1024 * 1024, 903052, 5, 3, 2},
+		{24 * 1024 * 1024, 903052, 6, 4, 3},
+		{32 * 1024 * 1024, 903052, 9, 7, 6},
+		{48 * 1024 * 1024, 919484, 13, 10, 10},
+		{64 * 1024 * 1024, 935916, 17, 14, 14},
 	} {
 		settings := DefaultLowMemoryDeviceLocalSettings()
 		settings.MemoryTargetByteCount = c.target
@@ -425,7 +427,7 @@ func TestDeviceH3WindowLimitAtPhoneTargets(t *testing.T) {
 		h1 := base.H1MemoryReservationByteCount()
 		total := device.platformTransportBudget.Stats().TotalByteCount
 		slots := device.platformTransportBudget.Stats().MaxTransportCount
-		if total != c.target/4 || claim != 923532 || slots != max(16, int(total/(512*1024))) {
+		if total != c.target/4 || claim != c.claim || slots != max(16, int(total/(512*1024))) {
 			t.Fatalf("target %d: budget %d with %d slots and claim %d, want a quarter of the target, a slot a 512 KiB and the phone sizes' claim",
 				c.target, total, slots, claim)
 		}

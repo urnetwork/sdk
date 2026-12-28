@@ -187,8 +187,8 @@ func TestDeviceLocalH1RetainedGraphProfileComposition(t *testing.T) {
 		priority, window int
 		graph            connect.ByteCount
 	}{
-		{target: 32 * 1024 * 1024, priority: 10, window: 6, graph: 697592},
-		{target: 64 * 1024 * 1024, priority: 21, window: 12, graph: 1004924},
+		{target: 32 * 1024 * 1024, priority: 10, window: 6, graph: 660584},
+		{target: 64 * 1024 * 1024, priority: 21, window: 12, graph: 1000780},
 	} {
 		root := connect.NewPlatformTransportBudgetForMemoryTarget(c.target)
 		settings := newDeviceLocalPlatformTransportSettingsForProfile(c.target, root, nil, "", "", true, nil)

@@ -80,16 +80,17 @@ func TestMobileProfilesKeepComposedCarrierAccountingAtLargerTargets(t *testing.T
 	t.Cleanup(func() { connect.SetMemoryBudget(previous) })
 	// R20: the mobile claim is the phone sizes' at every target, 256 KiB of
 	// receive window plus what the carrier's configured queues and buffers
-	// bound, so a larger budget holds more carriers rather than larger ones.
+	// bound, so a larger budget holds more carriers rather than larger ones,
+	// but for a few more messages to send at each.
 	// The window sits below the target-scaled one, which it never exceeds.
-	for _, mib := range []ByteCount{32, 64, 128} {
-		t.Run(fmt.Sprint(mib), func(t *testing.T) {
-			target := mib << 20
+	for _, c := range []struct{ mib, claim ByteCount }{{32, 903052}, {64, 935916}, {128, 935916}} {
+		t.Run(fmt.Sprint(c.mib), func(t *testing.T) {
+			target := c.mib << 20
 			connect.SetMemoryBudget(target)
 			settings := connect.DefaultPlatformTransportSettingsWithMemoryTarget(target)
 			window := settings.H3MaxConnectionReceiveWindowByteCount
 			applyMobileLowMemoryPlatformTransportSettingsForPlatform(settings, target, true)
-			if settings.H3MaxConnectionReceiveWindowByteCount != 256<<10 || settings.H3BudgetByteCount != 923532 {
+			if settings.H3MaxConnectionReceiveWindowByteCount != 256<<10 || settings.H3BudgetByteCount != c.claim {
 				t.Fatalf("mobile target %d lost composed H3 accounting: claim=%d window=%d", target,
 					settings.H3BudgetByteCount, settings.H3MaxConnectionReceiveWindowByteCount)
 			}

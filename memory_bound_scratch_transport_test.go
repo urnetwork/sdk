@@ -55,9 +55,9 @@ func TestMemoryBoundScratchTransportIosCarrierProfileIsTheMeasuredOne(t *testing
 		t.Errorf("dial charges h1 %d, h1 retry %d, h3 %d; the scratch bounds measure 400 KiB, 224 KiB and 448 KiB",
 			carrier.H1DialMemoryByteCount, carrier.H1DialRetryMemoryByteCount, carrier.H3DialMemoryByteCount)
 	}
-	if carrier.H1BudgetByteCount != 256*kib || carrier.H3BudgetByteCount != 923532 ||
-		carrier.H1MemoryReservationByteCount() != 697592 {
-		t.Errorf("claims h1 base %d h1 %d h3 %d, the scratch bounds measure 256 KiB, 697,592 and 923,532",
+	if carrier.H1BudgetByteCount != 256*kib || carrier.H3BudgetByteCount != 903052 ||
+		carrier.H1MemoryReservationByteCount() != 660584 {
+		t.Errorf("claims h1 base %d h1 %d h3 %d, the scratch bounds measure 256 KiB, 660,584 and 903,052",
 			carrier.H1BudgetByteCount, carrier.H1MemoryReservationByteCount(), carrier.H3BudgetByteCount)
 	}
 	if carrier.H1AckPriorityBufferSize != 10 || carrier.TransportBufferSize != 32 {
