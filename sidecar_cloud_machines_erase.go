@@ -80,6 +80,7 @@ func (self *SidecarCloudMachinesViewController) signInWithin(ctx context.Context
 // this opens first.
 func (self *SidecarCloudMachinesViewController) FinishDelete(key string) {
 	self.do(func() {
+		self.readSignInClouds()
 		state := self.current()
 		if state.machine == nil || state.machine.Key != key || state.machine.StateId != SidecarCloudMachineEmptied || state.actId != "" || self.cancelSignIn != nil {
 			return
