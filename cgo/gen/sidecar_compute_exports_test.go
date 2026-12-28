@@ -34,9 +34,8 @@ func TestSidecarComputeAndModelBindings(t *testing.T) {
 			"LoadNewer", "SetAtNewest", "Ask", "CancelAnswer", "ClearError", "Answer", "OpenNotice",
 		},
 		"PersonalPlans": {
-			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "Connect", "Replace", "Disconnect",
-			"SetLimitWait", "SetAllowed", "Proceed", "Cancel", "CloseMachines", "SetMachineQuery", "LoadMoreMachines",
-			"AskMachine", "SendCode",
+			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "Connect", "ConnectAnother", "Disconnect",
+			"SetLimitWait", "SetBackground", "TryAgain", "SetAllowed", "Proceed", "Cancel", "OpenPageAgain",
 		},
 		"AgentSettings": {
 			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "SetHedge", "SetWhenBusy",

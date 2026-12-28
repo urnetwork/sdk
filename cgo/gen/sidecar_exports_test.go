@@ -477,7 +477,7 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
 		"SidecarHarnessListener", "SidecarHarnessWorkListener", "SidecarSshListener", "SidecarSupportListener",
 		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener", "SidecarProgramsListener", "SidecarThreadsListener",
-		"SidecarPlansListener", "SidecarPlanMachineListener",
+		"SidecarPlansListener",
 		// the calendar settings' link changes (AN-7)
 		"SidecarCalendarListener",
 		// the cloud setup wizard's create listener and its reads' answers (§18.5's CloudSetup(), D-SDK-38)
