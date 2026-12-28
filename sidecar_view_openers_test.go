@@ -38,8 +38,16 @@ func testSidecarSources(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 // why the private dialog has no ctx of a Sidecar's
 const testPrivateInputDialogs = "it is opened with the requests that wait in memory, and reads and saves nothing of a storage"
 
+// why a screen that a Sidecar's method opens has the method's ctx
+const testGivenToItsMethod = "the method is given its Sidecar's ctx, which is checked where it is called"
+
+// why a sheet of the key origin's has more than its Sidecar's ctx
+const testKeySheets = "its Sidecar's ctx, with the sheet's own way to the person's passkey (owner decision 1449)"
+
 var (
 	testOpenerPattern = regexp.MustCompile(`^(newSidecar\w*ViewController|openSidecarKeptStorageViewController|openSidecarLinkThread)$`)
+	// a Sidecar's methods that open a screen with the ctx that they are given
+	testMethodOpenerPattern = regexp.MustCompile(`^(openGit|openProviderKeys)$`)
 	// a Sidecar's own ctx, as its method or its support's has it. What tells of a failure is in it (sidecarViewFailureKey)
 	testOwnerCtxPattern = regexp.MustCompile(`^(self\.ctx|self\.Support\(\)\.ctx\(\)|source\.support\.ctx\(\))$`)
 	// the openers whose ctx is another, by file and argument, and why
@@ -51,6 +59,11 @@ var (
 		"sidecar_human_input_host.go self.host.human":                                                    testPrivateInputDialogs,
 		"sidecar_human_input_page_js.go newSidecarInputDialogsOf(self.ctx, nil)":                         testPrivateInputDialogs,
 		"sidecar_human_input_page_js.go inputs.dialogs":                                                  testPrivateInputDialogs,
+		"sidecar_git_view_controller.go ctx":                                                             testGivenToItsMethod,
+		"sidecar_provider_keys_view_controller.go ctx":                                                   testGivenToItsMethod,
+		"sidecar_git_sheet_js.go withSidecarFramePresence(self.ctx, self.pagePresence())":                testKeySheets,
+		"sidecar_provider_keys_sheet_js.go withSidecarFramePresence(self.ctx, self.pagePresence())":      testKeySheets,
+		"sidecar_team_join_kept.go api.ctx":                                                              "a Team is joined before any Sidecar runs, with the Api's calls and the app's own secret store",
 		"sidecar_deleted_network_source.go ctx":                                                          "its Sidecar's ctx, without the person's keychain",
 		"sidecar_deleted_network_daemon.go context.WithValue(self.ctx, sidecarViewUserKey{}, nil)":       "its daemon's ctx, without the person's keychain",
 	}
@@ -67,8 +80,19 @@ func TestEveryScreenIsOpenedWithItsSidecarsContext(t *testing.T) {
 			if !ok || len(call.Args) == 0 {
 				return true
 			}
-			called, ok := call.Fun.(*ast.Ident)
-			if !ok || !testOpenerPattern.MatchString(called.Name) {
+			var called *ast.Ident
+			switch fun := call.Fun.(type) {
+			case *ast.Ident:
+				if !testOpenerPattern.MatchString(fun.Name) {
+					return true
+				}
+				called = fun
+			case *ast.SelectorExpr:
+				if !testMethodOpenerPattern.MatchString(fun.Sel.Name) {
+					return true
+				}
+				called = fun.Sel
+			default:
 				return true
 			}
 			text := &strings.Builder{}
