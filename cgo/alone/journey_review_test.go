@@ -14,7 +14,7 @@ import (
 // The appointment that the agents of these journeys make.
 func appointment(title string) []call {
 	return []call{{Name: "calendar_add", Arguments: map[string]any{"events": []map[string]any{
-		{"title": title, "start": "2027-03-02T12:00:00", "end": "2027-03-02T13:00:00", "time_zone": "Europe/Berlin"}}}}}
+		{"title": title, "start": "2027-03-02T12:00:00+01:00", "end": "2027-03-02T13:00:00+01:00", "time_zone": "Europe/Berlin"}}}}}
 }
 
 // T69, T70: the person switches the review on. A delivery that doesn't pass is stopped by them, and another one sent anyway,

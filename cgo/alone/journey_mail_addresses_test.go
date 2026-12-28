@@ -36,6 +36,10 @@ func (self *App) addresses() []string {
 	addresses := []string{}
 	for _, list := range []string{"inboxes", "groups", "categories"} {
 		for _, row := range page.List(list) {
+			if row.Text("kind") == "all" {
+				// "All inboxes", above them
+				continue
+			}
 			addresses = append(addresses, row.Text("address"))
 		}
 	}

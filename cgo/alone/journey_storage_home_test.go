@@ -46,39 +46,17 @@ func TestJourneyFollowsItsStorageHome(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		app.SignUp()
-		app.Pay(Compute)
-		app.SetUp()
-		app.MakeRepository("recipes")
-		app.AwaitStored("hosted", 1)
-		second := app.Beside(app.next())
-		second.SignIn(app)
-		app.LetIn(second, second.AwaitWaiting())
-		second.AwaitOnline()
-
-		app.PlanRunsOut()
-		app.BringStorageHome()
-		app.AwaitStoredHere(1)
-		second.Restart()
-		second.AwaitOnline()
-		second.AwaitRepository("recipes")
+		app.StorageHereFor(app.next(), "recipes")
 	})
 }
 
-// With no plan the storage is on the device that made the network. The person moves it to their other device, which holds it from then
-// on, also after both were started again and without the one that had it.
+// With no plan the storage is on one of the person's devices. They move it to their other one, which holds it from then on, also after
+// both were started again and without the one that had it.
 func TestJourneyMovesItsStorageToAnotherDevice(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		app.SignUp()
-		app.SetUpWithCode()
-		app.MakeRepository("recipes")
-		second := app.Beside(app.next())
-		second.SignIn(app)
-		app.LetIn(second, second.AwaitWaiting())
-		second.AwaitOnline()
-		second.AwaitRepository("recipes")
+		second := app.StorageHereFor(app.next(), "recipes")
 
 		app.MoveStorageTo(second)
 		second.AwaitStoredHere(1)

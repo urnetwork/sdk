@@ -24,7 +24,7 @@ func TestJourneyFindsAPaymentAgain(t *testing.T) {
 			page := app.urBuys("mini", 0)
 			app.Crash()
 			app.AwaitOnline()
-			again := app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y", optional: true}}, "compute", "plan", "mini")
+			again := app.UrAnswering(app.urSells(typed{prompt: "[y/N] ", answer: "y", optional: true}), "compute", "plan", "mini")
 			if checkoutPattern.FindString(again) != page {
 				t.Errorf("ur doesn't show the page that it opened, %s: %s", page, again)
 			}
@@ -37,7 +37,7 @@ func TestJourneyFindsAPaymentAgain(t *testing.T) {
 		sheet := app.OpenPlans()
 		order := sheet.Press(sheet.Choose("mini", 0))
 		app.endsWhilePaying()
-		app.requireStillBuying("before the set-up", order)
+		app.requireStillBuying(beforeSetUp, order)
 		app.SetUp()
 		app.AwaitOnline()
 		app.requireStillBuying("with a Sidecar", order)

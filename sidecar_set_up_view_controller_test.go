@@ -50,6 +50,7 @@ type testSetUpSource struct {
 	bound string
 	// the code the start was told of
 	startWords string
+	setUps     sidecarSetUpsAtWork
 }
 
 func (self *testSetUpSource) set(change func()) {
@@ -116,6 +117,10 @@ func (self *testSetUpSource) bindCode(ctx context.Context, words string) (string
 	self.call("bind")
 	self.set(func() { self.bound = words })
 	return self.code, self.codeErr
+}
+
+func (self *testSetUpSource) atWork() (done func()) {
+	return self.setUps.begin()
 }
 
 func (self *testSetUpSource) awaitCode(ctx context.Context, words string) (string, error) {
@@ -210,6 +215,7 @@ func TestSidecarSetUpStartsOnceTheWordsAreWrittenDown(t *testing.T) {
 		connect.AssertEqual(t, view.shown(), "words presence")
 		connect.AssertEqual(t, view.words(), testSetUpWords)
 		connect.AssertEqual(t, source.called(), "")
+		connect.AssertEqual(t, source.setUps.some(), false)
 		view.WroteDown()
 		view.WroteDown()
 		connect.AssertEqual(t, view.shown(), "working")
@@ -223,7 +229,11 @@ func TestSidecarSetUpStartsOnceTheWordsAreWrittenDown(t *testing.T) {
 		connect.AssertEqual(t, source.bound, testSetUpWords)
 		connect.AssertEqual(t, view.words(), "")
 		view.requireNoWordTold()
+		// until its page closes, which would show other words if it opened anew
+		connect.AssertEqual(t, source.setUps.some(), true)
 		view.Close()
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.setUps.some(), false)
 	})
 }
 

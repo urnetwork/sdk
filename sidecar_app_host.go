@@ -207,8 +207,9 @@ type SidecarAppHostSnapshot struct {
 	Runs    bool `json:"runs"`
 	Shows   bool `json:"shows"`
 	Forgets bool `json:"forgets"`
-	// names the app's Sidecar, open or paused, for GetSidecar; another one has another number. 0 for none, and until the
-	// core has said whose it is
+	// names the app's Sidecar, open or paused, for GetSidecar; another one has another number, and so has the same one once
+	// the device is back on its own client after it started its network: what was opened before ends then. 0 for none, and
+	// until the core has said whose it is
 	SessionId int64 `json:"session_id"`
 	// the Sidecar that serves each window of the background, which can be the app's; 0 while none does. In front the
 	// app's own serves everything.
@@ -299,6 +300,8 @@ type sidecarAppCore struct {
 	logUnread bool
 	// it is sending a mail outside the network now (MailClient.OutsideSending)
 	sendingMail bool
+	// a page's set-up of the network is at work (sidecarSetUpsAtWork)
+	settingUp bool
 	// the person's sessions at work here
 	sessions sidecar.HarnessSessionsAtWork
 	// it ended by itself: a start over was taken back, and the old device opens in another one
@@ -494,6 +497,8 @@ type sidecarAppSession struct {
 	readLock sync.Mutex
 	// what the core said last, nil before it is read
 	core *sidecarAppCore
+	// it started its network, and since then the pages that were open have not been told that its own client is back
+	returns bool
 	// what is here is this person's (sidecarAppCore.isFor): from then on, and not before, the shell, the screens and the
 	// windows have the Sidecar
 	shown bool
@@ -1528,6 +1533,15 @@ func (self *SidecarAppHost) read(session *sidecarAppSession, set func()) {
 			session.enrollTried, session.enrollRefusal = false, nil
 		}
 		session.core = &core
+		switch {
+		case core.start == SidecarNetworkStartReturn:
+			session.returns = true
+		case session.returns && core.enrolled && core.start != SidecarNetworkStartAsked && !core.settingUp &&
+			(core.stateId == SidecarAppHostOffline || core.stateId == SidecarAppHostOnline):
+			session.returns = false
+			self.sessionId += 1
+			session.id = self.sessionId
+		}
 		switch {
 		case mine:
 			session.openRefusal = nil

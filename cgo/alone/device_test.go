@@ -143,6 +143,10 @@ func (self *App) AwaitSignedOut() {
 		return
 	}
 	self.awaitStanding("to be signed out", func(standing Snapshot) bool {
+		if self.Name == "windows" || self.Name == "linux" {
+			// its window asks our server for the plan now and then, which is how a computer hears of it. Refused once the sign-in ended
+			self.process().send(&request{Op: "plan"})
+		}
 		// a desktop's host has the app sign out, and a phone's asks its person to sign in again
 		return standing.Bool("signed_out") || standing.Text("state_id") == "not_signed_in" || standing.Text("sign_in_act_id") == "sign_in_again"
 	})

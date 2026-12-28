@@ -164,6 +164,8 @@ type sidecarSetUpSource interface {
 	// waits until the log says whether the code of words counts
 	awaitCode(ctx context.Context, words string) (string, error)
 	askLog()
+	// says that a set-up of this page is at work, until done
+	atWork() (done func())
 }
 
 type sidecarSetUpState struct {
@@ -203,6 +205,8 @@ type SidecarSetUpViewController struct {
 	codes      sidecarViewAsks
 	askAgainIn time.Duration
 	sends      sidecarViewSends
+	// since the first set-up that the page began and until it closes, nil before
+	closes func()
 }
 
 // How long after an ask that got no answer the next one is made: twice as long
@@ -461,7 +465,12 @@ type sidecarSetUpEnd struct {
 // where nothing of the page hears its end: the words it needs are its own, and go with it.
 func (self *SidecarSetUpViewController) run(begin func(ctx context.Context, words *sidecarTeamSecret) error, words *sidecarTeamSecret) {
 	own := newSidecarTeamSecret([]byte(words.text()))
+	if self.closes == nil {
+		self.closes = self.source.atWork()
+	}
+	done := self.source.atWork()
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*sidecarSetUpEnd, error) {
+		defer done()
 		defer own.clear()
 		if err := begin(ctx, own); err != nil && !errors.Is(err, sidecar.ErrSidecarBindingPending) && !errors.Is(err, sidecar.ErrSidecarNetworkStarted) {
 			return &sidecarSetUpEnd{refusal: err}, nil
@@ -480,6 +489,8 @@ func (self *SidecarSetUpViewController) run(begin func(ctx context.Context, word
 		}
 		return end, nil
 	}, func(end *sidecarSetUpEnd, err error) {
+		// also where nobody was asked anything
+		done()
 		if end == nil {
 			// the page's Sidecar closed, or another member is signed in and nothing was begun
 			own.clear()
@@ -571,8 +582,15 @@ func (self *SidecarSetUpViewController) followCode() {
 
 // Ends the page, with the words it holds.
 func (self *SidecarSetUpViewController) Close() {
-	self.do(func() { self.current().words.clear() })
+	closes := (func())(nil)
+	self.do(func() {
+		self.current().words.clear()
+		closes, self.closes = self.closes, nil
+	})
 	self.sidecarView.Close()
+	if closes != nil {
+		closes()
+	}
 }
 
 // The snapshot now. The page has no list, so it is always whole.
@@ -730,6 +748,10 @@ func newSidecarSetUpCoreSource(owner *Sidecar, host sidecarSetUpHost) *sidecarSe
 			return &sidecarSetUpLocalCore{owner: owner, local: local}, nil
 		},
 	}
+}
+
+func (self *sidecarSetUpCoreSource) atWork() (done func()) {
+	return self.owner.setUps.begin()
 }
 
 func (self *sidecarSetUpCoreSource) start() string {

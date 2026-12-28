@@ -22,7 +22,7 @@ func TestJourneySeesTheNetworkInTheMenu(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		other := app.withComputer()
-		if !app.hasPorts() {
+		if !app.hasPorts() || app.ur != nil {
 			port := other.StartServer()
 			other.LabelPort(port, "the cellar page")
 			app.AwaitPort(port, true)

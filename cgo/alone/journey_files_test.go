@@ -33,11 +33,14 @@ func TestJourneyEditsWhileAnAgentWaits(t *testing.T) {
 		bot.Script(
 			turn{After: "say", Has: "Ann", Calls: []call{{Name: "edit", Arguments: map[string]any{"path": "guests.txt",
 				"edits": []any{map[string]any{"oldText": "Lee\n", "newText": "Lee\nAnn\n"}}}}}},
-			turn{After: "result", Calls: readFile("guests.txt")},
+			turn{After: "result", Has: `"parked"`, Text: "I wait until you have saved."},
+			turn{After: "say", Has: savedAndRan, Calls: readFile("guests.txt")},
 			turn{After: "result", Has: "Sam", Text: "Now there are four."},
 		)
 		bot.Say("Ann comes too.")
 		file.AwaitWaiter()
+		// it hears at once that its change waits, and nothing more before the person has saved
+		bot.AwaitReply("I wait until you have saved.")
 		if left := bot.Heard().Left; left != 2 {
 			t.Fatalf("%s's agent went on while its person edits the file: %d turns left", app.Name, left)
 		}

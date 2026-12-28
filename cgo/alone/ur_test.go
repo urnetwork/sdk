@@ -33,8 +33,10 @@ type urApp struct {
 	program     string
 	directory   string
 	environment []string
-	daemon      *exec.Cmd
-	ended       chan struct{}
+	// starts its app where nothing has yet, nil for a ur without a daemon of its own
+	begin  func()
+	daemon *exec.Cmd
+	ended  chan struct{}
 	// the network that ur has yet to connect to, "" once it did
 	network string
 	// all that its commands showed
@@ -45,13 +47,34 @@ type urApp struct {
 	receives bool
 }
 
+// The service manager of a person's login (systemctl --user), which the journeys' computer has once for all of them. It takes a
+// unit that ur wrote; the daemon itself runs already, as its service starts it (startUr).
+const serviceManager = `#!/bin/sh
+[ "$1" = --user ] || exec /usr/bin/systemctl "$@"
+shift
+case "$1" in
+daemon-reload) exit 0 ;;
+enable)
+	for unit; do :; done
+	for file in "$XDG_CONFIG_HOME/systemd/user/$unit" "$XDG_CONFIG_HOME/systemd/user/$unit.service"; do
+		[ ! -s "$file" ] || exit 0
+	done
+	echo "Failed to enable unit: Unit $unit does not exist" >&2
+	exit 1
+	;;
+esac
+echo "this journey's service manager doesn't know $*" >&2
+exit 1
+`
+
 // The first run is ur's own: its daemon, as its service starts it.
 func (self *App) startUr() {
 	self.t.Helper()
-	if self.ur == nil {
-		self.ur = &urApp{program: self.program, directory: self.directory}
+	manager := self.t.TempDir()
+	if err := os.WriteFile(filepath.Join(manager, "systemctl"), []byte(serviceManager), 0o700); err != nil {
+		self.t.Fatal(err)
 	}
-	self.ur.environment = append(self.environment(), "UR_INSTANCE=alone",
+	self.ur.environment = append(self.environment(), "PATH="+manager+":/usr/local/bin:/usr/bin:/bin", "UR_INSTANCE=alone",
 		"XDG_STATE_HOME="+self.directory, "XDG_CONFIG_HOME="+self.directory, "XDG_CACHE_HOME="+self.directory)
 	// ur asks the platform's store alone, also for our server
 	if self.world.TrustFile == "" {
@@ -62,7 +85,9 @@ func (self *App) startUr() {
 		self.t.Fatal(err)
 	}
 	defer log.Close()
-	daemon := self.ur.command(context.Background(), "daemon")
+	// begin waits for this start, so what the start itself runs doesn't ask for one
+	starting := &urApp{program: self.ur.program, directory: self.ur.directory, environment: self.ur.environment}
+	daemon := starting.command(context.Background(), "daemon")
 	daemon.Stdout, daemon.Stderr = log, log
 	if err := daemon.Start(); err != nil {
 		self.t.Fatal(err)
@@ -73,27 +98,40 @@ func (self *App) startUr() {
 		daemon.Wait()
 		close(ended)
 	}()
-	self.ur.awaitStatus(self.t, "its daemon", func(*urStatus) bool { return true })
+	starting.awaitStatus(self.t, "its daemon", func(*urStatus) bool { return true })
+}
+
+func (self *urApp) started() {
+	if self.begin != nil {
+		self.begin()
+	}
 }
 
 func (self *urApp) command(ctx context.Context, args ...string) *exec.Cmd {
+	self.started()
 	command := exec.CommandContext(ctx, self.program, args...)
 	command.Env, command.Dir, command.WaitDelay = self.environment, self.directory, 10*time.Second
 	return command
 }
 
 func (self *urApp) kill() {
+	self.started()
 	self.daemon.Process.Kill()
 	<-self.ended
 }
 
 func (self *urApp) quit(t *testing.T) {
 	t.Helper()
+	self.started()
 	self.daemon.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-self.ended:
 	case <-time.After(30 * time.Second):
-		t.Fatal("ur's daemon has not ended")
+		// Go's runtime writes what each goroutine waits for, and ends the program
+		self.daemon.Process.Signal(syscall.SIGQUIT)
+		defer time.AfterFunc(10*time.Second, func() { self.daemon.Process.Kill() }).Stop()
+		<-self.ended
+		t.Fatalf("ur's daemon has not ended; what still closes:\n%s", stillCloses(filepath.Join(self.directory, "app.log")))
 	}
 }
 
@@ -187,7 +225,13 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 				from, answers = shown.Len(), answers[1:]
 				continue
 			}
+			// a question that wasn't asked is passed over once the next one stands there
 			at := bytes.Index(shown.Bytes()[from:], []byte(answers[0].prompt))
+			for i := 1; at < 0 && i < len(answers) && answers[i-1].optional && answers[i].does == nil; i++ {
+				if at = bytes.Index(shown.Bytes()[from:], []byte(answers[i].prompt)); 0 <= at {
+					answers = answers[i:]
+				}
+			}
 			if at < 0 {
 				break
 			}
@@ -213,8 +257,8 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 		}
 	}
 	err = command.Wait()
-	if err == nil && len(answers) != 0 && !answers[0].optional {
-		err = fmt.Errorf("it never asked %q", answers[0].prompt)
+	if i := slices.IndexFunc(answers, func(answer typed) bool { return !answer.optional }); err == nil && 0 <= i {
+		err = fmt.Errorf("it never asked %q", answers[i].prompt)
 	}
 	text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
 	self.shown, self.last = self.shown+text, strings.Join(args, " ")+": "+text
@@ -237,6 +281,7 @@ type urStatus struct {
 }
 
 func (self *urApp) status(ctx context.Context) (*urStatus, error) {
+	self.started()
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	client, err := sidecar.DialDaemon(ctx, filepath.Join(self.directory, "ur", "alone.sock"), &sidecar.DaemonHello{
@@ -298,6 +343,7 @@ func (self *urApp) setUp(t *testing.T, networkId string) (words []string) {
 // so it connects at the set-up.
 func (self *App) signUpForUr(name string) {
 	self.t.Helper()
+	self.begin()
 	made := struct {
 		Network struct {
 			NetworkId string `json:"network_id"`
@@ -342,6 +388,16 @@ func (self *App) personSigningIn() []typed {
 	return []typed{{prompt: "\nSign in: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}}
 }
 
+// The person's answers to a command that sells: a network that keeps its files itself asks first who buys, unless the page is open
+// already.
+func (self *App) urSells(answers ...typed) []typed {
+	signingIn := self.personSigningIn()
+	for i := range signingIn {
+		signingIn[i].optional = true
+	}
+	return append(signingIn, answers...)
+}
+
 // ur connects to network, one of the person's, with a key that it made for itself.
 func (self *App) connectUr(network string) {
 	self.t.Helper()
@@ -382,10 +438,28 @@ func (self *App) UrAsPerson(more []typed, args ...string) (shown string) {
 	return shown
 }
 
-// Waits for what one command shows, for which the person signs in each time. The server takes a few sign-ins a minute.
-func (self *App) awaitUrAsPerson(what string, is func(shown string) bool, args ...string) {
+// What the network spent, by one command: a network that keeps its files itself has the person allow each read on our site, and
+// for any other the server knows the device.
+func (self *App) urTryReadingSpend(args ...string) (shown string, err error) {
 	self.t.Helper()
-	for end := time.Now().Add(waitTimeout); !is(self.UrAsPerson(nil, args...)); time.Sleep(20 * time.Second) {
+	allowing := self.signingIn(args[0])
+	allowing.optional = true
+	return self.ur.enter(self.t.Context(), []typed{allowing}, append(args, "--device")...)
+}
+
+func (self *App) urReadsSpend(args ...string) string {
+	self.t.Helper()
+	shown, err := self.urTryReadingSpend(args...)
+	if err != nil {
+		self.t.Fatalf("ur %s: %v: %s", strings.Join(args, " "), err, shown)
+	}
+	return shown
+}
+
+// Waits for what urReadsSpend shows. The server takes a few sign-ins a minute.
+func (self *App) awaitUrSpend(what string, is func(shown string) bool, args ...string) {
+	self.t.Helper()
+	for end := time.Now().Add(waitTimeout); !is(self.urReadsSpend(args...)); time.Sleep(20 * time.Second) {
 		if !time.Now().Before(end) {
 			self.t.Fatalf("ur waited for %s", what)
 		}
@@ -440,11 +514,16 @@ func (self *App) siteAnswerTo(method string, path string, credential string, arg
 	self.t.Helper()
 	site := self.siteClient()
 	defer site.CloseIdleConnections()
-	body, err := json.Marshal(args)
-	if err != nil {
-		self.t.Fatal(err)
+	// a browser's GET has no body, and our server refuses one
+	sent := io.Reader(nil)
+	if args != nil {
+		body, err := json.Marshal(args)
+		if err != nil {
+			self.t.Fatal(err)
+		}
+		sent = bytes.NewReader(body)
 	}
-	request, err := http.NewRequestWithContext(self.t.Context(), method, self.world.ApiUrl+path, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(self.t.Context(), method, self.world.ApiUrl+path, sent)
 	if err != nil {
 		self.t.Fatal(err)
 	}

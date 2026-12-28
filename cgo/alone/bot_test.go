@@ -30,6 +30,8 @@ type bot struct {
 	terminal *terminal
 	// known once the first message was taken
 	agentId string
+	// the run that took its last message, by which the list of sessions has it once the app has started again
+	lastRunId string
 	// ur's run, once a journey asked for it
 	run string
 }
@@ -192,7 +194,8 @@ func plansFirst(turns []turn) []turn {
 				planned = append(planned, turn{After: "say", Has: next.Has, Calls: []call{{Name: "work_plan", Arguments: map[string]any{
 					"goal": "What the person asks for", "done": "They have it", "deadline": "propose", "estimate": 5,
 					"first_pass": []string{"What they ask for"}, "steps": []any{}, "open_ended": true}}}})
-				next.After, next.Has = "result", ""
+				// a result of anything else is another turn's, as of what the agent reads while this one waits to be said
+				next.After, next.Has = "result", "Work plan updated."
 			}
 		}
 		planned = append(planned, next)
@@ -205,6 +208,8 @@ func plansFirst(turns []turn) []turn {
 const (
 	approvedAndRan = "it was approved and ran"
 	refusedByThem  = "did not run"
+	// a change of a file that the person had open, once they saved it
+	savedAndRan = "the editor released the file and the checked write ran"
 )
 
 // What the model says while a call of its waits for the person's yes.
@@ -251,6 +256,7 @@ func (self *bot) Say(text string) {
 	if id := end.Text("notice.failed_id"); id != "" {
 		self.app.t.Fatalf("%s's Bot takes no message: %s: %s", self.app.Name, id, end)
 	}
+	self.lastRunId = end.Text("session.run_id")
 	self.follow(end.Text("session.agent_id"))
 }
 
@@ -273,7 +279,7 @@ func (self *bot) requests() string {
 	}
 	said := []string{}
 	ask := func(request *request) json.RawMessage {
-		value, err := self.app.process.send(request)
+		value, err := self.app.process().send(request)
 		if err != nil {
 			said = append(said, err.Error())
 		}
@@ -467,9 +473,9 @@ func (self *bot) Reopen() {
 	row := Snapshot(nil)
 	sessions.Await("the session in the list", func(page Snapshot) bool {
 		for _, each := range page.List("rows") {
-			if each.Text("agent_id") == self.agentId || strings.Contains(each.Text("label"), self.talk) {
+			if each.Text("agent_id") == self.agentId || each.Text("key") == self.lastRunId {
 				row = each
-				return true
+				return each.Text("action") != "unavailable"
 			}
 		}
 		return false

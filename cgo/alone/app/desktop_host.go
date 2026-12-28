@@ -37,7 +37,12 @@ type desktopSidecar struct {
 
 // The host has the sign-in that the app just kept, or already asks to end it.
 func (self *app) desktopSignedIn(device sdk.Device) (runningSidecar, error) {
-	signedIn, err := self.space.GetAsyncLocalState().GetLocalState().ParseByJwt()
+	kept, err := self.space.GetAsyncLocalState().GetLocalState().GetAuthStateSnapshot()
+	if err != nil {
+		return nil, err
+	}
+	// a desktop's app keeps the sign-in of its client alone, and not the account's
+	signedIn, err := kept.ParseByClientJwt()
 	if err != nil {
 		return nil, err
 	}
@@ -88,10 +93,10 @@ func closeDesktop(host *sdk.SidecarDesktopHost) error {
 	select {
 	case <-closed:
 	case <-time.After(30 * time.Second):
-		return errors.New("the app's host has not closed")
+		return notEnded("the app's host has not closed")
 	}
 	if !sdk.CloseSidecarInApp(sdk.SidecarInAppCloseMillis) {
-		return errors.New("the app's daemon has not ended")
+		return notEnded("the app's daemon has not ended")
 	}
 	return nil
 }

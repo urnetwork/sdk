@@ -391,6 +391,14 @@ func (self *app) target(request *Request) (reflect.Value, error) {
 	return reflect.Value{}, fmt.Errorf("the app has no %s now", request.On)
 }
 
+// Whether owner's device is a member's by now.
+func isMembers(owner *sdk.Sidecar) bool {
+	enrollment := struct {
+		MemberId string `json:"member_id"`
+	}{}
+	return json.Unmarshal([]byte(owner.GetEnrollment()), &enrollment) == nil && enrollment.MemberId != ""
+}
+
 // Opens the controller Open<Name>ViewController of request.On, or of the first that has it, and starts it as a screen does.
 func (self *app) openView(request *Request) (any, error) {
 	if request.Name == "NetworkMenu" {
@@ -416,6 +424,15 @@ func (self *app) openView(request *Request) (any, error) {
 			continue
 		}
 		method := target.MethodByName("Open" + request.Name + "ViewController")
+		if owner, ok := target.Interface().(*sdk.Sidecar); ok && request.Name == "ComputePlans" && !isMembers(owner) {
+			// the plans stand on the person's account until the device is their network's: android PlansViewModel.kt openForAccount,
+			// apple ComputePlansController.swift, windows and linux Plans.cpp OpenAlone
+			missing = append(missing, "the app's sidecar is nobody's yet")
+			continue
+		}
+		if !method.IsValid() && place == "api" {
+			method = target.MethodByName("OpenSidecar" + request.Name + "ViewController")
+		}
 		if !method.IsValid() {
 			continue
 		}

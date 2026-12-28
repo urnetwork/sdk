@@ -145,11 +145,11 @@ func TestJourneyEndsAShareWithTheStorageAway(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		holder, taker := app.Beside(app.colleague()), app.Beside(app.colleague())
-		startAtHome(holder)
-		app.SignIn(holder)
-		holder.LetIn(app, app.AwaitWaiting())
-		app.AwaitOnline()
+		taker := app.Beside(app.colleague())
+		app.SignUp()
+		app.SetUpWithCode()
+		holder := app.StorageOnAComputer()
+		app.JoinStorage(holder)
 		app.AddApprovalKey()
 		startAtHome(taker)
 

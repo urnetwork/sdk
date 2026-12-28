@@ -110,7 +110,7 @@ func (self *plans) ChooseInAppleSubscriptions(payment string, plan string) {
 // ur asks about the change with all of question in it, the person says yes, and it answers with done.
 func (self *App) urChangesPlan(t *testing.T, question []string, done string, args ...string) {
 	t.Helper()
-	shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, append([]string{"compute", "plan"}, args...)...)
+	shown := self.UrAnswering(self.urSells(urYes), append([]string{"compute", "plan"}, args...)...)
 	for _, words := range append(question, done) {
 		if !strings.Contains(shown, words) {
 			t.Errorf("ur doesn't say %q of a change of the monthly plan: %s", words, shown)

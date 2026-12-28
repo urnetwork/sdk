@@ -7,7 +7,6 @@ package alone
 // the person sees who that was. (Addresses that an agent opens: journey_search_test.go.)
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -18,7 +17,13 @@ import (
 func (self *App) TakeSearchTerms() {
 	self.t.Helper()
 	if self.ur != nil {
-		shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "compute", "terms", "accept")
+		// a network that keeps its files itself then has its owner allow it, as the server knows nobody by a device there
+		allowing := self.signingIn("compute")
+		allowing.optional = true
+		shown, err := self.ur.enter(self.t.Context(), []typed{urYes, allowing}, "compute", "terms", "accept", "--device")
+		if err != nil {
+			self.t.Fatalf("ur compute terms accept: %v: %s", err, shown)
+		}
 		if !strings.Contains(shown, "web search clause, version 1") {
 			self.t.Fatalf("ur takes the person's yes to a text that it doesn't show: %s", shown)
 		}
@@ -94,15 +99,9 @@ func (self *App) searchCharges(is func(charges []string) bool) {
 		charges = append(charges, fmt.Sprintf("%s %v %v", strings.ToLower(company), count, nanoUsd))
 	}
 	if self.ur != nil {
-		self.awaitUrAsPerson("the charges for the searches as they were", func(shown string) bool {
+		self.awaitUrSpend("the charges for the searches as they were", func(shown string) bool {
 			charges = []string{}
-			view := Snapshot{}
-			// behind the sign-in, on the same screen
-			_, listed, _ := strings.Cut(shown, "\n{")
-			if err := json.NewDecoder(strings.NewReader("{" + listed)).Decode(&view); err != nil {
-				self.t.Fatalf("ur compute charges: %v: %s", err, shown)
-			}
-			for _, row := range view.List("charges") {
+			for _, row := range self.urCharges(shown) {
 				if count := row.Number("charge.units.searches"); count != 0 {
 					add(row.Text("names.provider.text"), count, row.Number("charge.amount_nano_usd"))
 				}
@@ -111,7 +110,7 @@ func (self *App) searchCharges(is func(charges []string) bool) {
 		}, "compute", "charges", "--json")
 		return
 	}
-	page := self.Open("Compute")
+	page := self.OpenSpend()
 	defer page.Close()
 	page.Await("the charges for the searches", func(shown Snapshot) bool {
 		charges = []string{}
@@ -124,7 +123,7 @@ func (self *App) searchCharges(is func(charges []string) bool) {
 			return true
 		}
 		// a pull on the page
-		page.Act("Refresh")
+		page.Pull()
 		return false
 	})
 }

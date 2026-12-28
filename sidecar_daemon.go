@@ -435,11 +435,13 @@ type SidecarDaemon struct {
 	startCount int
 	startTime  time.Time
 	// kept while that ur stays as it is: asked at every look, it would show starting each time
-	refusedStart  *sidecarDaemonRefusedStart
-	pendingTime   time.Time
-	otherVersion  string
-	otherUrStamp  string
-	otherUrAnswer *sidecarDaemonUrAnswer
+	refusedStart *sidecarDaemonRefusedStart
+	pendingTime  time.Time
+	// when a look last found the network being started on this computer
+	networkStartTime time.Time
+	otherVersion     string
+	otherUrStamp     string
+	otherUrAnswer    *sidecarDaemonUrAnswer
 	// the pairings after a network start, and whose
 	returnCount  int
 	returnTime   time.Time
@@ -1065,6 +1067,10 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 	}
 	enrollment, read := owner.readEnrollmentIn(ctx)
 	owned := identity.owns(&enrollment)
+	networkStart := sidecarDaemonNetworkStartOf(status, newId(identity.networkId))
+	if sidecarDaemonStartsNetwork(networkStart) {
+		self.networkStartTime = self.now()
+	}
 	switch {
 	case identity.other(&enrollment):
 		// whatever its state, that is the other person's to know, and the old devices it keeps are theirs
@@ -1074,6 +1080,11 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 	case look.reason == SidecarDaemonReasonLocked:
 		// one that names nobody while it is locked waits to be opened
 		look.lock = sidecarDaemonLockOf(status)
+		return look
+	case (look.reason == SidecarDaemonReasonNotPaired || look.reason == SidecarDaemonReasonRevoked) && (owned || !enrollment.Enrolled) &&
+		self.startReplacesClient(networkStart):
+		// where the server refuses the old client before the new one runs, the daemon has no enrollment for that moment
+		look.reason, look.action, look.pending = "", "", true
 		return look
 	case look.reason == SidecarDaemonReasonRevoked, look.reason == SidecarDaemonReasonKeystoreLost:
 		return look
@@ -1094,7 +1105,7 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 		return look
 	}
 	look.background = self.lookBackground(ctx, backend)
-	look.networkStart = sidecarDaemonNetworkStartOf(status, newId(identity.networkId))
+	look.networkStart = networkStart
 	if row := status.networkOf(newId(identity.networkId).String()); row != nil {
 		look.waiting, look.waitingBy = row.waitsToBeLetIn()
 		look.logUnread = row.LogUnread
@@ -1123,16 +1134,37 @@ func (self *SidecarDaemon) pairingRefused(identity sidecarDaemonIdentity, enroll
 // A daemon that hosts the network and does not know its identity yet, as while it starts: looked at again soon, and a
 // failure past IdentityTimeout.
 func (self *SidecarDaemon) pendingLook(look *sidecarDaemonLook) *sidecarDaemonLook {
-	now := self.now()
-	if self.pendingTime.IsZero() {
-		self.pendingTime = now
-	}
-	if now.Sub(self.pendingTime) < self.tuning.IdentityTimeout {
+	if self.awaitsIdentity() {
 		look.pending = true
 		return look
 	}
 	look.reason, look.action = SidecarDaemonReasonFailed, SidecarDaemonActionRetry
 	return look
+}
+
+// Whether the daemon has had less than IdentityTimeout since the first look that found no identity of its own there.
+func (self *SidecarDaemon) awaitsIdentity() bool {
+	now := self.now()
+	if self.pendingTime.IsZero() {
+		self.pendingTime = now
+	}
+	return now.Sub(self.pendingTime) < self.tuning.IdentityTimeout
+}
+
+// Whether the daemon this holds reads as not paired only because its network starts: the client that starts it takes the
+// place of the daemon's own, and a client of this app that one's place afterwards (followNetworkStart). The page that
+// started it still has to bind the person's code, so its Sidecar stays, for IdentityTimeout at most. The daemon tells the
+// start's end as it takes the last pairing, and the server refuses the client before it only then: so also for as long
+// after a look that found the start.
+func (self *SidecarDaemon) startReplacesClient(networkStart string) bool {
+	if self.GetSidecar() == nil {
+		return false
+	}
+	started := !self.networkStartTime.IsZero() && self.now().Sub(self.networkStartTime) < self.tuning.IdentityTimeout
+	if !started && !sidecarDaemonStartsNetwork(networkStart) && !sidecarDaemonStartsNetwork(self.GetSnapshot().NetworkStart) {
+		return false
+	}
+	return self.awaitsIdentity()
 }
 
 // Whether the daemon's status lists a sidecar of identity's network.

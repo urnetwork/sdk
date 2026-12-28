@@ -22,7 +22,7 @@ func TestJourneyAnAgentChangesTheCalendar(t *testing.T) {
 		titles := func() string { return strings.Join(app.world.events(t, outside), "\n") }
 		add := func(title string) turn {
 			return turn{After: "say", Has: title, Calls: []call{{Name: "calendar_add", Arguments: map[string]any{"events": []map[string]any{
-				{"title": title, "start": day + "T12:00:00", "end": day + "T13:00:00", "time_zone": "Europe/Berlin"}}}}}}
+				{"title": title, "start": day + "T12:00:00+01:00", "end": day + "T13:00:00+01:00", "time_zone": "Europe/Berlin"}}}}}}
 		}
 		agent.Script(add("Lunch with Sam"), waitsForYes(), turn{After: "say", Has: refusedByThem, Text: "It isn't in your calendar."},
 			add("Lunch with Kim"), waitsForYes(), turn{After: "say", Has: approvedAndRan, Text: "It is in your calendar."},

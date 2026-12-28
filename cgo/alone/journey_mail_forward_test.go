@@ -27,7 +27,7 @@ func TestJourneySendsTheirMailOnToAnotherAddress(t *testing.T) {
 		app.ForwardMail(address, other)
 		first := &letter{From: "bookings", To: address, Subject: "Your booking", Text: "Table for two at eight."}
 		app.world.deliver(t, first)
-		copied := app.world.awaitArrival(t, address, first.Text)
+		copied := app.AwaitArrival(address, first.Text)
 		if len(copied.To) != 1 || copied.To[0] != other || !strings.Contains(copied.Message, "(forwarded)") ||
 			!strings.Contains(copied.Message, "bookings@"+shopDomain) || !strings.Contains(copied.Message, "List-Unsubscribe:") {
 			t.Fatalf("%s sends on to %q: %s", app.Name, copied.To, copied.Message)
@@ -51,7 +51,7 @@ func (self *App) ForwardMail(address string, other string) {
 	self.t.Helper()
 	const before = "forward mail to this address: "
 	code := func() string {
-		_, after, _ := strings.Cut(self.world.awaitArrival(self.t, address, before).Message, before)
+		_, after, _ := strings.Cut(self.AwaitArrival(address, before).Message, before)
 		if fields := strings.Fields(after); len(fields) != 0 {
 			return fields[0]
 		}
@@ -119,7 +119,7 @@ func TestJourneySendsAMessageOnAndAnswersFromACategory(t *testing.T) {
 		menu := &letter{From: "bookings", To: address, Subject: "The menu", Text: "The menu is attached.", FileName: "menu.txt", FileText: "Soup, then fish.\r\n"}
 		app.world.deliver(t, menu)
 		app.SendOn(app.AwaitMail(menu.Subject), "kitchen@"+shopDomain, "Can you cook this?")
-		sent := app.world.awaitArrival(t, address, "Can you cook this?")
+		sent := app.AwaitArrival(address, "Can you cook this?")
 		if len(sent.To) != 1 || sent.To[0] != "kitchen@"+shopDomain || !strings.Contains(sent.Message, menu.FileName) || !strings.Contains(sent.Message, menu.Text) {
 			t.Fatalf("%s sends the message on to %q without all of it: %s", app.Name, sent.To, sent.Message)
 		}
@@ -137,7 +137,7 @@ func TestJourneySendsAMessageOnAndAnswersFromACategory(t *testing.T) {
 			list.Close()
 		}
 		app.SendApproved(&draft{answers: id, text: "Size nine, please."}, false)
-		answer := app.world.awaitArrival(t, category, "Size nine, please.")
+		answer := app.AwaitArrival(category, "Size nine, please.")
 		if len(answer.To) != 1 || answer.To[0] != "orders@"+shopDomain || strings.Contains(answer.Message, address) {
 			t.Fatalf("%s answers %q from the category and shows whose it is: %s", app.Name, answer.To, answer.Message)
 		}

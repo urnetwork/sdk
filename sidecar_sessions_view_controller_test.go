@@ -340,6 +340,56 @@ func TestSidecarSessionsReadWhenShownAndOnRetryNeverPolled(t *testing.T) {
 	})
 }
 
+// Right after the app's start the store may not say yet who holds a session, and then no row offers anything.
+func TestSidecarSessionsReadAgainWhileNoHolderIsKnown(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		unknown := func(run *sidecarSessionRun) { run.claimKnown = false }
+		source := newTestSessionsSource(testSessionRun("a", 1, unknown), testSessionRun("b", 2, unknown))
+		screen := openTestSessions(t, ownerCtx, source)
+		// two seconds are past a read's answer and short of the next read
+		asks := func(expected string) {
+			t.Helper()
+			time.Sleep(2 * time.Second)
+			synctest.Wait()
+			if calls := source.take(); calls != expected {
+				t.Fatalf("the source was asked %q, not %q", calls, expected)
+			}
+		}
+		screen.Start()
+		asks("read")
+		if row := screen.row("a"); row.Action != SidecarSessionActionUnavailable {
+			t.Fatalf("a session that anybody may hold offers %s", row.Action)
+		}
+		// five times more, and then not until the person asks
+		screen.calls("read, read, read, read, read")
+		time.Sleep(24 * time.Hour)
+		screen.calls("")
+
+		// they ask, and it is known by the second read
+		screen.Retry()
+		asks("read")
+		source.set(func(source *testSessionsSource) {
+			source.answer.runs = []sidecarSessionRun{testSessionRun("a", 1), testSessionRun("b", 2, unknown)}
+		})
+		time.Sleep(24 * time.Hour)
+		screen.calls("read")
+		if row := screen.row("a"); row.Action != SidecarSessionActionSwitch {
+			t.Fatalf("a session that nobody holds offers %s", row.Action)
+		}
+
+		// not while the page is away
+		source.set(func(source *testSessionsSource) {
+			source.answer.runs = []sidecarSessionRun{testSessionRun("a", 1, unknown)}
+		})
+		screen.Retry()
+		asks("read")
+		screen.Stop()
+		time.Sleep(24 * time.Hour)
+		screen.calls("")
+		screen.Close()
+	})
+}
+
 func TestSidecarSessionsReadStates(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestSessionsSource()

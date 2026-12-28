@@ -331,6 +331,7 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 	}
 	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
 	core.restore = self.restore.waitId()
+	core.settingUp = self.owner.setUps.some()
 	core.logUnread = self.owner.logUnread()
 	if mail := self.owner.attachedMail(); mail != nil {
 		core.sendingMail, _ = mail.OutsideSending()
@@ -569,6 +570,7 @@ func (self *sidecarAppLocal) listen(changed func()) {
 	self.restore = newSidecarAppRestoreWatch(self.owner, changed)
 	self.sub = self.owner.AddEventListener(&sidecarAppEvents{changed: changed})
 	self.restore.start()
+	self.owner.setUps.listen(changed)
 	ctx, cancel := context.WithCancel(self.owner.ctx)
 	self.stopSending = cancel
 	go connect.HandleError(func() { self.followSending(ctx, changed) })

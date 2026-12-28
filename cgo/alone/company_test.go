@@ -373,7 +373,7 @@ func (self *App) RepairCompany(of company) {
 		return
 	}
 	// the app's own sign-in is refused, and leaves it the repair
-	if _, err := self.process.send(&request{Op: "sign_in", Args: []any{map[string]string{"address": self.Address, "password": self.password}}}); err == nil {
+	if _, err := self.process().send(&request{Op: "sign_in", Args: []any{map[string]string{"address": self.Address, "password": self.password}}}); err == nil {
 		self.t.Fatalf("%s signs an Owner in past the company", self.Name)
 	}
 	page := self.openOn("api", "TeamRepair")

@@ -104,7 +104,12 @@ func (self *App) AwaitAsking(name string, state string) {
 func (self *App) TakeBackAsking(name string) {
 	self.t.Helper()
 	if self.ur != nil {
-		if shown := self.Ur("directory", "cancel", self.urAsking(self.urProject(name), "mine", "pending")); !strings.Contains(shown, " is cancelled") {
+		repoId, asked := self.urProject(name), ""
+		self.Until("listing what its person asked for", func() bool {
+			asked = self.urAsking(repoId, "mine", "pending")
+			return asked != ""
+		})
+		if shown := self.Ur("directory", "cancel", asked); !strings.Contains(shown, " is cancelled") {
 			self.t.Fatalf("ur doesn't take the request back: %s", shown)
 		}
 		return

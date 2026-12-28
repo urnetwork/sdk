@@ -18,6 +18,17 @@ import (
 	"time"
 )
 
+// What the months of these compute plans bring to spend: each its credits, and with them the month of the smallest computer at the
+// price of the sheet, which pays for whatever the person likes while no computer takes the network's mail (DESIGN-COMPUTE 48.5;
+// sidecar controller/compute_tier_grant.go).
+func planMonths(plans ...string) (nanoUsd int64) {
+	const computerMonth = 730 * (usd * 6 / 1000)
+	for _, plan := range plans {
+		nanoUsd += map[string]int64{"mini": 5, "pro": 15, "ultra": 70}[plan]*usd + computerMonth
+	}
+	return nanoUsd
+}
+
 // What the card company took for a network, in cents.
 type charged struct {
 	Count    int `json:"count"`
@@ -148,8 +159,21 @@ func (self *App) finishInAppStore(id string) {
 func (self *App) StopSales() {
 	self.t.Helper()
 	self.t.Cleanup(self.StartSales)
-	self.world.ask(self.t, "/provider", url.Values{"on": {"no"}})
-	self.world.ask(self.t, "/provider", url.Values{"on": {"no"}, "of": {"computers"}})
+	for _, sold := range []string{"", "models", "search", "computers"} {
+		self.world.ask(self.t, "/provider", url.Values{"on": {"no"}, "of": {sold}})
+	}
+	// our server's answer stands for a few seconds, and is renewed by who asks for it
+	credential := self.siteSignIn()
+	for end := time.Now().Add(waitTimeout); ; time.Sleep(2 * time.Second) {
+		sales := Snapshot{}
+		self.siteCall(http.MethodGet, "/compute/tiers", credential, nil, &sales)
+		if !sales.Bool("sales_open") && !sales.Bool("credit_open") {
+			return
+		}
+		if !time.Now().Before(end) {
+			self.t.Fatalf("our server still sells: plans %v, credit %v", sales.Bool("sales_open"), sales.Bool("credit_open"))
+		}
+	}
 }
 
 // Private models alone: credit has something to pay for.
@@ -161,7 +185,9 @@ func (self *App) StartCredit() {
 func (self *App) StartSales() {
 	self.t.Helper()
 	self.StartCredit()
-	self.world.ask(self.t, "/provider", url.Values{"on": {"yes"}, "of": {"computers"}})
+	for _, sold := range []string{"models", "search", "computers"} {
+		self.world.ask(self.t, "/provider", url.Values{"on": {"yes"}, "of": {sold}})
+	}
 }
 
 // Others in the network spend this much of its balance.
@@ -321,7 +347,7 @@ func (self *App) urAwaitsPlan(what string, is func(plan Snapshot) bool) Snapshot
 		plan := Snapshot{"plan": "free", "pro": false}
 		if said := urPlanPattern.FindStringSubmatch(shown); said != nil {
 			plan = Snapshot{"plan": "pro", "pro": true, "store": "stripe", "end_time": said[2] + "T00:00:00Z", "renews": said[1] == "renews"}
-		} else if !strings.Contains(shown, "No Pro plan is billed to ") {
+		} else if !strings.Contains(shown, "No Pro plan is billed to ") && !strings.Contains(shown, "This network doesn't have Pro now") {
 			continue
 		}
 		if is(plan) {
@@ -570,7 +596,8 @@ func (self *plans) AwaitDone(what string) Snapshot {
 			asked = time.Now()
 			self.page.Act("Refresh")
 		}
-		return state == "done" || state == "failed" || state == "not_paid"
+		// of a purchase from before the app ended, the sheet says that nobody knows until the store's proof is answered for
+		return state == "done" || state == "failed" && page.Text("purchase.money_moved") != "unknown" || state == "not_paid"
 	})
 	if end.Text("purchase.state") != "done" {
 		self.app.t.Fatalf("%s doesn't take a paid purchase: %s", self.app.Name, end)
@@ -590,14 +617,9 @@ func (self *App) urBuys(plan string, credits int) (page string) {
 	self.t.Helper()
 	shown := ""
 	if plan == "" {
-		// a network that keeps its files itself asks who buys, unless the page is open already
-		signingIn := self.personSigningIn()
-		for i := range signingIn {
-			signingIn[i].optional = true
-		}
-		shown = self.UrAnswering(signingIn, "compute", "buy", fmt.Sprint(credits))
+		shown = self.UrAnswering(self.urSells(), "compute", "buy", fmt.Sprint(credits))
 	} else {
-		shown = self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "compute", "plan", plan)
+		shown = self.UrAnswering(self.urSells(urYes), "compute", "plan", plan)
 	}
 	if page = checkoutPattern.FindString(shown); page == "" {
 		self.t.Fatalf("ur opens nothing to pay: %s", shown)

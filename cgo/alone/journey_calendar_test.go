@@ -88,7 +88,10 @@ func (self *App) LinkCalendar(label string, outside *outsideCalendar) {
 		return page.Bool("add.can_save") && page.Bool("add.is_default") && page.Text("add.label") == label
 	})
 	page.Act("Save")
-	if end := page.Await("the calendar", func(page Snapshot) bool { return page.Text("notice_id") != "" }); end.Text("notice_id") != "saved" || end.Row("calendars", "label", label) == nil {
+	// "Saved" may stand there before the list was read again
+	if end := page.Await("the calendar", func(page Snapshot) bool {
+		return page.Text("notice_id") != "" && (page.Text("notice_id") != "saved" || page.Row("calendars", "label", label) != nil)
+	}); end.Text("notice_id") != "saved" {
 		self.t.Fatalf("%s doesn't link the calendar: %s", self.Name, end)
 	}
 }

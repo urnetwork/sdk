@@ -21,6 +21,7 @@ import (
 	"slices"
 	"sync/atomic"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -101,6 +102,8 @@ func (self *sidecarConnectionsCoreSource) services(ctx context.Context) ([]*Side
 		err = errSidecarViewUnavailable
 	}
 	if err != nil {
+		// the page names the refusal alone, not what was amiss
+		connect.DefaultLogger().Warningf("[connections]the services weren't read: %v", err)
 		return nil, sidecarConnectionsReadErr(err)
 	}
 	return sidecarConnectServicesOf(listed), nil

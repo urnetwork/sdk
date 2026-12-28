@@ -7,6 +7,7 @@ package alone
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -47,7 +48,8 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 				// each app's words for the reasons: a plan is "Not available yet", and "Credit isn't on sale right now"
 				// (android and ur.io planWords, apple ComputePlanWords.swift, windows and linux PlanWords.cpp)
 				reason := shown.Text("button.reason")
-				closed := wanted == "" && (reason == "sales_closed" || reason == "no_credits") || (wanted != "" || app.sellsInStore()) && reason == "plans_closed"
+				// with no credit to sell, as in a store, the press on it leads to the plans
+				closed := wanted == "" && (reason == "sales_closed" || reason == "no_credits") || (wanted != "" || shown.Text("sheet") == "tiers") && reason == "plans_closed"
 				if shown.Bool("sales_open") || shown.Text("button.state") != "off" || !closed {
 					t.Errorf("%s shows %q while nothing is sold: %s", app.Name, wanted, shown)
 				}
@@ -63,10 +65,10 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 			t.Errorf("%s asked the card company for a page while nothing is sold", app.Name)
 		}
 
-		const notYet = "Not available yet"
+		const notYet = "Compute plans aren't on sale right now"
 		app.StartCredit()
 		if app.ur != nil {
-			app.awaitUr("that credit is on sale", func() bool { return strings.Contains(app.Ur("compute", "status"), "open to this person") })
+			app.awaitUr("that credit is on sale", func() bool { return strings.Contains(app.Ur("compute", "status"), "ur compute buy <usd>") })
 			if shown := app.Ur("compute", "plan"); !strings.Contains(shown, notYet) {
 				t.Errorf("ur doesn't say that no plan is sold yet: %s", shown)
 			}
@@ -78,9 +80,11 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 		defer sheet.Close()
 		// a store sells plans alone (TestJourneyBuysCredits)
 		if !app.sellsInStore() {
-			sheet.Choose("", 10)
-			sheet.AwaitRefreshed("credit to buy", func(page Snapshot) bool {
-				return page.Text("button.act") == "buy_credits" && page.Text("button.state") == "ready"
+			// "Add credit" led to the plans while there was none: the person presses it again
+			app.Until("offering credit", func() bool {
+				sheet.page.Act("Refresh")
+				shown := sheet.Choose("", 10)
+				return shown.Text("sheet") == "credits" && shown.Text("button.act") == "buy_credits" && shown.Text("button.state") == "ready"
 			})
 		}
 		if shown := sheet.Choose("mini", 0); shown.Text("button.state") != "off" || shown.Text("button.reason") != "plans_closed" {
@@ -114,8 +118,8 @@ func TestJourneyBuysAComputePlan(t *testing.T) {
 			bar.requireStays(0)
 			app.PayPage(page, false)
 			app.awaitUrPlan("mini")
-			bar.requireStays(5 * usd)
-			if again, err := app.ur.enter(t.Context(), []typed{{prompt: "[y/N] ", answer: "y"}}, "compute", "plan", "mini"); err == nil || checkoutPattern.MatchString(again) {
+			bar.requireStays(planMonths("mini"))
+			if again, err := app.ur.enter(t.Context(), app.urSells(urYes), "compute", "plan", "mini"); err == nil || checkoutPattern.MatchString(again) {
 				t.Errorf("ur sells the plan that the network has: %s", again)
 			}
 			app.requireCharged(1, 1499)
@@ -131,6 +135,9 @@ func TestJourneyBuysAComputePlan(t *testing.T) {
 			}
 		} else if offer.Number("button.nano_usd") != 14_990_000_000 {
 			t.Errorf("%s doesn't show what the plan costs: %s", app.Name, offer)
+		}
+		if mini := offer.Row("choices", "plan", "mini"); int64(mini.Number("compute_credits"))*usd+int64(offer.Number("enclave_month_nano_usd")) != planMonths("mini") {
+			t.Errorf("%s doesn't show what a month of the plan brings: %s", app.Name, offer)
 		}
 		order := sheet.Press(offer)
 		if order.page != "" {
@@ -149,7 +156,7 @@ func TestJourneyBuysAComputePlan(t *testing.T) {
 		if bought.Text("current_plan") != "mini" || bought.Text("button.state") == "ready" {
 			t.Errorf("%s sells the plan that the network has: %s", app.Name, bought)
 		}
-		bar.requireStays(5 * usd)
+		bar.requireStays(planMonths("mini"))
 		if order.page != "" {
 			app.requireCharged(1, 1499)
 		} else if app.isUnfinished(payment) {
@@ -158,7 +165,7 @@ func TestJourneyBuysAComputePlan(t *testing.T) {
 
 		// the next month brings its credits once
 		app.renewCompute(payment)
-		bar.requireStays(10 * usd)
+		bar.requireStays(planMonths("mini", "mini"))
 	})
 }
 
@@ -235,7 +242,7 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 		switch {
 		case app.sellsInStore():
 			payment := app.BuyCompute("mini", 0)
-			bar.requireStays(5 * usd)
+			bar.requireStays(planMonths("mini"))
 			app.Refund(payment)
 			bar.Await("the balance without the money that came back", func(now Snapshot) bool { return now.Number("available_nano_usd") == 0 })
 			sheet := app.OpenPlans()
@@ -246,7 +253,7 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 		case app.ur != nil:
 			app.BuyCompute("", 10)
 			bar.requireStays(10 * usd)
-			lot := lotPattern.FindStringSubmatch(app.UrAsPerson(nil, "compute", "statement", "--month="+time.Now().UTC().Format("2006-01")))
+			lot := lotPattern.FindStringSubmatch(app.urReadsSpend("compute", "statement", "--month="+time.Now().UTC().Format("2006-01")))
 			if lot == nil {
 				t.Fatal("ur names no credits to give back")
 			}
@@ -255,17 +262,67 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 			}
 			app.requireCharged(1, 1000)
 			// a yes, and the person's own sign-in: the server gives nothing back to a computer that a key added
-			refund := append([]typed{urYes}, app.personSigningIn()...)
-			app.UrAnswering(refund, "compute", "refund", lot[1])
+			refund := []typed{urYes, app.signingIn("compute")}
+			app.UrAnswering(refund, "compute", "refund", lot[1], "--device")
 			bar.Await("the balance without the money that came back", func(now Snapshot) bool { return now.Number("available_nano_usd") == 0 })
-			if shown, err := app.ur.enter(t.Context(), refund, "compute", "refund", lot[1]); err == nil {
-				t.Errorf("ur gives the same money back twice: %s", shown)
+			// asked again, as after an answer that was lost, it says the same, and the money goes back once
+			if shown := app.UrAnswering(refund, "compute", "refund", lot[1], "--device"); !strings.Contains(shown, "$10.00 of lot "+lot[1]) {
+				t.Errorf("ur says something else of a refund that was made: %s", shown)
 			}
-			if taken := app.Charged(); taken.Count != 1 || taken.Refunded != 1000 {
-				t.Errorf("%s's person was given back %+v", app.Name, taken)
-			}
-		default:
+			app.requireGivenBack(1000)
+		case app.Name == "browser":
 			t.Fatalf("%s has no way to give unspent credits back", app.Name)
+		default:
+			app.BuyCompute("", 10)
+			bar.requireStays(10 * usd)
+			page := app.OpenSpend()
+			defer page.Close()
+			credit := Snapshot(nil)
+			awaitCredit := func(what string, is func(row Snapshot) bool) {
+				t.Helper()
+				page.Await(what, func(shown Snapshot) bool {
+					for _, row := range shown.List("credit_rows") {
+						if row.Text("kind") == "bought" && is(row) {
+							credit = row
+							return true
+						}
+					}
+					page.Pull()
+					return false
+				})
+			}
+			awaitCredit("the credits that its card can have back", func(row Snapshot) bool {
+				return row.Text("refund_by") == "card" && row.Number("refundable_nano_usd") == float64(10*usd)
+			})
+			ask := func() (revision string) {
+				t.Helper()
+				page.Act("OpenRefund", credit.Text("key"))
+				asked := page.Await("the question", func(shown Snapshot) bool { return shown.Text("refund.revision") != "" })
+				if asked.Number("refund.amount_nano_usd") != float64(10*usd) || asked.Number("refund.stays_nano_usd") != 0 {
+					t.Errorf("%s asks to give something else back: %s", app.Name, asked)
+				}
+				return asked.Text("refund.revision")
+			}
+			// the person keeps them, and then gives them back
+			ask()
+			page.Act("CloseRefund")
+			page.Await("no question any more", func(shown Snapshot) bool { return !shown.Bool("refund.open") })
+			app.requireCharged(1, 1000)
+			revision := ask()
+			page.Act("SendRefund", revision)
+			if end := page.Await("what came of it", func(shown Snapshot) bool {
+				return slices.Contains([]string{"done", "failed", "unknown"}, shown.Text("refund.state"))
+			}); end.Text("refund.state") != "done" || end.Number("refund.amount_nano_usd") != float64(10*usd) {
+				t.Fatalf("%s doesn't give the credits back: %s", app.Name, end)
+			}
+			bar.Await("the balance without the money that came back", func(now Snapshot) bool { return now.Number("available_nano_usd") == 0 })
+			page.Act("CloseRefund")
+			awaitCredit("the credits as given back", func(row Snapshot) bool {
+				return row.Text("state") == "refunded" && row.Number("refunded_nano_usd") == float64(10*usd) && row.Number("refundable_nano_usd") == 0
+			})
+			page.Act("OpenRefund", credit.Text("key"))
+			page.Act("SendRefund", revision)
+			app.requireGivenBack(1000)
 		}
 	})
 }
@@ -285,5 +342,19 @@ func (self *App) requireCharged(count int, cents int) {
 	self.t.Helper()
 	if taken := self.Charged(); taken.Count != count || taken.Cents != cents || taken.Refunded != 0 {
 		self.t.Errorf("%s's person was charged %s, not %d for %d cents", self.Name, fmt.Sprintf("%+v", taken), count, cents)
+	}
+}
+
+// The one payment went back to the card, cents of it, and not a second time.
+func (self *App) requireGivenBack(cents int) {
+	self.t.Helper()
+	is := func() bool {
+		taken := self.Charged()
+		return taken.Count == 1 && taken.Refunded == cents
+	}
+	self.Until("given back what was paid", is)
+	time.Sleep(3 * time.Second)
+	if !is() {
+		self.t.Errorf("%s's person was given back %+v, not %d cents once", self.Name, self.Charged(), cents)
 	}
 }

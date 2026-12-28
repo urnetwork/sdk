@@ -67,8 +67,8 @@ func TestJourneyTurnsAssistantsOff(t *testing.T) {
 		t.Parallel()
 		app.SignUp()
 		app.SetUpWithCode()
+		computer := app.computerAtHome()
 		app.AddApprovalKey()
-		computer := app.computerOfTheirs()
 		address := app.ServeAssistants(computer)
 
 		unwanted, assistant := app.OutsideAssistant("Unwanted"), app.OutsideAssistant("Wanted")

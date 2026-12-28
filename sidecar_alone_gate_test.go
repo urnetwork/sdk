@@ -374,11 +374,8 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 
 // The page a kind is asked from, whose first read brings the kind's part of the core, before anything can be asked there.
 var testAloneFirstUse = map[sidecar.SidecarActionKind]func(phone *testAlonePhone){
-	sidecar.SidecarActionAliasCreate:         testAloneMailPage,
-	sidecar.SidecarActionAliasDelete:         testAloneMailPage,
-	sidecar.SidecarActionEnclaveDelete:       testAloneCloudPage,
-	sidecar.SidecarActionEgressChange:        testAloneCloudPage,
-	sidecar.SidecarActionEnclaveEgressDirect: testAloneCloudPage,
+	sidecar.SidecarActionAliasCreate: testAloneMailPage,
+	sidecar.SidecarActionAliasDelete: testAloneMailPage,
 }
 
 func testAloneMailPage(phone *testAlonePhone) {
@@ -386,11 +383,6 @@ func testAloneMailPage(phone *testAlonePhone) {
 		_, err := mail.burners(context.Background())
 		return err
 	})
-}
-
-// The machines themselves aren't sold in the test; the page asks for them all the same.
-func testAloneCloudPage(phone *testAlonePhone) {
-	_, _ = phone.local.Enclaves().Machines()
 }
 
 // No kind that the app can reach meets the closed gate, or a gate that can't let it pass whatever the person says: before

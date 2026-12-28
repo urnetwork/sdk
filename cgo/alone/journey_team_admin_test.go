@@ -55,7 +55,7 @@ func TestJourneyChangesTheRules(t *testing.T) {
 			app.AddRule(app, host, port, "the garden page")
 			app.Restart()
 			app.AwaitOnline()
-			app.UrSigningIn(app.signs(), "acl", "rule", "remove", app.urRule("the garden page"))
+			app.UrAnswering(app.signs(), "acl", "rule", "remove", app.urRule("the garden page"))
 			return
 		}
 		if answer := app.CheckAccess(app, host, port); answer != "denied" {

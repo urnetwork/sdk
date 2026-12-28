@@ -92,9 +92,9 @@ func TestJourneyIsToldTheLimitOfPublicAddresses(t *testing.T) {
 	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.SetUp()
+		app.SetUpWithCode()
+		computer := app.computerAtHome()
 		app.AddApprovalKey()
-		computer := app.computerOfTheirs()
 		port := computer.StartServer()
 
 		address := app.PublishPort(computer, port, "garden", "public")

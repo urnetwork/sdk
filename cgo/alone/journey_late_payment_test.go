@@ -64,7 +64,7 @@ func TestJourneyAPaymentArrivesLate(t *testing.T) {
 			}
 			app.companyTells(payment)
 			again.AwaitDone("the late payment")
-			bar.requireStays(5 * usd)
+			bar.requireStays(planMonths("mini"))
 			app.requireCharged(1, 1499)
 			return
 		}
@@ -76,9 +76,9 @@ func TestJourneyAPaymentArrivesLate(t *testing.T) {
 		again.report(held)
 		again.AwaitDone("the purchase from before the app ended")
 		again.Await("the store told", func(Snapshot) bool { return !app.isUnfinished(payment) })
-		bar.requireStays(5 * usd)
+		bar.requireStays(planMonths("mini"))
 		app.companyTells(payment)
-		bar.requireStays(5 * usd)
+		bar.requireStays(planMonths("mini"))
 	})
 }
 
@@ -137,6 +137,6 @@ func TestJourneyAStorePurchaseStaysItsNetworks(t *testing.T) {
 		})
 		bar = app.OpenBalance()
 		defer bar.Close()
-		bar.requireStays(5 * usd)
+		bar.requireStays(planMonths("mini"))
 	})
 }

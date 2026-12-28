@@ -34,7 +34,8 @@ func (self *App) KeepModelsInEurope() {
 	})
 }
 
-// This app has the person's choice, whichever device they made it on.
+// This app has the person's choice, whichever device they made it on. An open page doesn't follow what another device saves, so
+// the person has it read again.
 func (self *App) AwaitModelsInEurope() {
 	self.t.Helper()
 	if self.ur != nil {
@@ -43,9 +44,14 @@ func (self *App) AwaitModelsInEurope() {
 	}
 	page := self.openToRead("ModelSettings")
 	defer page.Close()
-	page.Await("Europe alone", func(page Snapshot) bool {
-		places := page.Texts("residency_saved.places")
-		return page.Text("residency_saved.rule") == "allow" && len(places) == 1 && places[0] == "EU/EEA"
+	self.Until("models that stay in Europe", func() bool {
+		now := page.Now()
+		places := now.Texts("residency_saved.places")
+		if now.Text("residency_saved.rule") == "allow" && len(places) == 1 && places[0] == "EU/EEA" {
+			return true
+		}
+		page.Act("Refresh")
+		return false
 	})
 }
 
