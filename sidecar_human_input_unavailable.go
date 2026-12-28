@@ -9,7 +9,7 @@ import "context"
 type sidecarInputDialogs struct{}
 
 // These bindings never acquire an input source.
-func newSidecarInputDialogs(context.Context, SidecarPresenceSigner) *sidecarInputDialogs {
+func newSidecarInputDialogs(context.Context, SidecarPresenceSigner, bool) *sidecarInputDialogs {
 	return nil
 }
 

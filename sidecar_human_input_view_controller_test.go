@@ -28,7 +28,7 @@ func (self testSidecarInputListener) HumanInputChanged() { self() }
 // A second secure view cannot replay a tap, modify a request or submit
 // a code for reuse. Stopping a screen leaves the prompt pending.
 func TestSidecarHumanInputDialog(t *testing.T) {
-	if (&Sidecar{}).OpenHumanInputViewController() != nil || newSidecarInputDialogs(t.Context(), nil) != nil {
+	if (&Sidecar{}).OpenHumanInputViewController() != nil || newSidecarInputDialogs(t.Context(), nil, true) != nil {
 		t.Fatal("offered input without an authenticator")
 	}
 	source := &sidecarInputDialogs{ctx: t.Context(), listeners: connect.NewCallbackList[func()]()}

@@ -189,7 +189,9 @@ type sidecarInputDialogs struct {
 	ctx   context.Context
 	check sidecar.SidecarPresenceCheck
 	// why the app's own key can't sign now, "" where it can; nil where the app does not say
-	lost       func() string
+	lost func() string
+	// the app is a computer's, whose own unlock may confirm
+	desktop    bool
 	brokerLock sync.Mutex
 	owner      *sidecar.Sidecar
 	identity   *sidecar.SidecarIdentity
@@ -266,7 +268,7 @@ func (self *sidecarInputDialogs) inputFor(owner *sidecar.Sidecar) *sidecar.Human
 		return broker
 	}
 	// Opening the private store may perform I/O. Do it outside both locks.
-	input, err := owner.NewHumanInputDevice(self.prompt, self.check)
+	input, err := self.newBroker(owner)
 	if err != nil || self.ctx.Err() != nil || !sameInputDevice(identity, owner.Identity()) {
 		return nil
 	}
