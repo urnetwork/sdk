@@ -105,9 +105,8 @@ func (self *App) NewBot(model string) *bot {
 	if self.ur != nil {
 		if model == privateModel {
 			made.model = privateModelWhole
-			if listed := self.Ur("models", "--all"); !strings.Contains(listed, made.model) {
-				self.t.Fatalf("ur lists no %s: %s", made.model, listed)
-			}
+			// "can't be read right now. Try again later", while the computer has only just come online
+			self.awaitUr("the model "+made.model, func() bool { return strings.Contains(self.Ur("models", "--all"), made.model) })
 		}
 		made.openTerminal()
 		return made
