@@ -636,6 +636,7 @@ type testSetUpCore struct {
 	// what a code that is bound is in the log as
 	binds []byte
 	waits bool
+	back  bool
 }
 
 func (self *testSetUpCore) recoveryKeyWaits() bool {
@@ -660,6 +661,10 @@ func (self *testSetUpCore) starter() (string, bool) {
 
 func (self *testSetUpCore) startRefused() bool {
 	return false
+}
+
+func (self *testSetUpCore) goesBack() bool {
+	return self.back
 }
 
 func (self *testSetUpCore) bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error) {
@@ -747,6 +752,28 @@ func TestSidecarSetUpLooksEndWithoutAStore(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A code is bound on the client that stays: while the device goes back from the one that started the network, the binding waits.
+func TestSidecarSetUpBindsAfterTheWayBack(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		keySha256, err := sidecarSetUpKeySha256(testSetUpWords)
+		if err != nil {
+			t.Fatal(err)
+		}
+		begun, core := time.Now(), &testSetUpCore{starterId: "a-sidecar", binds: keySha256}
+		source := &sidecarSetUpCoreSource{
+			sidecarSetUpHost: &testSetUpHost{}, pollInterval: time.Second, bindTimeout: sidecarSetUpBindWait,
+			core: func(ctx context.Context) (sidecarSetUpCore, error) {
+				core.back = time.Since(begun) < 5*time.Second
+				return core, nil
+			},
+		}
+		code, err := source.bindCode(ownerCtx, testSetUpWords)
+		if passed := time.Since(begun); code != SidecarSetUpCodeOn || err != nil || passed != 5*time.Second {
+			t.Fatalf("the code is %q after %s: %v", code, passed, err)
+		}
+	})
 }
 
 // The page sends the person to sign in again. Back from there it reads anew, and they set up.

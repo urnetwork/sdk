@@ -681,6 +681,8 @@ type sidecarSetUpCore interface {
 	// the device that started the network, "" while that isn't known, and whether it is another one
 	starter() (sidecarId string, other bool)
 	startRefused() bool
+	// whether the device, which started the network on a client made for it, goes back to its app's own now
+	goesBack() bool
 	bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error)
 	askLog()
 }
@@ -716,6 +718,10 @@ func (self *sidecarSetUpLocalCore) starter() (string, bool) {
 
 func (self *sidecarSetUpLocalCore) startRefused() bool {
 	return self.local.NetworkStartRefused()
+}
+
+func (self *sidecarSetUpLocalCore) goesBack() bool {
+	return self.local.NetworkStart() == sidecar.SidecarNetworkStartReturn
 }
 
 func (self *sidecarSetUpLocalCore) bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error) {
@@ -887,6 +893,10 @@ func (self *sidecarSetUpCoreSource) newWords() ([]string, error) {
 // A binding can wait for the log's keys, which come a moment after the log.
 const sidecarSetUpBindWait = time.Minute
 
+// It waits for the device's own client first, this long at most: what is asked on the one that started the network ends
+// with that one.
+const sidecarSetUpGoesBackWait = 20 * time.Second
+
 func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, self.bindTimeout)
 	defer cancel()
@@ -899,6 +909,9 @@ func (self *sidecarSetUpCoreSource) bindCode(ctx context.Context, words string) 
 		}
 		if err != nil {
 			return SidecarSetUpCodeOff, nil
+		}
+		if _, known := core.recoveryKey(); (core.goesBack() || !known) && time.Since(begun) < sidecarSetUpGoesBackWait && self.bindsLater(ctx, begun) {
+			continue
 		}
 		code, err := sidecar.ParseRecoveryCode(words)
 		if err != nil {
