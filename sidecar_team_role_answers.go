@@ -22,6 +22,10 @@ func sidecarTeamRolePlanOf(read *sidecar.SidecarRolePlan, memberId sidecar.Id, r
 		// the page has no words for it, and nobody signs what they could not read
 		return nil, &sidecarTeamError{code: SidecarTeamErrorFailed}
 	}
+	if read.Seats != nil {
+		// no signature is asked for a change that nobody can make before a seat is bought or freed
+		return nil, &sidecarTeamError{code: SidecarTeamErrorUpgrade, message: read.Seats.Notice}
+	}
 	plan := &sidecarTeamRolePlan{
 		digest: read.Digest, from: read.Roles[0].Before, signaturesNeeded: int64(read.Needed), needsOwner: read.NeedsOwner,
 		neededBefore: int64(read.NeededBefore), neededAfter: int64(read.NeededAfter), replaces: read.Replaces != "", followsGroup: read.FollowsGroup,
@@ -181,10 +185,26 @@ var sidecarTeamRoleErrors = []struct {
 	{err: sidecar.ErrSidecarTeamProposalUnknown, code: SidecarTeamErrorChanged},
 }
 
+// The refusal of a change that takes a paid seat while the Team has none free (§20.9): this device's own or api's, or a
+// daemon's, whose reason is the limit's key. A purchase lifts it, as it does a join's. Nil for any other error.
+func sidecarTeamSeatsError(err error) error {
+	if refusal := sidecar.TeamSeatsRefusalOf(err); refusal != nil {
+		return &sidecarTeamError{code: SidecarTeamErrorUpgrade, message: sidecar.LimitSentence(refusal)}
+	}
+	var remote *sidecarControlError
+	if errors.As(err, &remote) && remote.Reason == sidecar.QuotaLimitKeyTeamSeats {
+		return &sidecarTeamError{code: SidecarTeamErrorUpgrade, message: remote.Message}
+	}
+	return nil
+}
+
 // What a refused change of a role, or signature on one, says.
 func sidecarTeamRoleError(err error) error {
 	if err == nil {
 		return nil
+	}
+	if seats := sidecarTeamSeatsError(err); seats != nil {
+		return seats
 	}
 	presenceId := sidecarPresenceIdOf(err)
 	if presenceId != "" || sidecarApprovalsCodeOf(err) == SidecarCodeRevokeCancelled {

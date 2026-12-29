@@ -77,3 +77,13 @@ func sidecarTeamLimitOf(body []byte) (limit *sidecarTeamLimit, ok bool) {
 		known: sidecar.LimitKeyKnown(quota.LimitKey), sentence: sidecar.LimitSentence(quota),
 	}, true
 }
+
+// The Team's paid seats where err refuses a change for want of one, in this device's own words or api's; nil for any
+// other error.
+func sidecarTeamSeatsLimitOf(err error) *sidecarTeamLimit {
+	refusal := sidecar.TeamSeatsRefusalOf(err)
+	if refusal == nil {
+		return nil
+	}
+	return &sidecarTeamLimit{key: refusal.LimitKey, limit: refusal.Limit, upgrade: refusal.Upgrade, known: true, sentence: sidecar.LimitSentence(refusal)}
+}

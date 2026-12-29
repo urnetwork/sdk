@@ -168,6 +168,8 @@ type deviceForwardingDeps struct {
 	// after the fork hold is read and before the posture's write of it (applyFork)
 	testingBeforeLapseHold func()
 	testingBeforeForkWrite func()
+	// shown what a role's Forwarder is about to be built with, nil for none
+	testingForwarderArgs func(args *sidecar.ForwarderArgs)
 	// told each peer whose binding a role's Forwarder is to read again (readBindingAgain), nil for none; never blocks
 	testingReadBindingAgain func(networkId connect.Id, sidecarId connect.Id)
 }
@@ -808,8 +810,6 @@ type deviceLocalForwarding struct {
 	// device's status listeners, nil before one runs
 	clock         sidecar.Clock
 	statusChanged func()
-	// wakes the promotion loop at once after a state was handed
-	promotionWanted chan struct{}
 	// has the refresh loop read the clock again at once (checkClock, device_sidecar_clock_check.go), holding one check
 	clockChecked chan struct{}
 	// a test's hooks (deviceForwardingDeps), nil for none
@@ -1147,7 +1147,6 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 		self.refreshing = false
 		self.clock = clock
 		self.statusChanged = deps.statusChanged
-		self.promotionWanted = make(chan struct{}, 1)
 		self.clockChecked = make(chan struct{}, 1)
 		self.testingBeforeLapseHold = deps.testingBeforeLapseHold
 		self.testingBeforeForkWrite = deps.testingBeforeForkWrite
@@ -1174,7 +1173,7 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 		return err
 	}
 	// setupLock is held until the Forwarder is the role's, so no hand-over of zones falls between their read and it
-	forwarder, err := sidecar.NewForwarder(deps.ctx, &sidecar.ForwarderArgs{
+	args := &sidecar.ForwarderArgs{
 		NetworkId:     sidecar.Id(self.networkId),
 		SidecarId:     sidecarId,
 		Pending:       setup.GetPending(),
@@ -1186,6 +1185,7 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 		Community:     readers.community,
 		Binding:       client.Binding,
 		ClientLapsed:  self.clientLapsed,
+		Compiled:      func(status sidecar.ForwarderStatus) { self.promoteBy(status) },
 		Store:         self.forwarderStore,
 		Keys:          self.keys,
 		Sink:          self.sink,
@@ -1195,7 +1195,11 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 		},
 		Clock:    deps.clock,
 		Settings: forwarderSettings,
-	})
+	}
+	if deps.testingForwarderArgs != nil {
+		deps.testingForwarderArgs(args)
+	}
+	forwarder, err := sidecar.NewForwarder(deps.ctx, args)
 	if err != nil {
 		return err
 	}
@@ -1496,37 +1500,39 @@ func (self *deviceLocalForwarding) runPoll(ctx context.Context) {
 	}
 }
 
-// Looks for C8 each PromotionCheckInterval and after each state handed.
+// Looks for C8 as the role starts and each PromotionCheckInterval, for a posture that moved with no compile. A compile's
+// own promotion comes with the compile (ForwarderArgs.Compiled).
 func (self *deviceLocalForwarding) runPromotion(ctx context.Context) {
 	defer self.loops.Done()
-	self.stateLock.Lock()
-	wanted := self.promotionWanted
-	self.stateLock.Unlock()
 	for {
 		self.checkPromotion()
 		select {
 		case <-ctx.Done():
 			return
-		case <-wanted:
 		case <-self.currentClock().After(self.settings.PromotionCheckInterval):
 		}
 	}
 }
 
+// checkPromotion on what the Forwarder shows now.
+func (self *deviceLocalForwarding) checkPromotion() bool {
+	forwarder := self.currentForwarder()
+	return forwarder != nil && self.promoteBy(forwarder.Status())
+}
+
 // C8: next becomes current once the posture's state in force is the Forwarder's compile at or past delegation_at and
 // shows the hand-off's Delegation live for this sidecar. Answers whether it promoted.
-func (self *deviceLocalForwarding) checkPromotion() bool {
+func (self *deviceLocalForwarding) promoteBy(status sidecar.ForwarderStatus) bool {
 	self.stateLock.Lock()
-	forwarder, setup := self.forwarder, self.setup
+	setup := self.setup
 	self.stateLock.Unlock()
-	if forwarder == nil || setup == nil {
+	if setup == nil {
 		return false
 	}
 	delegationId, err := sidecar.DelegationId(setup.GetSignedDelegation())
 	if err != nil {
 		return false
 	}
-	status := forwarder.Status()
 	decision := status.Decision
 	switch {
 	case !bytes.Equal(status.ForwardDelegationId, delegationId[:]),
@@ -1694,21 +1700,12 @@ func (self *deviceForwardSink) setPendingOn(bridge deviceBridgeOwned, pending *b
 	return bridge.SetFork(true)
 }
 
-// A compiled state with its log run; a promotion is looked for after it.
+// A compiled state with its log run. The Forwarder's status shows the compile only after this, so a promotion is looked
+// for once it does (ForwarderArgs.Compiled), never here.
 func (self *deviceForwardSink) SetState(state *bridge.BridgeState, log *sidecar.BridgeStateLog) error {
-	err := self.onRole(false, func(bridge deviceBridgeOwned) error {
+	return self.onRole(false, func(bridge deviceBridgeOwned) error {
 		return bridge.SetState(state, devicePostureLogOf(log))
 	})
-	if err == nil {
-		self.role.stateLock.Lock()
-		wanted := self.role.promotionWanted
-		self.role.stateLock.Unlock()
-		select {
-		case wanted <- struct{}{}:
-		default:
-		}
-	}
-	return err
 }
 
 // The entries after the posture's pin; the sidecar's own sign-out among them, which moves a posture past legacy back to

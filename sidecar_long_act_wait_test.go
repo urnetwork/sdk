@@ -4,8 +4,9 @@ package sdk
 
 // A person's acts that the paired daemon runs with no bound of its own (sidecar.DaemonMethod's Long and Finishes), and so
 // says nothing of while they wait: an enclave's launch, its start, stop and removal, its release and its egress choice,
-// which wait for the person's approval, a command in an enclave, which runs to its end, and a program editor's proposal,
-// which is as long as its model's work. The app gives none of them up, and its other calls go on meanwhile (DESIGN.md §5.8).
+// which wait for the person's approval, a command in an enclave, which runs to its end, and a program editor's proposal
+// and the summary of a conversation, which are as long as their model's work. The app gives none of them up, and its
+// other calls go on meanwhile (DESIGN.md §5.8).
 
 import (
 	"encoding/json"
@@ -85,6 +86,14 @@ func testLongActs(t *testing.T) []*testLongAct {
 			run: func(remote *sidecarRemoteBackend) (string, error) {
 				return newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: remote}).ProposeExport(sidecar.NewId().String(),
 					`{"goal":"synthetic goal","editor_review":"review"}`)
+			}},
+		{name: "Compact", method: sidecar.HarnessDaemonMethodCompact, answer: `{"compaction":"` + sidecar.NewId().String() + `","done":true}`,
+			run: func(remote *sidecarRemoteBackend) (string, error) {
+				view, err := newSidecarHarness(&sidecarComputeArgs{ctx: t.Context(), remote: remote}, "{}")
+				if err != nil {
+					return "", err
+				}
+				return "", view.Compact(sidecar.NewId().String(), "")
 			}},
 	}
 }

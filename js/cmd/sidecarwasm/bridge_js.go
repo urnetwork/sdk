@@ -29,7 +29,6 @@ import (
 	"fmt"
 	"syscall/js"
 
-	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
@@ -148,7 +147,7 @@ func newBrowserPromise(run func() (js.Value, error)) js.Value {
 		go func() {
 			value, err := js.Undefined(), error(errPageCallFailed)
 			// a panic fails this call alone, where it would end the program every other call of the page needs
-			connect.HandleError(func() {
+			containPanic(func() {
 				value, err = run()
 			})
 			if err != nil {

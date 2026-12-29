@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -284,6 +285,83 @@ func TestSidecarTeamRoleRefusals(t *testing.T) {
 	core.err = &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}
 	if _, err := source.planRole(t.Context(), testTeamRoleAsked()); sidecarTeamErrorOf(err).code != SidecarViewUpdateRequired {
 		t.Errorf("an older daemon: %v", err)
+	}
+}
+
+// A role that takes a paid seat while the Team has none free is refused as an invitation past the seats is, by the plan,
+// the change and the signature on another admin's change alike, with the limit's own sentence: the refusal of the core on
+// this device, api's and a daemon's read the same. The plan and the waiting change name it before anybody signs.
+func TestSidecarTeamRoleNeedsAFreeSeat(t *testing.T) {
+	refusal := &sidecar.QuotaRefusal{LimitKey: sidecar.QuotaLimitKeyTeamSeats, Limit: 3, Used: 3, Upgrade: true}
+	core := &testTeamRoleCore{}
+	source, _ := newTestTeamRoleSource(t, core)
+	proposal := &sidecarTeamAccessProposal{id: "ab", change: SidecarTeamChangeRoles, digest: "cd", roles: []*sidecarTeamAccessRoleChange{{memberId: teamTestOtherMemberId}}}
+	own := &sidecar.TeamSeatsError{Refusal: refusal}
+	byApi := fmt.Errorf("%w: %w", sidecar.ErrSidecarActRefused, &sidecar.SidecarApiError{Status: http.StatusPaymentRequired, QuotaRefusal: refusal})
+	for name, err := range map[string]error{
+		"this device": own, "api": byApi,
+		"a daemon": &sidecarControlError{Code: sidecar.DaemonRpcFailed, Message: own.Error(), Reason: sidecar.QuotaLimitKeyTeamSeats, Limit: refusal.Limit},
+	} {
+		core.err = err
+		_, planErr := source.planRole(t.Context(), testTeamRoleAsked())
+		_, changeErr := source.changeRole(t.Context(), testTeamRoleAsked(), "cd", false)
+		_, signErr := source.signChange(t.Context(), proposal, map[string]string{})
+		for act, refused := range map[string]error{"the plan": planErr, "the change": changeErr, "the signature": signErr} {
+			if refused == nil {
+				t.Errorf("%s by %s went on", act, name)
+			} else if refused := sidecarTeamErrorOf(refused); refused.code != SidecarTeamErrorUpgrade || refused.message != sidecar.LimitSentence(refusal) {
+				t.Errorf("%s by %s: %+v", act, name, refused)
+			}
+		}
+	}
+
+	// a plan that says so, this device's own or a daemon's, is no question to confirm
+	memberId, asked := teamTestSidecarId(t, teamTestOtherMemberId), testTeamRoleAsked()
+	core.err, core.access = nil, &sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{
+		ProposalId: "ab", Change: sidecar.TeamAccessChangeRoles, Shown: true, Needed: 2, Counted: 1, MaySign: true, Digest: "cd",
+		Roles: []*sidecar.TeamAccessRoleChange{{MemberId: memberId, Before: SidecarTeamRoleAuditor, After: SidecarTeamRoleAdmin}},
+	}}}
+	core.rolePlan = &sidecar.SidecarRolePlan{MemberId: memberId, Needed: 1, Digest: "cd",
+		Roles: []*sidecar.TeamAccessRoleChange{{MemberId: memberId, Before: SidecarTeamRoleAuditor, After: asked.role}}}
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{sidecarControlMethodTeamRolesPlan: core.rolePlan}}
+	for _, remote := range []*sidecarTeamRemoteCore{nil, {remote: daemon}} {
+		core.remote = remote
+		core.rolePlan.Seats = sidecar.TeamSeatsAnswerOf(refusal)
+		if plan, err := source.planRole(t.Context(), asked); plan != nil || err == nil || sidecarTeamErrorOf(err).code != SidecarTeamErrorUpgrade ||
+			sidecarTeamErrorOf(err).message != sidecar.LimitSentence(refusal) {
+			t.Errorf("over a daemon %t, the plan without a free seat: %+v, %v", remote != nil, plan, err)
+		}
+		core.rolePlan.Seats = nil
+		if plan, err := source.planRole(t.Context(), asked); err != nil || plan.digest != "cd" {
+			t.Errorf("over a daemon %t, the plan with one: %+v, %v", remote != nil, plan, err)
+		}
+	}
+	core.remote = nil
+
+	// the admin who is asked to sign another's change reads it there, and it waits for no signature of theirs
+	for _, each := range []struct {
+		seats  *sidecar.TeamSeatsAnswer
+		reason string
+		count  int64
+	}{{seats: sidecar.TeamSeatsAnswerOf(refusal), reason: SidecarTeamErrorUpgrade}, {count: 1}} {
+		core.access.Proposals[0].Seats = each.seats
+		access, err := source.access(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reason := access.proposals[0].notSignable(true); reason != each.reason {
+			t.Errorf("the change that waits can't be signed for %q, want %q", reason, each.reason)
+		}
+		if count, err := source.waitingChanges(t.Context()); err != nil || count != each.count {
+			t.Errorf("%d changes wait for the person, %v, want %d", count, err, each.count)
+		}
+	}
+
+	// the refusal of any other act of a member device
+	for _, err := range []error{own, byApi} {
+		if answer := source.team.coreRefusal(err); answer.Code != sidecarTeamCodeUpgrade || answer.LimitKey != refusal.LimitKey || answer.Limit != refusal.Limit || answer.Message != sidecar.LimitSentence(refusal) {
+			t.Errorf("%v: %+v", err, answer)
+		}
 	}
 }
 

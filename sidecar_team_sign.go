@@ -94,6 +94,8 @@ func (self *sidecarTeamAccessProposal) notSignable(signs bool) string {
 		return SidecarTeamChangeOwnerFirst
 	case !self.maySign:
 		return SidecarTeamChangeNotCounted
+	case self.needsSeat:
+		return SidecarTeamErrorUpgrade
 	}
 	switch self.change {
 	case SidecarTeamChangeDeviceAdmit, SidecarTeamChangeDeviceRevoke:

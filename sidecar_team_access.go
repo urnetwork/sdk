@@ -418,6 +418,9 @@ type sidecarTeamAccessProposal struct {
 	noDevice bool
 	// an Owner has to sign before this device
 	ownerFirst bool
+	// it takes a paid seat and the Team has none free: nobody signs it before one is
+	// bought or freed
+	needsSeat bool
 	// the members it gives more, by the core: their address has to be confirmed
 	gaining []string
 	// names at its signature what this says it does, "" from an older daemon
