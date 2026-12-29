@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -98,6 +99,17 @@ func TestPageControllersTakeTheAnswerOfAnOpenAsk(t *testing.T) {
 	}
 	if answer := <-answered; answer.status != 200 || string(answer.body) != "{}" {
 		t.Errorf("answer %+v", answer)
+	}
+	// a large Team's own DNS records are longer than any other request may be
+	long := strings.Repeat("x", 2*pageControllerRequestMaxByteCount)
+	controllers.networkAsks.open["a"] = answered
+	if _, code := controllers.ask(t, `"op":"network_answer","ask":"a","status":200,"answer":"`+long+`"`); code != "" {
+		t.Errorf("a long answer: %q", code)
+	} else if answer := <-answered; len(answer.body) != len(long) {
+		t.Errorf("%d bytes came of %d", len(answer.body), len(long))
+	}
+	if _, code := controllers.ask(t, `"op":"view_act","view":"a","controller":"memory","action":"search","args":{"query":"`+long+`"}`); code != "invalid" {
+		t.Errorf("another request as long: %q", code)
 	}
 }
 

@@ -59,6 +59,10 @@ const pageControllerOpenMaxCount = 16
 // A page's longest value is a draft, which the loader bounds to less.
 const pageControllerRequestMaxByteCount = 2 * 1024 * 1024
 
+// What the network's API answered can be longer: a large Team's own DNS records. The loader bounds its text to 8 MiB, which
+// this leaves room for with each quote in it escaped.
+const pageNetworkAnswerMaxByteCount = 24 * 1024 * 1024
+
 var pageControllerOperations = []string{"view_open", "view_act", "view_read", "view_show", "view_close", "view_frame", "view_frame_open", pageNetworkAnswerOperation}
 
 var (
@@ -510,7 +514,8 @@ func (self *pageControllers) handleJson(raw []byte, beside map[string][]byte) []
 	reply := &pageViewReply{}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if pageControllerRequestMaxByteCount < len(raw) || decoder.Decode(request) != nil || decoder.Decode(new(any)) != io.EOF ||
+	if pageNetworkAnswerMaxByteCount < len(raw) || decoder.Decode(request) != nil || decoder.Decode(new(any)) != io.EOF ||
+		pageControllerRequestMaxByteCount < len(raw) && request.Operation != pageNetworkAnswerOperation ||
 		!pageRequestIdReadable(request.Id) || 0 < len(beside) && request.Operation != "view_frame" {
 		reply.Code = sidecarworker.CodeInvalid
 	} else {

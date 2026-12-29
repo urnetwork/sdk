@@ -207,6 +207,44 @@ func (self *testMailPictures) take(t *testing.T) *SidecarMailPictureCopy {
 	}
 }
 
+// ur.io's page takes a picture that came inside the message once, and has none of another message, of the web, or of a
+// screen that closed.
+func TestMailMessagePictureOfThePage(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailbox(3)
+		box.sentOf = func(id string) (*sidecar.MailSentMessage, error) { return testMailSentMessage(), nil }
+		message := newTestMailMessage(t, ownerCtx, box)
+		defer message.Close()
+		files := newSidecarPageFiles(defaultSidecarPageFilesSettings())
+		message.act(message.show(2), message.Start)
+		name := message.takePagePicture(testMailId(2), 1, files)
+		if data, err := files.take(name); err != nil || len(data) != 3 {
+			t.Fatalf("the page took %d bytes: %v", len(data), err)
+		}
+		if _, err := files.take(name); err == nil {
+			t.Error("it was taken twice")
+		}
+		for _, other := range []struct {
+			id     string
+			number int
+		}{{testMailId(2), 2}, {testMailId(2), 0}, {testMailId(1), 1}} {
+			if name := message.takePagePicture(other.id, other.number, files); name != "" {
+				t.Errorf("%+v is %s", other, name)
+			}
+		}
+		// one that nobody took goes with the screen
+		left := message.takePagePicture(testMailId(2), 1, files)
+		message.Close()
+		time.Sleep(time.Second)
+		if _, err := files.take(left); left == "" || err == nil {
+			t.Errorf("%q outlived the screen", left)
+		}
+		if name := message.takePagePicture(testMailId(2), 1, files); name != "" {
+			t.Error("a closed screen read a picture")
+		}
+	})
+}
+
 // A picture is read as it is asked for, answers once, and is nobody's once the
 // message, the screen or the member went.
 func TestMailMessagePictures(t *testing.T) {
