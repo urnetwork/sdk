@@ -1059,7 +1059,7 @@
       "copyCells", "copyRows", "cropPicture", "editRow", "editRows", "editTableCell", "export", "fillField", "find", "handOver", "history",
       "indentRow", "joinRow", "linkSelection", "markPicture", "moveCell", "openElsewhere", "pasteCells", "putPagePicture",
       "putPageWords", "readGridRows", "readPageRows", "removeAdded", "removeRow", "removeSheet", "renameSheet", "save", "search",
-      "searchMore", "selectRow", "setCell", "setRowKind", "show", "showLine", "showSource", "styleSelection", "takeFile", "takePicture",
+      "searchMore", "selectRow", "setCell", "setRowKind", "show", "showDraft", "showLine", "showSource", "styleSelection", "takeFile", "takePicture",
       "turnPicture", "type"
     ],
     "left_out": {
@@ -1075,8 +1075,7 @@
       "namedFiles": "the thread's own",
       "putPicture": "the page hands it over as a file (putPagePicture)",
       "putWords": "the page hands them over as a file (putPageWords)",
-      "setElsewhereFolder": "a page has no folder: the copy is a download",
-      "showDraft": "no page of ur.io lists drafts"
+      "setElsewhereFolder": "a page has no folder: the copy is a download"
     }
   },
   "goApp": {
