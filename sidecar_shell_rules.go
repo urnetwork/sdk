@@ -100,6 +100,7 @@ const (
 	SidecarShellRowAssistants        = "assistants"
 	SidecarShellRowModels            = "models"
 	SidecarShellRowMemory            = "memory"
+	SidecarShellRowSkills            = "skills"
 	SidecarShellRowDefaultMentor     = "default_mentor"
 	SidecarShellRowProvider          = "provider"
 	SidecarShellRowBlockedLocations  = "blocked_locations"
@@ -542,6 +543,7 @@ func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 		{id: SidecarShellRowAssistants, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowModels, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowMemory, groupId: SidecarShellGroupAgents},
+		{id: SidecarShellRowSkills, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowDefaultMentor, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowProvider, groupId: SidecarShellGroupMore},
 		{id: SidecarShellRowBlockedLocations, groupId: SidecarShellGroupMore},

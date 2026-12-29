@@ -4970,6 +4970,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_SHELL_ROW_PROVIDER "provider"
 #define URNET_SIDECAR_SHELL_ROW_RECOVERY_CODE "recovery_code"
 #define URNET_SIDECAR_SHELL_ROW_REVIEW "review"
+#define URNET_SIDECAR_SHELL_ROW_SKILLS "skills"
 #define URNET_SIDECAR_SHELL_ROW_STORAGE "storage"
 #define URNET_SIDECAR_SHELL_ROW_SURVEY "survey"
 #define URNET_SIDECAR_SHELL_ROW_TEAM "team"

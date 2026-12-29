@@ -5014,6 +5014,7 @@ inline constexpr const char* SidecarShellRowPrivacy = "privacy";
 inline constexpr const char* SidecarShellRowProvider = "provider";
 inline constexpr const char* SidecarShellRowRecoveryCode = "recovery_code";
 inline constexpr const char* SidecarShellRowReview = "review";
+inline constexpr const char* SidecarShellRowSkills = "skills";
 inline constexpr const char* SidecarShellRowStorage = "storage";
 inline constexpr const char* SidecarShellRowSurvey = "survey";
 inline constexpr const char* SidecarShellRowTeam = "team";
