@@ -44,7 +44,7 @@ var testingObjcSelectorViews = []struct {
 // type-checks both.
 var testingHotspotViews = mobileViewPackageLoader{
 	loadPackages: func(config *packages.Config, _ ...string) ([]*packages.Package, error) {
-		return packages.Load(config, "github.com/urnetwork/sdk/hotspot")
+		return packages.Load(config, "github.com/urnetwork/sdk/v2026/hotspot")
 	},
 }
 
@@ -64,7 +64,7 @@ func testingLoadBoundView(t *testing.T, goos string, tags string, hotspot bool) 
 	if err != nil {
 		t.Fatalf("load the %s %s hotspot view: %v", goos, tags, err)
 	}
-	sdkPackage := hotspotPackage.Imports["github.com/urnetwork/sdk"]
+	sdkPackage := hotspotPackage.Imports["github.com/urnetwork/sdk/v2026"]
 	if sdkPackage == nil || sdkPackage.Types == nil {
 		t.Fatalf("the %s %s hotspot view does not import the sdk", goos, tags)
 	}
@@ -247,7 +247,7 @@ func TestMobileApiMethodsNameEveryParameter(t *testing.T) {
 				return
 			}
 			key := owner.Name() + "." + method.Name()
-			if _, ok := testingUnnamedParamsAnAppImplements[key]; ok && owner.Pkg().Path() == "github.com/urnetwork/sdk" {
+			if _, ok := testingUnnamedParamsAnAppImplements[key]; ok && owner.Pkg().Path() == "github.com/urnetwork/sdk/v2026" {
 				excepted[key] = true
 				return
 			}
