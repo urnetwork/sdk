@@ -237,6 +237,37 @@ func TestDeviceLocalWindowClientSettingsCarryTheColdHoldOnlyWhenTheHostSetsIt(t 
 	}
 }
 
+// The silent exit hedge and the counters of a device's start are the proxy
+// service's opt-in too: every platform default leaves both unset, and a host
+// that sets them hands the same ones to every multi client of the device.
+func TestDeviceLocalWindowClientSettingsCarryTheSilentExitHedgeOnlyWhenTheHostSetsIt(t *testing.T) {
+	budget := connect.NewSilentExitHedgeBudgetWithDefaults()
+	stats := connect.NewColdStartStats()
+	for name, deviceLocalSettings := range map[string]*DeviceLocalSettings{
+		"default":    DefaultDeviceLocalSettings(),
+		"low memory": DefaultLowMemoryDeviceLocalSettings(),
+		"android":    defaultDeviceLocalSettingsForPlatform("android"),
+		"ios":        defaultDeviceLocalSettingsForPlatform("ios"),
+		"windows":    defaultDeviceLocalSettingsForPlatform("windows"),
+		"linux":      defaultDeviceLocalSettingsForPlatform("linux"),
+		"darwin":     defaultDeviceLocalSettingsForPlatform("darwin"),
+	} {
+		settings := connect.DefaultMultiClientSettings()
+		applyDeviceLocalWindowClientSettings(settings, deviceLocalSettings)
+		if settings.SilentExitHedgeBudget != nil || settings.ColdStartStats != nil {
+			t.Errorf("%s: the device's multi clients hedge or count their start without the host", name)
+		}
+
+		deviceLocalSettings.SilentExitHedgeBudget = budget
+		deviceLocalSettings.ColdStartStats = stats
+		settings = connect.DefaultMultiClientSettings()
+		applyDeviceLocalWindowClientSettings(settings, deviceLocalSettings)
+		if settings.SilentExitHedgeBudget != budget || settings.ColdStartStats != stats {
+			t.Errorf("%s: the host's budget and counters did not reach the multi clients", name)
+		}
+	}
+}
+
 // A device with no multi client ignores the host's activity signal.
 func TestDeviceLocalNoteUserActivityWithoutAMultiClient(t *testing.T) {
 	(&DeviceLocal{}).NoteUserActivity()
