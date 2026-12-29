@@ -2710,6 +2710,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_agent_view_controller_get_snapshot(long a0);
   void urnet_sidecar_agent_view_controller_open_thread(long a0, String a1);
   void urnet_sidecar_agent_view_controller_retry(long a0);
+  void urnet_sidecar_agent_view_controller_set_skill_library_on(long a0, byte a1);
   void urnet_sidecar_agent_view_controller_start(long a0);
   void urnet_sidecar_agent_view_controller_stop(long a0);
   long urnet_sidecar_agents_add_listener(long a0, urnet_sidecar_agents_on_agents_changed_cb a1, urnet_sidecar_agents_on_notification_cb a2, urnet_sidecar_agents_on_thread_message_cb a3, Pointer a4, PointerByReference a5);
@@ -5033,6 +5034,7 @@ public interface Raw extends Library {
   void urnet_sidecar_skill_library_view_controller_update_library(long a0);
   long urnet_sidecar_skills_view_controller_add_listener(long a0, urnet_sidecar_skills_cb a1, Pointer a2);
   void urnet_sidecar_skills_view_controller_close(long a0);
+  void urnet_sidecar_skills_view_controller_copy_library_skill(long a0, String a1);
   Pointer urnet_sidecar_skills_view_controller_get_snapshot(long a0);
   void urnet_sidecar_skills_view_controller_refresh(long a0);
   void urnet_sidecar_skills_view_controller_set_search(long a0, String a1);

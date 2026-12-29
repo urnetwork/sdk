@@ -4830,6 +4830,8 @@ def bind(lib):
     lib.urnet_sidecar_agent_view_controller_open_thread.restype = None
     lib.urnet_sidecar_agent_view_controller_retry.argtypes = [c_uint64]
     lib.urnet_sidecar_agent_view_controller_retry.restype = None
+    lib.urnet_sidecar_agent_view_controller_set_skill_library_on.argtypes = [c_uint64, c_bool]
+    lib.urnet_sidecar_agent_view_controller_set_skill_library_on.restype = None
     lib.urnet_sidecar_agent_view_controller_start.argtypes = [c_uint64]
     lib.urnet_sidecar_agent_view_controller_start.restype = None
     lib.urnet_sidecar_agent_view_controller_stop.argtypes = [c_uint64]
@@ -9476,6 +9478,8 @@ def bind(lib):
     lib.urnet_sidecar_skills_view_controller_add_listener.restype = c_uint64
     lib.urnet_sidecar_skills_view_controller_close.argtypes = [c_uint64]
     lib.urnet_sidecar_skills_view_controller_close.restype = None
+    lib.urnet_sidecar_skills_view_controller_copy_library_skill.argtypes = [c_uint64, c_char_p]
+    lib.urnet_sidecar_skills_view_controller_copy_library_skill.restype = None
     lib.urnet_sidecar_skills_view_controller_get_snapshot.argtypes = [c_uint64]
     lib.urnet_sidecar_skills_view_controller_get_snapshot.restype = c_void_p
     lib.urnet_sidecar_skills_view_controller_refresh.argtypes = [c_uint64]

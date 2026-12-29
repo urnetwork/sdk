@@ -2709,6 +2709,7 @@ module URnetwork
       attach_function :urnet_sidecar_agent_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_agent_view_controller_open_thread, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_agent_view_controller_retry, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_agent_view_controller_set_skill_library_on, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_agent_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_agent_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_agents_add_listener, [:uint64, :urnet_sidecar_agents_on_agents_changed_cb, :urnet_sidecar_agents_on_notification_cb, :urnet_sidecar_agents_on_thread_message_cb, :pointer, :pointer], :uint64, blocking: true
@@ -5032,6 +5033,7 @@ module URnetwork
       attach_function :urnet_sidecar_skill_library_view_controller_update_library, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_skills_view_controller_add_listener, [:uint64, :urnet_sidecar_skills_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_skills_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_skills_view_controller_copy_library_skill, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_skills_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_skills_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_skills_view_controller_set_search, [:uint64, :string], :void, blocking: true

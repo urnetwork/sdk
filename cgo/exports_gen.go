@@ -45299,6 +45299,16 @@ func urnet_sidecar_agent_view_controller_retry(self C.uint64_t) {
 	self_.Retry()
 }
 
+//export urnet_sidecar_agent_view_controller_set_skill_library_on
+func urnet_sidecar_agent_view_controller_set_skill_library_on(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_agent_view_controller_set_skill_library_on")
+	self_, ok := resolveHandle[*sdk.SidecarAgentViewController](uint64(self), "urnet_sidecar_agent_view_controller_set_skill_library_on")
+	if !ok {
+		return
+	}
+	self_.SetSkillLibraryOn(bool(on))
+}
+
 //export urnet_sidecar_agent_view_controller_start
 func urnet_sidecar_agent_view_controller_start(self C.uint64_t) {
 	defer cgoGuard("urnet_sidecar_agent_view_controller_start")
@@ -72505,6 +72515,16 @@ func urnet_sidecar_skills_view_controller_close(self C.uint64_t) {
 		return
 	}
 	self_.Close()
+}
+
+//export urnet_sidecar_skills_view_controller_copy_library_skill
+func urnet_sidecar_skills_view_controller_copy_library_skill(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_skills_view_controller_copy_library_skill")
+	self_, ok := resolveHandle[*sdk.SidecarSkillsViewController](uint64(self), "urnet_sidecar_skills_view_controller_copy_library_skill")
+	if !ok {
+		return
+	}
+	self_.CopyLibrarySkill(goString(key))
 }
 
 //export urnet_sidecar_skills_view_controller_get_snapshot
