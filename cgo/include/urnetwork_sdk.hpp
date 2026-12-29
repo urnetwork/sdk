@@ -4998,6 +4998,7 @@ struct ProFeaturesStatus {
 
 struct ManageDevicesSnapshot {
 	std::optional<ManagedDeviceList> Devices;
+	bool NewestDevicesOnly{};
 	bool Loaded{};
 	bool Loading{};
 	std::optional<std::string> RemovingClientId;
@@ -5188,6 +5189,7 @@ struct NetworkClientsResult {
 	std::optional<NetworkClientInfoList> clients;
 	std::optional<NetworkProxiesPlan> plan;
 	std::optional<NetworkProxiesSmtpWarning> smtp_warning;
+	std::optional<bool> newest_devices_only;
 };
 
 struct NetworkCreateArgs {
@@ -21011,6 +21013,7 @@ inline void to_json(nlohmann::json& j, const ManageDevicesSnapshot& v) {
 	if (v.Devices) {
 		j["Devices"] = *v.Devices;
 	}
+	j["NewestDevicesOnly"] = v.NewestDevicesOnly;
 	j["Loaded"] = v.Loaded;
 	j["Loading"] = v.Loading;
 	if (v.RemovingClientId) {
@@ -21035,6 +21038,9 @@ inline void from_json(const nlohmann::json& j, ManageDevicesSnapshot& v) {
 		ManagedDeviceList tmp{};
 		it->get_to(tmp);
 		v.Devices = std::move(tmp);
+	}
+	if (auto it = j.find("NewestDevicesOnly"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NewestDevicesOnly);
 	}
 	if (auto it = j.find("Loaded"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Loaded);
@@ -21890,6 +21896,9 @@ inline void to_json(nlohmann::json& j, const NetworkClientsResult& v) {
 	if (v.smtp_warning) {
 		j["smtp_warning"] = *v.smtp_warning;
 	}
+	if (v.newest_devices_only) {
+		j["newest_devices_only"] = *v.newest_devices_only;
+	}
 }
 inline void from_json(const nlohmann::json& j, NetworkClientsResult& v) {
 	if (!j.is_object()) {
@@ -21909,6 +21918,11 @@ inline void from_json(const nlohmann::json& j, NetworkClientsResult& v) {
 		NetworkProxiesSmtpWarning tmp{};
 		it->get_to(tmp);
 		v.smtp_warning = std::move(tmp);
+	}
+	if (auto it = j.find("newest_devices_only"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.newest_devices_only = std::move(tmp);
 	}
 }
 

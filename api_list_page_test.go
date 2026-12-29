@@ -41,6 +41,9 @@ type testingListPageServer struct {
 	points  []*AccountPoint
 	// answers as a server before pages: every list whole, no query read
 	beforePages bool
+	// answers the devices list's first page as the only one, and as the
+	// network's newest devices alone
+	newestDevicesOnly bool
 	// when set, every page names it as its next cursor
 	stuckCursor string
 	paths       []string
@@ -100,6 +103,10 @@ func (self *testingListPageServer) install(t *testing.T, api *Api) {
 			list := NewNetworkClientInfoList()
 			list.addAll(devices...)
 			answer := map[string]any{"clients": list}
+			if self.newestDevicesOnly && query.Get("client_id") == "" && !query.Has("cursor") {
+				answer["newest_devices_only"] = true
+				return answered(answer)
+			}
 			if nextCursor = self.nextCursor(nextCursor); nextCursor != "" {
 				answer["next_cursor"] = nextCursor
 			}

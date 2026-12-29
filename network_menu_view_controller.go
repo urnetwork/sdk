@@ -59,11 +59,12 @@ const (
 	// there is no network credential, or the server refused it: the app's own
 	// screens sign in again
 	NetworkMenuErrorSignInRequired = ManageDevicesErrorSignInRequired
-	// the devices could not be read; a later opening reads again
+	// the devices could not be read, or are more than the sdk keeps in one
+	// list (ApiErrorKindListTooLong); the devices shown before stay as they
+	// were, and a later opening reads again
 	NetworkMenuErrorLoadFailed = ManageDevicesErrorLoadFailed
-	// the network has more devices than the sdk keeps in one list, so the
-	// read refused them whole (ApiErrorKindListTooLong), and the devices shown
-	// before stay as they were; a later opening reads again
+	// Deprecated: no longer reported. Devices more than the sdk keeps in one
+	// list are NetworkMenuErrorLoadFailed.
 	NetworkMenuErrorListTooLong = ManageDevicesErrorListTooLong
 )
 
@@ -709,16 +710,16 @@ func (self *NetworkMenuViewController) readDevices(readStartTime time.Time) {
 	}
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.RequestTimeout)
 	defer cancel()
-	// the api sends the network credential on this route, and nothing without
-	// one (api_network_credential.go); a page at a time, so no answer grows
-	// with the network
-	result, err := self.api.readNetworkClients(ctx, self.api.GetByJwt())
-	if err != nil && self.ctx.Err() == nil {
-		self.log.Infof("[nm]devices read failed: %s", err)
-	}
 	var thisClientId *Id
 	if clientId, err := parseByJwtClientId(self.api.GetByJwt()); err == nil {
 		thisClientId = newId(clientId)
+	}
+	// the api sends the network credential on this route, and nothing without
+	// one (api_network_credential.go); a page at a time, so no answer grows
+	// with the network
+	result, err := self.api.readNetworkClientsWithDevice(ctx, self.api.GetByJwt(), thisClientId)
+	if err != nil && self.ctx.Err() == nil {
+		self.log.Infof("[nm]devices read failed: %s", err)
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()

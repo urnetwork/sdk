@@ -64,12 +64,12 @@ const (
 	// there is no network credential, or the server refused it: the user
 	// signs in again to manage devices
 	ManageDevicesErrorSignInRequired = "sign_in_required"
-	// the list could not be loaded; Refresh tries again
+	// the list could not be loaded, or is longer than the sdk keeps in one
+	// list (ApiErrorKindListTooLong); a list shown before stays as it was, and
+	// Refresh tries again
 	ManageDevicesErrorLoadFailed = "load_failed"
-	// the network has more devices than the sdk keeps in one list, so the
-	// load refused them whole (ApiErrorKindListTooLong), and a list shown
-	// before stays as it was; Refresh reads again, and refuses the same while
-	// the devices are that many
+	// Deprecated: no longer reported. A list longer than the sdk keeps is
+	// ManageDevicesErrorLoadFailed.
 	ManageDevicesErrorListTooLong = "list_too_long"
 	// the removal failed and the device is still listed; RemoveDevice may
 	// try again
@@ -109,6 +109,10 @@ func NewManagedDeviceList() *ManagedDeviceList {
 type ManageDevicesSnapshot struct {
 	// this device first, then connected ones, then by the time last seen
 	Devices *ManagedDeviceList
+	// the network has too many clients to list them all: its devices here are
+	// its newest ones and this device, without its providers, and the screen
+	// says so above the list. Its hosted proxies are all listed.
+	NewestDevicesOnly bool
 	// the list loaded at least once
 	Loaded bool
 	// a load is in flight
@@ -213,14 +217,15 @@ type ManageDevicesViewController struct {
 	settings  *manageDevicesSettings
 	listeners *connect.CallbackList[ManageDevicesListener]
 
-	stateLock        sync.Mutex
-	devices          []*ManagedDevice
-	loaded           bool
-	loading          bool
-	loadGeneration   uint64
-	removingClientId *Id
-	errorId          string
-	addRetryCount    int
+	stateLock         sync.Mutex
+	devices           []*ManagedDevice
+	newestDevicesOnly bool
+	loaded            bool
+	loading           bool
+	loadGeneration    uint64
+	removingClientId  *Id
+	errorId           string
+	addRetryCount     int
 	// ConnectingThisDevice, and the add retry it is for, so the clear of an
 	// earlier one leaves a later one shown
 	connectingThisDevice bool
@@ -316,6 +321,7 @@ func (self *ManageDevicesViewController) snapshotWithLock() *ManageDevicesSnapsh
 	}
 	snapshot := &ManageDevicesSnapshot{
 		Devices:              devices,
+		NewestDevicesOnly:    self.newestDevicesOnly,
 		Loaded:               self.loaded,
 		Loading:              self.loading,
 		RemovingClientId:     self.removingClientId,
@@ -373,7 +379,7 @@ func (self *ManageDevicesViewController) Refresh() {
 		return
 	}
 	go connect.HandleError(func() {
-		devices, proFeatures, smtpWarning, errorId := self.load(networkByJwt)
+		loaded, errorId := self.load(networkByJwt)
 		applied := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -383,9 +389,10 @@ func (self *ManageDevicesViewController) Refresh() {
 			self.loading = false
 			self.errorId = errorId
 			if errorId == ManageDevicesErrorNone {
-				self.devices = devices
-				self.proFeatures = proFeatures
-				self.smtpWarning = smtpWarning
+				self.devices = loaded.devices
+				self.newestDevicesOnly = loaded.newestDevicesOnly
+				self.proFeatures = loaded.proFeatures
+				self.smtpWarning = loaded.smtpWarning
 				self.loaded = true
 			}
 			return true
@@ -396,17 +403,30 @@ func (self *ManageDevicesViewController) Refresh() {
 	})
 }
 
+// What one load of the controller read.
+type manageDevicesLoad struct {
+	devices           []*ManagedDevice
+	newestDevicesOnly bool
+	proFeatures       *ProFeaturesStatus
+	smtpWarning       *HostedSmtpWarning
+}
+
 // load reads the devices and the hosted proxies, and the network's Pro features
 // in use and its smtp warning from the proxies. A failed proxies read leaves
 // the devices listed: an older server, or a network the read refused; the Pro
-// features then have no prompt, and no smtp warning shows.
-func (self *ManageDevicesViewController) load(networkByJwt string) ([]*ManagedDevice, *ProFeaturesStatus, *HostedSmtpWarning, string) {
+// features then have no prompt, and no smtp warning shows. A failed load is a
+// ManageDevicesError constant, with nothing loaded.
+func (self *ManageDevicesViewController) load(networkByJwt string) (*manageDevicesLoad, string) {
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.RequestTimeout)
 	defer cancel()
+	var thisClientId *Id
+	if self.device != nil {
+		thisClientId = self.device.GetClientId()
+	}
 	// a page at a time, so no answer grows with the network
-	devicesResult, err := self.api.readNetworkClients(ctx, networkByJwt)
+	devicesResult, err := self.api.readNetworkClientsWithDevice(ctx, networkByJwt, thisClientId)
 	if err != nil {
-		return nil, nil, nil, manageDevicesErrorFor(err, ManageDevicesErrorLoadFailed)
+		return nil, manageDevicesErrorFor(err, ManageDevicesErrorLoadFailed)
 	}
 	proxiesResult, err := connect.HttpGetWithRawFunction(
 		ctx,
@@ -419,14 +439,12 @@ func (self *ManageDevicesViewController) load(networkByJwt string) ([]*ManagedDe
 	if err != nil {
 		proxiesResult = nil
 	}
-	var thisClientId *Id
-	if self.device != nil {
-		thisClientId = self.device.GetClientId()
-	}
-	return managedDevicesFrom(devicesResult, proxiesResult, thisClientId),
-		ProFeaturesStatusFor(proxiesResult),
-		hostedSmtpWarningFor(proxiesResult, self.settings.now()),
-		ManageDevicesErrorNone
+	return &manageDevicesLoad{
+		devices:           managedDevicesFrom(devicesResult, proxiesResult, thisClientId),
+		newestDevicesOnly: devicesResult.NewestDevicesOnly,
+		proFeatures:       ProFeaturesStatusFor(proxiesResult),
+		smtpWarning:       hostedSmtpWarningFor(proxiesResult, self.settings.now()),
+	}, ManageDevicesErrorNone
 }
 
 // managedDevicesFrom merges the devices and the hosted proxies into the list
@@ -489,15 +507,12 @@ func managedDevicesFrom(devicesResult *NetworkClientsResult, proxiesResult *Netw
 }
 
 // manageDevicesErrorFor maps a failed request: a missing network credential,
-// or one the server refused (401, 403), needs a new sign-in; a devices list
-// longer than the sdk keeps is too long; any other failure is the given
-// retryable one.
+// or one the server refused (401, 403), needs a new sign-in; any other failure,
+// a devices list longer than the sdk keeps among them, is the given retryable
+// one, so a screen always has words for it.
 func manageDevicesErrorFor(err error, failed string) string {
 	if errors.Is(err, ErrNetworkCredentialRequired) {
 		return ManageDevicesErrorSignInRequired
-	}
-	if ApiErrorKindFor(err) == ApiErrorKindListTooLong {
-		return ManageDevicesErrorListTooLong
 	}
 	var statusError *connect.HttpStatusError
 	if errors.As(err, &statusError) &&
