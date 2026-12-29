@@ -246,12 +246,16 @@ func TestSidecarComputeTermsAreTheOwnersWhereTheDeviceMayNotAccept(t *testing.T)
 		t.Errorf("one read of the terms sent %+v", seen)
 	}
 
-	compute = newSidecarCompute(&sidecarComputeArgs{remote: newTestComputeDaemon(ownDevices(false))})
+	daemon := newTestComputeDaemon(ownDevices(false))
+	compute = newSidecarCompute(&sidecarComputeArgs{remote: daemon})
 	compute.SetApi(api)
 	if mayAccept(compute) {
 		t.Error("a member who is no Owner or Admin may accept the clause")
 	}
 	if seen := server.seen(); len(seen) != 1 {
 		t.Errorf("a network whose devices api knows by member sent %+v", seen)
+	}
+	if calls := daemon.taken(); len(calls) != 1 || calls[0].method != sidecarControlMethodComputeTerms {
+		t.Errorf("the device of such a network was asked %d times for its terms and its plan", len(calls))
 	}
 }
