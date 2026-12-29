@@ -183,3 +183,60 @@ func TestSidecarComputeSendsTheOwnersSignIn(t *testing.T) {
 		t.Errorf("the balance without the Api: %q, %v", answer, err)
 	}
 }
+
+// A network whose log is on its own devices lets each of them read the clause, and takes the owner's sign-in alone for
+// its acceptance (DESIGN-COMPUTE 14.3). So where the device reads that it may not accept the clause, the app that has the
+// owner's sign-in shows what api answers that one, and without it what the device read. A network whose devices api
+// knows by member is not asked twice.
+func TestSidecarComputeTermsAreTheOwnersWhereTheDeviceMayNotAccept(t *testing.T) {
+	networkId := sidecar.NewId()
+	clause := &sidecar.ComputeTermsClause{Version: 3, Text: "A synthetic clause, test only."}
+	ownDevices := func(owner bool) map[string]any {
+		return map[string]any{
+			sidecarControlMethodComputeTiers: &sidecar.ComputeTiers{NetworkId: &networkId, NetworkPlan: "community", SalesOpen: true, OwnerSignIn: owner},
+			sidecarControlMethodComputeTerms: &sidecar.ComputeTerms{TermsVersion: 1, WebSearchClause: clause, Accepted: []*sidecar.ComputeTermsAcceptance{}},
+		}
+	}
+	signIn := credentialTestNetworkJwt(t, networkId.String())
+	server := &computeApiTestServer{answer: func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Header.Get("Authorization") != "Bearer "+signIn || r.Method+" "+r.URL.Path != "GET /compute/terms" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"terms_version":1,"web_search_clause":{"version":3,"text":"A synthetic clause, test only."},"accepted":[],"may_accept":true}`))
+	}}
+	_, api := newTestApi(t, server)
+	api.SetByJwt(signIn)
+	installTestDeviceByJwt(t, api, nil, credentialTestClientJwt(t, networkId.String(), "device"), nil)
+	mayAccept := func(compute *SidecarCompute) bool {
+		t.Helper()
+		word, err := compute.Terms()
+		terms := &sidecar.ComputeTerms{}
+		if err != nil || json.Unmarshal([]byte(word), terms) != nil || terms.WebSearchClause == nil || terms.WebSearchClause.Text != clause.Text {
+			t.Fatalf("the terms read %q, %v", word, err)
+		}
+		return terms.MayAccept
+	}
+
+	compute := newSidecarCompute(&sidecarComputeArgs{remote: newTestComputeDaemon(ownDevices(true))})
+	if mayAccept(compute) {
+		t.Error("an app without the owner's sign-in may accept the clause")
+	}
+	compute.SetApi(api)
+	if !mayAccept(compute) {
+		t.Error("the owner may not accept the clause in their own app")
+	}
+	if seen := server.seen(); len(seen) != 1 {
+		t.Errorf("one read of the terms sent %+v", seen)
+	}
+
+	compute = newSidecarCompute(&sidecarComputeArgs{remote: newTestComputeDaemon(ownDevices(false))})
+	compute.SetApi(api)
+	if mayAccept(compute) {
+		t.Error("a member who is no Owner or Admin may accept the clause")
+	}
+	if seen := server.seen(); len(seen) != 1 {
+		t.Errorf("a network whose devices api knows by member sent %+v", seen)
+	}
+}

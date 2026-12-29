@@ -8,7 +8,8 @@
 //	                     published now with its whole text (none while unpublished, when no search runs), every clause
 //	                     the network accepted with the member who accepted it and when, whether this person may accept,
 //	                     and whether the network accepted the clause, and the version published now; remote:
-//	                     compute.terms
+//	                     compute.terms. Where the owner's own sign-in alone accepts the clause and the app has it,
+//	                     what api answers that sign-in
 //	AcceptTerms(version) the web search clause accepted at version, the decimal form of the version Terms answered
 //	                     (CSURF's signature for §15.3's AcceptTerms(version)), an Owner's or Admin's act in the app's
 //	                     compute settings after the app showed the clause's whole text (§15.4); remote: the Confirm
@@ -25,6 +26,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 
@@ -62,12 +64,17 @@ func (self *SidecarCompute) terms(ctx context.Context) (string, error) {
 	} else {
 		word, err = sidecarComputeJson(client.Terms(ctx))
 	}
-	refusal := sidecarComputeRemoteRefusal(word)
-	if err != nil || refusal == nil {
+	if err != nil {
 		return word, err
 	}
+	var command *sidecar.AdminCommand
+	var body json.RawMessage
 	// the terms name no id the core would label, so api's answer to the person's sign-in is read here
-	command, body, err := self.viewSignedIn(ctx, refusal, sidecar.ComputeTermsCommand)
+	if refusal := sidecarComputeRemoteRefusal(word); refusal != nil {
+		command, body, err = self.viewSignedIn(ctx, refusal, sidecar.ComputeTermsCommand)
+	} else {
+		command, body, err = self.termsSignedIn(ctx, word)
+	}
 	if err != nil {
 		return sidecarComputeJson(nil, err)
 	}
@@ -75,6 +82,31 @@ func (self *SidecarCompute) terms(ctx context.Context) (string, error) {
 		return word, nil
 	}
 	return sidecarComputeJson(sidecar.ReadComputeTerms(body))
+}
+
+// The terms as the person's sign-in reads them, where word, the device's own read, says that it may not accept them. A
+// network whose log is on its own devices lets each of those read the clause, and takes the owner's sign-in alone for its
+// acceptance (DESIGN-COMPUTE 14.3). Nil where the device's answer stands.
+func (self *SidecarCompute) termsSignedIn(ctx context.Context, word string) (*sidecar.AdminCommand, json.RawMessage, error) {
+	device := struct {
+		MayAccept bool `json:"may_accept"`
+	}{}
+	if json.Unmarshal([]byte(word), &device) != nil || device.MayAccept {
+		return nil, nil, nil
+	}
+	if api := self.currentApi(); api == nil || !api.HasNetworkCredential() {
+		return nil, nil, nil
+	}
+	_, plans, err := self.deviceTiers(ctx)
+	if err != nil {
+		// the device's read of the clause is right without them
+		return nil, nil, nil
+	}
+	session := self.signInOf(plans)
+	if session == nil {
+		return nil, nil, nil
+	}
+	return self.viewWith(ctx, session, plans.NetworkId, sidecar.ComputeTermsCommand)
 }
 
 // Accepts the shown version as canonical positive decimal text. Call only after an Owner or Admin reads the whole
