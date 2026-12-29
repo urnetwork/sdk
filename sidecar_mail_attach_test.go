@@ -225,7 +225,11 @@ func TestMailAttachHiddenAndPaired(t *testing.T) {
 		outbox := newSidecarMailOutbox(ctx, paired, defaultSidecarMailOutboxSettings())
 		outbox.attach(paired)
 		there := newTestMailComposeFrom(t, ctx, paired, paired.testMailPost, newSidecarMailDesk(ctx, paired, defaultSidecarMailDeskSettings()), outbox)
-		snapshot := there.act(there.Start, func() { there.Write(testMailSam) }, func() { there.AttachFile("a.pdf", "/a") })
+		// an app attaches once a snapshot says CanAttach, which takes the form
+		if snapshot := there.act(there.Start, func() { there.Write(testMailSam) }); !snapshot.CanAttach {
+			t.Fatalf("a paired device takes no file: %+v", snapshot)
+		}
+		snapshot := there.act(func() { there.AttachFile("a.pdf", "/a") })
 		if !snapshot.CanAttach || testMailAttached(snapshot) != "a.pdf document PDF 2" || paired.fileCount() != 1 {
 			t.Errorf("a paired device says %+v", snapshot)
 		}
