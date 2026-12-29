@@ -62,9 +62,9 @@ func (self *DeviceLocal) deviceClockChanged() {
 		defer self.windowStatusLock.Unlock()
 		windowStatus = self.readWindowStatus()
 
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.remoteUserNatClient == nil || self.connectionGeneration != windowStatus.ConnectionGeneration {
+		if source := self.windowSource.Load(); source == nil ||
+			source.remoteUserNatClient == nil ||
+			source.connectionGeneration != windowStatus.ConnectionGeneration {
 			return
 		}
 		if self.lastWindowStatus == nil ||
