@@ -1020,6 +1020,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PURCHASE_REPORT_OUTCOME_INVALID "invalid"
 #define URNET_PURCHASE_REPORT_OUTCOME_NOT_THIS_NETWORK "not_this_network"
 #define URNET_PURCHASE_REPORT_OUTCOME_WRONG_NETWORK "wrong_network"
+#define URNET_PURCHASE_REPORT_REASON_ACCOUNT_USED_LATELY "account_used_lately"
 #define URNET_PURCHASE_REPORT_STATUS_ALREADY_CREDITED "already_credited"
 #define URNET_PURCHASE_REPORT_STATUS_CREDITED "credited"
 #define URNET_PURCHASE_REPORT_STATUS_INVALID "invalid"
@@ -4400,6 +4401,7 @@ char* urnet_log_inventory(void);
 char* urnet_log_tails(void);
 bool urnet_low_data_warning_ended_for_balance(uint64_t local_state, const char* result_json);
 char* urnet_low_data_warning_for_balance(uint64_t local_state, const char* result_json);
+char* urnet_mask_log_text(const char* text, char** out_error);
 char* urnet_memory_classes_json_for_diag(void);
 char* urnet_microsoft_sign_in_error_code_of(const char* error_message);
 double urnet_monthly_equivalent_amount(double yearly_amount, int64_t minor_unit_digits);
@@ -4535,6 +4537,8 @@ char* urnet_public_identity_key_hash(const uint8_t* public_key, int32_t public_k
 int64_t urnet_purchase_report_backoff_millis(int64_t attempt);
 char* urnet_purchase_report_error_code(const char* result_json);
 char* urnet_purchase_report_store_id(const char* result_json, const char* reported_id);
+int64_t urnet_purchase_restore_earlier_retry_day_millis(int64_t day_millis, int64_t other_day_millis);
+int64_t urnet_purchase_restore_retry_day_millis(const char* result_json);
 char* urnet_record_tunnel_recovery_stage(const char* stage, const char* result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation);
 char* urnet_redeemed_balance_codes_of(const char* list_result_json);
 char* urnet_reengage_reasons(void);
@@ -10326,6 +10330,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   error?: OnboardingError | null
  *   trial_question?: StripeTrialQuestion | null
  *   invoice_id?: string
+ *   reason?: string
+ *   retry_day?: string
  */
 
 /* VerifyStripeCheckoutArgs (json):

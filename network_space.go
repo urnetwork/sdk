@@ -313,6 +313,10 @@ type NetworkSpace struct {
 	// at construction.
 	stateLock sync.Mutex
 	closed    bool
+	// Counts the writes of `values`, so a save that computed new values from a
+	// copy sees that another save wrote in between (applyInPlaceValues).
+	// Guarded by stateLock.
+	valuesRevision uint64
 	// The post quantum setting of each device of the space, by the device,
 	// which the space's key exchange policy follows (key_exchange.go,
 	// setDevicePostQuantumEncryption). Guarded by stateLock.
@@ -429,36 +433,85 @@ func (self *NetworkSpace) hostedIncompatibleGuarded(name string) bool {
 // space with no manager applies the change to itself; there is nothing to
 // persist it to.
 //
+// Saves can overlap: each writes only what it changes, over what the others
+// wrote (applyInPlaceValues). `apply` may run more than once for that.
+//
 // Returns whether anything changed.
 func (self *NetworkSpace) updateInPlaceValues(apply func(values *NetworkSpaceValues)) bool {
-	// A change that resolves to nothing stops here, before the manager (which
-	// would keep the space for it too), so it writes and reports nothing.
-	previousValues := self.valuesCopy()
-	values := previousValues
-	apply(&values)
-	if !inPlaceValuesChanged(&self.key, &previousValues, &values) {
-		return false
+	for {
+		// A change that resolves to nothing stops here, before the manager
+		// (which would keep the space for it too), so it writes and reports
+		// nothing.
+		previousValues, valuesRevision := self.valuesCopyAndRevision()
+		values := previousValues
+		apply(&values)
+		if !inPlaceValuesChanged(&self.key, &previousValues, &values) {
+			return false
+		}
+		if networkSpaceManager := self.getNetworkSpaceManager(); networkSpaceManager != nil {
+			// `apply` runs again there, against the manager's own copy of the
+			// values, which is what makes the persisted document and this
+			// space agree. Every caller passes a plain setter, so running it
+			// twice is the same change twice.
+			key := self.key
+			return networkSpaceManager.updateNetworkSpace(&key, apply) != nil
+		}
+		if self.applyInPlaceValues(&values, valuesRevision) {
+			return true
+		}
 	}
-	if networkSpaceManager := self.getNetworkSpaceManager(); networkSpaceManager != nil {
-		// `apply` runs a second time there, against the manager's own copy of
-		// the values, which is what makes the persisted document and this
-		// space agree. Every caller passes a plain setter, so running it twice
-		// is the same change twice.
-		key := self.key
-		return networkSpaceManager.updateNetworkSpace(&key, apply) != nil
-	}
-	return self.applyInPlaceValues(&values)
 }
 
-// Applies the values a running space takes in place, each part only when it
-// changed. Returns whether anything changed. The DoH servers go first, so an
-// extender network client the extender values restart bootstraps over them.
-func (self *NetworkSpace) applyInPlaceValues(values *NetworkSpaceValues) bool {
-	controlDohChanged := self.applyControlDohValues(values)
-	vlessChanged := self.applyVlessValues(values)
-	extenderChanged := self.applyExtenderValues(values)
-	gatedPreferenceChanged := self.applyExtenderGatedPreferenceValues(values)
-	return controlDohChanged || vlessChanged || extenderChanged || gatedPreferenceChanged
+// Writes the values a running space takes in place, all in one step, and then
+// puts each part that changed in force. `values` were made from the space's
+// values at `valuesRevision`. When another save wrote the space's values since,
+// nothing is written and the answer is false: the caller makes its change
+// again, over what that save wrote.
+//
+// What puts a part in force can take long -- replaced DoH servers join the
+// lookups in flight on the old ones -- so it runs after the write with no lock
+// held. A save made meanwhile does not wait for it and is not written over
+// after it. The DoH servers go first, so an extender network client the
+// extender values restart bootstraps over them.
+func (self *NetworkSpace) applyInPlaceValues(values *NetworkSpaceValues, valuesRevision uint64) bool {
+	putInForces, written := func() ([]func(), bool) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.valuesRevision != valuesRevision {
+			return nil, false
+		}
+		return []func(){
+			self.writeControlDohValuesWithLock(values),
+			self.writeVlessValuesWithLock(values),
+			self.writeExtenderValuesWithLock(values),
+			self.writeExtenderGatedPreferenceWithLock(values),
+		}, true
+	}()
+	for _, putInForce := range putInForces {
+		if putInForce != nil {
+			putInForce()
+		}
+	}
+	return written
+}
+
+// Calls `set` with the space's values, and again while a save beside this one
+// changed them, by `changed`, during the call. Of two overlapping saves the
+// one that set last therefore set the values the space holds, without waiting
+// for the other.
+func (self *NetworkSpace) setValuesInForce(
+	set func(values *NetworkSpaceValues),
+	changed func(previous *NetworkSpaceValues, next *NetworkSpaceValues) bool,
+) {
+	values := self.valuesCopy()
+	for {
+		set(&values)
+		nextValues := self.valuesCopy()
+		if !changed(&values, &nextValues) {
+			return
+		}
+		values = nextValues
+	}
 }
 
 // Replaces the space's bootstrap DoH servers and the client strategy's DoH
@@ -470,44 +523,59 @@ func (self *NetworkSpace) applyInPlaceValues(values *NetworkSpaceValues) bool {
 // the snapshot and revision taken with the change: a DeviceRemote bound to the
 // space hands the new values to its device (device_remote_ingress_dns.go).
 func (self *NetworkSpace) applyControlDohValues(values *NetworkSpaceValues) bool {
-	changed, closed, ingressDns, ingressDnsRevision := func() (bool, bool, *DeviceRemoteIngressDns, uint64) {
+	putInForce := func() func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if !controlDohValuesChanged(&self.values, values) {
-			return false, self.closed, nil, 0
-		}
-		self.values.ControlDohUrlsIpv4 = slices.Clone(values.ControlDohUrlsIpv4)
-		self.values.ControlDohUrlsIpv6 = slices.Clone(values.ControlDohUrlsIpv6)
-		self.values.IngressCountryCode = values.IngressCountryCode
-		self.ingressDnsRevision += 1
-		return true, self.closed, newDeviceRemoteIngressDns(&self.values), self.ingressDnsRevision
+		return self.writeControlDohValuesWithLock(values)
 	}()
-	if !changed || closed {
-		return changed
+	if putInForce == nil {
+		return false
 	}
-	current := self.valuesCopy()
-	self.clientStrategy.SetInternalDohSettings(spaceControlDohSettings(&current))
-	self.ingressDnsChanged(ingressDns, ingressDnsRevision)
+	putInForce()
 	return true
 }
 
-// Replaces the space's VLESS settings and the client strategy's VLESS dialer
-// in place. Returns whether the settings changed.
-func (self *NetworkSpace) applyVlessValues(values *NetworkSpaceValues) bool {
-	changed, closed := func() (bool, bool) {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if !vlessValuesChanged(&self.values, values) {
-			return false, self.closed
-		}
-		self.values.Vless = values.Vless.copy()
-		return true, self.closed
-	}()
-	if !changed || closed {
-		return changed
+// Writes the bootstrap DoH servers of `values`. Returns what puts them in
+// force, to call with no lock held, or nil when they are the same.
+func (self *NetworkSpace) writeControlDohValuesWithLock(values *NetworkSpaceValues) func() {
+	if !controlDohValuesChanged(&self.values, values) {
+		return nil
 	}
-	self.clientStrategy.SetVlessConfigs(spaceVlessConfigs(self.valuesCopy().Vless))
-	return true
+	self.values.ControlDohUrlsIpv4 = slices.Clone(values.ControlDohUrlsIpv4)
+	self.values.ControlDohUrlsIpv6 = slices.Clone(values.ControlDohUrlsIpv6)
+	self.values.IngressCountryCode = values.IngressCountryCode
+	self.valuesRevision += 1
+	self.ingressDnsRevision += 1
+	if self.closed {
+		return func() {}
+	}
+	ingressDns := newDeviceRemoteIngressDns(&self.values)
+	ingressDnsRevision := self.ingressDnsRevision
+	return func() {
+		self.setValuesInForce(func(values *NetworkSpaceValues) {
+			self.clientStrategy.SetInternalDohSettings(spaceControlDohSettings(values))
+		}, controlDohValuesChanged)
+		self.ingressDnsChanged(ingressDns, ingressDnsRevision)
+	}
+}
+
+// Writes the VLESS settings of `values`. Returns what replaces the client
+// strategy's VLESS dialer, to call with no lock held, or nil when they are the
+// same.
+func (self *NetworkSpace) writeVlessValuesWithLock(values *NetworkSpaceValues) func() {
+	if !vlessValuesChanged(&self.values, values) {
+		return nil
+	}
+	self.values.Vless = values.Vless.copy()
+	self.valuesRevision += 1
+	if self.closed {
+		return func() {}
+	}
+	return func() {
+		self.setValuesInForce(func(values *NetworkSpaceValues) {
+			self.clientStrategy.SetVlessConfigs(spaceVlessConfigs(values.Vless))
+		}, vlessValuesChanged)
+	}
 }
 
 // The node this space runs right now, nil when it runs none (D5, G2).
@@ -722,9 +790,31 @@ func (self *NetworkSpace) extenderProbeAttestorsValue() []*spaceExtenderProbeAtt
 // The slices are only ever replaced whole, never written through, so sharing
 // their backing arrays with the copy is safe.
 func (self *NetworkSpace) valuesCopy() NetworkSpaceValues {
+	values, _ := self.valuesCopyAndRevision()
+	return values
+}
+
+// Ends the saves of this space for the one that replaces it, built from the
+// values at `valuesRevision`: a save made from this space's values from now on
+// is made again on the replacement (applyInPlaceValues). Returns false when a
+// save wrote the values since `valuesRevision`, which the replacement would
+// lose.
+func (self *NetworkSpace) endValues(valuesRevision uint64) bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.values
+	if self.valuesRevision != valuesRevision {
+		return false
+	}
+	self.valuesRevision += 1
+	return true
+}
+
+// The copy with the revision it was taken at, which a save made from it is
+// written against (applyInPlaceValues).
+func (self *NetworkSpace) valuesCopyAndRevision() (NetworkSpaceValues, uint64) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.values, self.valuesRevision
 }
 
 // The extender identity key seed of this space (B1), created on first use.
@@ -1274,8 +1364,9 @@ func extenderNetworkClientRuns(key *NetworkSpaceKey, values *NetworkSpaceValues)
 		extenderNetworkHostName(key, values) != ""
 }
 
-// applyExtenderValues replaces this space's extender values in place and
-// restarts what they configure (K6): the directory's trust anchor, the legacy
+// writeExtenderValuesWithLock replaces this space's extender values in place
+// and returns what restarts what they configure (K6), to call with no lock
+// held, or nil when nothing changed: the directory's trust anchor, the legacy
 // custom extender, the refresh loop and the gossip node. Everything else the
 // space owns -- its api, its client strategy, its local state and the
 // directory itself -- keeps running, so a device bound to this space and the
@@ -1292,45 +1383,42 @@ func extenderNetworkClientRuns(key *NetworkSpaceKey, values *NetworkSpaceValues)
 // built from them: a change of the mirrors alone restarts nothing, and the
 // seed bootstrap fetches from the new ones at its next pass.
 //
-// Returns whether anything changed. Values outside the extender set are
-// ignored: only a rebuilt space may change those.
-func (self *NetworkSpace) applyExtenderValues(values *NetworkSpaceValues) bool {
-	changed, restart, mirrorsChanged, resetId, closed := func() (bool, bool, bool, string, bool) {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if !extenderValuesChanged(&self.key, &self.values, values) {
-			return false, false, false, "", self.closed
+// Values outside the extender set are ignored: only a rebuilt space may change
+// those.
+func (self *NetworkSpace) writeExtenderValuesWithLock(values *NetworkSpaceValues) func() {
+	if !extenderValuesChanged(&self.key, &self.values, values) {
+		return nil
+	}
+	restart := extenderNetworkValuesChanged(&self.key, &self.values, values)
+	mirrorsChanged := extenderSeedMirrorValuesChanged(&self.key, &self.values, values)
+	self.values.NetExtender = values.NetExtender
+	self.values.ExtenderDnsName = values.ExtenderDnsName
+	self.values.GossipUrl = values.GossipUrl
+	self.values.ExtenderRootPublicKeys = slices.Clone(values.ExtenderRootPublicKeys)
+	self.values.ExtenderHosts = slices.Clone(values.ExtenderHosts)
+	self.values.ExtenderSeedMirrors = slices.Clone(values.ExtenderSeedMirrors)
+	self.values.ExtenderResetId = values.ExtenderResetId
+	self.valuesRevision += 1
+	resetId := ""
+	if extenderResetIdNewer(values.ExtenderResetId, self.appliedExtenderResetId) {
+		// claimed here, in the scope that read it, so of two applies of
+		// one reset only one resets
+		resetId = values.ExtenderResetId
+		self.appliedExtenderResetId = resetId
+		// a claimed reset is applied by the restart, or not at all
+		restart = true
+	}
+	if self.closed {
+		return func() {}
+	}
+	return func() {
+		if restart {
+			self.restartExtenderNetwork(resetId)
 		}
-		restart := extenderNetworkValuesChanged(&self.key, &self.values, values)
-		mirrorsChanged := extenderSeedMirrorValuesChanged(&self.key, &self.values, values)
-		self.values.NetExtender = values.NetExtender
-		self.values.ExtenderDnsName = values.ExtenderDnsName
-		self.values.GossipUrl = values.GossipUrl
-		self.values.ExtenderRootPublicKeys = slices.Clone(values.ExtenderRootPublicKeys)
-		self.values.ExtenderHosts = slices.Clone(values.ExtenderHosts)
-		self.values.ExtenderSeedMirrors = slices.Clone(values.ExtenderSeedMirrors)
-		self.values.ExtenderResetId = values.ExtenderResetId
-		resetId := ""
-		if extenderResetIdNewer(values.ExtenderResetId, self.appliedExtenderResetId) {
-			// claimed here, in the scope that read it, so of two applies of
-			// one reset only one resets
-			resetId = values.ExtenderResetId
-			self.appliedExtenderResetId = resetId
-			// a claimed reset is applied by the restart, or not at all
-			restart = true
+		if mirrorsChanged {
+			self.extenderSeedMirrorsChanged()
 		}
-		return true, restart, mirrorsChanged, resetId, self.closed
-	}()
-	if !changed || closed {
-		return changed
 	}
-	if restart {
-		self.restartExtenderNetwork(resetId)
-	}
-	if mirrorsChanged {
-		self.extenderSeedMirrorsChanged()
-	}
-	return true
 }
 
 // Applies the extender values in force to everything they configure (K6):
@@ -2386,6 +2474,9 @@ func (self *NetworkSpace) ToJson() (string, error) {
 	return string(networkSpaceJsonBytes), nil
 }
 
+// Sets the values of a space (NetworkSpaceManager.UpdateNetworkSpace). Update
+// can be called more than once for one update, each time with the values to
+// change, so it only sets them.
 type NetworkSpaceUpdate interface {
 	Update(values *NetworkSpaceValues)
 }
@@ -2876,10 +2967,13 @@ func networkSpaceValuesEqual(a *NetworkSpaceValues, b *NetworkSpaceValues) bool 
 //
 // A change confined to the in-place values is applied to the running space;
 // any other change builds a new space generation, which replaces the one the
-// manager holds.
+// manager holds. An in-place change that overlaps another one runs callback
+// again over the values the other wrote, so neither loses its own. So does a
+// change whose new space was built while the values were saved over.
 func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callback func(values *NetworkSpaceValues)) *NetworkSpace {
 	var existingNetworkSpace *NetworkSpace
 	var previousValues NetworkSpaceValues
+	var valuesRevision uint64
 
 	func() {
 		self.stateLock.Lock()
@@ -2887,7 +2981,7 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 
 		if networkSpace, ok := self.networkSpaces[*key]; ok {
 			existingNetworkSpace = networkSpace
-			previousValues = networkSpace.valuesCopy()
+			previousValues, valuesRevision = networkSpace.valuesCopyAndRevision()
 		}
 	}()
 
@@ -2908,8 +3002,8 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 				closed = true
 				return
 			}
-			// replaced since it was read: the values are written over the
-			// replacement below, as any update is
+			// replaced since it was read: the change is made again over the
+			// replacement, at the install below
 			if self.networkSpaces[*key] != existingNetworkSpace {
 				return
 			}
@@ -2939,7 +3033,11 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 	// rebuild would hand both a closed space. Every other change keeps the
 	// rebuild below, which is what a changed api host or env secret needs.
 	if existingNetworkSpace != nil && onlyInPlaceValuesChanged(key, &previousValues, &copyValues) {
-		existingNetworkSpace.applyInPlaceValues(&copyValues)
+		if !existingNetworkSpace.applyInPlaceValues(&copyValues, valuesRevision) {
+			// another save wrote the values since they were read: the change
+			// is made again, over what that save wrote
+			return self.updateNetworkSpace(key, callback)
+		}
 		func() {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -2965,12 +3063,18 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 	copyNetworkSpace.setNetworkSpaceManager(self)
 	activeSet := false
 	installed := false
+	savedOver := false
 	var previousNetworkSpace *NetworkSpace
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 
 		if self.closed {
+			return
+		}
+		if self.networkSpaces[*key] != existingNetworkSpace ||
+			existingNetworkSpace != nil && !existingNetworkSpace.endValues(valuesRevision) {
+			savedOver = true
 			return
 		}
 		if networkSpace, ok := self.networkSpaces[*key]; ok {
@@ -2996,6 +3100,16 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 			self.restoreControlIpFamilyPolicyOnce(copyNetworkSpace)
 		}
 	}()
+	if savedOver {
+		// the new space misses what was saved while it was built. A reset
+		// saved then is applied to it too before it closes, for the reason
+		// above, and the change is made again over what was saved.
+		if networkSpace := self.GetNetworkSpace(key); networkSpace != nil {
+			copyNetworkSpace.applyExtenderResetForRebuild(networkSpace.GetExtenderResetId())
+		}
+		copyNetworkSpace.close()
+		return self.updateNetworkSpace(key, callback)
+	}
 	if !installed {
 		copyNetworkSpace.close()
 		return nil

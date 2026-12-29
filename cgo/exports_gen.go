@@ -24623,6 +24623,17 @@ func urnet_manage_devices_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_mask_log_text
+func urnet_mask_log_text(text *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_mask_log_text")
+	r0, err := sdk.MaskLogText(goString(text))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_memory_classes_json_for_diag
 func urnet_memory_classes_json_for_diag() *C.char {
 	defer cgoGuard("urnet_memory_classes_json_for_diag")
@@ -29992,6 +30003,27 @@ func urnet_purchase_report_store_id(result *C.char, reportedId *C.char) *C.char 
 	}
 	r0 := sdk.PurchaseReportStoreId(result_, goString(reportedId))
 	return cString(string(r0))
+}
+
+//export urnet_purchase_restore_earlier_retry_day_millis
+func urnet_purchase_restore_earlier_retry_day_millis(dayMillis C.int64_t, otherDayMillis C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_purchase_restore_earlier_retry_day_millis")
+	r0 := sdk.PurchaseRestoreEarlierRetryDayMillis(int64(dayMillis), int64(otherDayMillis))
+	return C.int64_t(r0)
+}
+
+//export urnet_purchase_restore_retry_day_millis
+func urnet_purchase_restore_retry_day_millis(result *C.char) C.int64_t {
+	defer cgoGuard("urnet_purchase_restore_retry_day_millis")
+	var result_ *sdk.VerifyStorePurchaseResult
+	if result != nil {
+		result_ = &sdk.VerifyStorePurchaseResult{}
+		if !goJson(result, result_, "urnet_purchase_restore_retry_day_millis") {
+			return 0
+		}
+	}
+	r0 := sdk.PurchaseRestoreRetryDayMillis(result_)
+	return C.int64_t(r0)
 }
 
 //export urnet_record_tunnel_recovery_stage

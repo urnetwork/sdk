@@ -4615,6 +4615,13 @@ type VerifyStorePurchaseResult struct {
 	// purchase's attempt ends with it (PurchaseReportStoreId). Empty on every
 	// other answer, from the other verify endpoints, and from an older server.
 	InvoiceId string `json:"invoice_id,omitempty"`
+	// Why a wrong_network answer can change by itself, a PurchaseReportReason*
+	// value, and the first day a new report can move the purchase to the
+	// session's network, YYYY-MM-DD. A screen reads them as
+	// PurchaseRestoreRetryDayMillis. Empty on every other answer, and from an
+	// older server.
+	Reason   string `json:"reason,omitempty"`
+	RetryDay string `json:"retry_day,omitempty"`
 }
 
 // ExpiryTimeMillis is the store-side subscription expiry as unix millis, or 0

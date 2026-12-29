@@ -2028,6 +2028,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_log_tails();
     byte urnet_low_data_warning_ended_for_balance(long a0, String a1);
     Pointer urnet_low_data_warning_for_balance(long a0, String a1);
+    Pointer urnet_mask_log_text(String a0, PointerByReference a1);
     Pointer urnet_memory_classes_json_for_diag();
     Pointer urnet_microsoft_sign_in_error_code_of(String a0);
     double urnet_monthly_equivalent_amount(double a0, long a1);
@@ -2121,9 +2122,9 @@ public final class RawImpl implements Raw {
     long urnet_new_urls_network_space(String a0, String a1);
     Pointer urnet_new_vless_settings();
     long urnet_new_vpn_system_stop(byte a0);
-    Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2);
   }
   public interface Part7 extends Library {
+    Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2);
     Pointer urnet_new_widget_added_event(String a0);
     long urnet_new_x_sign_in_attempt(String a0, PointerByReference a1);
     Pointer urnet_normal_env_name(String a0);
@@ -2165,6 +2166,8 @@ public final class RawImpl implements Raw {
     long urnet_purchase_report_backoff_millis(long a0);
     Pointer urnet_purchase_report_error_code(String a0);
     Pointer urnet_purchase_report_store_id(String a0, String a1);
+    long urnet_purchase_restore_earlier_retry_day_millis(long a0, long a1);
+    long urnet_purchase_restore_retry_day_millis(String a0);
     Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
     Pointer urnet_redeemed_balance_codes_of(String a0);
     Pointer urnet_reengage_reasons();
@@ -4307,6 +4310,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_log_tails() { return part6.urnet_log_tails(); }
   public byte urnet_low_data_warning_ended_for_balance(long a0, String a1) { return part6.urnet_low_data_warning_ended_for_balance(a0, a1); }
   public Pointer urnet_low_data_warning_for_balance(long a0, String a1) { return part6.urnet_low_data_warning_for_balance(a0, a1); }
+  public Pointer urnet_mask_log_text(String a0, PointerByReference a1) { return part6.urnet_mask_log_text(a0, a1); }
   public Pointer urnet_memory_classes_json_for_diag() { return part6.urnet_memory_classes_json_for_diag(); }
   public Pointer urnet_microsoft_sign_in_error_code_of(String a0) { return part6.urnet_microsoft_sign_in_error_code_of(a0); }
   public double urnet_monthly_equivalent_amount(double a0, long a1) { return part6.urnet_monthly_equivalent_amount(a0, a1); }
@@ -4400,7 +4404,7 @@ public final class RawImpl implements Raw {
   public long urnet_new_urls_network_space(String a0, String a1) { return part6.urnet_new_urls_network_space(a0, a1); }
   public Pointer urnet_new_vless_settings() { return part6.urnet_new_vless_settings(); }
   public long urnet_new_vpn_system_stop(byte a0) { return part6.urnet_new_vpn_system_stop(a0); }
-  public Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2) { return part6.urnet_new_wallet_circle_transfer_out_args(a0, a1, a2); }
+  public Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2) { return part7.urnet_new_wallet_circle_transfer_out_args(a0, a1, a2); }
   public Pointer urnet_new_widget_added_event(String a0) { return part7.urnet_new_widget_added_event(a0); }
   public long urnet_new_x_sign_in_attempt(String a0, PointerByReference a1) { return part7.urnet_new_x_sign_in_attempt(a0, a1); }
   public Pointer urnet_normal_env_name(String a0) { return part7.urnet_normal_env_name(a0); }
@@ -4442,6 +4446,8 @@ public final class RawImpl implements Raw {
   public long urnet_purchase_report_backoff_millis(long a0) { return part7.urnet_purchase_report_backoff_millis(a0); }
   public Pointer urnet_purchase_report_error_code(String a0) { return part7.urnet_purchase_report_error_code(a0); }
   public Pointer urnet_purchase_report_store_id(String a0, String a1) { return part7.urnet_purchase_report_store_id(a0, a1); }
+  public long urnet_purchase_restore_earlier_retry_day_millis(long a0, long a1) { return part7.urnet_purchase_restore_earlier_retry_day_millis(a0, a1); }
+  public long urnet_purchase_restore_retry_day_millis(String a0) { return part7.urnet_purchase_restore_retry_day_millis(a0); }
   public Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6) { return part7.urnet_record_tunnel_recovery_stage(a0, a1, a2, a3, a4, a5, a6); }
   public Pointer urnet_redeemed_balance_codes_of(String a0) { return part7.urnet_redeemed_balance_codes_of(a0); }
   public Pointer urnet_reengage_reasons() { return part7.urnet_reengage_reasons(); }

@@ -4335,6 +4335,8 @@ def bind(lib):
     lib.urnet_low_data_warning_ended_for_balance.restype = c_bool
     lib.urnet_low_data_warning_for_balance.argtypes = [c_uint64, c_char_p]
     lib.urnet_low_data_warning_for_balance.restype = c_void_p
+    lib.urnet_mask_log_text.argtypes = [c_char_p, POINTER(c_void_p)]
+    lib.urnet_mask_log_text.restype = c_void_p
     lib.urnet_memory_classes_json_for_diag.argtypes = []
     lib.urnet_memory_classes_json_for_diag.restype = c_void_p
     lib.urnet_microsoft_sign_in_error_code_of.argtypes = [c_char_p]
@@ -4605,6 +4607,10 @@ def bind(lib):
     lib.urnet_purchase_report_error_code.restype = c_void_p
     lib.urnet_purchase_report_store_id.argtypes = [c_char_p, c_char_p]
     lib.urnet_purchase_report_store_id.restype = c_void_p
+    lib.urnet_purchase_restore_earlier_retry_day_millis.argtypes = [c_int64, c_int64]
+    lib.urnet_purchase_restore_earlier_retry_day_millis.restype = c_int64
+    lib.urnet_purchase_restore_retry_day_millis.argtypes = [c_char_p]
+    lib.urnet_purchase_restore_retry_day_millis.restype = c_int64
     lib.urnet_record_tunnel_recovery_stage.argtypes = [c_char_p, c_char_p, c_bool, c_bool, c_bool, c_int64, c_int64]
     lib.urnet_record_tunnel_recovery_stage.restype = c_void_p
     lib.urnet_redeemed_balance_codes_of.argtypes = [c_char_p]
