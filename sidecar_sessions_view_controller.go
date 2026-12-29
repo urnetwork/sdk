@@ -625,6 +625,8 @@ type SidecarSessionsViewController struct {
 
 	source   sidecarSessionsSource
 	settings *sidecarSessionsSettings
+	// the other controllers of its Sidecar, nil for none
+	recordNews *sidecarRecordNews
 
 	reads          sidecarViewAsks
 	agentReads     sidecarViewAsks
@@ -670,7 +672,9 @@ type SidecarSessionsViewController struct {
 // The sessions of the member signed in to api.
 func (self *Sidecar) OpenSessionsViewController(api *Api) *SidecarSessionsViewController {
 	member := newSidecarViewMember(self, api)
-	return newSidecarSessionsViewController(self.ctx, newSidecarSessionsSource(self, member), member, defaultSidecarSessionsSettings())
+	view := newSidecarSessionsViewController(self.ctx, newSidecarSessionsSource(self, member), member, defaultSidecarSessionsSettings())
+	view.recordNews = &self.recordNews
+	return view
 }
 
 func newSidecarSessionsViewController(ctx context.Context, source sidecarSessionsSource, member sidecarViewMember,
@@ -1066,6 +1070,8 @@ func (self *SidecarSessionsViewController) SetAtNewestJoined(atNewest bool) {
 // The screen shows: the sessions are read, and what a Stop cut short is asked again.
 func (self *SidecarSessionsViewController) shown() {
 	self.holderReads = 0
+	// a session's row says what its messages do, and one that is erased leaves the list
+	self.keep(self.recordNews.listen(self, func() { self.do(func() { self.readSessions(false) }) }))
 	self.readSessions(false)
 	state := self.current()
 	if state.search == SidecarSessionSearchRunning {

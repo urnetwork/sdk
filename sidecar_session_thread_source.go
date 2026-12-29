@@ -22,8 +22,10 @@ import (
 // is. It ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenSessionThreadViewController(api *Api, agentId string, runId string) *SidecarSessionThreadViewController {
 	settings := defaultSidecarThreadSettings()
-	return newSidecarSessionThreadViewController(self.ctx, newSidecarHarnessThreadSource(self, settings.EventWait), agentId, runId,
+	view := newSidecarSessionThreadViewController(self.ctx, newSidecarHarnessThreadSource(self, settings.EventWait), agentId, runId,
 		settings, defaultSidecarViewSettings(), defaultSidecarThreadListSettings(), newSidecarViewMember(self, api))
+	view.recordNews = &self.recordNews
+	return view
 }
 
 type sidecarHarnessThreadSource struct {

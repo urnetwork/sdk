@@ -152,6 +152,8 @@ type SidecarHiddenTextsViewController struct {
 	*sidecarView[sidecarHiddenTextsState]
 	source   sidecarHiddenTextsSource
 	entryIds []sidecar.Id
+	// the other controllers of its Sidecar, nil for none
+	recordNews *sidecarRecordNews
 
 	// the goroutine's own
 	rows *sidecarReader[sidecarHiddenTextsState, *sidecarHiddenTexts]
@@ -161,7 +163,9 @@ type SidecarHiddenTextsViewController struct {
 // Opens what removed devices erased of the conversations of the member signed in to api: of one hidden message, by its
 // SidecarThreadRow's EntryIds, or all of it for "". Close it with the screen.
 func (self *Sidecar) OpenHiddenTextsViewController(api *Api, entryIds string) *SidecarHiddenTextsViewController {
-	return newSidecarHiddenTextsViewController(self.ctx, newSidecarHiddenTextsSource(self, api), entryIds, defaultSidecarViewSettings())
+	view := newSidecarHiddenTextsViewController(self.ctx, newSidecarHiddenTextsSource(self, api), entryIds, defaultSidecarViewSettings())
+	view.recordNews = &self.recordNews
+	return view
 }
 
 func newSidecarHiddenTextsViewController(
@@ -186,7 +190,10 @@ func newSidecarHiddenTextsViewController(
 		left: func(state *sidecarHiddenTextsState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
 		},
-		start: func() { self.rows.ask(false) },
+		start: func() {
+			self.keep(self.recordNews.listen(self, func() { self.do(func() { self.rows.ask(false) }) }))
+			self.rows.ask(false)
+		},
 		forget: func(state *sidecarHiddenTextsState) {
 			if state.read.hidden != "" {
 				state.devices, state.rows, state.canShow = nil, nil, false
@@ -302,6 +309,10 @@ func (self *SidecarHiddenTextsViewController) answer(row *SidecarHiddenTextsRow,
 			}
 		})
 		self.rows.ask(false)
+		if err == nil || notice.id == SidecarHiddenTextsNoticeCheck {
+			// an open thread and the lists read themselves again
+			self.recordNews.tell(self)
+		}
 	})
 }
 

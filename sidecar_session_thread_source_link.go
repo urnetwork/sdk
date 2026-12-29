@@ -55,7 +55,9 @@ func (self *Sidecar) OpenHarnessThreadViewController(api *Api, harnessId string,
 
 		filesElsewhere: sidecarSessionsFilesElsewhereOf(self),
 	}
-	return openSidecarLinkThread(self.ctx, source, agentId, runId, settings, defaultSidecarThreadListSettings(), member)
+	view := openSidecarLinkThread(self.ctx, source, agentId, runId, settings, defaultSidecarThreadListSettings(), member)
+	view.recordNews = &self.recordNews
+	return view
 }
 
 func openSidecarLinkThread(

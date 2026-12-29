@@ -272,6 +272,8 @@ type SidecarSessionThreadViewController struct {
 	agentId  string
 	// as asked: "" for the agent's own
 	runId string
+	// the other controllers of its Sidecar, nil for none
+	recordNews *sidecarRecordNews
 
 	live  *sidecarThreadLive
 	pages *sidecarThreadPages
@@ -546,6 +548,7 @@ func (self *SidecarSessionThreadViewController) start() {
 	self.answersFor = ""
 	self.live.mails.forgetMissing()
 	self.hold.begin()
+	self.keep(self.recordNews.listen(self, self.recordCame))
 	self.followUnsentAnswers()
 	self.open()
 }
@@ -758,7 +761,7 @@ func (self *SidecarSessionThreadViewController) linkEnded(linkErrorId string) {
 	})
 }
 
-// The record has more now than when a page was read from it. Safe to call from any
+// The record has more now than when a page was read from it, or shows other texts. Safe to call from any
 // goroutine.
 func (self *SidecarSessionThreadViewController) recordCame() {
 	self.do(func() {

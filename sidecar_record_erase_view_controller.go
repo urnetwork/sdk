@@ -348,6 +348,8 @@ type SidecarRecordEraseViewController struct {
 	*sidecarView[sidecarRecordEraseState]
 	source   sidecarRecordEraseSource
 	settings *sidecarRecordEraseSettings
+	// the other controllers of its Sidecar, nil for none
+	recordNews *sidecarRecordNews
 
 	reader   *sidecarReader[sidecarRecordEraseState, *sidecarRecordEraseRuns]
 	searches sidecarViewAsks
@@ -359,7 +361,9 @@ type SidecarRecordEraseViewController struct {
 
 // Opens the page that erases from the record of the member signed in to api.
 func (self *Sidecar) OpenRecordEraseViewController(api *Api) *SidecarRecordEraseViewController {
-	return newSidecarRecordEraseViewController(self.ctx, newSidecarRecordEraseSource(self, api), defaultSidecarViewSettings(), defaultSidecarRecordEraseSettings())
+	view := newSidecarRecordEraseViewController(self.ctx, newSidecarRecordEraseSource(self, api), defaultSidecarViewSettings(), defaultSidecarRecordEraseSettings())
+	view.recordNews = &self.recordNews
+	return view
 }
 
 func newSidecarRecordEraseViewController(
@@ -1006,6 +1010,9 @@ func (self *SidecarRecordEraseViewController) settle(counts sidecarRecordEraseCo
 	}
 	// a session that is gone leaves the list
 	self.reader.ask(false)
+	if 0 < counts.erased+counts.pending {
+		self.recordNews.tell(self)
+	}
 }
 
 // Checks again in a while, as nobody asked for.
