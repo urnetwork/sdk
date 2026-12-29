@@ -27,6 +27,15 @@ type sidecarTeamAgentsLink struct {
 	open map[sidecar.Id]bool
 	// a call runs in which the person may be asked
 	asks bool
+	// the calls that wait for their turn
+	waiting map[*sidecarTeamAgentsWait]bool
+}
+
+// A call about device that waits for its turn on the link.
+type sidecarTeamAgentsWait struct {
+	device sidecar.Id
+	// the person's no to the way to device while the call waited, nil for none
+	refused error
 }
 
 // The Sidecar's session for remote, made at its first use.
@@ -34,7 +43,7 @@ func (self *Sidecar) teamAgentsLinkOf(remote sidecarBackend) *sidecarTeamAgentsL
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.teamAgentsLink == nil || self.teamAgentsLink.session.remote != remote {
-		link := &sidecarTeamAgentsLink{turn: make(chan struct{}, 1), session: newSidecarRemoteSession(remote), open: map[sidecar.Id]bool{}}
+		link := &sidecarTeamAgentsLink{turn: make(chan struct{}, 1), session: newSidecarRemoteSession(remote), open: map[sidecar.Id]bool{}, waiting: map[*sidecarTeamAgentsWait]bool{}}
 		context.AfterFunc(self.ctx, link.end)
 		if former := self.teamAgentsLink; former != nil {
 			go former.end()
@@ -84,6 +93,23 @@ func (self *Sidecar) teamAgentsLinkHears(remote sidecarBackend) bool {
 	return 0 < len(link.open) && !link.asks
 }
 
+// Notes a call about device that waits for its turn, until waited.
+func (self *sidecarTeamAgentsLink) wait(device sidecar.Id) *sidecarTeamAgentsWait {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	wait := &sidecarTeamAgentsWait{device: device}
+	self.waiting[wait] = true
+	return wait
+}
+
+// The wait is over. The person's no that came meanwhile is the call's answer: they would be asked the same again at once.
+func (self *sidecarTeamAgentsLink) waited(wait *sidecarTeamAgentsWait) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	delete(self.waiting, wait)
+	return wait.refused
+}
+
 // Whether a call about device may ask the person, noted until the call is over; never one about no device.
 func (self *sidecarTeamAgentsLink) begin(device sidecar.Id) (asks bool) {
 	self.stateLock.Lock()
@@ -92,17 +118,22 @@ func (self *sidecarTeamAgentsLink) begin(device sidecar.Id) (asks bool) {
 	return self.asks
 }
 
-// Notes what came of the call about device: whether the way to it is open, and whether the person refused to open it.
-func (self *sidecarTeamAgentsLink) ended(device sidecar.Id, opened bool, refused bool, err error) {
+// Notes what came of the call about device: whether the way to it is open, and the person's no to that, nil for none.
+func (self *sidecarTeamAgentsLink) ended(device sidecar.Id, opened bool, refused error, err error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.asks = false
 	switch {
 	case err == nil && opened && device != (sidecar.Id{}):
 		self.open[device] = true
-	case refused:
+	case refused != nil:
 		// an earlier yes had ended
 		delete(self.open, device)
+		for wait := range self.waiting {
+			if wait.device == device {
+				wait.refused = refused
+			}
+		}
 	case err != nil && !sidecarRemoteRefused(err):
 		// the session closed, and the person's yes with it
 		clear(self.open)
@@ -143,14 +174,20 @@ func (self *sidecarTeamAgentsBackend) call(ctx context.Context, method string, p
 		defer timer.Stop()
 		late = timer.C
 	}
+	wait := self.link.wait(self.device)
 	select {
 	case self.link.turn <- struct{}{}:
 	case <-late:
+		self.link.waited(wait)
 		return self.sidecarBackend.call(ctx, method, params, confirmed, result)
 	case <-ctx.Done():
+		self.link.waited(wait)
 		return ctx.Err()
 	}
 	defer func() { <-self.link.turn }()
+	if err := self.link.waited(wait); err != nil {
+		return err
+	}
 	asks := self.link.begin(self.device)
 	during := self.life
 	if asks {
@@ -159,15 +196,20 @@ func (self *sidecarTeamAgentsBackend) call(ctx context.Context, method string, p
 	callCtx, cancel := context.WithTimeout(during, self.timeout)
 	defer cancel()
 	err := self.link.session.call(callCtx, method, params, confirmed, result)
-	refusal, refused := (*sidecarControlError)(nil), false
+	var refusal *sidecarControlError
+	var refused error
 	if errors.As(err, &refusal) {
-		_, refused = sidecar.HarnessLinkRefusalIn(refusal.Message)
+		if _, ok := sidecar.HarnessLinkRefusalIn(refusal.Message); ok {
+			refused = errors.Join(errSidecarTeamAgentNotOpened, err)
+		}
 	}
 	self.link.ended(self.device, sidecarTeamAgentOpened(result), refused, err)
 	switch {
 	case err == nil:
 		return ctx.Err()
-	case refused, refusal == nil && asks && ctx.Err() == nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
+	case refused != nil:
+		return refused
+	case refusal == nil && asks && ctx.Err() == nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
 		return errors.Join(errSidecarTeamAgentNotOpened, err)
 	}
 	return err

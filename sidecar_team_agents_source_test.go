@@ -478,6 +478,69 @@ func TestSidecarTeamAgentsReadBesideAPromptAskedAnew(t *testing.T) {
 	}
 }
 
+// The open page asks the session's device again every few seconds, so one such question waits behind the prompt that a task
+// brings once the yes ran out. The person's no is its answer too: they aren't asked twice for one press.
+func TestSidecarTeamAgentsNoAnswersWhatWaitsBehindThePrompt(t *testing.T) {
+	ref := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+	var ended atomic.Bool
+	var asked atomic.Int64
+	refusal := func() *sidecar.DaemonRpcError {
+		return &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: (&sidecar.HarnessLinkRefusal{Reason: "unlock_declined"}).Error()}
+	}
+	owner, daemon := testProjectsOverADaemon(t, func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecar.DaemonMethodTeamAgentTask:
+			return nil, refusal(), true
+		case sidecar.DaemonMethodTeamAgentUse:
+			if ended.Load() {
+				asked.Add(1)
+				return nil, refusal(), true
+			}
+			return &sidecar.TeamAgentUse{TeamAgentRef: ref, Work: sidecar.TeamAgentWaits, CanSend: true, Opened: true}, nil, true
+		}
+		return nil, nil, false
+	})
+	prompts, answered := make(chan struct{}, 1), make(chan struct{})
+	daemon.beforeAnswer = func(request testRemoteDaemonRequest, _ net.Conn) {
+		if request.Method == sidecar.DaemonMethodTeamAgentTask {
+			prompts <- struct{}{}
+			select {
+			case <-answered:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	source := &sidecarTeamAgentsCoreSource{owner: owner, settings: defaultSidecarTeamAgentsSourceSettings()}
+	if fact, err := source.use(t.Context(), ref.String()); err != nil || !fact.canSend {
+		t.Fatalf("a session that waits: %+v, %v", fact, err)
+	}
+	ended.Store(true)
+	sent, polled := make(chan error, 1), make(chan error, 1)
+	go func() { sent <- source.task(t.Context(), ref.String(), "fix it") }()
+	<-prompts
+	go func() {
+		_, err := source.use(t.Context(), ref.String())
+		polled <- err
+	}()
+	_, remote := owner.viewBackends()
+	link := owner.teamAgentsLinkOf(remote)
+	testingForwardDirectoryUntil(t, "the page's question to wait behind the prompt", func() bool {
+		link.stateLock.Lock()
+		defer link.stateLock.Unlock()
+		return len(link.waiting) == 1
+	})
+	close(answered)
+	if err := <-sent; !errors.Is(err, errSidecarTeamAgentNotOpened) {
+		t.Errorf("the task that the person said no to: %v", err)
+	}
+	if err := <-polled; !errors.Is(err, errSidecarTeamAgentNotOpened) || asked.Load() != 0 {
+		t.Errorf("after the person's no the question that waited asked them %d times more: %v", asked.Load(), err)
+	}
+	if _, err := source.use(t.Context(), ref.String()); !errors.Is(err, errSidecarTeamAgentNotOpened) || asked.Load() != 1 {
+		t.Errorf("a question after the no was asked %d times: %v", asked.Load(), err)
+	}
+}
+
 // ur daemon as calls about teammates' sessions reach it: a session waits, and every act is done.
 type testTeamAgentsWaits struct {
 	sidecarBackend
