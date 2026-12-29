@@ -49,7 +49,7 @@ func TestMemoryBoundIosDeviceDnsSettingsAreTheDnsPathTestsSettings(t *testing.T)
 		return
 	}
 	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(iosPacketTunnelMemoryTargetByteCount, "ios", false)
-	SetMemoryLimit(settings.RuntimeSoftLimitByteCount)
+	SetMemoryLimit(int64(settings.RuntimeSoftLimitByteCount))
 	if budget := connect.MemoryBudget(); budget != 32*1024*1024 {
 		t.Errorf("the iOS packet tunnel's process budget is %d, connect's dns path tests take 32 MiB", budget)
 	}

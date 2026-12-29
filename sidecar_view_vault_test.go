@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && !js && !ios && !android
 
 package sdk
 
@@ -184,5 +184,38 @@ func TestSidecarsContextHasTheKeychainAndTheStoragesReason(t *testing.T) {
 	}
 	if tells, _ := owner.ctx.Value(sidecarViewFailureKey{}).(func(err error) error); tells == nil {
 		t.Error("nothing in the Sidecar's ctx tells why the storage fails")
+	}
+}
+
+// A decision that the vault or the storage can't take now says what it waits for, by what the call's Sidecar tells too.
+// The page's own refusals stay what they are, and a lost answer names nothing: the decision may stand.
+func TestSidecarApprovalAnswerNamesWhatTheVaultWaitsFor(t *testing.T) {
+	refusal := func(reason string) error {
+		return newSidecarControlError(&sidecar.DaemonRpcError{
+			Code: sidecar.DaemonRpcFailed, Message: "refused", Data: &sidecar.DaemonRpcErrorData{Reason: reason},
+		})
+	}
+	telling := context.WithValue(t.Context(), sidecarViewFailureKey{}, func(err error) error {
+		return errors.Join(err, &sidecar.StorageSwitchingError{})
+	})
+	for _, check := range []struct {
+		ctx       context.Context
+		err       error
+		outcomeId string
+		reasonId  string
+	}{
+		{t.Context(), fmt.Errorf("decide: %w", &sidecar.StorageSwitchingError{}), SidecarApprovalsOutcomeRefused, SidecarStorageSwitching},
+		{t.Context(), refusal(sidecar.StorageSwitchingWaits), SidecarApprovalsOutcomeRefused, SidecarStorageSwitchingWaits},
+		{telling, sidecar.ErrSidecarActNoAuthority, SidecarApprovalsOutcomeRefused, SidecarStorageSwitching},
+		{telling, errSidecarApprovalDecided, SidecarApprovalsOutcomeChanged, ""},
+		{telling, errSidecarPresenceRefused, SidecarApprovalsOutcomePresence, ""},
+		{telling, sidecar.ErrSidecarApprovalAuthority, SidecarApprovalsOutcomeNotHere, ""},
+		{t.Context(), context.DeadlineExceeded, SidecarApprovalsOutcomeUnknown, ""},
+		{t.Context(), errSidecarRemoteClosed, SidecarApprovalsOutcomeUnknown, ""},
+	} {
+		answer := sidecarApprovalAnswerOf(sidecarApprovalsResultIn(check.ctx, "", check.err))
+		if answer.outcomeId != check.outcomeId || answer.reasonId != check.reasonId {
+			t.Errorf("%v: %+v", check.err, answer)
+		}
 	}
 }

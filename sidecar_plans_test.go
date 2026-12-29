@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && !js && !ios && !android
 
 // The A6, T23 and T24 controllers under a fake browser and a paired
 // backend. No test invokes a company or an installed browser.

@@ -535,7 +535,7 @@ func TestProgramsRunAndStop(t *testing.T) {
 
 	// so does the keeping of a text that nobody checked, with the plans that the person chose again
 	version := sidecar.NewId().String()
-	keeper := newTestComputeDaemon(map[string]any{sidecarControlMethodProgramKeep: &sidecar.DaemonProgramKeepReply{}})
+	keeper := newTestComputeDaemon(map[string]any{sidecarControlMethodProgramKeep: map[string]any{"entry_id": sidecar.Id{}}})
 	keeping := newSidecarPrograms(&sidecarComputeArgs{ctx: context.Background(), remote: keeper})
 	if err := keeping.Keep(program.Id.String(), version, `{"writer":"example-model"}`); err != nil {
 		t.Fatal(err)
