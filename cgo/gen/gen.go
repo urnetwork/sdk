@@ -145,6 +145,7 @@ var behavioralTypes = map[string]bool{
 	"ContractViewController":              true,
 	"CryptoInvoiceViewController":         true,
 	"PlanChangeViewController":            true,
+	"TrialQuestionViewController":         true,
 	"SnFleetClaimViewController":          true,
 	"SplitRulesViewController":            true,
 	"SplitTunnelEnforcement":              true,
@@ -161,6 +162,7 @@ var behavioralTypes = map[string]bool{
 	"LoginViewController":                 true,
 	"NetworkNameValidationViewController": true,
 	"NetworkUserViewController":           true,
+	"OptimizeViewController":              true,
 	"PeerViewController":                  true,
 	"PostQuantumIdentityViewController":   true,
 	"ProvideViewController":               true,
@@ -173,6 +175,8 @@ var behavioralTypes = map[string]bool{
 	"ProFeaturesViewController":           true,
 	"ProxyViewController":                 true,
 	"WalletViewController":                true,
+	// the sign-in screen's buttons (sign_in_methods_view_controller.go)
+	"SignInMethodsViewController": true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,
@@ -251,6 +255,8 @@ var skipFuncs = map[string]string{
 	// the api's own credential rejection rule, kept from the apps
 	// (gomobile:noexport): an error parameter maps since ApiErrorKindFor
 	"ConfirmedClientRefreshRejection": "the api's credential rejection rule (gomobile:noexport)",
+	// for the tests that run a phone in a process of its own, never for an app
+	"SetPhoneRuntimeForTesting": "test only (left out of the apps by its build tag)",
 }
 
 var skipFuncPatterns = []*regexp.Regexp{

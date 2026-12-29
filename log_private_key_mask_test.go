@@ -187,8 +187,9 @@ func TestLogPrivateKeyMarkersCostOnePass(t *testing.T) {
 }
 
 // The whole of an export and an upload: a config that a platform's log holds.
-func TestLogPrivateKeyInARedactedExport(t *testing.T) {
+func TestLogPrivateKeyInAnExport(t *testing.T) {
 	config := fmt.Sprintf("client\n<key>\n-----BEGIN PRIVATE KEY-----\n%s\n%s\n-----END PRIVATE KEY-----\n</key>\nkept\n", testingLogPrivateKeyBody, testingLogPrivateKeyBody)
+	want := strings.ReplaceAll(config, testingLogPrivateKeyBody, logPrivateKeyMask)
 	for _, redact := range []bool{false, true} {
 		options := NewExportOptions()
 		options.Redact = redact
@@ -196,10 +197,6 @@ func TestLogPrivateKeyInARedactedExport(t *testing.T) {
 		options.AddPlatformLog("logcat.txt", config)
 		options.MissingSourceReason("extension", config)
 		content := testingExportedEntry(t, options, "platform/logcat.txt")
-		want := config
-		if redact {
-			want = strings.ReplaceAll(config, testingLogPrivateKeyBody, logPrivateKeyMask)
-		}
 		if content != want {
 			t.Errorf("redact %t: %q", redact, content)
 		}

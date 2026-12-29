@@ -54,9 +54,12 @@ type BlockActionViewController struct {
 	// keep at most this many of the most recent block actions
 	maxBlockActions int
 	// newest last
-	blockActions        []*BlockAction
-	blockStats          *BlockStats
-	localOverrideAppIds *OverrideLocalAppIds
+	blockActions             []*BlockAction
+	blockActionsRead         openingRead
+	blockStats               *BlockStats
+	blockStatsRead           openingRead
+	localOverrideAppIds      *OverrideLocalAppIds
+	blockActionOverridesRead openingRead
 
 	blockActionsListeners        *connect.CallbackList[BlockActionsListener]
 	blockActionStatsListeners    *connect.CallbackList[BlockActionStatsListener]
@@ -83,10 +86,11 @@ func newBlockActionViewController(ctx context.Context, device Device) *BlockActi
 	vc.blockStatsChangedSub = device.AddBlockStatsChangeListener(vc)
 	vc.blockActionOverridesChangedSub = device.AddBlockActionOverridesChangeListener(vc)
 
-	// seed the initial state from the device
-	vc.BlockActionWindowChanged(device.GetBlockActions())
-	vc.BlockStatsChanged(device.GetBlockStats())
-	vc.BlockActionOverridesChanged(device.GetBlockActionOverrides())
+	// seed the initial state from the device; a change that lands during a
+	// read stays
+	vc.setBlockActionWindow(device.GetBlockActions(), false)
+	vc.setBlockStats(device.GetBlockStats(), false)
+	vc.setBlockActionOverrides(device.GetBlockActionOverrides(), false)
 
 	go connect.HandleError(vc.run, cancel)
 
@@ -145,9 +149,18 @@ func (self *BlockActionViewController) trimBlockActionsWithLock(blockActions []*
 
 // BlockActionWindowChangeListener
 func (self *BlockActionViewController) BlockActionWindowChanged(blockActionWindow *BlockActionWindow) {
+	self.setBlockActionWindow(blockActionWindow, true)
+}
+
+// Takes the device's block actions, from the listener or from the opening
+// read.
+func (self *BlockActionViewController) setBlockActionWindow(blockActionWindow *BlockActionWindow, heard bool) {
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if !self.blockActionsRead.applies(heard) {
+			return
+		}
 		blockActions := []*BlockAction{}
 		if blockActionWindow != nil && blockActionWindow.BlockActions != nil {
 			for _, blockAction := range blockActionWindow.BlockActions.getAll() {
@@ -163,10 +176,11 @@ func (self *BlockActionViewController) BlockActionWindowChanged(blockActionWindo
 
 // The split rules activity row for a device's action: a copy, since the
 // device's action is shared, with the row's reading set. The offer is for
-// traffic the safety rules blocked (the kill switch on); with the kill switch
-// off the same traffic is routed locally already. An action an override
-// decided, or whose hosts an override matched, edits that rule from its row
-// instead, and an action with no host value has nothing to put in a rule.
+// traffic the safety rules blocked: everything they keep off the providers with
+// the kill switch on, and most refused ports with it off; the rest is routed
+// locally already. An action an override decided, or whose hosts an override
+// matched, edits that rule from its row instead, and an action with no host
+// value has nothing to put in a rule.
 func blockActionRow(blockAction *BlockAction) *BlockAction {
 	row := *blockAction
 	row.SafetyRule = blockAction.IsSecurity()
@@ -188,9 +202,17 @@ func blockActionRow(blockAction *BlockAction) *BlockAction {
 
 // BlockStatsChangeListener
 func (self *BlockActionViewController) BlockStatsChanged(blockStats *BlockStats) {
+	self.setBlockStats(blockStats, true)
+}
+
+// Takes the device's block counts, from the listener or from the opening read.
+func (self *BlockActionViewController) setBlockStats(blockStats *BlockStats, heard bool) {
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if !self.blockStatsRead.applies(heard) {
+			return
+		}
 		self.blockStats = blockStats
 	}()
 	self.blockActionStatsChanged()
@@ -201,6 +223,11 @@ func (self *BlockActionViewController) BlockStatsChanged(blockStats *BlockStats)
 // its override routes local, excluded when its override routes remote.
 // Emits only when the derived sets actually changed.
 func (self *BlockActionViewController) BlockActionOverridesChanged(blockActionOverrides *BlockActionOverrideList) {
+	self.setBlockActionOverrides(blockActionOverrides, true)
+}
+
+// Takes the device's rules, from the listener or from the opening read.
+func (self *BlockActionViewController) setBlockActionOverrides(blockActionOverrides *BlockActionOverrideList, heard bool) {
 	included := NewStringList()
 	excluded := NewStringList()
 	// dedup app ids across overrides, first wins
@@ -253,6 +280,9 @@ func (self *BlockActionViewController) BlockActionOverridesChanged(blockActionOv
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if !self.blockActionOverridesRead.applies(heard) {
+			return
+		}
 		if self.localOverrideAppIds == nil ||
 			!setEqual(self.localOverrideAppIds.Included.getAll(), included.getAll()) ||
 			!setEqual(self.localOverrideAppIds.Excluded.getAll(), excluded.getAll()) {

@@ -3,7 +3,7 @@
 # accept a release signed as factury signs one (SHA256SUMS, and SHA256SUMS.sig,
 # the base64 Ed25519 signature of its exact bytes) and refuse a tampered one.
 #
-#   NPM_TGZ=<urnetwork-egress-*.tgz> WHEEL=<urnetwork_sdk-*.whl> ./verify-test.sh
+#   NPM_TGZ=<urnetwork-egress-*.tgz> WHEEL=<urnetwork-*.whl> ./verify-test.sh
 #
 # The image goes only to a registry this script runs on 127.0.0.1 (registry:2),
 # never to Docker Hub. No production key is used or read.

@@ -82,6 +82,9 @@ type memoryBackstopSettings struct {
 	// How often a dial or an API request waiting on the backstop looks again
 	// (connect MemoryBackstopSettings.WaitInterval). 50 ms.
 	WaitInterval time.Duration
+	// The log lines of what is dropped over the line
+	// (device_local_flow_drop_log.go).
+	DropLog flowDropLogSettings
 	// Turns the backstop off. False.
 	Disabled bool
 }
@@ -91,6 +94,7 @@ func defaultMemoryBackstopSettings() *memoryBackstopSettings {
 		ReserveNotStackFraction: 0.5,
 		MeasureInterval:         10 * time.Millisecond,
 		WaitInterval:            50 * time.Millisecond,
+		DropLog:                 defaultFlowDropLogSettings(),
 	}
 }
 

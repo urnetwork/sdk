@@ -32,7 +32,7 @@ var localPreferenceCatalog = []struct {
 	{name: "transport-settings", file: ".transport_settings"},
 	{name: "provider-transport-settings", file: ".provider_transport_settings"},
 	{name: alwaysUseExtendersPreference, file: alwaysUseExtendersFileName},
-	{name: "performance-profile", file: ".performance_profile"},
+	{name: "performance-profile", file: performanceProfileFileName},
 	{name: "route-local", file: ".route_local-2"},
 	{name: "blocker-enabled", file: ".blocker_enabled"},
 	{name: "block-action-overrides", file: ".block_action_overrides"},

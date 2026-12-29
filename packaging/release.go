@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var desktopRegistries = []string{"pypi", "nuget", "rubygems", "maven", "crates", "conan", "vcpkg"}
+var desktopRegistries = []string{"pypi", "nuget", "rubygems", "maven", "crates", "vcpkg"}
 
 type releasePlan struct {
 	Version    string          `json:"version"`
@@ -86,8 +86,10 @@ func releaseStage(phase string) {
 	case "plan":
 		out := path("packaging/release")
 		mkdir(out)
-		// Old assets must never be uploaded by a later nullglob loop.
+		// Old assets must never be uploaded by a later nullglob loop, and the
+		// library list of an earlier release names bytes this one replaces.
 		must(os.RemoveAll(filepath.Join(out, "assets")))
+		must(os.RemoveAll(filepath.Join(out, "native.json")))
 		state := releasePlan{Version: packageVersion(), StartedAt: time.Now(), Registries: map[string]bool{}}
 		for _, r := range registryOrder {
 			enabled := hasCredential(r)
@@ -120,29 +122,31 @@ func releaseStage(phase string) {
 				continue
 			}
 			built[dir] = true
-			command(dir, environment, "make", "package")
+			must(packageStep(dir, environment, "package"))
 			if r == "maven" {
-				command(dir, environment, "make", "package-android")
+				must(packageStep(dir, environment, "package-android"))
 			}
-			command(dir, environment, "make", "check-package")
+			must(packageStep(dir, environment, "check-package"))
 		}
 		for _, r := range enabled {
-			if r != "crates" && r != "conan" && r != "vcpkg" {
+			if r != "crates" && r != "vcpkg" {
 				publishRegistry(r, "", packageVersion())
 			}
 		}
 	case "mobile":
-		if hasCredential("swift") || hasCredential("cocoapods") {
-			command(path("swift"), map[string]string{"SDK_PACKAGE_VERSION": packageVersion()}, "make", "package", "check-package")
+		if hasCredential("swift") {
+			must(packageStep(path("swift"), map[string]string{"SDK_PACKAGE_VERSION": packageVersion()}, "package", "check-package"))
 		} else {
-			fmt.Println("SKIP SwiftPM, Carthage and CocoaPods: no publishing credentials")
+			fmt.Println("SKIP SwiftPM and Carthage: no publishing credentials")
 		}
 	case "check-swift":
 		checkSwift()
 	case "stable":
 		releaseStable()
+	case "folder":
+		releaseFolder(os.Getenv("SDK_STABLE_FOLDER"))
 	case "public":
-		if hasCredential("conan") || hasCredential("vcpkg") {
+		if hasCredential("vcpkg") {
 			_, artifacts := verifiedFiles(path("cgo/dist"), packageVersion(), true)
 			temp, cleanup := temporary("urnetwork-c-release-")
 			defer cleanup()
@@ -150,9 +154,7 @@ func releaseStage(phase string) {
 			for _, asset := range index.Assets {
 				verifyPublicURL(asset.URL, asset.SHA256)
 			}
-			for _, registry := range []string{"conan", "vcpkg"} {
-				publishRegistry(registry, "", packageVersion())
-			}
+			publishRegistry("vcpkg", "", packageVersion())
 		}
 		if hasCredential("crates") {
 			var m nativeManifest
@@ -162,14 +164,12 @@ func releaseStage(phase string) {
 			}
 			publishRegistry("crates", "", packageVersion())
 		}
-		if hasCredential("swift") || hasCredential("cocoapods") {
+		if hasCredential("swift") {
 			var inv inventory
 			jsonRead(path("swift/dist/manifest.json"), &inv)
 			require(inv.XCFramework != nil, "missing Swift release artifact")
 			verifyPublicURL(inv.XCFramework.URL, inv.XCFramework.SHA256)
-			for _, r := range []string{"swift", "cocoapods"} {
-				publishRegistry(r, "", packageVersion())
-			}
+			publishRegistry("swift", "", packageVersion())
 		}
 	default:
 		panic("unknown SDK release phase")

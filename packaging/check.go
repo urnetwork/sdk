@@ -2,11 +2,16 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -30,6 +35,29 @@ func verifiedFiles(dir, version string, needReceipt bool) (inventory, []string) 
 	}
 	require(len(result) > 0, "empty package artifact set")
 	return inv, result
+}
+
+// checkNuget refuses a package without its license files, and one whose files
+// name the directory it was built in.
+func checkNuget(p, buildDir string) {
+	r, err := zip.OpenReader(p)
+	must(err)
+	defer r.Close()
+	real, err := filepath.EvalSymlinks(buildDir)
+	must(err)
+	missing := map[string]bool{"LICENSE": true, "NOTICE": true, "README.md": true}
+	for _, f := range r.File {
+		delete(missing, f.Name)
+		in, err := f.Open()
+		must(err)
+		b, err := io.ReadAll(in)
+		in.Close()
+		must(err)
+		for _, dir := range []string{buildDir, real} {
+			require(!bytes.Contains(b, []byte(dir)), "%s in %s names its build directory", f.Name, filepath.Base(p))
+		}
+	}
+	require(len(missing) == 0, "%s has no %s", filepath.Base(p), strings.Join(slices.Sorted(maps.Keys(missing)), ", "))
 }
 
 func rubyFFIInstallArgs(system, arch string) []string {
@@ -58,9 +86,14 @@ func checkPackage(language, out string) {
 		if runtime.GOOS == "windows" {
 			python = filepath.Join(temp, "venv/Scripts/python.exe")
 		}
-		command(temp, e, python, "-m", "pip", "install", "--no-index", "--find-links", filepath.Join(out, "artifacts"), "--pre", "urnetwork-sdk")
+		command(temp, e, python, "-m", "pip", "install", "--no-index", "--find-links", filepath.Join(out, "artifacts"), "--pre", packageName)
 		command(temp, e, python, path("packaging/smoke_python.py"))
+		egress := `import importlib.metadata as m, urnetwork_egress as e
+if e.VERSION != m.version("urnetwork"): raise SystemExit("the egress says version " + e.VERSION)`
+		command(temp, e, python, "-c", egress)
 	case "java":
+		validateJars(artifacts)
+		validateGradleModule(artifacts, manifest.Version)
 		// Maven may select a different JDK from PATH, including its wrapper default.
 		// Keep its JAVA_HOME semantics; validate the selected JVM against the package.
 		java := func() string {
@@ -126,16 +159,19 @@ func checkPackage(language, out string) {
 		}()
 		cp := filepath.Join(temp, "classpath")
 		command(filepath.Join(out, "project"), e, "mvn", "-q", "dependency:build-classpath", "-Dmdep.outputFile="+cp)
-		jar := filepath.Join(out, "artifacts", "urnetwork-sdk-"+manifest.Version+".jar")
+		jar := filepath.Join(out, "artifacts", packageName+"-"+manifest.Version+".jar")
 		command(temp, e, java, "-cp", jar+string(os.PathListSeparator)+strings.TrimSpace(string(read(cp))), path("packaging/Smoke.java"))
 	case "csharp":
+		for _, p := range artifacts {
+			checkNuget(p, out)
+		}
 		d := requireDotnet()
 		e = d.environment(e)
 		e["NUGET_PACKAGES"] = filepath.Join(temp, "nuget-cache")
 		copyFile(path("csharp/global.json"), filepath.Join(temp, "global.json"))
 		command(temp, e, d.executable, "new", "console", "--framework", "net8.0", "--output", temp)
-		command(temp, e, d.executable, "add", "package", "URnetwork.SDK", "--version", manifest.Version, "--source", filepath.Join(out, "artifacts"))
-		textFile(filepath.Join(temp, "Program.cs"), `using URnetwork.SDK;
+		command(temp, e, d.executable, "add", "package", nugetPackageName, "--version", manifest.Version, "--source", filepath.Join(out, "artifacts"))
+		textFile(filepath.Join(temp, "Program.cs"), `using URnetwork;
 Console.WriteLine(Sdk.Version);
 if (Raw.urnet_abi_version() != 2) throw new Exception("ABI");
 var id = Sdk.TakeString(Raw.urnet_new_id());
@@ -173,16 +209,16 @@ Raw.urnet_network_space_manager_close(handle.Value);
 		for name, b := range tarFiles(archive) {
 			write(filepath.Join(temp, name), b)
 		}
-		source := filepath.Join(temp, "urnetwork-sdk-"+manifest.Version)
+		source := filepath.Join(temp, packageName+"-"+manifest.Version)
 		require(exists(source), "unexpected crate root")
 		consumer := filepath.Join(temp, "consumer")
 		mkdir(filepath.Join(consumer, "src"))
-		textFile(filepath.Join(consumer, "Cargo.toml"), fmt.Sprintf("[package]\nname=\"package-check\"\nversion=\"0.1.0\"\nedition=\"2021\"\n[dependencies]\nurnetwork-sdk={path=%q}\n", filepath.ToSlash(source)))
+		textFile(filepath.Join(consumer, "Cargo.toml"), fmt.Sprintf("[package]\nname=\"package-check\"\nversion=\"0.1.0\"\nedition=\"2021\"\n[dependencies]\n%s={path=%q}\n", packageName, filepath.ToSlash(source)))
 		textFile(filepath.Join(consumer, "src/main.rs"), `fn main() -> std::io::Result<()> {
-    println!("{}", urnetwork_sdk::version()?);
-    let raw=urnetwork_sdk::native()?;
+    println!("{}", urnetwork::version()?);
+    let raw=urnetwork::native()?;
     assert_eq!(unsafe{(raw.urnet_abi_version)()},2);
-    let id=unsafe{urnetwork_sdk::take_string((raw.urnet_new_id)())}.unwrap();
+    let id=unsafe{urnetwork::take_string((raw.urnet_new_id)())}.unwrap();
     assert_eq!(id.len(),36);
     Ok(())
 }
@@ -193,4 +229,23 @@ Raw.urnet_network_space_manager_close(handle.Value);
 	}
 	markChecked(out)
 	fmt.Println("Packaged", language, "runtime passed")
+}
+
+// The JAR carries the license beside the libraries it covers, and so do both
+// sources JARs. The desktop sources JAR carries sources: with the libraries it
+// is as large as the package itself.
+func validateJars(artifacts []string) {
+	for _, file := range artifacts {
+		name := filepath.Base(file)
+		if !strings.HasSuffix(name, ".jar") || strings.HasSuffix(name, "-javadoc.jar") {
+			continue
+		}
+		files := zipFiles(file)
+		for _, legal := range []string{"META-INF/LICENSE", "META-INF/NOTICE"} {
+			require(len(files[legal]) != 0, "%s lacks %s", name, legal)
+		}
+		for entry := range files {
+			require(!strings.HasSuffix(name, "-sources.jar") || !strings.HasPrefix(entry, "native/") || entry == "native/manifest.json", "%s carries the native library %s", name, entry)
+		}
+	}
 }

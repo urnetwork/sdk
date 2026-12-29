@@ -33,7 +33,14 @@ import (
 // closed device counted, and held, 15,488 bytes for the tables of 44 ended
 // flows and 9,040 bytes of block actions for as long as anything referenced
 // it.
+//
+// It runs in a fresh process: a phone's device drops new flows while the
+// process is over its memory line, and a process that ran other tests holds
+// theirs.
 func TestDeviceLocalCloseGivesBackWhatItsTrafficHeld(t *testing.T) {
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
 	const flowCount = 16
 	policy := func(memoryTargetByteCount ByteCount, goos string) *DeviceLocalSettings {
 		return defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(memoryTargetByteCount, goos, false)

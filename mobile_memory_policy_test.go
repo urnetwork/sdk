@@ -57,27 +57,15 @@ func TestMobilePackQueueBudgetUsesProviderOffHeadroomWithinHardBounds(t *testing
 		t.Fatalf("tiny-share pack budget = %d, want floor %d", got, mobilePackQueueBudgetMinByteCount)
 	}
 
-	budget := mobilePackQueueBudgetForPlatform(
-		mobileSteadyMemoryTargetByteCount,
-		providerOffShare,
-		true,
-	)
+	budget := packQueueBudgetForTarget(mobileSteadyMemoryTargetByteCount, providerOffShare)
 	if budget == nil || budget.TotalByteCount() != mobilePackQueueBudgetMaxByteCount {
 		t.Fatalf("mobile pack budget = %v, want %d bytes", budget, mobilePackQueueBudgetMaxByteCount)
 	}
-	if desktop := mobilePackQueueBudgetForPlatform(
-		mobileSteadyMemoryTargetByteCount,
-		providerOffShare,
-		false,
-	); desktop != nil {
-		t.Fatal("desktop/server settings unexpectedly gained a pack queue budget")
+	if targetless := packQueueBudgetForTarget(0, providerOffShare); targetless != nil {
+		t.Fatal("settings without a memory target unexpectedly gained a pack queue budget")
 	}
 	// A raised target keeps the budget and scales its ceiling with the target.
-	aboveTarget := mobilePackQueueBudgetForPlatform(
-		2*mobileSteadyMemoryTargetByteCount,
-		providerOffShare,
-		true,
-	)
+	aboveTarget := packQueueBudgetForTarget(2*mobileSteadyMemoryTargetByteCount, providerOffShare)
 	want := mobilePackQueueBudgetByteCountForTarget(
 		providerOffShare,
 		2*mobileSteadyMemoryTargetByteCount,
@@ -158,14 +146,6 @@ func TestMobileLowMemoryClientSettingsBoundOwnership(t *testing.T) {
 	if got := settings.ReceiveBufferSettings.H1SequenceBufferSize; got != mobileH1ReceiveSequenceBufferMaxCount {
 		t.Fatalf("H1 receive sequence = %d, want %d", got, mobileH1ReceiveSequenceBufferMaxCount)
 	}
-	if receive := settings.ReceiveBufferSettings; receive.H1SequenceBufferAdaptiveMaxSize != 0 ||
-		receive.H1SequenceBufferAdaptiveStepSize != 0 ||
-		receive.H1SequenceBufferAdaptiveSaturationThreshold != 0 ||
-		receive.H1SequenceBufferAdaptiveSaturationWindow != 0 ||
-		receive.H1SequenceBufferAdaptiveMaxByteCount != 0 ||
-		receive.H1SequenceBufferAdaptiveStepByteCount != 0 {
-		t.Fatalf("rejected adaptive H1 policy remained enabled: %+v", receive)
-	}
 	if got := settings.ReceiveBufferSettings.ReceiveQueueMinByteCount; got != mobileReceiveQueueMinByteCount {
 		t.Fatalf("receive floor = %d, want %d", got, mobileReceiveQueueMinByteCount)
 	}
@@ -238,31 +218,16 @@ func TestMobileReceiveQueueBudgetIsAggregateAndProviderAware(t *testing.T) {
 	}
 }
 
-func TestMobileH1AdaptiveDepthIsDisabledAfterRejectedPhysicalArm(t *testing.T) {
+func TestMobileH1DepthKeepsAnExplicitSize(t *testing.T) {
 	settings := connect.DefaultClientSettingsWithBufferSize(64)
 	settings.ReceiveBufferSettings = connect.DefaultReceiveBufferSettingsWithBufferSize(64)
-	receive := settings.ReceiveBufferSettings
-	receive.H1SequenceBufferAdaptiveMaxSize = 128
-	receive.H1SequenceBufferAdaptiveStepSize = 16
-	receive.H1SequenceBufferAdaptiveSaturationThreshold = 2
-	receive.H1SequenceBufferAdaptiveSaturationWindow = 100 * time.Millisecond
-	receive.H1SequenceBufferAdaptiveMaxByteCount = 256 * 1024
-	receive.H1SequenceBufferAdaptiveStepByteCount = 32 * 1024
 	applyMobileLowMemoryClientSettingsForPlatform(
 		settings,
 		mobileSteadyMemoryTargetByteCount,
 		true,
 	)
-	if receive.H1SequenceBufferSize != 64 {
-		t.Fatalf("explicit H1 depth changed to %d", receive.H1SequenceBufferSize)
-	}
-	if receive.H1SequenceBufferAdaptiveMaxSize != 0 ||
-		receive.H1SequenceBufferAdaptiveStepSize != 0 ||
-		receive.H1SequenceBufferAdaptiveSaturationThreshold != 0 ||
-		receive.H1SequenceBufferAdaptiveSaturationWindow != 0 ||
-		receive.H1SequenceBufferAdaptiveMaxByteCount != 0 ||
-		receive.H1SequenceBufferAdaptiveStepByteCount != 0 {
-		t.Fatalf("rejected H1 adaptive policy was not cleared: %+v", receive)
+	if size := settings.ReceiveBufferSettings.H1SequenceBufferSize; size != 64 {
+		t.Fatalf("explicit H1 depth changed to %d", size)
 	}
 }
 
@@ -667,7 +632,7 @@ func mobileMemoryPolicySnapshotForTarget(target ByteCount) mobileMemoryPolicySna
 	// measures the share rather than the policy
 	clientShareByteCount := ByteCount(1) << 30
 	packBudget := ByteCount(0)
-	if budget := mobilePackQueueBudgetForPlatform(target, clientShareByteCount, true); budget != nil {
+	if budget := packQueueBudgetForTarget(target, clientShareByteCount); budget != nil {
 		packBudget = budget.TotalByteCount()
 	}
 
@@ -893,7 +858,7 @@ func TestMobileReceiveHoldIsTheAttachedPool(t *testing.T) {
 			}
 			_, clientShare, _, providerShare := deviceMemoryShares(deviceSettings)
 			settings := connect.DefaultClientSettingsWithBufferSize(256)
-			_, pool := deviceLocalTransferBudgets(connect.DefaultSendBufferSettings(), clientShare)
+			_, pool := deviceLocalTransferBudgets(clientShare)
 			settings.ReceiveBufferSettings.ReceiveQueueBudget = pool
 			applyMobileLowMemoryClientSettingsForPlatform(settings, shape.target, true)
 			pool.SetTotalByteCount(

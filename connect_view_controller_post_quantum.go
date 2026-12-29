@@ -39,7 +39,7 @@ type connectViewControllerPerformanceProfileListener struct {
 }
 
 func (self *connectViewControllerPerformanceProfileListener) PerformanceProfileChanged(performanceProfile *PerformanceProfile) {
-	self.vc.setPostQuantumEncryptionOff(performanceProfile == nil || !performanceProfile.PostQuantumEncryption)
+	self.vc.setPostQuantumEncryptionOff(performanceProfile == nil || !performanceProfile.PostQuantumEncryption, true)
 }
 
 // Mirrors the device's notice into the controller.
@@ -65,7 +65,7 @@ func (self *ConnectViewController) listenToPostQuantumUnavailable() {
 	// the device process; not known yet hides nothing, the device decides
 	if holder, ok := self.device.(performanceProfileHolder); ok {
 		if performanceProfile, known := holder.knownPerformanceProfile(); known {
-			self.setPostQuantumEncryptionOff(performanceProfile == nil || !performanceProfile.PostQuantumEncryption)
+			self.setPostQuantumEncryptionOff(performanceProfile == nil || !performanceProfile.PostQuantumEncryption, false)
 		}
 	}
 	self.setDevicePostQuantumUnavailable(self.device.GetPostQuantumUnavailable(), false)
@@ -128,21 +128,23 @@ func (self *ConnectViewController) setDevicePostQuantumUnavailable(postQuantumUn
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if !fromListener && self.devicePostQuantumUnavailableHeard {
+		if !self.devicePostQuantumUnavailableRead.applies(fromListener) {
 			return
-		}
-		if fromListener {
-			self.devicePostQuantumUnavailableHeard = true
 		}
 		self.devicePostQuantumUnavailable = postQuantumUnavailable
 	}()
 	self.postQuantumUnavailableUpdated()
 }
 
-func (self *ConnectViewController) setPostQuantumEncryptionOff(postQuantumEncryptionOff bool) {
+// Takes the device's post-quantum setting, from the listener or from the
+// opening read.
+func (self *ConnectViewController) setPostQuantumEncryptionOff(postQuantumEncryptionOff bool, heard bool) {
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if !self.postQuantumEncryptionRead.applies(heard) {
+			return
+		}
 		self.postQuantumEncryptionOff = postQuantumEncryptionOff
 	}()
 	self.postQuantumUnavailableUpdated()

@@ -139,6 +139,7 @@ func TestAdvancedSummaryAndReset(t *testing.T) {
 	places := testingNewExitPlaces()
 	backup := testingNewExitPlaces().region
 	steps := []func() error{
+		func() error { return localState.SetPostQuantumEncryption(false) },
 		func() error { return localState.SetFixedIpBackup(backup) },
 		func() error { return localState.AddExcludedExitLocation(places.region) },
 		func() error { return localState.AddExcludedExitLocation(places.otherCountry) },
@@ -160,6 +161,7 @@ func TestAdvancedSummaryAndReset(t *testing.T) {
 		AdvancedSummaryKindCarrier,
 		AdvancedSummaryKindExcludedLocations,
 		AdvancedSummaryKindFixedIpBackup,
+		AdvancedSummaryKindPostQuantumOff,
 	}
 	if kinds := testingSummaryKinds(summary); !reflect.DeepEqual(kinds, want) {
 		t.Fatalf("summary %v, want %v", kinds, want)

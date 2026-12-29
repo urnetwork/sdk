@@ -476,6 +476,9 @@ func TestDeviceLocalLoadAndAutoSaveRefuseUnownedHostedStorage(t *testing.T) {
 		if result, err := device.Load(); err == nil || result != nil || err.Error() != localPreferencesUnsupportedMessage {
 			t.Fatal("unsupported device loaded a shared or nonexistent tenant store")
 		}
+		if err := device.LoadPerformanceProfile(); err == nil || err.Error() != localPreferencesUnsupportedMessage {
+			t.Fatal("unsupported device loaded a profile from a shared or nonexistent tenant store")
+		}
 		if device.GetAutoSave() {
 			t.Fatal("failed enable left autosave active")
 		}
@@ -539,5 +542,43 @@ func TestDeviceLocalDisablingAutoSavePreservesLastDurableSelection(t *testing.T)
 	testingJoinPreferenceDevice(t, device)
 	if stored, err := fixture.localState.LoadConnectLocation(); err != nil || !connectLocationValuesEqual(stored, durable) {
 		t.Fatal("live-only mutation or Close replaced the last durable selection")
+	}
+}
+
+// An app that shares the device's local state saves the profile there and has
+// the device apply the saved one: a change saved between the two is applied and
+// stays, and the device, which saves what is set on it, writes nothing.
+func TestDeviceLocalLoadPerformanceProfileAppliesTheSavedOne(t *testing.T) {
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	device := testingPreferenceDevice(t, fixture)
+	if err := device.SetAutoSave(true); err != nil {
+		t.Fatal(err)
+	}
+	localState := fixture.localState
+	path := filepath.Join(localState.localStorageDir, performanceProfileFileName)
+
+	built, err := localState.SaveConnectOptionsPerformanceProfile(WindowTypeSpeed, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !built.PostQuantumEncryption {
+		t.Fatalf("built %+v", built)
+	}
+	if err := localState.SetPostQuantumEncryption(false); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := device.LoadPerformanceProfile(); err != nil {
+		t.Fatal(err)
+	}
+	if applied := device.GetPerformanceProfile(); applied.PostQuantumEncryption || applied.WindowType != WindowTypeSpeed || !applied.AllowDirect {
+		t.Fatalf("applied %+v", applied)
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("the device changed the saved profile: %s, %v", after, err)
 	}
 }

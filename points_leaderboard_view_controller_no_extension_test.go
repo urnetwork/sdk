@@ -369,9 +369,9 @@ func TestPointsLeaderboardLoadMoreClaimsTheSlotOnce(t *testing.T) {
 // the switch. A list row without a name stays anonymous, the caller's own
 // list row included.
 func TestPointsLeaderboardOwnNameShownWhenAnonymous(t *testing.T) {
-	me := &PointsLeaderboardRow{NetworkName: "wickymicky", Anonymous: true, EmojiTag: "🦓"}
+	me := &PointsLeaderboardRow{NetworkName: "samplename", Anonymous: true, EmojiTag: "🦓"}
 	formatPointsLeaderboardRow(me, true)
-	if me.DisplayName != "wickymicky" {
+	if me.DisplayName != "samplename" {
 		t.Fatalf("own row display name = %q, want the name the server sent", me.DisplayName)
 	}
 	other := &PointsLeaderboardRow{Anonymous: true, EmojiTag: "🔥"}
