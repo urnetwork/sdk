@@ -233,3 +233,8 @@ func (self *SidecarTeamRolesViewController) NamePerson(memberId string, email st
 func (self *SidecarTeamRulesViewController) NamePerson(memberId string, email string) {
 	self.reading.source.(*sidecarTeamAccessPageSource).owner.teamNames.say(memberId, email)
 }
+
+// Says the address of one of the Team's people (SidecarTeamRolesViewController.NamePerson).
+func (self *SidecarTeamAuditViewController) NamePerson(memberId string, email string) {
+	self.reading.source.(*sidecarTeamAccessPageSource).owner.teamNames.say(memberId, email)
+}
