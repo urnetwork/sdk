@@ -29,6 +29,7 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodProgramPick:          sidecar.DaemonMethodProgramPick,
 		sidecarControlMethodProgramSingleAttempt: sidecar.DaemonMethodProgramSingleAttempt,
 		sidecarControlMethodProgramStop:          sidecar.DaemonMethodProgramStop,
+		sidecarControlMethodProgramKeep:          sidecar.DaemonMethodProgramKeep,
 		sidecarControlMethodProgramRun:           sidecar.DaemonMethodProgramRun,
 		sidecarControlMethodProgramStatus:        sidecar.DaemonMethodProgramStatus,
 		sidecarControlMethodProgramItems:         sidecar.DaemonMethodProgramItems,
@@ -52,7 +53,7 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	for _, name := range []string{sidecarControlMethodProgramList, sidecarControlMethodProgramShow,
-		sidecarControlMethodProgramPick, sidecarControlMethodProgramSingleAttempt, sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop, sidecarControlMethodProgramRun, sidecarControlMethodProgramRefine,
+		sidecarControlMethodProgramPick, sidecarControlMethodProgramSingleAttempt, sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop, sidecarControlMethodProgramKeep, sidecarControlMethodProgramRun, sidecarControlMethodProgramRefine,
 		sidecarControlMethodProgramStatus, sidecarControlMethodProgramItems} {
 		if !served[name] {
 			t.Errorf("the daemon serves no %s", name)
@@ -76,6 +77,12 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		t.Errorf("list's params read %+v", list)
 	}
 	strict("show", &sidecarControlProgramParams{Network: "n", Program: "p"}, &sidecar.DaemonProgramParams{})
+	keep := &sidecar.DaemonProgramKeepParams{}
+	strict("keep", &sidecarControlProgramKeepParams{Network: "n", Program: "p", Version: "v", PlanModels: map[string]string{"writer": "m"}}, keep)
+	if keep.Program != "p" || keep.Version != "v" || keep.PlanModels["writer"] != "m" {
+		t.Errorf("keep's params read %+v", keep)
+	}
+	strict("keep's reply", &sidecar.DaemonProgramKeepReply{}, &sidecarControlProgramKeepReply{})
 	on := true
 	favorite := &sidecar.DaemonProgramFavoriteParams{}
 	strict("favorite", &sidecarControlProgramFavoriteParams{Network: "n", Program: "p", Favorite: &on}, favorite)
@@ -226,6 +233,8 @@ func TestProgramsListLocalAndOverDaemon(t *testing.T) {
 			Program: program.Id.String(), Favorite: &on}},
 		{method: sidecarControlMethodProgramStop, params: &sidecarControlProgramParams{Network: "the paired network",
 			Program: program.Id.String()}},
+		{method: sidecarControlMethodProgramKeep, params: &sidecarControlProgramKeepParams{Network: "the paired network",
+			Program: program.Id.String(), Version: program.Id.String()}},
 	} {
 		err := daemon.call(context.Background(), act.method, act.params, false, nil)
 		if err == nil || err.Error() != sidecar.ErrProgramPersonAct.Error() {

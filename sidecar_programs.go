@@ -21,6 +21,9 @@
 //	                         core's ProgramRun; remote: program.run, confirmed
 //	Stop(programId)          the person's act in the app's UI: aborts the program's agents this device's Harness runs,
 //	                         those elsewhere shown by Show as running where they run; remote: program.stop, confirmed
+//	Keep(programId, version, planModels)
+//	                         the person's act: saves one text of a program again as their own, whose newest one a
+//	                         device wrote that was removed since; remote: program.keep, confirmed
 //	Favorite(programId, on)  the person's act: a new version with the star set, following them to every device;
 //	                         remote: program.favorite, confirmed
 //	AddListener(listener)    OnChange with the list as it stands, then at each change of it: a part's rows, a program's
@@ -45,7 +48,7 @@
 //	                         runs the run (sidecar.ProgramItemsPage), items_elsewhere for a run another device runs;
 //	                         remote: program.items
 //
-// The person's acts here (Run, Stop, Favorite) are the app's to confirm in its UI, as D-CORE-13 has every wrapper's: the
+// The person's acts here (Run, Stop, Keep, Favorite) are the app's to confirm in its UI, as D-CORE-13 has every wrapper's: the
 // local list takes them as confirmed, and the remote backend sends them confirmed, so the daemon's /dev/tty rule for a
 // caller under a harness (§29.6) does not apply to the app. A tagged sidecar refuses the star (tagged_sidecar, §29.12).
 // Errors keep their codes: the core's are returned as they are, and the daemon's refusal as the daemon wrote it.
@@ -153,6 +156,7 @@ const (
 	sidecarControlMethodProgramPick          = "program.pick"
 	sidecarControlMethodProgramSingleAttempt = "program.single_attempt"
 	sidecarControlMethodProgramStop          = "program.stop"
+	sidecarControlMethodProgramKeep          = "program.keep"
 	sidecarControlMethodProgramRun           = "program.run"
 	sidecarControlMethodProgramStatus        = "program.status"
 	sidecarControlMethodProgramItems         = "program.items"
@@ -177,6 +181,17 @@ type sidecarControlProgramListParams struct {
 type sidecarControlProgramParams struct {
 	Network string `json:"network,omitempty"`
 	Program string `json:"program"`
+}
+
+type sidecarControlProgramKeepParams struct {
+	Network    string            `json:"network,omitempty"`
+	Program    string            `json:"program"`
+	Version    string            `json:"version"`
+	PlanModels map[string]string `json:"plan_models,omitempty"`
+}
+
+type sidecarControlProgramKeepReply struct {
+	EntryId sidecar.Id `json:"entry_id"`
 }
 
 type sidecarControlProgramPickParams struct {
@@ -418,6 +433,41 @@ func (self *SidecarPrograms) Stop(programId string) error {
 		_, err = list.Stop(self.ctx(), id, true)
 		return err
 	})
+}
+
+// Saves one text of a program whose newest one a device wrote that was removed since, one of SidecarProgramPage.NotChecked's
+// Texts by its Version, again as the person's own: their act in the app's UI. planModels is a JSON object of the model for
+// each agent on a personal plan, by the agent's name, as that text's Plans showed them, "" for none.
+func (self *SidecarPrograms) Keep(programId string, version string, planModels string) error {
+	return traceWithError(func() error {
+		models := map[string]string(nil)
+		if planModels != "" && (json.Unmarshal([]byte(planModels), &models) != nil || models == nil) {
+			return errSidecarProgramsRequest
+		}
+		return self.keepText(programId, version, models)
+	})
+}
+
+// See Keep.
+func (self *SidecarPrograms) keepText(programId string, version string, planModels map[string]string) error {
+	id, err := sidecarProgramsId(programId)
+	if err != nil {
+		return err
+	}
+	text, err := sidecarProgramsId(version)
+	if err != nil {
+		return err
+	}
+	list, remote, err := self.backend()
+	if err != nil {
+		return err
+	}
+	if remote != nil {
+		params := &sidecarControlProgramKeepParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Version: text.String(), PlanModels: planModels}
+		return remote.call(self.ctx(), sidecarControlMethodProgramKeep, params, true, &sidecarControlProgramKeepReply{})
+	}
+	_, err = list.Keep(self.ctx(), id, text, planModels, true)
+	return err
 }
 
 // Apply one explicit picker action to the entry agent on the program page's

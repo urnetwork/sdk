@@ -77,6 +77,27 @@ func (self *sidecarProgramCoreSource) stop(ctx context.Context) error {
 	return sidecarProgramsActed(self.programs.Stop(self.programId))
 }
 
+func (self *sidecarProgramCoreSource) keep(ctx context.Context, version string, planModels map[string]string) error {
+	return sidecarProgramsActed(self.programs.keepText(self.programId, version, planModels))
+}
+
+func (self *sidecarProgramCoreSource) deviceNames(ctx context.Context) map[string]string {
+	return sidecarProgramDeviceNames(self.owner)
+}
+
+// The member's devices' names by their ids, those that can be read: a device without one is still told by its id.
+func sidecarProgramDeviceNames(owner *Sidecar) map[string]string {
+	names := map[string]string{}
+	if devices := sidecarProgramDevices(owner); devices != nil {
+		for _, device := range devices.getAll() {
+			if device.SidecarId != nil {
+				names[device.SidecarId.IdStr] = sidecarShownText(device.Name)
+			}
+		}
+	}
+	return names
+}
+
 func (self *sidecarProgramCoreSource) unschedule(ctx context.Context) error {
 	return sidecarProgramsActed(self.programs.Unschedule(self.programId))
 }

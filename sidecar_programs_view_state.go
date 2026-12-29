@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // Where a program stands in a short list (SidecarProgramRow.Group), in this
@@ -143,6 +145,9 @@ type SidecarProgramRow struct {
 	SchedulePaused  bool  `json:"schedule_paused"`
 	// open reports of problems with it
 	ProblemCount int64 `json:"problem_count"`
+	// its newest text is one of a device that was removed since: it doesn't run until the person keeps a text, on its
+	// page (SidecarProgramPage.NotChecked)
+	NotChecked bool `json:"not_checked"`
 
 	// its run's progress and activity
 	Status *SidecarWorkStatus `json:"status"`
@@ -313,11 +318,13 @@ func newSidecarProgramRow(object sidecarJsonObject, section string) *SidecarProg
 	row.NextRunAtMillis, _ = schedule.millis("next_run")
 	row.SchedulePaused = schedule.flag("paused")
 	row.ProblemCount, _ = object.count("problem_count")
+	state, _ := object.text("state")
+	row.NotChecked = state == sidecar.ProgramStateOffUnchecked
 	// a program of a skill repo runs where it was installed, so nothing of it is stopped
 	// here, and has no schedule
 	importKind, _ := object.text("kind")
 	row.CanStop = 0 < agentsRunning && importKind != "import"
-	row.CanSchedule = object.flag("trusted") && importKind != "import"
+	row.CanSchedule = object.flag("trusted") && importKind != "import" && !row.NotChecked
 
 	// as the core orders each section
 	row.order = sidecarProgramOrder{
