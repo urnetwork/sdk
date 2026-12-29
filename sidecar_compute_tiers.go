@@ -165,8 +165,7 @@ func (self *SidecarCompute) subscribe(ctx context.Context, level sidecar.Compute
 		}
 		return nil, false, &sidecarComputeRefusalError{code: code}
 	}
-	current := plans.Review(level)
-	if current == nil || reviewed == nil || *reviewed != *current {
+	if !plans.Review(level).Same(reviewed) {
 		return nil, false, errSidecarComputeReviewMoved
 	}
 	checkout, err = self.checkout(ctx, &sidecar.ComputeCheckoutArgs{Tier: level}, plans)
