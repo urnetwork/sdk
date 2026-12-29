@@ -61,18 +61,23 @@ func TestFileEditorPageHasTheTextOnce(t *testing.T) {
 // The record says of a copy what the page did with it, and nothing before it did.
 func TestFileEditorPageSaysWhatBecameOfACopy(t *testing.T) {
 	for _, one := range []struct {
+		share  bool
 		kind   string
 		failed string
 	}{
 		{kind: "download"},
-		{kind: "share"},
 		{kind: "", failed: FileEditorActExport},
+		{share: true, kind: "share"},
+		// a browser without a sheet
+		{share: true, kind: "download"},
+		// the person closed the sheet
+		{share: true, kind: ""},
 	} {
 		view, daemon, files := openTestPageFile(t)
-		view.Export(false)
+		view.Export(one.share)
 		daemon.wait(t, view, func(now *FileEditorView) bool { return view.pageSnapshotSince(0).Copy != nil })
 		snapshot := view.pageSnapshotSince(0)
-		if !snapshot.View.Busy || snapshot.Copy.Name != "one.md" || snapshot.Copy.Share || len(daemon.disclosed()) != 0 {
+		if !snapshot.View.Busy || snapshot.Copy.Name != "one.md" || snapshot.Copy.Share != one.share || len(daemon.disclosed()) != 0 {
 			t.Fatalf("while it waits it is %s, disclosed %s", sidecarTestJson(t, snapshot), sidecarTestJson(t, daemon.disclosed()))
 		}
 		if data, err := files.take(snapshot.Copy.File); err != nil || string(data) != "what is saved" {
@@ -88,7 +93,7 @@ func TestFileEditorPageSaysWhatBecameOfACopy(t *testing.T) {
 		view.pageCopied(snapshot.Copy.File, "download")
 		now := daemon.wait(t, view, func(now *FileEditorView) bool { return !now.Busy })
 		if now.Failed != one.failed || view.pageSnapshotSince(0).Copy != nil {
-			t.Fatalf("after %q it is %s", one.kind, sidecarTestJson(t, now))
+			t.Fatalf("after %q with share %t it is %s", one.kind, one.share, sidecarTestJson(t, now))
 		}
 		kinds := []string{}
 		for _, destination := range daemon.disclosed() {

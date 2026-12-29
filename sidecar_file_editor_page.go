@@ -13,6 +13,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io"
 	"sync"
 
@@ -81,8 +82,13 @@ func (self *fileViewPage) valid() bool {
 	return self.owner.ctx.Err() == nil && self.member.current()
 }
 
+// A share sheet the person closed is no failure, as in the apps (fileViewSidecar.Export).
 func (self *fileViewPage) Export(id string, action string) (string, error) {
-	return self.exportWithHost(id, action, self.host)
+	reply, err := self.exportWithHost(id, action, self.host)
+	if errors.Is(err, errFilePickerClosed) {
+		return "", nil
+	}
+	return reply, err
 }
 
 // A browser has no folder that a page writes to.
@@ -118,7 +124,8 @@ func (self *fileEditorPageHost) Export(fileJson string) (string, error) {
 	return self.give(fileJson, false)
 }
 
-// Waits until the page answered, or the view ended.
+// Waits until the page answered, or the view ended. A page that did neither with a copy to share had its sheet closed by the
+// person, and one that couldn't download failed.
 func (self *fileEditorPageHost) give(fileJson string, share bool) (string, error) {
 	var packet sidecar.FileExportData
 	if err := json.Unmarshal([]byte(fileJson), &packet); err != nil {
@@ -138,6 +145,9 @@ func (self *fileEditorPageHost) give(fileJson string, share bool) (string, error
 	case <-self.ctx.Done():
 		return "", sidecar.ErrFileExportCanceled
 	case kind := <-answer:
+		if kind == "" && share {
+			return "", nil
+		}
 		if kind == "" {
 			return "", sidecar.ErrFileExportCanceled
 		}
