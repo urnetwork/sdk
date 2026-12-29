@@ -57,7 +57,6 @@ func holdPageHeap(settings *pageHeapSettings) (release func()) {
 	if settings.ByteCount <= 0 {
 		return func() {}
 	}
-	previousByteCount := debug.SetMemoryLimit(settings.ByteCount)
 	heap := &pageHeap{
 		settings:       settings,
 		limitByteCount: settings.ByteCount,
@@ -66,6 +65,10 @@ func holdPageHeap(settings *pageHeapSettings) (release func()) {
 	for i, name := range pageHeapMetricNames {
 		heap.samples[i].Name = name
 	}
+	// The runtime makes its table of numbers at the first read, some fifty pieces of it, and under a limit that stands
+	// below what is live each of them would start a cycle: the first look at a heap that needs more would wait for them all.
+	metrics.Read(heap.samples)
+	previousByteCount := debug.SetMemoryLimit(settings.ByteCount)
 	heap.watch()
 	return func() {
 		heap.released.Store(true)
