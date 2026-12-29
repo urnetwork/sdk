@@ -59,7 +59,7 @@ func (self *SidecarCompute) changeAtRenewal(ctx context.Context, reviewed *sidec
 	if err := plans.RenewalRefusal(reviewed.Tier); err != nil {
 		return nil, false, err
 	}
-	if current := plans.ReviewAtRenewal(reviewed.Tier); current == nil || *current != *reviewed {
+	if !plans.ReviewAtRenewal(reviewed.Tier).Same(reviewed) {
 		return nil, false, errSidecarComputeReviewMoved
 	}
 	checkout, err = self.checkout(ctx, reviewed.CheckoutArgs(), plans)
