@@ -87,18 +87,25 @@ func (self *sidecarTeamAgentsLink) begin(device sidecar.Id) (asks bool) {
 	return self.asks
 }
 
-// Notes what came of the call about device.
-func (self *sidecarTeamAgentsLink) ended(device sidecar.Id, err error) {
+// Notes what came of the call about device, whether it reached the device.
+func (self *sidecarTeamAgentsLink) ended(device sidecar.Id, reached bool, err error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.asks = false
 	switch {
-	case err == nil && device != (sidecar.Id{}):
+	case err == nil && reached && device != (sidecar.Id{}):
 		self.open[device] = true
 	case err != nil && !sidecarRemoteRefused(err):
 		// the session closed, and the person's yes with it
 		clear(self.open)
 	}
+}
+
+// Whether result, of a call without an error, came from the session's device. Of one that is away, and of access that is over,
+// ur daemon says so itself: nobody was asked, and the person still may be.
+func sidecarTeamAgentReached(result any) bool {
+	use, ok := result.(*sidecar.TeamAgentUse)
+	return !ok || use.Work == sidecar.TeamAgentWorks || use.Work == sidecar.TeamAgentWaits
 }
 
 // ur daemon as the calls about one teammate's device reach it, or those about none.
@@ -135,7 +142,7 @@ func (self *sidecarTeamAgentsBackend) call(ctx context.Context, method string, p
 	callCtx, cancel := context.WithTimeout(during, timeout)
 	defer cancel()
 	err := self.link.session.call(callCtx, method, params, confirmed, result)
-	self.link.ended(self.device, err)
+	self.link.ended(self.device, sidecarTeamAgentReached(result), err)
 	var refusal *sidecarControlError
 	switch {
 	case err == nil:

@@ -292,6 +292,59 @@ func TestSidecarTeamAgentsUseOnASessionOfItsOwn(t *testing.T) {
 	}
 }
 
+// A session whose device is away answers without the device, so the person has not unlocked the way to it. Once it is back
+// they are asked, and that call takes as long as they do beside the app's other calls.
+func TestSidecarTeamAgentsUseOnceTheDeviceIsBack(t *testing.T) {
+	ref := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+	var back atomic.Bool
+	owner, daemon := testProjectsOverADaemon(t, func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecar.DaemonMethodTeamAgents:
+			return &sidecar.TeamAgents{}, nil, true
+		case sidecar.DaemonMethodTeamAgentUse:
+			work := sidecar.TeamAgentAway
+			if back.Load() {
+				work = sidecar.TeamAgentWaits
+			}
+			return &sidecar.TeamAgentUse{TeamAgentRef: ref, Work: work}, nil, true
+		}
+		return nil, nil, false
+	})
+	prompts, answered := make(chan struct{}, 1), make(chan struct{})
+	daemon.beforeAnswer = func(request testRemoteDaemonRequest, _ net.Conn) {
+		if request.Method == sidecar.DaemonMethodTeamAgentUse && back.Load() {
+			prompts <- struct{}{}
+			select {
+			case <-answered:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	settings := defaultSidecarTeamAgentsSourceSettings()
+	settings.ReadTimeout = testingScaled(5 * time.Second)
+	source := &sidecarTeamAgentsCoreSource{owner: owner, settings: settings}
+	if fact, err := source.use(t.Context(), ref.String()); err != nil || fact.stateId != SidecarAgentUseAway {
+		t.Fatalf("a device that is away: %+v, %v", fact, err)
+	}
+	back.Store(true)
+	ended := make(chan error, 1)
+	go func() {
+		fact, err := source.use(t.Context(), ref.String())
+		if err == nil && fact.stateId != SidecarAgentUseWaits {
+			err = errors.New(fact.stateId)
+		}
+		ended <- err
+	}()
+	<-prompts
+	if _, err := source.read(t.Context(), ""); err != nil {
+		t.Errorf("while the person is asked for a device that is back, the app's other calls: %v", err)
+	}
+	close(answered)
+	if err := <-ended; err != nil {
+		t.Errorf("the way is open: %v", err)
+	}
+}
+
 // A teammate's request on Pending approvals says who asks, for which session, at which level and limit and what a yes
 // replaces, and is decided as it was asked. An answer that waits stands beside the requests, and a daemon that can't say
 // them takes nothing from the list.
