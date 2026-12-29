@@ -58,8 +58,9 @@ func TestPageHeapStaysWithinItsBudget(t *testing.T) {
 	runtime.KeepAlive(live)
 }
 
-// A heap that lives beyond its budget grows by its room between two cycles. Each piece yields, as a Worker's program does
-// at its end, so a cycle that is due runs whether or not it stops the program.
+// A heap that lives beyond its budget grows by its room between two cycles, from the program's first look at its heap on,
+// which only a run of this test without the one above shows. Each piece yields, as a Worker's program does at its end, so
+// a cycle that is due runs whether or not it stops the program.
 func TestPageHeapBeyondItsBudgetIsNotCollectedForEachPiece(t *testing.T) {
 	const pieceByteCount, liveByteCount, madeByteCount = 4 * 1024, 64 * 1024 * 1024, 32 * 1024 * 1024
 	live := make([][]byte, 32)
