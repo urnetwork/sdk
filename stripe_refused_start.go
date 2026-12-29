@@ -31,7 +31,7 @@ const (
 const (
 	// the screen's own line for a purchase that didn't start
 	StripeRefusedStartLineOther = ""
-	// localizations trial_refused_try_after, with RetryAt
+	// localizations trial_refused_try_after, with RetryTimeUnixMillis
 	StripeRefusedStartLineTrial = "trial"
 )
 
@@ -45,26 +45,26 @@ const (
 // charged, and the account keeps its trial.
 type StripeRefusedStart struct {
 	// StripeRefusedStartLine*
-	Line string
-	// when it can be started again, on a full minute; nil when the server didn't say
-	RetryAt *Time
+	Line string `json:"line"`
+	// when it can be started again, on a full minute; 0 when the server didn't say
+	RetryTimeUnixMillis int64 `json:"retry_time_unix_millis"`
 	// the purchase was the free trial's, so paying without it asks first
-	Trial bool
+	Trial bool `json:"trial"`
 }
 
 // The question before a purchase without the free trial, once the trial was refused:
 // trial_refused_pay_title, with trial_refused_wait and trial_refused_pay_now.
 type StripePayNowQuestion struct {
 	// what is charged today: in the title, the text and the button
-	PriceUsd float64
+	PriceUsd float64 `json:"price_usd"`
 	// what every later year costs
-	RenewalUsd float64
+	RenewalUsd float64 `json:"renewal_usd"`
 	// PriceUsd is the first year's alone, so the text names both prices
 	// (plan_terms_first_year_billed_today in place of trial_refused_pay_charge)
-	FirstYear bool
-	// when the free trial can be started again (trial_refused_pay_time); nil when it
+	FirstYear bool `json:"first_year"`
+	// when the free trial can be started again (trial_refused_pay_time); 0 when it
 	// isn't known, and the text then has no such line
-	RetryAt *Time
+	RetryTimeUnixMillis int64 `json:"retry_time_unix_millis"`
 }
 
 // StripeCheckoutRefusedStart is the refusal of a Checkout session by a limit, nil for
@@ -88,12 +88,12 @@ func stripeRefusedStart(code string, limit string, retryAt *Time, withTrial bool
 	if limit == "" && code != purchaseErrorCodeTooManyAttempts && code != purchaseErrorCodeRateLimited {
 		return nil
 	}
-	refused := &StripeRefusedStart{
-		RetryAt: retryAt,
-		Trial:   withTrial,
-	}
-	if limit == StripeStartLimitTrial && retryAt != nil {
-		refused.Line = StripeRefusedStartLineTrial
+	refused := &StripeRefusedStart{Trial: withTrial}
+	if retryAt != nil {
+		refused.RetryTimeUnixMillis = retryAt.UnixMilli()
+		if limit == StripeStartLimitTrial {
+			refused.Line = StripeRefusedStartLineTrial
+		}
 	}
 	return refused
 }
@@ -105,10 +105,10 @@ func stripePayNowQuestion(refused *StripeRefusedStart, priceUsd float64, renewal
 		return nil
 	}
 	return &StripePayNowQuestion{
-		PriceUsd:   priceUsd,
-		RenewalUsd: renewalUsd,
-		FirstYear:  stripeCentUsd/2 < renewalUsd-priceUsd,
-		RetryAt:    refused.RetryAt,
+		PriceUsd:            priceUsd,
+		RenewalUsd:          renewalUsd,
+		FirstYear:           stripeCentUsd/2 < renewalUsd-priceUsd,
+		RetryTimeUnixMillis: refused.RetryTimeUnixMillis,
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"os"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -39,11 +40,12 @@ type stripeRefusedStartVector struct {
 	Trial   bool   `json:"trial"`
 }
 
-func stripeTestSameTime(a *Time, b *Time) bool {
-	if a == nil || b == nil {
-		return a == b
+// 0 for no time
+func stripeTestUnixMillis(vectorTime *Time) int64 {
+	if vectorTime == nil {
+		return 0
 	}
-	return a.Cmp(b) == 0
+	return vectorTime.UnixMilli()
 }
 
 // Replays js/test/refused_start_vectors.json, the vectors the TypeScript twin
@@ -67,7 +69,7 @@ func TestStripeRefusedStartVectors(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", vector.Name, got, vector.Want)
 			continue
 		}
-		if got != nil && (got.Line != vector.Want.Line || got.Trial != vector.Want.Trial || !stripeTestSameTime(got.RetryAt, vector.Want.RetryAt)) {
+		if got != nil && (got.Line != vector.Want.Line || got.Trial != vector.Want.Trial || got.RetryTimeUnixMillis != stripeTestUnixMillis(vector.Want.RetryAt)) {
 			t.Errorf("%s: %+v, want %+v", vector.Name, got, vector.Want)
 		}
 		if vector.Error == nil {
@@ -87,7 +89,7 @@ func TestStripeRefusedStartVectors(t *testing.T) {
 	for _, vector := range vectors.Questions {
 		var refused *StripeRefusedStart
 		if vector.Refused != nil {
-			refused = &StripeRefusedStart{Line: vector.Refused.Line, RetryAt: vector.Refused.RetryAt, Trial: vector.Refused.Trial}
+			refused = &StripeRefusedStart{Line: vector.Refused.Line, RetryTimeUnixMillis: stripeTestUnixMillis(vector.Refused.RetryAt), Trial: vector.Refused.Trial}
 		}
 		got := stripePayNowQuestion(refused, vector.PriceUsd, vector.RenewalUsd)
 		if (got == nil) != (vector.Want == nil) {
@@ -95,7 +97,7 @@ func TestStripeRefusedStartVectors(t *testing.T) {
 			continue
 		}
 		if got != nil && (got.PriceUsd != vector.Want.PriceUsd || got.RenewalUsd != vector.Want.RenewalUsd ||
-			got.FirstYear != vector.Want.FirstYear || !stripeTestSameTime(got.RetryAt, vector.Want.RetryAt)) {
+			got.FirstYear != vector.Want.FirstYear || got.RetryTimeUnixMillis != stripeTestUnixMillis(vector.Want.RetryAt)) {
 			t.Errorf("%s: %+v, want %+v", vector.Name, got, vector.Want)
 		}
 	}
@@ -152,8 +154,8 @@ func TestARefusedTrialIsAskedAboutBeforePayingWithoutIt(t *testing.T) {
 			t.Fatalf("%s: the year is paid without a question", name)
 		}
 		got := ""
-		if question.RetryAt != nil {
-			got = question.RetryAt.toTime().UTC().Format("2006-01-02T15:04:05Z07:00")
+		if question.RetryTimeUnixMillis != 0 {
+			got = time.UnixMilli(question.RetryTimeUnixMillis).UTC().Format(time.RFC3339)
 		}
 		if question.PriceUsd != 30 || question.RenewalUsd != 40 || !question.FirstYear || got != retryAt {
 			t.Fatalf("%s: %+v, want $30 of $40 and the time %q", name, question, retryAt)
