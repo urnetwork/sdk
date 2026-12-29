@@ -663,11 +663,13 @@ export interface AuthVerifyArgs {
   verify_code: string;
   time_zone?: string;
   locales?: string[] | null;
+  password?: string;
 }
 
 export interface AuthVerifyResult {
   network?: AuthVerifyResultNetwork | null;
   error?: ApiError | null;
+  password_retired?: boolean;
 }
 
 export interface AuthVerifyResultNetwork {
@@ -1498,6 +1500,8 @@ export interface SidecarStorageStatus {
   plan_end_byte_count?: number;
   move_version?: number;
   apart?: string;
+  apart_repos?: string;
+  apart_more_count?: number;
   join_stage?: string;
   join_holder_name?: string;
   join_holder_kind?: string;
@@ -4643,6 +4647,51 @@ export interface SidecarSkillImport {
   can_raise: boolean;
 }
 
+export interface SidecarOwnSkill {
+  key: string;
+  name: string;
+  removing: boolean;
+}
+
+export interface SidecarMissingCommand {
+  name: string;
+  count: number;
+}
+
+export interface SidecarMissingCommandsReport {
+  sent_at_millis: number;
+  commands: SidecarMissingCommand[] | null;
+  other_count: number;
+}
+
+export interface SidecarSkillLibrarySnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  library_state_id: string;
+  library_on: boolean;
+  can_set_library_on: boolean;
+  skill_count: number;
+  made_at_millis: number;
+  byte_count: number;
+  problem_text: string;
+  can_delete: boolean;
+  deleting: boolean;
+  can_bring_back: boolean;
+  bringing_back: boolean;
+  can_update: boolean;
+  updating: boolean;
+  own_skills: SidecarOwnSkill[] | null;
+  report_read: SidecarReadState | null;
+  report_on: boolean;
+  can_set_report_on: boolean;
+  report_waiting: SidecarMissingCommandsReport | null;
+  reports_sent: SidecarMissingCommandsReport[] | null;
+  error_act_id: string;
+  error_key: string;
+  error_id: string;
+  error_text: string;
+}
+
 export interface SidecarSkillField {
   key: string;
   text: string;
@@ -6573,6 +6622,7 @@ export interface SidecarSupportSnapshot {
   agents: SidecarSupportAgents | null;
   busy_ids: string[] | null;
   failed_act_id: string;
+  failed_reason: string;
   failed_id: string;
   erasure: SidecarSupportErasure | null;
 }
@@ -7296,6 +7346,8 @@ export interface SidecarStorageSnapshot {
   sync: SidecarStorageSync | null;
   moving: SidecarStorageMoving | null;
   apart_id: string;
+  apart_names: string[] | null;
+  apart_more_count: number;
   join_state_id: string;
   join_holder_kind_id: string;
   join_holder_name: string;
@@ -7560,6 +7612,7 @@ export interface SidecarStorageExport {
   byte_count: number;
   written_byte_count: number;
   kept_byte_count: number;
+  left_out_count: number;
   error_id: string;
   error_text: string;
 }
@@ -7818,6 +7871,7 @@ export interface SidecarStorageMovePlace {
   joins_admins: boolean;
   blocked_id: string;
   heard_at_millis: number;
+  ends_at_millis: number;
 }
 
 export interface SidecarStorageMoveClash {
