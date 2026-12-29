@@ -512,7 +512,9 @@ func (self *Sidecar) runRemoteForwardingSetup(ctx context.Context, device device
 }
 
 // The component's sealed state survives the app. A generated set still needs its hand-off after an app crash,
-// and a client that lapsed while the app was closed needs a fresh one. Neither state confirms a revocation.
+// and a client that lapsed while the app was closed needs a fresh one. So does a component that holds nothing of the
+// network, whose setup the sidecar did for another one: an app installed anew beside the ur that it pairs with, or a
+// component whose storage went. It would have no keys until the next rotation. None of the three confirms a revocation.
 func forwardingDeviceNeedsHandOff(device deviceForwardingChannel, networkId sidecar.Id) bool {
 	var status *BridgeStatus
 	switch reporter := device.(type) {
@@ -532,7 +534,7 @@ func forwardingDeviceNeedsHandOff(device deviceForwardingChannel, networkId side
 			return row.Lapsed || row.KeySet == deviceForwardKeySetGenerated
 		}
 	}
-	return false
+	return true
 }
 
 // Whether the alarm of a revocation in networkId that waits for the person goes now: at the first run that finds it, then

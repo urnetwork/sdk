@@ -164,6 +164,13 @@ func TestSetForwardingDeviceRenewsALapsedClientAfterReopen(t *testing.T) {
 	testingForwardingReattach(t, &BridgeNetworkStatus{KeySet: deviceForwardKeySetActive, Lapsed: true})
 }
 
+// The sidecar did the network's setup for a component that is gone, and this one holds nothing of the network: no
+// rotation is due for a long time, and without its keys it would forward nothing until then.
+func TestSetForwardingDeviceSetsUpAComponentThatHoldsNothing(t *testing.T) {
+	testingForwardingReattach(t, nil)
+}
+
+// networkStatus is what the component holds of the network, nil for nothing.
 func testingForwardingReattach(t *testing.T, networkStatus *BridgeNetworkStatus) {
 	t.Helper()
 	world := newTestSidecarWorld(t)
@@ -174,8 +181,10 @@ func testingForwardingReattach(t *testing.T, networkStatus *BridgeNetworkStatus)
 	core := &testingSetupCore{networkId: sidecar.NewId(), witnessPin: &bridge.AuthPin{Version: 4}}
 	reopened.forwardingState().core = core
 	status := &BridgeStatus{Networks: NewBridgeNetworkStatusList()}
-	networkStatus.NetworkId = newId([16]byte(core.networkId))
-	status.Networks.Add(networkStatus)
+	if networkStatus != nil {
+		networkStatus.NetworkId = newId([16]byte(core.networkId))
+		status.Networks.Add(networkStatus)
+	}
 	channel := &testingAttachedForwardingDevice{
 		testingForwardingChannel: &testingForwardingChannel{
 			keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}, witnessed: make(chan struct{}, 1),
