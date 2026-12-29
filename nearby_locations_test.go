@@ -212,6 +212,13 @@ func TestDeviceAsksForTheChosenPlaceAloneWithoutNearbyLocations(t *testing.T) {
 	if want := (connect.ExitFilter{ExitClass: connect.ExitClassResidential, Carrier: "carrier-a", Strict: true}); generator.ExitFilter() != want {
 		t.Fatalf("the live connection asks with %+v, want %+v", generator.ExitFilter(), want)
 	}
+	request := next("with residential exits")
+	for request.ExitClass != connect.ExitClassResidential {
+		request = next("with residential exits")
+	}
+	if !request.Strict || request.Carrier != "carrier-a" {
+		t.Fatalf("the request with residential exits is strict %t, for the carrier %q", request.Strict, request.Carrier)
+	}
 	device.stateLock.Lock()
 	live := device.apiMultiClientGenerator
 	device.stateLock.Unlock()

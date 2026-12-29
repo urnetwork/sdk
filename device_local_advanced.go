@@ -13,8 +13,8 @@ package sdk
 //   - The exit filter of its discovery: residential exits only (find-providers2
 //     exit class "residential", UR Pro) and one carrier. The generator stamps
 //     it on every request (connect ApiMultiClientGenerator.SetExitFilter). A
-//     change replaces the window's exits (Shuffle), so the window holds only
-//     exits the filter admits. There is no fallback to other exits.
+//     change replaces the window's exits and asks at once with the new filter
+//     (SyncExitFilter). There is no fallback to other exits.
 //   - The opt-out of nearby locations (PerformanceProfile.StrictLocation), the
 //     exit filter's Strict: with it, a chosen city or region without a provider
 //     is not answered from its region or country. A change of it alone ends
@@ -334,6 +334,6 @@ func (self *DeviceLocal) applyExitFilter(
 	if previousExitFilter == exitFilter {
 		multiClient.SyncStrictLocation()
 	} else {
-		multiClient.Shuffle()
+		multiClient.SyncExitFilter()
 	}
 }

@@ -300,6 +300,64 @@ func TestDeviceExitFilterFromTheProfile(t *testing.T) {
 	}
 }
 
+// The user chose residential exits only, there is none, and they turn it off
+// while the windows still wait out the search it left empty: the device asks
+// for any exit at once, and for a carrier's as soon as they choose one.
+func TestDeviceAsksAtOnceForAChangedExitFilter(t *testing.T) {
+	testingH3PolicyBubble(t, testingDeviceAsksAtOnceForAChangedExitFilter)
+}
+
+func testingDeviceAsksAtOnceForAChangedExitFilter(t *testing.T) {
+	var requestsLock sync.Mutex
+	asked := map[connect.ExitFilter]int{}
+	askedCount := func(exitFilter connect.ExitFilter) int {
+		requestsLock.Lock()
+		defer requestsLock.Unlock()
+		return asked[exitFilter]
+	}
+	discovery := connectLocalDiscovery(func(args *connect.FindProviders2Args) *connect.FindProviders2Result {
+		requestsLock.Lock()
+		defer requestsLock.Unlock()
+		asked[connect.ExitFilter{ExitClass: args.ExitClass, Carrier: args.Carrier, Strict: args.Strict}] += 1
+		return &connect.FindProviders2Result{Providers: []*connect.FindProvidersProvider{}, Carrier: args.Carrier}
+	})
+	// as newH3PolicyBubbleDevice builds its device, with this discovery
+	fixture := testingAuthClientShapeSpace(t)
+	settings := DefaultLowMemoryDeviceLocalSettings()
+	settings.AllowProvider = false
+	settings.DisableLogging = true
+	settings.ProviderDiscovery = discovery
+	device := newSettingsOwnershipDevice(t, fixture, settings, true)
+	device.SetUpgradeMuxSettings(nil)
+
+	device.SetPerformanceProfile(&PerformanceProfile{WindowType: WindowTypeAuto, ResidentialOnly: true})
+	location := &ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}}
+	if err := device.SetConnectLocationChecked(location); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	if askedCount(connect.ExitFilter{ExitClass: connect.ExitClassResidential}) == 0 {
+		t.Fatal("the device did not ask for residential exits")
+	}
+	for _, step := range []struct {
+		profile *PerformanceProfile
+		want    connect.ExitFilter
+	}{
+		{profile: &PerformanceProfile{WindowType: WindowTypeAuto}, want: connect.ExitFilter{}},
+		{
+			profile: &PerformanceProfile{WindowType: WindowTypeAuto, CarrierId: "carrier-a"},
+			want:    connect.ExitFilter{Carrier: "carrier-a"},
+		},
+	} {
+		before := askedCount(step.want)
+		device.SetPerformanceProfile(step.profile)
+		time.Sleep(time.Second)
+		if askedCount(step.want) == before {
+			t.Fatalf("a second after the change the device has not asked with %+v", step.want)
+		}
+	}
+}
+
 // A connect.NetworkProviderDiscovery answering every request with answer.
 type connectLocalDiscovery func(*connect.FindProviders2Args) *connect.FindProviders2Result
 
