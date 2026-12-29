@@ -57,6 +57,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -226,6 +227,11 @@ type SidecarDraft struct {
 	// known, and for a new message. It is no part of the message.
 	ReplySubject string `json:"reply_subject,omitempty"`
 
+	// The person's "Send again" for a message that wasn't sent because it was sent
+	// before: the time they were told (SidecarResult.Value, ms since the epoch), 0
+	// otherwise (sidecar.MailSendArgs.AgainMillis).
+	AgainMillis int64 `json:"again_ms,omitempty"`
+
 	// From is a category's address: only an answer the person writes on the compose
 	// screen has it (sidecar.MailSendArgs.Category)
 	category bool
@@ -385,14 +391,29 @@ func sidecarMailPartError(ctx context.Context, err error) error {
 	return told
 }
 
+// Nothing was sent now: this same message was sent at this time. SidecarDraft's
+// AgainMillis sends it once more.
+const SidecarMailErrorSentBefore = "MAIL_SENT_BEFORE"
+
+type sidecarMailSentBeforeError struct {
+	at time.Time
+}
+
+func (self *sidecarMailSentBeforeError) Error() string {
+	return "not sent: this same message was sent on " + self.at.UTC().Format(time.RFC3339)
+}
+
 // The code of err (the file's comment): "" for none. That the logins or their storage can't be used now
 // (sidecarVaultWaiting) comes before a code that says no more than that it failed, except where it may have been done.
 func sidecarMailCodeOf(err error) string {
 	var notLanded *sidecarMailNotLandedError
 	var refusal *sidecarControlError
+	var before *sidecarMailSentBeforeError
 	switch {
 	case err == nil:
 		return ""
+	case errors.As(err, &before):
+		return SidecarMailErrorSentBefore
 	case errors.Is(err, sidecar.ErrMailBlockFull):
 		return "MAIL_BLOCK_FULL"
 	case errors.Is(err, sidecar.ErrMailBlockChoice), errors.Is(err, sidecar.ErrMailListRuleInvalid):
@@ -569,6 +590,10 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 // the file's code for a refusal that has none.
 func sidecarMailResultOf(value string, err error) *SidecarResult {
 	result := sidecarResultOf(value, err)
+	var before *sidecarMailSentBeforeError
+	if errors.As(err, &before) {
+		result.Value = strconv.FormatInt(before.at.UnixMilli(), 10)
+	}
 	if err != nil && result.Code == "" && !strings.HasPrefix(result.Value, sidecarApprovalPendingPrefix) {
 		result.Code = sidecarMailCodeOf(err)
 	}
@@ -763,6 +788,9 @@ func (self *sidecarMailCoreBackend) send(ctx context.Context, draft *SidecarDraf
 // The public send id. A recorded approval replay names the committed effect alone. A fresh
 // send also names recipients, of whom at least one must have been delivered or queued.
 func sidecarMailSubmitted(result *sidecar.MailSendResult) (string, error) {
+	if !result.SentBefore.IsZero() {
+		return "", &sidecarMailSentBeforeError{at: result.SentBefore}
+	}
 	if result.SendId != (sidecar.Id{}) {
 		if len(result.Recipients) == 0 {
 			return result.SendId.String(), nil
@@ -970,7 +998,7 @@ func (self *sidecarMailRemoteBackend) send(ctx context.Context, draft *SidecarDr
 	case reply.SendId == nil:
 		return "", errSidecarMailSendEmpty
 	}
-	result := &sidecar.MailSendResult{SendId: *reply.SendId}
+	result := &sidecar.MailSendResult{SendId: *reply.SendId, SentBefore: sidecarControlSentBefore(reply.SentBeforeMillis)}
 	for _, recipient := range reply.Recipients {
 		if recipient == nil {
 			result.Recipients = append(result.Recipients, nil)

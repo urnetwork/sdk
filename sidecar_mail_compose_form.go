@@ -207,6 +207,8 @@ type sidecarDeskDraft struct {
 	// the Outbox's key, by which its files are found
 	key   string
 	files []*sidecar.MailDraftFile
+	// SidecarDraft.AgainMillis
+	againMillis int64
 }
 
 func (self *sidecarDeskDraft) equal(other *sidecarDeskDraft) bool {
