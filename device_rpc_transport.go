@@ -152,7 +152,7 @@ type deviceRpcMux struct {
 	senders    sync.WaitGroup
 	// why this end closed the mux (closeWithError), nil for no reason of its
 	// own; guarded by stateLock
-	endReason error
+	endReason *deviceRpcEndError
 
 	conns [deviceRpcStreamCount]*deviceRpcMuxConn
 
@@ -164,6 +164,28 @@ type deviceRpcMux struct {
 // deviceRpcSettings.MuxMaxQueuedBytes or MuxDeviceMaxQueuedBytes, or more
 // frames in one stream than MuxReceiveBufferSize.
 var errDeviceRpcReceiveLimit = errors.New("device rpc session closed: the messages waiting to be read exceed the receive limit")
+
+// The error of the reads and writes of a mux that this end closed for a reason.
+// It reads as the reason: its text, and errors.Is finds it. It unwraps to
+// io.ErrUnexpectedEOF, the error of the calls in flight on a session that ends
+// for no reason of this end, since either way the calls got no answer and the
+// next session may carry them: what judges whether to try again
+// (transientClientControlRequestError, signInCallGotNoAnswer) judges both alike.
+type deviceRpcEndError struct {
+	reason error
+}
+
+func (self *deviceRpcEndError) Error() string {
+	return self.reason.Error()
+}
+
+func (self *deviceRpcEndError) Unwrap() error {
+	return io.ErrUnexpectedEOF
+}
+
+func (self *deviceRpcEndError) Is(target error) bool {
+	return target == self.reason
+}
 
 // deviceRpcByteBudget applies byte-level backpressure to one mux direction.
 // Send and receive use separate budgets: sharing one can deadlock when a server
@@ -363,15 +385,15 @@ func (self *deviceRpcMux) close() {
 }
 
 // Closes the mux for a reason of this end, which the reads and writes of both
-// streams then return, so the calls in flight say why they failed. The first
-// reason stays, and a mux that already ended takes none. The peer sees the end
-// of the connection.
+// streams then return (deviceRpcEndError), so the calls in flight say why they
+// failed. The first reason stays, and a mux that already ended takes none. The
+// peer sees the end of the connection.
 func (self *deviceRpcMux) closeWithError(reason error) {
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if self.endReason == nil && self.ctx.Err() == nil {
-			self.endReason = reason
+			self.endReason = &deviceRpcEndError{reason: reason}
 		}
 	}()
 	self.close()

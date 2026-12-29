@@ -9,6 +9,7 @@ package sdk
 // next calls go over its next session.
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/http"
@@ -120,71 +121,131 @@ func TestDeviceRpcReceivePastTheLimitEndsTheSession(t *testing.T) {
 	}
 }
 
-// Every way this end closes a session over a limit names it to the calls of
-// both streams: more unread bytes than the queues hold, more unread frames than
-// one stream's queue holds, and a frame to send above the largest. A session
-// that ends without a limit passed still reads as the end of the stream.
-func TestDeviceRpcSessionEndNamesTheLimit(t *testing.T) {
-	const frameByteCount = 1024
-	const frameLimitText = "device rpc frame exceeds 1024-byte limit"
-	for _, c := range []struct {
-		name string
-		end  func(t *testing.T, mux *deviceRpcMux, peer *deviceRpcMux)
-		want string
-	}{
-		{name: "unread bytes", want: errDeviceRpcReceiveLimit.Error(), end: func(t *testing.T, mux *deviceRpcMux, peer *deviceRpcMux) {
-			for range 3 {
-				peer.conns[deviceRpcStreamForward].Write(make([]byte, frameByteCount-1))
-			}
-		}},
-		{name: "unread frames", want: errDeviceRpcReceiveLimit.Error(), end: func(t *testing.T, mux *deviceRpcMux, peer *deviceRpcMux) {
-			for range 5 {
-				peer.conns[deviceRpcStreamForward].Write([]byte{1})
-			}
-		}},
-		{name: "a frame to send", want: frameLimitText, end: func(t *testing.T, mux *deviceRpcMux, peer *deviceRpcMux) {
-			if _, err := mux.conns[deviceRpcStreamForward].Write(make([]byte, frameByteCount)); err == nil || err.Error() != frameLimitText {
-				t.Errorf("a frame above the largest was refused with %v", err)
-			}
-		}},
-		{name: "no limit", want: "unexpected EOF", end: func(t *testing.T, mux *deviceRpcMux, peer *deviceRpcMux) {
-			peer.close()
-		}},
-	} {
-		runDeviceRpcSendDrainSynctest(t, func(t *testing.T) {
-			settings := h1PlusRpcSettings()
-			// room for two frames of the largest size, and four of any
-			settings.MuxMaxFrameBytes = frameByteCount
-			settings.MuxMaxQueuedBytes = 2 * frameByteCount
-			settings.MuxReceiveBufferSize = 4
-			left, right := net.Pipe()
-			defer left.Close()
-			defer right.Close()
-			muxes := make([]*deviceRpcMux, 0, 2)
-			for _, raw := range []net.Conn{left, right} {
-				framed, err := connect.NewFramedMessageConn(raw, connect.H1FramerXlProtocol, int(settings.maxFrameBytes()), nil)
-				if err != nil {
-					t.Fatal(err)
-				}
-				mux := newDeviceRpcMux(t.Context(), framed, settings)
-				defer mux.close()
-				muxes = append(muxes, mux)
-			}
-			// a call in flight on the other stream, which nobody answers
-			client := newDeviceRpcClient(muxes[0].conns[deviceRpcStreamReverse])
-			call := client.Go("Echo.Echo", H1PlusRpcEchoArgs{}, new([]byte), make(chan *deviceRpcCall, 1))
+const (
+	testingRpcSessionEndFrameByteCount = 1024
+	testingRpcFrameLimitText           = "device rpc frame exceeds 1024-byte limit"
+)
 
-			synctest.Wait()
-			c.end(t, muxes[0], muxes[1])
-			synctest.Wait()
-			if muxes[0].ctx.Err() == nil {
-				t.Errorf("%s: the session goes on", c.name)
-				muxes[0].close()
+// The ways a session ends that its limits decide, and one they do not: more
+// unread bytes than the queues hold, more unread frames than one stream's queue
+// holds, a frame to send above the largest, and the peer's close. mux is this
+// end, and want the text its call in flight fails with.
+var testingRpcSessionEnds = []struct {
+	name string
+	end  func(t *testing.T, mux *deviceRpcMux, peer *deviceRpcMux)
+	want string
+}{
+	{name: "unread bytes", want: errDeviceRpcReceiveLimit.Error(), end: func(t *testing.T, mux *deviceRpcMux, peer *deviceRpcMux) {
+		for range 3 {
+			peer.conns[deviceRpcStreamForward].Write(make([]byte, testingRpcSessionEndFrameByteCount-1))
+		}
+	}},
+	{name: "unread frames", want: errDeviceRpcReceiveLimit.Error(), end: func(t *testing.T, mux *deviceRpcMux, peer *deviceRpcMux) {
+		for range 5 {
+			peer.conns[deviceRpcStreamForward].Write([]byte{1})
+		}
+	}},
+	{name: "a frame to send", want: testingRpcFrameLimitText, end: func(t *testing.T, mux *deviceRpcMux, peer *deviceRpcMux) {
+		_, err := mux.conns[deviceRpcStreamForward].Write(make([]byte, testingRpcSessionEndFrameByteCount))
+		if err == nil || err.Error() != testingRpcFrameLimitText {
+			t.Errorf("a frame above the largest was refused with %v", err)
+		}
+	}},
+	{name: "no limit", want: "unexpected EOF", end: func(t *testing.T, mux *deviceRpcMux, peer *deviceRpcMux) {
+		peer.close()
+	}},
+}
+
+// The error of a call in flight on one stream, which nobody answers, once end
+// has ended its session over the other.
+func testingRpcErrorOfTheCallInFlight(
+	t *testing.T,
+	end func(t *testing.T, mux *deviceRpcMux, peer *deviceRpcMux),
+) (callError error) {
+	t.Helper()
+	runDeviceRpcSendDrainSynctest(t, func(t *testing.T) {
+		settings := h1PlusRpcSettings()
+		// room for two frames of the largest size, and four of any
+		settings.MuxMaxFrameBytes = testingRpcSessionEndFrameByteCount
+		settings.MuxMaxQueuedBytes = 2 * testingRpcSessionEndFrameByteCount
+		settings.MuxReceiveBufferSize = 4
+		left, right := net.Pipe()
+		defer left.Close()
+		defer right.Close()
+		muxes := make([]*deviceRpcMux, 0, 2)
+		for _, raw := range []net.Conn{left, right} {
+			framed, err := connect.NewFramedMessageConn(raw, connect.H1FramerXlProtocol, int(settings.maxFrameBytes()), nil)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if err := (<-call.Done).Error; err == nil || err.Error() != c.want {
-				t.Errorf("%s: the call in flight failed with %v, want %q", c.name, err, c.want)
-			}
-		})
+			mux := newDeviceRpcMux(t.Context(), framed, settings)
+			defer mux.close()
+			muxes = append(muxes, mux)
+		}
+		client := newDeviceRpcClient(muxes[0].conns[deviceRpcStreamReverse])
+		call := client.Go("Echo.Echo", H1PlusRpcEchoArgs{}, new([]byte), make(chan *deviceRpcCall, 1))
+
+		synctest.Wait()
+		end(t, muxes[0], muxes[1])
+		synctest.Wait()
+		if muxes[0].ctx.Err() == nil {
+			t.Error("the session goes on")
+			muxes[0].close()
+		}
+		callError = (<-call.Done).Error
+	})
+	return
+}
+
+// Every way this end closes a session over a limit names it to the calls of
+// both streams. A session that ends without a limit passed still reads as the
+// end of the stream.
+func TestDeviceRpcSessionEndNamesTheLimit(t *testing.T) {
+	for _, c := range testingRpcSessionEnds {
+		if err := testingRpcErrorOfTheCallInFlight(t, c.end); err == nil || err.Error() != c.want {
+			t.Errorf("%s: the call in flight failed with %v, want %q", c.name, err, c.want)
+		}
+	}
+}
+
+// A token refresh or a registration that a session's end left without an
+// answer is unavailable, to be tried again, also when the session ended at a
+// limit: it is no refusal of the credential.
+func TestClientControlRequestOverASessionThatEndedIsUnavailable(t *testing.T) {
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	api.SetByJwt("synthetic-network-credential")
+	for _, c := range testingRpcSessionEnds {
+		callError := testingRpcErrorOfTheCallInFlight(t, c.end)
+		if !transientClientControlRequestError(callError) {
+			t.Errorf("%s: %v reads as a verdict on the request", c.name, callError)
+		}
+		api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) { return nil, callError })
+		_, err := api.RefreshJwtSyncWithContext(ctx)
+		var refreshUnavailable *ClientControlUnavailableError
+		if !errors.As(err, &refreshUnavailable) || !errors.Is(err, callError) {
+			t.Errorf("%s: the refresh failed with %v, want it unavailable for its cause", c.name, err)
+		}
+		api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) { return nil, callError })
+		_, err = api.RegisterNetworkClientSyncWithContext(ctx, networkClientRegistrationTestArgs())
+		var registrationUnavailable *NetworkClientRegistrationUnavailableError
+		if !errors.As(err, &registrationUnavailable) || !errors.Is(err, callError) {
+			t.Errorf("%s: the registration failed with %v, want it unavailable for its cause", c.name, err)
+		}
+	}
+}
+
+// A sign-in call that a session's end left without an answer reads as not
+// reachable, and the remote's attempt over it as the end of the stream, also
+// when the session ended at a limit.
+func TestSignInFailureKindOverASessionThatEndedIsUnreachable(t *testing.T) {
+	for _, c := range testingRpcSessionEnds {
+		callError := testingRpcErrorOfTheCallInFlight(t, c.end)
+		if got := SignInFailureKindForError(callError); got != SignInFailureKindUnreachable {
+			t.Errorf("%s: SignInFailureKindForError(%v) = %q, want %q", c.name, callError, got, SignInFailureKindUnreachable)
+		}
+		if got := deviceRpcAttemptErrorResult(callError); got != "eof" {
+			t.Errorf("%s: deviceRpcAttemptErrorResult(%v) = %q, want %q", c.name, callError, got, "eof")
+		}
 	}
 }
 
