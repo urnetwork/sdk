@@ -9,6 +9,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/connect"
 )
 
 // Makes a seedphrase sign-up's call with the placeholder name, and checks the
@@ -80,6 +82,54 @@ func TestApiSeedphraseSignUpAnsweredBeforeARestartMakesOneNetwork(t *testing.T) 
 	}
 }
 
+// A seedphrase sign-up sent with an account's token still resumes after a
+// restart, although the app then hands over that account's own token first, the
+// same one or a refreshed one. The new network's token ends it.
+func TestApiSeedphraseSignUpWaitsOverTheTokenOfTheAccountItWasSentFrom(t *testing.T) {
+	const sentNetworkId = "01941f29-7c00-7000-8000-000000000001"
+	sentByJwt := testingNetworkAdminJwt(sentNetworkId)
+	refreshedByJwt := testingNetworkClientJwt(connect.NewId(), sentNetworkId)
+	if sentByJwt == refreshedByJwt || byJwtNetworkId(sentByJwt) != byJwtNetworkId(refreshedByJwt) || byJwtNetworkId(sentByJwt) == "" {
+		t.Fatal("the test needs two tokens of one network")
+	}
+	for _, c := range []struct {
+		name  string
+		byJwt string
+	}{
+		{name: "the same token", byJwt: sentByJwt},
+		{name: "a refreshed token", byJwt: refreshedByJwt},
+	} {
+		func() {
+			server := newTestingSignUpServer()
+			serverUrl := server.start(t)
+			localState := newLocalState(context.Background(), t.TempDir())
+			defer localState.Close()
+
+			ctx, api := newTestingSignUpApi(t, serverUrl)
+			api.setSignUpStore(localState)
+			api.SetByJwt(sentByJwt)
+			testingSeedphraseNetwork(t, ctx, api, "guest-synthetic-1", "synthetic phrase 1", "synthetic-jwt-1")
+			api.Close()
+
+			restartedCtx, restarted := newTestingSignUpApi(t, serverUrl)
+			restarted.setSignUpStore(localState)
+			restarted.SetByJwt(c.byJwt)
+			if restarted.PendingSignUp(true) == nil {
+				t.Errorf("%s ended the sign-up it was sent with", c.name)
+			}
+			testingSeedphraseNetwork(t, restartedCtx, restarted, "guest-synthetic-2", "synthetic phrase 1", "synthetic-jwt-1")
+			if _, networkCount := server.received(); networkCount != 1 {
+				t.Errorf("%s: %d networks made, want one", c.name, networkCount)
+			}
+
+			restarted.SetByJwt(testingNetworkAdminJwt("01941f29-7c00-7000-8000-000000000002"))
+			if pending := restarted.PendingSignUp(true); pending != nil {
+				t.Errorf("%s: after another network's token, %+v waits", c.name, pending)
+			}
+		}()
+	}
+}
+
 // What ends an answered seedphrase sign-up's wait: a token, a sign-out and
 // its time. Clearing the token does not.
 func TestApiAnsweredSeedphraseSignUpWaitsUntilATokenASignOutOrItsTime(t *testing.T) {
@@ -122,7 +172,7 @@ func TestApiAnsweredSeedphraseSignUpWaitsUntilATokenASignOutOrItsTime(t *testing
 				api.signUps.now = func() time.Time {
 					return now
 				}
-				signUp, _, err := api.signUps.begin(testingSeedphraseSignUp("guest-synthetic-1"), "synthetic-key")
+				signUp, _, err := api.signUps.begin(testingSeedphraseSignUp("guest-synthetic-1"), "synthetic-key", "")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -163,7 +213,7 @@ func TestApiSignUpEndsAtOnceUnlessItMadeASeedphraseNetwork(t *testing.T) {
 		if !c.seedphrase {
 			args.UserAuth = "person@example.com"
 		}
-		signUp, _, err := signUps.begin(args, "synthetic-key")
+		signUp, _, err := signUps.begin(args, "synthetic-key", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,10 +226,10 @@ func TestApiSignUpEndsAtOnceUnlessItMadeASeedphraseNetwork(t *testing.T) {
 	}
 
 	signUps := newApiSignUps(DefaultSignUpResumeSettings())
-	if _, _, err := signUps.begin(&NetworkCreateArgs{UserAuth: "person@example.com", Terms: true}, "synthetic-key"); err != nil {
+	if _, _, err := signUps.begin(&NetworkCreateArgs{UserAuth: "person@example.com", Terms: true}, "synthetic-key", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := signUps.signedIn(); err != nil {
+	if err := signUps.signedIn("synthetic-jwt"); err != nil {
 		t.Fatal(err)
 	}
 	if signUps.pending(false) == nil {

@@ -84,7 +84,7 @@ func TestMemoryBoundApiSignUpKeepsOnePerKindAndOneFile(t *testing.T) {
 				args.Password = "synthetic-password"
 				args.NetworkName = fmt.Sprintf("synthetic-network-%d", started)
 			}
-			signUp, _, err := signUps.begin(args, fmt.Sprintf("synthetic-key-%d", started))
+			signUp, _, err := signUps.begin(args, fmt.Sprintf("synthetic-key-%d", started), "")
 			if err != nil {
 				t.Fatalf("sign-up %d: %v", started, err)
 			}
@@ -115,7 +115,7 @@ func TestMemoryBoundApiSignUpKeepsOnePerKindAndOneFile(t *testing.T) {
 		if !seedphrase {
 			args.UserAuth = "person-last@signup.example"
 		}
-		signUp, _, err := signUps.begin(args, fmt.Sprintf("synthetic-key-last-%t", seedphrase))
+		signUp, _, err := signUps.begin(args, fmt.Sprintf("synthetic-key-last-%t", seedphrase), "")
 		if err != nil {
 			t.Fatal(err)
 		}

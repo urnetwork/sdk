@@ -275,7 +275,7 @@ func (self *Api) SetByJwt(byJwt string) {
 	self.authMutationLock.Unlock()
 
 	if byJwt != "" {
-		if storeErr := self.signUps.signedIn(); storeErr != nil {
+		if storeErr := self.signUps.signedIn(byJwt); storeErr != nil {
 			self.logger().Infof("[api]the ended sign-up was not removed from storage: %s\n", storeErr)
 		}
 	}
@@ -1066,7 +1066,8 @@ func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback Networ
 	networkCreate = networkCreateArgsWithNormalAcquisition(self.networkCreateArgsWithMailLocale(networkCreate))
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
 		operation := connect.NewIdempotentOperation(self.idempotentOperationSettings)
-		signUp, requestArgs, storeErr := self.signUps.begin(networkCreate, operation.Key())
+		byJwt := self.GetByJwt()
+		signUp, requestArgs, storeErr := self.signUps.begin(networkCreate, operation.Key(), byJwt)
 		if storeErr != nil {
 			self.logger().Infof("[api]the sign-up was not saved to resume after a restart: %s\n", storeErr)
 		}
@@ -1082,7 +1083,7 @@ func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback Networ
 			httpPostRaw,
 			fmt.Sprintf("%s/auth/network-create", self.apiUrl),
 			requestArgs,
-			self.GetByJwt(),
+			byJwt,
 			&NetworkCreateResult{},
 			connect.NewApiCallback[*NetworkCreateResult](func(result *NetworkCreateResult, err error) {
 				// a definitive answer ends the sign-up before the app hears it,
