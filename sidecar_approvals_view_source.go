@@ -344,7 +344,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 	}
 	detail.addSignsOut(item.signsOut, names)
 
-	card := &sidecarApprovalCard{proof: item}
+	card := &sidecarApprovalCard{proof: item, requestSha256: item.RequestSha256}
 	if len(item.ProposalId) != 0 {
 		detail.addField(SidecarApprovalFieldProposal, hex.EncodeToString(item.ProposalId))
 	}
