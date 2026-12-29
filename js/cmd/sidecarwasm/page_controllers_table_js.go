@@ -195,6 +195,8 @@ func (self pageControllerListener) SkillGetChanged() { self() }
 
 func (self pageControllerListener) SkillImportChanged() { self() }
 
+func (self pageControllerListener) SkillLibraryChanged() { self() }
+
 func (self pageControllerListener) SkillsChanged() { self() }
 
 func (self pageControllerListener) StandingApprovalsChanged() { self() }
@@ -6618,6 +6620,46 @@ var pageControllerTable = []pageControllerOpener{
 						controller.SetLimit(args.text("text"))
 					case "talk":
 						controller.Talk()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "skillLibrary",
+		params: nil,
+		actions: pageControllerActions{
+			{"clearError", nil},
+			{"refresh", nil},
+			{"removeOwnSkill", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setReportOn", pageControllerParams{{"on", pageControllerArgBool}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillLibraryViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "clearError":
+						controller.ClearError()
+					case "refresh":
+						controller.Refresh()
+					case "removeOwnSkill":
+						controller.RemoveOwnSkill(args.text("key"))
+					case "setReportOn":
+						controller.SetReportOn(args.bool("on"))
 					}
 					return nil, nil
 				},

@@ -97,6 +97,13 @@ var botProgramsBindings = []*botProgramsBinding{
 		},
 	},
 	{
+		name:    "SidecarSkillLibraryViewController",
+		openers: []string{"OpenSkillLibraryViewController"},
+		actions: []string{
+			"GetSnapshotSince", "SetLibraryOn", "DeleteLibrary", "BringLibraryBack", "UpdateLibrary", "RemoveOwnSkill", "SetReportOn", "ClearError", "Refresh",
+		},
+	},
+	{
 		name: "SidecarReviewerViewController",
 		openers: []string{
 			"OpenReviewerViewController", "OpenAgentReviewerViewController", "OpenProgramReviewerViewController",

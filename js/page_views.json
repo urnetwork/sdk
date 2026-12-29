@@ -358,6 +358,15 @@
   "skills": {
     "unversioned": ["refresh", "setSearch"]
   },
+  "skillLibrary": {
+    "unversioned": ["clearError", "refresh", "removeOwnSkill", "setReportOn"],
+    "left_out": {
+      "bringLibraryBack": "a browser keeps no library",
+      "deleteLibrary": "a browser keeps no library",
+      "setLibraryOn": "a browser keeps no library",
+      "updateLibrary": "a browser keeps no library"
+    }
+  },
   "skillGet": {
     "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
   },

@@ -218,6 +218,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarTakeBackViewController",
 	"SidecarTuningViewController",
 	"SidecarGoCompilerViewController",
+	"SidecarSkillLibraryViewController",
 	"SidecarCloudUnfinishedViewController",
 	"SidecarPersonUnlockAnswer",
 	"SidecarStandingApprovalsViewController",

@@ -1,0 +1,94 @@
+//go:build !ios_extension && !js && !ios && !android && !sdk_mobile_bind && !sidecar_http
+
+package sdk
+
+// sidecar_skill_library_source_daemon.go -- the skills and the report of missing
+// commands of the ur daemon that this app stands on, by the daemon's methods
+// skills.* and bash.missing.*, which answer the core's own types.
+
+import (
+	"context"
+	"errors"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// Safe for concurrent use.
+type sidecarSkillLibraryDaemon struct {
+	remote sidecarBackend
+}
+
+// nil where there is no daemon.
+func newSidecarSkillLibraryDaemon(remote sidecarBackend) sidecarSkillLibraryCore {
+	if remote == nil {
+		return nil
+	}
+	return &sidecarSkillLibraryDaemon{remote: remote}
+}
+
+// Why the daemon did not answer, as the core's own error where it is one of them.
+func sidecarSkillLibraryDaemonError(err error) error {
+	if err := sidecarRemoteError(err); errors.Is(err, errSidecarRemoteNoMethod) {
+		return errSidecarViewUpdateRequired()
+	}
+	err = sidecarRemoteKnown(err, sidecar.ErrSkillsUnavailable, sidecar.ErrSkillAbsent, sidecar.ErrSkillsPersonOnly, sidecar.ErrMissingCommandsPersonOnly)
+	if errors.Is(err, sidecar.ErrSkillsPersonOnly) || errors.Is(err, sidecar.ErrMissingCommandsPersonOnly) {
+		// the daemon takes an app that an agent started for the agent
+		return &sidecarReadError{id: SidecarSkillLibraryErrorNotAllowed, cause: err}
+	}
+	return err
+}
+
+// Asks for one of the two pages. confirmed is for what the daemon does at a person's
+// word alone.
+func sidecarSkillLibraryDaemonCall[T any](ctx context.Context, remote sidecarBackend, method string, confirmed bool, paramsOf func(network string) any) (*T, error) {
+	answer, err := sidecarDaemonCall[T](ctx, remote, method, confirmed, paramsOf)
+	return answer, sidecarSkillLibraryDaemonError(err)
+}
+
+func (self *sidecarSkillLibraryDaemon) View(ctx context.Context) (*sidecar.SkillsView, error) {
+	return sidecarSkillLibraryDaemonCall[sidecar.SkillsView](ctx, self.remote, sidecar.DaemonMethodSkillsStatus, false, func(network string) any {
+		return &sidecar.DaemonSkillsLibraryParams{Network: network, Default: true}
+	})
+}
+
+func (self *sidecarSkillLibraryDaemon) SetLibrary(ctx context.Context, on bool) error {
+	_, err := sidecarSkillLibraryDaemonCall[sidecar.SkillsView](ctx, self.remote, sidecar.DaemonMethodSkillsLibrary, false, func(network string) any {
+		return &sidecar.DaemonSkillsLibraryParams{Network: network, Default: true, On: on}
+	})
+	return err
+}
+
+func (self *sidecarSkillLibraryDaemon) SetKept(ctx context.Context, kept bool) error {
+	_, err := sidecarSkillLibraryDaemonCall[sidecar.SkillsView](ctx, self.remote, sidecar.DaemonMethodSkillsKeep, false, func(network string) any {
+		return &sidecar.DaemonSkillsKeepParams{Network: network, Kept: kept}
+	})
+	return err
+}
+
+// Update waits for the download, on a session of its own: the shared one would answer
+// nothing else meanwhile, and ends too early.
+func (self *sidecarSkillLibraryDaemon) Update(ctx context.Context) error {
+	params := &sidecar.DaemonSkillsLibraryParams{Network: sidecarBackendNetwork(self.remote), Default: true}
+	return sidecarSkillLibraryDaemonError(sidecarCallApart(ctx, self.remote, sidecar.DaemonMethodSkillsUpdate, params, false, &sidecar.SkillsView{}))
+}
+
+func (self *sidecarSkillLibraryDaemon) Remove(ctx context.Context, name string) error {
+	_, err := sidecarSkillLibraryDaemonCall[sidecar.SkillFound](ctx, self.remote, sidecar.DaemonMethodSkillsRemove, true, func(network string) any {
+		return &sidecar.DaemonSkillsNameParams{Network: network, Name: name}
+	})
+	return err
+}
+
+func (self *sidecarSkillLibraryDaemon) Missing(ctx context.Context) (*sidecar.MissingCommandsView, error) {
+	return sidecarSkillLibraryDaemonCall[sidecar.MissingCommandsView](ctx, self.remote, sidecar.DaemonMethodBashMissingShow, false, func(network string) any {
+		return &sidecar.DaemonBashMissingParams{Network: network}
+	})
+}
+
+func (self *sidecarSkillLibraryDaemon) SetMissing(ctx context.Context, on bool) error {
+	_, err := sidecarSkillLibraryDaemonCall[sidecar.MissingCommandsView](ctx, self.remote, sidecar.DaemonMethodBashMissingSet, false, func(network string) any {
+		return &sidecar.DaemonBashMissingParams{Network: network, On: on}
+	})
+	return err
+}
