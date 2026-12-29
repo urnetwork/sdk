@@ -431,7 +431,8 @@ func TestSidecarStorageBarOfAMoveUpItsHolderReports(t *testing.T) {
 // the device that holds it and on an Owner's other device (DESIGN-UI ST13), with no move recorded (owner decision 1593). A
 // move that runs or waits shows in its place, and with nothing to move, another's device or no such plan there is no line.
 func TestSidecarStorageBarOffersTheMoveToAPlansStorage(t *testing.T) {
-	const offer = `{"v":1,"kind":"offer","repos":0,"bytes":41000000000,"moved_bytes":0,"holder_name":"nas","destination_name":"","skipped_repos":[],"ends_at_millis":0}`
+	const offer = `{"v":1,"kind":"offer","repos":0,"bytes":41000000000,"moved_bytes":0,"holder_name":"nas","destination_name":"","skipped_repos":[],"ends_at_millis":0,"holder_this":true}`
+	elsewhere := strings.Replace(offer, `,"holder_this":true`, "", 1)
 	status := func(holderThis bool, offered bool, byteCount int64) *SidecarStorageStatus {
 		return &SidecarStorageStatus{Mode: SidecarStorageStoreNetwork, Holder: "nas", HolderThis: holderThis, StoreByteCount: byteCount, CanMoveToHosted: offered}
 	}
@@ -452,7 +453,7 @@ func TestSidecarStorageBarOffersTheMoveToAPlansStorage(t *testing.T) {
 		answer := testStorageBarOf(c.status, nil, c.owner, 10)
 		if kind := testStorageBarKind(t, answer); kind != c.want {
 			t.Errorf("%s: the bar shows %q, not %q", c.name, kind, c.want)
-		} else if kind == "offer" && answer != offer {
+		} else if want := map[bool]string{true: offer, false: elsewhere}[c.status.HolderThis]; kind == "offer" && answer != want {
 			t.Errorf("%s: the bar reads %s", c.name, answer)
 		}
 	}
@@ -478,6 +479,11 @@ func TestSidecarStorageBarOffersTheMoveToAPlansStorage(t *testing.T) {
 	}
 	if line := shown.Lines.Get(0); line.WordId != "storage_ready" || line.Name != "nas" || line.ByteCount != held {
 		t.Errorf("the offer says %+v", line)
+	}
+	// only the device that holds the store starts its move, so another shows the line without a button
+	bar, _ = sidecarShellBarOf(elsewhere)
+	if shown := bar.snapshot(2); shown.KindId != "offer" || shown.ActionId != SidecarShellBarActionNone || shown.ScreenId != "" || shown.Lines.Len() != 1 {
+		t.Errorf("a device that doesn't hold the store shows the offer as %+v", shown)
 	}
 }
 

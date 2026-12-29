@@ -5,7 +5,7 @@
 // answers JSON at once, never waiting on the core or the daemon:
 //
 //	{"v": 1, "kind": "none" | "waiting" | "moving" | "skipped" | "countdown" | "plan_end" | "offer", "repos", "bytes", "moved_bytes",
-//	 "holder_name", "destination_name", "skipped_repos": [...], "ends_at_millis"}
+//	 "holder_name", "destination_name", "skipped_repos": [...], "ends_at_millis", "holder_this"}
 //
 //	waiting    repos and bytes still in the source, on holder_name's device, not yet in destination_name's store:
 //	           "3 repos, 1.2 GB on sam-phone aren't on nas yet"; a hosted source in its grace names no holder and
@@ -21,7 +21,8 @@
 //	           come (SidecarStoragePlanEnd); every device of the network shows it
 //	offer      the network's plan keeps storage with our servers and holder_name's device still holds bytes of it: "Your
 //	           hosted storage is ready. Move 41 GB from nas." (ST13). Nothing is recorded or moved before the person starts
-//	           it (owner decision 1593), so it stands with no migration, until the move runs
+//	           it (owner decision 1593), so it stands with no migration, until the move runs. holder_this, left out when
+//	           false: this device is that one, which alone can start the move
 //	none       nothing outside the network's current store
 //
 // "" is no answer: before the first read, while the last read of the status or the migrations failed, and past a
@@ -116,6 +117,8 @@ type sidecarStorageBarAnswer struct {
 	DestinationName  string   `json:"destination_name"`
 	SkippedRepoNames []string `json:"skipped_repos"`
 	EndsAtMillis     int64    `json:"ends_at_millis"`
+	// offer: this device holds the store, and so can start its move
+	HolderThis bool `json:"holder_this,omitempty"`
 }
 
 // Only the storage reader selects a source. An empty source means no
@@ -157,7 +160,7 @@ func (self *sidecarStorageBarRead) project(nowMillis int64) (sidecarStorageBarAn
 			return none, false
 		}
 		offer := none
-		offer.Kind, offer.ByteCount, offer.HolderName = sidecarStorageBarOffer, self.byteCount, self.holderName
+		offer.Kind, offer.ByteCount, offer.HolderName, offer.HolderThis = sidecarStorageBarOffer, self.byteCount, self.holderName, self.heldHere
 		return offer, true
 	case SidecarStorageStoreHosted:
 		if !self.owner || self.graceEndMillis <= 0 || self.graceEndMillis <= nowMillis {

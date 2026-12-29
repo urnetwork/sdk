@@ -110,7 +110,7 @@ type SidecarShellBar struct {
 	ActionId string `json:"action_id"`
 	ScreenId string `json:"screen_id"`
 	// plan_end and offer: what the bar says, in its order. A tap opens the storage's page for the first, the move's for the
-	// second. Empty for every other kind
+	// second, which has no button on a device that doesn't hold the store. Empty for every other kind
 	Lines *SidecarStorageLineList `json:"lines"`
 }
 
@@ -183,6 +183,8 @@ type sidecarShellBarState struct {
 	destinationName  string
 	skippedRepoNames []string
 	endsAtMillis     int64
+	// of an offer: this device holds the store that would move
+	holderThis bool
 }
 
 // What the snapshot is made of.
@@ -652,6 +654,10 @@ func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
 	bar.EndsAtMillis, bar.DaysLeft = self.endsAtMillis, sidecarShellDaysLeft(self.endsAtMillis, time.Now().UnixMilli())
 	bar.KindId = self.saidKindId()
 	bar.ActionId = sidecarShellBarAction(self.kindId)
+	if self.kindId == "offer" && !self.holderThis {
+		// the store moves from the device that the line names, and this one has no page that could start it
+		bar.ActionId = SidecarShellBarActionNone
+	}
 	switch {
 	case bar.KindId == "plan_end":
 		bar.Lines.addAll(sidecarStoragePlanEndBarLines(bar.EndsAtMillis, bar.ByteCount)...)
