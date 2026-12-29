@@ -23,8 +23,10 @@ type sidecarTeamAgentsLink struct {
 	session *sidecarRemoteSession
 
 	stateLock sync.Mutex
-	// the devices that a call on this session reached, to which the way is open
+	// the devices that a call on this session reached, to which the way is open (openWithLock)
 	open map[sidecar.Id]bool
+	// how often the daemon's keys had locked as open was last looked at, and as the call under way began
+	lockCount, callLockCount uint64
 	// a call runs in which the person may be asked
 	asks bool
 	// the calls that wait for their turn
@@ -90,7 +92,25 @@ func (self *Sidecar) teamAgentsLinkHears(remote sidecarBackend) bool {
 	}
 	link.stateLock.Lock()
 	defer link.stateLock.Unlock()
-	return 0 < len(link.open) && !link.asks
+	return 0 < len(link.openWithLock()) && !link.asks
+}
+
+// The devices to which the way is open. A lock of the daemon's keys ended the person's yes. Caller holds stateLock.
+func (self *sidecarTeamAgentsLink) openWithLock() map[sidecar.Id]bool {
+	if remote, ok := self.session.remote.(interface{ lockCountNow() uint64 }); ok {
+		if lockCount := remote.lockCountNow(); lockCount != self.lockCount {
+			self.lockCount = lockCount
+			clear(self.open)
+		}
+	}
+	return self.open
+}
+
+// Whether a call about device may ask the person now; never one about no device.
+func (self *sidecarTeamAgentsLink) mayAsk(device sidecar.Id) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return device != (sidecar.Id{}) && !self.openWithLock()[device]
 }
 
 // Notes a call about device that waits for its turn, until waited.
@@ -114,7 +134,8 @@ func (self *sidecarTeamAgentsLink) waited(wait *sidecarTeamAgentsWait) error {
 func (self *sidecarTeamAgentsLink) begin(device sidecar.Id) (asks bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.asks = device != (sidecar.Id{}) && !self.open[device]
+	self.asks = device != (sidecar.Id{}) && !self.openWithLock()[device]
+	self.callLockCount = self.lockCount
 	return self.asks
 }
 
@@ -123,12 +144,15 @@ func (self *sidecarTeamAgentsLink) ended(device sidecar.Id, opened bool, refused
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.asks = false
+	open := self.openWithLock()
 	switch {
 	case err == nil && opened && device != (sidecar.Id{}):
-		self.open[device] = true
+		if self.callLockCount == self.lockCount {
+			open[device] = true
+		}
 	case refused != nil:
 		// an earlier yes had ended
-		delete(self.open, device)
+		delete(open, device)
 		for wait := range self.waiting {
 			if wait.device == device {
 				wait.refused = refused
@@ -136,7 +160,7 @@ func (self *sidecarTeamAgentsLink) ended(device sidecar.Id, opened bool, refused
 		}
 	case err != nil && !sidecarRemoteRefused(err):
 		// the session closed, and the person's yes with it
-		clear(self.open)
+		clear(open)
 	}
 }
 
@@ -195,6 +219,13 @@ func (self *sidecarTeamAgentsBackend) call(ctx context.Context, method string, p
 	}
 	callCtx, cancel := context.WithTimeout(during, self.timeout)
 	defer cancel()
+	// the app can hear of a lock only once the person is asked anew
+	stop := context.AfterFunc(ctx, func() {
+		if self.link.mayAsk(self.device) {
+			cancel()
+		}
+	})
+	defer stop()
 	err := self.link.session.call(callCtx, method, params, confirmed, result)
 	var refusal *sidecarControlError
 	var refused error

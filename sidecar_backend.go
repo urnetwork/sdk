@@ -579,6 +579,9 @@ type sidecarRemoteBackend struct {
 	idleShut *sidecarControlStatus
 	// a read for idleShut is under way
 	idleShutLooks bool
+	// the daemon's keys are locked, as it last said, and how often it said so anew
+	keysLocked bool
+	lockCount  uint64
 	// the newest generation taken for status's sidecar_id, from a status or a pairing: nothing older is taken
 	generationFloor int64
 	// A status read that crosses a pairing or state event must not clear the resulting identity.
@@ -632,6 +635,11 @@ func newSidecarRemoteBackend(ctx context.Context, dial sidecarControlDial, setti
 
 // Notes what the daemon says of its keychain, with the state it says.
 func (self *sidecarRemoteBackend) noteIdleWithLock(state string, idleLocked bool) {
+	locked := idleLocked || state == sidecarRemoteStateLocked
+	if locked && !self.keysLocked {
+		self.lockCount++
+	}
+	self.keysLocked = locked
 	switch {
 	case idleLocked:
 		self.setIdleWithLock(sidecarRemoteIdleLocked)
@@ -647,6 +655,13 @@ func (self *sidecarRemoteBackend) setIdleWithLock(idle sidecarRemoteIdle) {
 		self.idle, self.idleShut = idle, nil
 		self.idleMonitor.NotifyAll()
 	}
+}
+
+// How often the daemon's keys have locked, which ends what a person's yes opened there.
+func (self *sidecarRemoteBackend) lockCountNow() uint64 {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.lockCount
 }
 
 // See idleShut.

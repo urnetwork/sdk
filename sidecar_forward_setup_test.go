@@ -880,8 +880,9 @@ func TestForkWitnessedAtTheHeadAlarm(t *testing.T) {
 	}
 }
 
-// A setup worker must check a live key even when the UI last saw a generated
-// key. An earlier connection cannot seed the current display.
+// A setup worker must ask the component itself: it holds nothing of the network
+// and needs its keys, though the UI last saw an active one. An earlier
+// connection cannot seed the current display.
 func TestDeviceRemoteBridgeStatusSeparatesDisplayFromSetup(t *testing.T) {
 	_, remote, gate := newGatedDeviceRemote(t)
 	reports := func() *DeviceRemoteRpc {
@@ -896,7 +897,7 @@ func TestDeviceRemoteBridgeStatusSeparatesDisplayFromSetup(t *testing.T) {
 	remote.bridgeStatusChanged(reports, &DeviceRemoteBridgeStatus{
 		State: "pending",
 		Networks: []*DeviceRemoteBridgeNetworkStatus{
-			{NetworkId: networkId, Lapsed: true},
+			{NetworkId: networkId, KeySet: deviceForwardKeySetActive},
 		},
 	})
 	remote.bridgeStatusChanged(&DeviceRemoteRpc{}, &DeviceRemoteBridgeStatus{State: "obsolete"})
@@ -905,12 +906,12 @@ func TestDeviceRemoteBridgeStatusSeparatesDisplayFromSetup(t *testing.T) {
 		defer remote.stateLock.Unlock()
 		return remote.bridgeStatusWithLock()
 	}()
-	if cached.State != "pending" || cached.Networks.Len() != 1 || !cached.Networks.Get(0).Lapsed {
+	if cached.State != "pending" || cached.Networks.Len() != 1 || cached.Networks.Get(0).KeySet != deviceForwardKeySetActive {
 		t.Fatal("the current connection lost its own report")
 	}
 	written := gate.requestWritten(deviceRemoteBridgeStatusMethod)
-	if forwardingDeviceNeedsHandOff(remote, sidecar.Id(networkId)) {
-		t.Fatal("a stale display triggered an unnecessary hand-off")
+	if !forwardingDeviceNeedsHandOff(remote, sidecar.Id(networkId)) {
+		t.Fatal("a stale display hid that the component holds nothing of the network")
 	}
 	select {
 	case <-written:
