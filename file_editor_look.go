@@ -29,7 +29,7 @@ type fileViewLook struct {
 	typed bool
 	// when the whole answer is asked for
 	at time.Time
-	// its names stand, under the controller's lock
+	// what stands is of these words, and stays where the whole answer fails; under the controller's lock
 	isNamed bool
 }
 
@@ -49,8 +49,27 @@ func (self *FileEditorViewController) Type(words string) {
 		}
 		target = *held
 	}
-	target.Path, target.Query, target.DraftId, target.NamesOnly = "", words, "", false
+	target.Path, target.Query, target.DraftId, target.NamesOnly, target.More = "", words, "", false, false
 	self.look(&fileViewLook{target: target, typed: true, at: time.Now().Add(fileLookRest)})
+}
+
+// Looks once more, in the repos too whose names this device put away (AwayCount). They
+// are fetched first, which may take a while: SearchingMore is true until then. What was
+// found stays, also where this fails, and Search with no words does it again.
+func (self *FileEditorViewController) SearchMore() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if !self.ready() || !self.editor.canSearchMore() {
+		return
+	}
+	target := *self.editor.Selection
+	target.More = true
+	self.look(&fileViewLook{target: target, isNamed: true})
+}
+
+// Whether something is left that SearchMore looks in, and nothing is looked for now.
+func (self *fileViewEditor) canSearchMore() bool {
+	return self.Selection != nil && self.Revision == nil && self.look == nil && self.cards != nil && 0 < self.cards.awayCount
 }
 
 // With the lock held, looks for something else. The last answer stays until its own is here.
