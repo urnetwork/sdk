@@ -294,6 +294,8 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			CanMoveHome:     storage.CanMoveHome,
 			MoveVersion:     storage.MoveVersion,
 			Apart:           storage.Apart,
+			ApartRepos:      storage.ApartRepos,
+			ApartMoreCount:  storage.ApartMoreCount,
 			JoinStage:       sidecar.StorageJoinPageStage(storage.JoinStage),
 			JoinHolder:      storage.JoinHolder,
 			JoinHolderKind:  storage.JoinHolderKind,

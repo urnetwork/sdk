@@ -72,6 +72,8 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		CanMoveHome:     state.CanMoveHome,
 		MoveVersion:     state.MoveVersion,
 		Apart:           state.Apart,
+		ApartRepos:      state.ApartRepos,
+		ApartMoreCount:  state.ApartMoreCount,
 		JoinStage:       string(state.JoinStage),
 		JoinHolder:      state.JoinHolder,
 		JoinHolderKind:  state.JoinHolderKind,

@@ -154,7 +154,7 @@ func testSetEveryDaemonField(t *testing.T, value reflect.Value) {
 // The remote backend's ring event reads every field of the daemon's DaemonEvent under the daemon's own name: a daemon
 // event with every field set, its erasure and storage included, crosses into it with unknown fields refused and comes back as the
 // same json. A field the core adds to the daemon's event fails here until the remote backend reads it, as
-// mail_receiver_alarm would have.
+// mail_receiver_alarm would have, or is named here with why no app needs it.
 func TestRemoteControlEventReadsEveryDaemonField(t *testing.T) {
 	daemon := &sidecar.DaemonEvent{}
 	testSetEveryDaemonField(t, reflect.ValueOf(daemon).Elem())
@@ -166,6 +166,26 @@ func TestRemoteControlEventReadsEveryDaemonField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	fields := func(encoded []byte) map[string]any {
+		decoded := map[string]any{}
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		return decoded
+	}
+	// the other device that our servers have as the holder: the pages that ask about it read it with the full copies
+	// (sidecar_storage_other_holder.go)
+	sent := fields(first)
+	storage, _ := sent["storage"].(map[string]any)
+	for _, name := range []string{"other_holder_id", "other_holder_name", "other_holder_since_ms"} {
+		if storage[name] == nil {
+			t.Fatalf("CONTROL FAILED: the daemon's event has no %s", name)
+		}
+		delete(storage, name)
+	}
+	if first, err = json.Marshal(sent); err != nil {
+		t.Fatal(err)
+	}
 	decoder := json.NewDecoder(bytes.NewReader(first))
 	decoder.DisallowUnknownFields()
 	own := &sidecarControlEvent{}
@@ -175,13 +195,6 @@ func TestRemoteControlEventReadsEveryDaemonField(t *testing.T) {
 	second, err := json.Marshal(own)
 	if err != nil {
 		t.Fatal(err)
-	}
-	fields := func(encoded []byte) map[string]any {
-		decoded := map[string]any{}
-		if err := json.Unmarshal(encoded, &decoded); err != nil {
-			t.Fatal(err)
-		}
-		return decoded
 	}
 	if !reflect.DeepEqual(fields(first), fields(second)) {
 		t.Errorf("the daemon's event changed across the remote backend's:\n%s\n%s", first, second)
