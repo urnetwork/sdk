@@ -552,13 +552,14 @@
       "searchFiles",
       "showAsText",
       "showMessage",
+      "takePicture",
       "undo",
       "unsubscribeFrom"
     ],
     "left_out": {
       "dropFile": "a page's files come through file_take, not into a folder: saveFile",
       "readFile": "a page's files come through file_take, not into a folder: saveFile",
-      "readPicture": "its answer does not cross yet",
+      "readPicture": "its answer does not cross: takePicture has it as a file for the page to take",
       "unsubscribe": "a page that is behind shows another message: unsubscribeFrom names the one it is for"
     },
     "lists": {

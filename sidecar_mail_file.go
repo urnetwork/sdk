@@ -309,6 +309,32 @@ func (self *SidecarMailMessageViewController) savePageFile(id string, number int
 	})
 }
 
+type sidecarMailPagePicture chan *SidecarMailPictureCopy
+
+func (self sidecarMailPagePicture) Result(picture *SidecarMailPictureCopy, err error) {
+	self <- picture
+}
+
+// ReadPicture for ur.io's page, which waits for it: into one of files, whose name it answers, "" for none. The file goes
+// with the screen where nobody takes it.
+func (self *SidecarMailMessageViewController) takePagePicture(id string, number int, files *sidecarPageFiles) string {
+	read := make(sidecarMailPagePicture, 1)
+	self.ReadPicture(id, number, read)
+	// it answers in every case, once the screen closed too
+	picture := <-read
+	if picture == nil || picture.ErrorId != "" || len(picture.Data) == 0 {
+		return ""
+	}
+	view := files.ofView()
+	name, err := view.hold(picture.Data)
+	if err != nil {
+		view.close()
+		return ""
+	}
+	context.AfterFunc(self.ctx, view.close)
+	return name
+}
+
 // Has write take the file's bytes from the mail and put them where the app reads
 // them, until ctx ends. answer hears once, on a Go thread.
 func (self *SidecarMailMessageViewController) readFile(
