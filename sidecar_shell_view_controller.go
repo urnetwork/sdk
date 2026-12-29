@@ -91,9 +91,10 @@ type SidecarShellAreaList struct {
 type SidecarShellBar struct {
 	// the snapshot's version: the skipped repos are a list
 	Version int64 `json:"version"`
-	// none, waiting, outside, moving, skipped, countdown, ends or plan_end. outside: how much isn't in the store, and not
-	// whose or where; ends: a countdown, and not on whose storage. An app has a sentence for each, and no other case; a
-	// plan_end has its own in Lines
+	// none, waiting, outside, moving, skipped, countdown, ends, plan_end or offer. outside: how much isn't in the store, and
+	// not whose or where; ends: a countdown, and not on whose storage; offer: the plan's storage with our servers is ready,
+	// and nothing moves before the person starts it. An app has a sentence for each, and no other case; a plan_end and an
+	// offer have their own in Lines
 	KindId           string      `json:"kind_id"`
 	RepoCount        int64       `json:"repo_count"`
 	ByteCount        int64       `json:"byte_count"`
@@ -108,7 +109,8 @@ type SidecarShellBar struct {
 	// its button, a SidecarShellBarAction* value, and the screen that opens
 	ActionId string `json:"action_id"`
 	ScreenId string `json:"screen_id"`
-	// plan_end: what the bar says, in its order; a tap opens the storage's page. Empty for every other kind
+	// plan_end and offer: what the bar says, in its order. A tap opens the storage's page for the first, the move's for the
+	// second, which has no button on a device that doesn't hold the store. Empty for every other kind
 	Lines *SidecarStorageLineList `json:"lines"`
 }
 
@@ -181,6 +183,8 @@ type sidecarShellBarState struct {
 	destinationName  string
 	skippedRepoNames []string
 	endsAtMillis     int64
+	// of an offer: this device holds the store that would move
+	holderThis bool
 }
 
 // What the snapshot is made of.
@@ -650,12 +654,19 @@ func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
 	bar.EndsAtMillis, bar.DaysLeft = self.endsAtMillis, sidecarShellDaysLeft(self.endsAtMillis, time.Now().UnixMilli())
 	bar.KindId = self.saidKindId()
 	bar.ActionId = sidecarShellBarAction(self.kindId)
+	if self.kindId == "offer" && !self.holderThis {
+		// the store moves from the device that the line names, and this one has no page that could start it
+		bar.ActionId = SidecarShellBarActionNone
+	}
 	switch {
 	case bar.KindId == "plan_end":
 		bar.Lines.addAll(sidecarStoragePlanEndBarLines(bar.EndsAtMillis, bar.ByteCount)...)
 		bar.ScreenId = SidecarShellScreenStorage
 	case bar.ActionId != SidecarShellBarActionNone:
 		bar.ScreenId = SidecarShellScreenStorageMove
+	}
+	if bar.KindId == "offer" {
+		bar.Lines.Add(sidecarStorageOfferBarLine(bar.HolderName, bar.ByteCount))
 	}
 	return bar
 }

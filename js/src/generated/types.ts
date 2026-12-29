@@ -7817,6 +7817,7 @@ export interface SidecarStorageMovePlace {
   joins_admins: boolean;
   blocked_id: string;
   heard_at_millis: number;
+  ends_at_millis: number;
 }
 
 export interface SidecarStorageMoveClash {

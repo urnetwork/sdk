@@ -9420,6 +9420,7 @@ void urnet_file_editor_view_controller_remove_sheet(uint64_t self, int64_t id);
 void urnet_file_editor_view_controller_rename_sheet(uint64_t self, int64_t id, const char* name);
 void urnet_file_editor_view_controller_save(uint64_t self, const char* choice);
 void urnet_file_editor_view_controller_search(uint64_t self, const char* words, bool names_only);
+void urnet_file_editor_view_controller_search_more(uint64_t self);
 void urnet_file_editor_view_controller_select_row(uint64_t self, int64_t row_id, int64_t row, int64_t column, int64_t start, int64_t end);
 void urnet_file_editor_view_controller_set_cell(uint64_t self, int64_t row, int64_t column, const char* text);
 void urnet_file_editor_view_controller_set_elsewhere_folder(uint64_t self, const char* path);
@@ -17335,6 +17336,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   cards: FileEditorCardList | null
  *   more_count: number
  *   coverage: StringList | null
+ *   away_count: number
+ *   away_line: string
+ *   searching_more: boolean
  *   deleted_cards: FileEditorCardList | null
  *   deleted_count: number
  *   reading: boolean
@@ -17359,6 +17363,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   can_build_go_app: boolean
  *   can_search: boolean
  *   can_advance: boolean
+ *   can_search_more: boolean
  */
 
 /* FileFound (json):

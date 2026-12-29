@@ -285,6 +285,28 @@ func TestSidecarTeamAccessWordsMatchTheCore(t *testing.T) {
 		})
 }
 
+// The admission of somebody who is a member already is a change of their role on the page, from the one to the other, and
+// never that a person is let in; that of anybody else stays what it is.
+func TestSidecarTeamAccessAnswersAMembersOtherRole(t *testing.T) {
+	memberId := sidecar.Id{5}
+	member := sidecarTeamAccessIdOf(&memberId)
+	for _, c := range []struct {
+		before string
+		want   *sidecarTeamAccessProposal
+	}{
+		{before: "admin", want: &sidecarTeamAccessProposal{change: SidecarTeamChangeRoles, roles: []*sidecarTeamAccessRoleChange{{memberId: member, before: "admin", after: "member"}}}},
+		{want: &sidecarTeamAccessProposal{change: SidecarTeamChangeMemberAdmit, memberId: member, role: "member"}},
+	} {
+		access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{
+			ProposalId: "ab", Change: sidecar.TeamAccessChangeMemberAdmit, Shown: true, MemberId: &memberId, RoleBefore: c.before, Role: "member", Digest: "cd",
+		}}})
+		connect.AssertEqual(t, 1, len(access.proposals))
+		made := access.proposals[0]
+		connect.AssertEqual(t, true, made.shown)
+		connect.AssertEqual(t, c.want, &sidecarTeamAccessProposal{change: made.change, memberId: made.memberId, role: made.role, roles: made.roles})
+	}
+}
+
 // The switch for people's own Bot sessions by the daemon's methods: its plan is a
 // read, its save the person's confirmed act that names the plan, and each refusal of
 // the core's is one the page has words for.

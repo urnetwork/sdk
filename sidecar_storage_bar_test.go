@@ -427,6 +427,66 @@ func TestSidecarStorageBarOfAMoveUpItsHolderReports(t *testing.T) {
 	}
 }
 
+// Once a plan keeps storage with our servers, the bar offers the move of what a device still holds, by its name and size, on
+// the device that holds it and on an Owner's other device (DESIGN-UI ST13), with no move recorded (owner decision 1593). A
+// move that runs or waits shows in its place, and with nothing to move, another's device or no such plan there is no line.
+func TestSidecarStorageBarOffersTheMoveToAPlansStorage(t *testing.T) {
+	const offer = `{"v":1,"kind":"offer","repos":0,"bytes":41000000000,"moved_bytes":0,"holder_name":"nas","destination_name":"","skipped_repos":[],"ends_at_millis":0,"holder_this":true}`
+	elsewhere := strings.Replace(offer, `,"holder_this":true`, "", 1)
+	status := func(holderThis bool, offered bool, byteCount int64) *SidecarStorageStatus {
+		return &SidecarStorageStatus{Mode: SidecarStorageStoreNetwork, Holder: "nas", HolderThis: holderThis, StoreByteCount: byteCount, CanMoveToHosted: offered}
+	}
+	const held = int64(41000000000)
+	for _, c := range []struct {
+		name   string
+		status *SidecarStorageStatus
+		owner  bool
+		want   string
+	}{
+		{name: "the device that holds it", status: status(true, true, held), want: "offer"},
+		{name: "an Owner's other device", status: status(false, true, held), owner: true, want: "offer"},
+		{name: "another person's device", status: status(false, true, held), want: "none"},
+		{name: "a plan that keeps no storage with us", status: status(true, false, held), owner: true, want: "none"},
+		{name: "nothing to move", status: status(true, true, 0), owner: true, want: "none"},
+		{name: "a device whose name isn't read yet", status: &SidecarStorageStatus{Mode: SidecarStorageStoreIsland, HolderThis: true, StoreByteCount: held, CanMoveToHosted: true}, want: "none"},
+	} {
+		answer := testStorageBarOf(c.status, nil, c.owner, 10)
+		if kind := testStorageBarKind(t, answer); kind != c.want {
+			t.Errorf("%s: the bar shows %q, not %q", c.name, kind, c.want)
+		} else if want := map[bool]string{true: offer, false: elsewhere}[c.status.HolderThis]; kind == "offer" && answer != want {
+			t.Errorf("%s: the bar reads %s", c.name, answer)
+		}
+	}
+	if !sidecarStorageBarNeedsOwner(status(false, true, held), nil) || sidecarStorageBarNeedsOwner(status(true, true, held), nil) {
+		t.Error("an offer of another device's storage asks whether this device is an Owner's, and one of its own doesn't")
+	}
+	for state, want := range map[sidecar.SidecarMigrationState]string{
+		sidecar.SidecarMigrationRunning: sidecarStorageBarMoving, sidecar.SidecarMigrationPaused: sidecarStorageBarWaiting,
+	} {
+		move := testStorageBarMigration(SidecarStorageStoreNetwork, string(state), testStorageBarRepo("photos", sidecar.SidecarMigrationStepNone, held))
+		if kind := testStorageBarKind(t, testStorageBarOf(status(true, true, held), []*SidecarMigration{move}, true, 10)); kind != want {
+			t.Errorf("a %s move shows %q, not %q", state, kind, want)
+		}
+	}
+
+	bar, ok := sidecarShellBarOf(offer)
+	if !ok {
+		t.Fatal("the shell doesn't read the offer")
+	}
+	shown := bar.snapshot(1)
+	if shown.KindId != "offer" || shown.ActionId != SidecarShellBarActionMove || shown.ScreenId != SidecarShellScreenStorageMove || shown.Lines.Len() != 1 {
+		t.Fatalf("the shell shows the offer as %+v", shown)
+	}
+	if line := shown.Lines.Get(0); line.WordId != "storage_ready" || line.Name != "nas" || line.ByteCount != held {
+		t.Errorf("the offer says %+v", line)
+	}
+	// only the device that holds the store starts its move, so another shows the line without a button
+	bar, _ = sidecarShellBarOf(elsewhere)
+	if shown := bar.snapshot(2); shown.KindId != "offer" || shown.ActionId != SidecarShellBarActionNone || shown.ScreenId != "" || shown.Lines.Len() != 1 {
+		t.Errorf("a device that doesn't hold the store shows the offer as %+v", shown)
+	}
+}
+
 // ST1's count over the migrations: what is still in the source, a move's progress against its whole, skipped repos
 // until a later migration frees them, the newest of a kind, and no line for the write queue alone.
 func TestSidecarStorageBarCountsWhatIsStillInTheSource(t *testing.T) {

@@ -29197,6 +29197,16 @@ func urnet_file_editor_view_controller_search(self C.uint64_t, words *C.char, na
 	self_.Search(goString(words), bool(namesOnly))
 }
 
+//export urnet_file_editor_view_controller_search_more
+func urnet_file_editor_view_controller_search_more(self C.uint64_t) {
+	defer cgoGuard("urnet_file_editor_view_controller_search_more")
+	self_, ok := resolveHandle[*sdk.FileEditorViewController](uint64(self), "urnet_file_editor_view_controller_search_more")
+	if !ok {
+		return
+	}
+	self_.SearchMore()
+}
+
 //export urnet_file_editor_view_controller_select_row
 func urnet_file_editor_view_controller_select_row(self C.uint64_t, rowId C.int64_t, row C.int64_t, column C.int64_t, start C.int64_t, end C.int64_t) {
 	defer cgoGuard("urnet_file_editor_view_controller_select_row")

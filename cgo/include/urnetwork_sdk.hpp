@@ -11939,6 +11939,9 @@ struct FileEditorView {
 	std::optional<FileEditorCardList> cards;
 	int64_t more_count{};
 	std::optional<StringList> coverage;
+	int64_t away_count{};
+	std::string away_line{};
+	bool searching_more{};
 	std::optional<FileEditorCardList> deleted_cards;
 	int64_t deleted_count{};
 	bool reading{};
@@ -11963,6 +11966,7 @@ struct FileEditorView {
 	bool can_build_go_app{};
 	bool can_search{};
 	bool can_advance{};
+	bool can_search_more{};
 };
 
 struct FileGridCell {
@@ -42343,6 +42347,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const FileEditorView& v) {
 	if (v.coverage) {
 		j["coverage"] = *v.coverage;
 	}
+	j["away_count"] = v.away_count;
+	j["away_line"] = v.away_line;
+	j["searching_more"] = v.searching_more;
 	if (v.deleted_cards) {
 		j["deleted_cards"] = *v.deleted_cards;
 	}
@@ -42375,6 +42382,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const FileEditorView& v) {
 	j["can_build_go_app"] = v.can_build_go_app;
 	j["can_search"] = v.can_search;
 	j["can_advance"] = v.can_advance;
+	j["can_search_more"] = v.can_search_more;
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, FileEditorView& v) {
 	if (!j.is_object()) {
@@ -42407,6 +42415,15 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, FileEditorView& v) 
 		StringList tmp{};
 		it->get_to(tmp);
 		v.coverage = std::move(tmp);
+	}
+	if (auto it = j.find("away_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.away_count);
+	}
+	if (auto it = j.find("away_line"); it != j.end() && !it->is_null()) {
+		it->get_to(v.away_line);
+	}
+	if (auto it = j.find("searching_more"); it != j.end() && !it->is_null()) {
+		it->get_to(v.searching_more);
 	}
 	if (auto it = j.find("deleted_cards"); it != j.end() && !it->is_null()) {
 		FileEditorCardList tmp{};
@@ -42487,6 +42504,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, FileEditorView& v) 
 	}
 	if (auto it = j.find("can_advance"); it != j.end() && !it->is_null()) {
 		it->get_to(v.can_advance);
+	}
+	if (auto it = j.find("can_search_more"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_search_more);
 	}
 }
 
@@ -116319,6 +116339,7 @@ public:
 	void renameSheet(int64_t id, const std::string& name) const;
 	void save(const std::string& choice) const;
 	void search(const std::string& words, bool names_only) const;
+	void searchMore() const;
 	void selectRow(int64_t row_id, int64_t row, int64_t column, int64_t start, int64_t end) const;
 	void setCell(int64_t row, int64_t column, const std::string& text) const;
 	void setElsewhereFolder(const std::string& path) const;
@@ -145360,6 +145381,9 @@ URNETWORK_SDK_INLINE void FileEditorViewController::save(const std::string& choi
 }
 URNETWORK_SDK_INLINE void FileEditorViewController::search(const std::string& words, bool names_only) const {
 	urnet_file_editor_view_controller_search(handle(), words.c_str(), names_only);
+}
+URNETWORK_SDK_INLINE void FileEditorViewController::searchMore() const {
+	urnet_file_editor_view_controller_search_more(handle());
 }
 URNETWORK_SDK_INLINE void FileEditorViewController::selectRow(int64_t row_id, int64_t row, int64_t column, int64_t start, int64_t end) const {
 	urnet_file_editor_view_controller_select_row(handle(), row_id, row, column, start, end);

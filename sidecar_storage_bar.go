@@ -4,8 +4,8 @@
 // migration bar's own answer, the one line above every tab, so an app's shell never reduces State() itself. Bar()
 // answers JSON at once, never waiting on the core or the daemon:
 //
-//	{"v": 1, "kind": "none" | "waiting" | "moving" | "skipped" | "countdown" | "plan_end", "repos", "bytes", "moved_bytes",
-//	 "holder_name", "destination_name", "skipped_repos": [...], "ends_at_millis"}
+//	{"v": 1, "kind": "none" | "waiting" | "moving" | "skipped" | "countdown" | "plan_end" | "offer", "repos", "bytes", "moved_bytes",
+//	 "holder_name", "destination_name", "skipped_repos": [...], "ends_at_millis", "holder_this"}
 //
 //	waiting    repos and bytes still in the source, on holder_name's device, not yet in destination_name's store:
 //	           "3 repos, 1.2 GB on sam-phone aren't on nas yet"; a hosted source in its grace names no holder and
@@ -19,19 +19,24 @@
 //	           the provider, ends_at_millis when its volume is deleted (ST17)
 //	plan_end   our servers delete the files of a plan that ended within 14 days, at ends_at_millis, 0 once the day has
 //	           come (SidecarStoragePlanEnd); every device of the network shows it
+//	offer      the network's plan keeps storage with our servers and holder_name's device still holds bytes of it: "Your
+//	           hosted storage is ready. Move 41 GB from nas." (ST13). Nothing is recorded or moved before the person starts
+//	           it (owner decision 1593), so it stands with no migration, until the move runs. holder_this, left out when
+//	           false: this device is that one, which alone can start the move
 //	none       nothing outside the network's current store
 //
 // "" is no answer: before the first read, while the last read of the status or the migrations failed, and past a
 // countdown's or a grace's end until the next read. One line shows: a move that runs, else an Owner's countdown, else
-// content waiting, else skipped repos; of one kind, the newest migration's.
+// content waiting, else what the plan offers to move, else skipped repos; of one kind, the newest migration's.
 //
 // It counts what is in the source until the destination verified it and the source freed it, never the write queue,
 // which the sync status counts (ST2; Q-UI-58), as the core's bar does (storage_migrate_pending.go): a repo a later
 // migration freed no longer stands for an earlier one's skip. Which migrations a device sees is the backend's:
 // storage.migrations and StorageMigrationEngine.List answer those this device's records hold and, for a device whose
 // store another holds, that holder's. Of them a device shows those whose source it holds, and an Owner's device also a
-// network store holder's and a hosted store's in its grace (ST1, ST12). AddBarListener's listener hears each change of
-// Bar(), after a read, a storage event or an act, and at a countdown's or a grace's end; never an unchanged answer.
+// network store holder's and a hosted store's in its grace (ST1, ST12), and an offer shows on the same devices.
+// AddBarListener's listener hears each change of Bar(), after a read, a storage event or an act, and at a countdown's or
+// a grace's end; never an unchanged answer.
 //
 // Whether this device is an Owner's is the core's one rule, §7.9's "an Owner's device" in the newest verified config
 // (QD-1877): locally Sidecar.StorageOwnerDevice, remotely storage.status's owner_device; read only while a line needs
@@ -71,6 +76,7 @@ const (
 	sidecarStorageBarCountdown = "countdown"
 	sidecarStorageBarProvider  = "provider"
 	sidecarStorageBarPlanEnd   = "plan_end"
+	sidecarStorageBarOffer     = "offer"
 	// Bar's format.
 	sidecarStorageBarVersion = 1
 )
@@ -111,6 +117,8 @@ type sidecarStorageBarAnswer struct {
 	DestinationName  string   `json:"destination_name"`
 	SkippedRepoNames []string `json:"skipped_repos"`
 	EndsAtMillis     int64    `json:"ends_at_millis"`
+	// offer: this device holds the store, and so can start its move
+	HolderThis bool `json:"holder_this,omitempty"`
 }
 
 // Only the storage reader selects a source. An empty source means no
@@ -143,6 +151,17 @@ func (self *sidecarStorageBarRead) project(nowMillis int64) (sidecarStorageBarAn
 			ending.EndsAtMillis = self.graceEndMillis
 		}
 		return ending, true
+	case sidecarStorageBarOffer:
+		// its sentence names the device, so until the network's config told the name the storage's page alone offers the move
+		if !self.heldHere && !self.owner || self.byteCount <= 0 || strings.TrimSpace(self.holderName) == "" {
+			return none, true
+		}
+		if !utf8.ValidString(self.holderName) {
+			return none, false
+		}
+		offer := none
+		offer.Kind, offer.ByteCount, offer.HolderName, offer.HolderThis = sidecarStorageBarOffer, self.byteCount, self.holderName, self.heldHere
+		return offer, true
 	case SidecarStorageStoreHosted:
 		if !self.owner || self.graceEndMillis <= 0 || self.graceEndMillis <= nowMillis {
 			return none, true
@@ -191,16 +210,19 @@ func (self *sidecarStorageBarRead) project(nowMillis int64) (sidecarStorageBarAn
 	return bar, true
 }
 
-// Which line wins where several could show: a move, the end of what our servers keep, an Owner's countdown, content waiting, skipped repos.
+// Which line wins where several could show: a move, the end of what our servers keep, an Owner's countdown, content
+// waiting, what the plan offers to move, skipped repos.
 func sidecarStorageBarRank(kind string) int {
 	switch kind {
 	case sidecarStorageBarMoving:
-		return 5
+		return 6
 	case sidecarStorageBarPlanEnd:
-		return 4
+		return 5
 	case sidecarStorageBarCountdown:
-		return 3
+		return 4
 	case sidecarStorageBarWaiting:
+		return 3
+	case sidecarStorageBarOffer:
 		return 2
 	case sidecarStorageBarSkipped:
 		return 1
@@ -236,6 +258,11 @@ func sidecarStorageBarReadOf(status *SidecarStorageStatus, migrations []*Sidecar
 			source: sidecarStorageBarPlanEnd, graceEndMillis: status.PlanEndDeletesAtMillis, byteCount: status.PlanEndByteCount,
 		})
 	}
+	if status.CanMoveToHosted {
+		candidates = append(candidates, sidecarStorageBarRead{
+			source: sidecarStorageBarOffer, heldHere: status.HolderThis, owner: owner, byteCount: status.StoreByteCount, holderName: status.Holder,
+		})
+	}
 	chosen, chosenRank := sidecarStorageBarRead{}, 0
 	for _, candidate := range candidates {
 		bar, valid := candidate.project(nowMillis)
@@ -250,10 +277,10 @@ func sidecarStorageBarReadOf(status *SidecarStorageStatus, migrations []*Sidecar
 	return chosen, true
 }
 
-// Whether a line could need this device's Owner role: a countdown, a hosted grace's migration, or a migration of a
-// store another device holds.
+// Whether a line could need this device's Owner role: a countdown, a hosted grace's migration, or a migration or an
+// offer of a store another device holds.
 func sidecarStorageBarNeedsOwner(status *SidecarStorageStatus, migrations []*SidecarMigration) bool {
-	if status != nil && status.HolderEnclave && 0 < status.HolderEndMillis {
+	if status != nil && (status.HolderEnclave && 0 < status.HolderEndMillis || status.CanMoveToHosted && !status.HolderThis) {
 		return true
 	}
 	for _, migration := range migrations {
