@@ -216,7 +216,8 @@ done
 # js package: the committed OpenAPI client and TypeScript types must match the
 # sdk's pinned copies of the two specs (js/connect-spec-pin) and the sdk's Go
 # types (check_generated), then the package tests (node --test via the package
-# script): fetch_retry + the wasm surface guard
+# script): fetch_retry + the wasm surface guard, and the Go tests that only a
+# browser's build has, in Node (js/test/sdk_page_go.test.ts, sidecarwasm_*)
 if [[ -f js/package.json ]]; then
     pushd js
     make check_generated
