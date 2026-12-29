@@ -60,6 +60,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol"
 )
 
 // Hears Bar() change: Bar answers anew. On a Go thread, so hop to the UI's.
@@ -306,7 +307,7 @@ func sidecarStorageBarRepos(migration *SidecarMigration) []*SidecarMigrationRepo
 }
 
 // Each migration's repos still in its source, as the core's bar counts them (storageMigrationPending): every repo not
-// freed of a migration not done, and every skipped one until a later migration frees it.
+// freed of a migration not done, and every skipped one that keeps the bar until a later migration frees it.
 func sidecarStorageBarPending(migrations []*SidecarMigration) [][]*SidecarMigrationRepo {
 	freed, skipped := string(sidecar.SidecarMigrationStepFreed), string(sidecar.SidecarMigrationStepSkipped)
 	freedAfter := map[[16]byte]int{}
@@ -327,6 +328,9 @@ func sidecarStorageBarPending(migrations []*SidecarMigration) [][]*SidecarMigrat
 			case repo.Step == freed:
 				continue
 			case repo.Step == skipped:
+				if !sidecar.SidecarMigrationKindKeepsBar(protocol.RepoKind(protocol.RepoKind_value[repo.Kind])) {
+					continue
+				}
 				if repo.RepoId != nil {
 					if later, ok := freedAfter[repo.RepoId.id]; ok && i < later {
 						continue
