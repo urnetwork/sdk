@@ -26,6 +26,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // Whether the page follows the network (SidecarBridgeLive.StateId).
@@ -85,6 +87,8 @@ type sidecarBridgeSettings struct {
 	// until it has the chosen one, and after that
 	InternetInterval     time.Duration
 	InternetRestInterval time.Duration
+	// how often a request for access that waits is looked at while its page is shown
+	AccessInterval time.Duration
 }
 
 func defaultSidecarBridgeSettings() *sidecarBridgeSettings {
@@ -102,6 +106,7 @@ func defaultSidecarBridgeSettings() *sidecarBridgeSettings {
 		// it takes a choice up within half a minute
 		InternetInterval:     5 * time.Second,
 		InternetRestInterval: time.Minute,
+		AccessInterval:       10 * time.Second,
 	}
 }
 
@@ -357,6 +362,9 @@ type SidecarBridgeSnapshot struct {
 	Entry *SidecarBridgeEntryRow `json:"entry"`
 	// of an endpoint that is blocked, what would open it
 	Rule *SidecarBridgeRule `json:"rule"`
+	// asking for access to it, where the person may not add the rule. Null for none,
+	// as always on ur.io's page, whose browser has no connection to open
+	Access *SidecarBridgeAccess `json:"access"`
 
 	Use    *SidecarBridgeUse         `json:"use"`
 	Change *SidecarBridgeLocalChange `json:"change"`
@@ -392,6 +400,15 @@ type sidecarBridgeSource interface {
 	// AddRule's for a plan. A plan is refused once the policy moved.
 	planRule(ctx context.Context, deviceId string, kind string, proto string, port int64) ([]byte, error)
 	addRule(ctx context.Context, planId string) ([]byte, error)
+
+	// Whether the person can ask for access here: not in a browser, which has no
+	// connection of its own to open. From memory.
+	asksAccess() bool
+	// SidecarListeners.PlanAccess's answer for an endpoint of a device, and those of
+	// AskAccess and CancelAccess, the person's own acts.
+	planAccess(ctx context.Context, deviceId string, kind string, proto string, port int64, forMillis int64) ([]byte, error)
+	askAccess(ctx context.Context, ask *sidecar.ListenersAccessAsk) ([]byte, error)
+	cancelAccess(ctx context.Context, entry sidecar.ListenersRuleEntry) ([]byte, error)
 
 	hideDevice(ctx context.Context, hide bool) error
 	hidePort(ctx context.Context, proto string, port int64, hide bool) error
@@ -545,6 +562,7 @@ type sidecarBridgeState struct {
 	entryDeviceId string
 	entryKey      string
 	rule          sidecarBridgeRuleState
+	access        sidecarBridgeAccessState
 	use           *sidecarBridgeUse
 	change        *sidecarBridgeChange
 
@@ -720,6 +738,9 @@ type SidecarBridgeViewController struct {
 	queryAsks      sidecarViewAsks
 	useAsks        sidecarViewAsks
 	ruleAsks       sidecarViewAsks
+	accessAsks     sidecarViewAsks
+	accessWaits    sidecarViewAsks
+	accessSends    sidecarViewSends
 	sends          sidecarViewSends
 	nextId         int64
 
@@ -1289,7 +1310,7 @@ func (self *SidecarBridgeViewController) OpenEntry(key string) {
 		if row := self.endpoints.row(key); row != nil {
 			self.change(func(state *sidecarBridgeState) {
 				if state.entryKey != row.Key {
-					state.rule = sidecarBridgeRuleState{}
+					state.rule, state.access = sidecarBridgeRuleState{}, sidecarBridgeAccessState{}
 				}
 				state.entryDeviceId, state.entryKey = row.DeviceId, row.Key
 			})
@@ -1306,7 +1327,7 @@ func (self *SidecarBridgeViewController) CloseEntry() {
 
 func (self *sidecarBridgeState) closeEntry() {
 	self.entryDeviceId, self.entryKey = "", ""
-	self.rule = sidecarBridgeRuleState{}
+	self.rule, self.access = sidecarBridgeRuleState{}, sidecarBridgeAccessState{}
 }
 
 // Copies or opens the endpoint of key, which the person was shown at the version
@@ -1592,6 +1613,7 @@ func (self *SidecarBridgeViewController) addAnswer(snapshot *SidecarBridgeSnapsh
 	if device, entry := answer.entry(state.entryDeviceId, state.entryKey); entry != nil {
 		snapshot.Entry = entry.row(device)
 		snapshot.Rule = state.rule.snapshot()
+		snapshot.Access = state.access.snapshot()
 	}
 }
 

@@ -51,6 +51,9 @@ const (
 // Why a row has no text (SidecarThreadRow.Gone).
 const (
 	SidecarThreadGoneErased = "erased"
+	// a device that was removed since erased it, and no device can check that it might (GoneDevice): the text is kept and
+	// not shown, until the person erases it for good
+	SidecarThreadGoneHidden = "hidden"
 	// dropped to keep within the storage's limit
 	SidecarThreadGoneExpired = "expired"
 	// it is not on this device, and could not be fetched: Refresh asks again
@@ -180,6 +183,11 @@ type SidecarThreadRow struct {
 	Untrusted bool `json:"untrusted"`
 	// a SidecarThreadGone* reason for a row with no text, else ""
 	Gone string `json:"gone"`
+	// with SidecarThreadGoneHidden the device that erased it, by its name or the start of its id, else ""
+	GoneDevice string `json:"gone_device"`
+	// it is from a device that was removed before any device of the person had checked it. SidecarThreadSnapshot's
+	// NotChecked says so once for all of them: an app marks no row
+	NotChecked bool `json:"not_checked"`
 	// the files that a finished answer names, in its order and each once, for
 	// FileEditorViewController's Show; nil for none. Untrusted: the text stays
 	// text, and a person opens one by a row of its own
@@ -204,7 +212,9 @@ type SidecarThreadRow struct {
 	output sidecarThreadNodeRef
 	// the message a mail_read read
 	mail sidecarThreadMailRef
-	text sidecarText
+	// GoneDevice's id
+	goneDeviceId string
+	text         sidecarText
 }
 
 func (self *SidecarThreadRow) rowKey() string {

@@ -235,6 +235,10 @@ func (self *testTeamAccessCore) saveComputerUnlock(ctx context.Context, on bool,
 	return self.err
 }
 
+func (self *testTeamAccessCore) seeRulesTaken(ctx context.Context, version uint64) error {
+	return self.err
+}
+
 func (self *testTeamAccessCore) planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error) {
 	return self.rulesPlan, self.err
 }

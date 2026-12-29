@@ -87,8 +87,10 @@ type testProgramSource struct {
 	followed bool
 	heard    func(encoded []byte)
 	changed  func()
-	// the device in hand
-	device string
+	// the device in hand, and the person's devices' names, read as often as namesCount says
+	device     string
+	names      map[string]string
+	namesCount int
 	// "Tell me when it finishes", and a core that doesn't have it
 	notifiesNow bool
 	notifiesErr error
@@ -164,6 +166,13 @@ func (self *testProgramSource) deviceId() string {
 	return self.device
 }
 
+func (self *testProgramSource) deviceNames(ctx context.Context) map[string]string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.namesCount += 1
+	return self.names
+}
+
 func (self *testProgramSource) follow(changed func(), heard func(encoded []byte)) (Sub, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -219,6 +228,14 @@ func (self *testProgramSource) favorite(ctx context.Context, favorite bool) erro
 
 func (self *testProgramSource) stop(ctx context.Context) error {
 	return self.act("stop")
+}
+
+func (self *testProgramSource) keep(ctx context.Context, version string, planModels map[string]string) error {
+	encoded, err := json.Marshal(planModels)
+	if err != nil {
+		return err
+	}
+	return self.act("keep " + version + " " + string(encoded))
 }
 
 func (self *testProgramSource) unschedule(ctx context.Context) error {

@@ -87,11 +87,11 @@ func TestSidecarHarnessRefusalsKeepTheirMeaningOverTheDaemon(t *testing.T) {
 	}
 	sessions := newSidecarSessionsSource(owner, nil)
 	planSession := func() error {
-		_, err := sessions.plan(t.Context(), runId, "")
+		_, err := sessions.plan(t.Context(), sidecarSessionStart{runId: runId}, "")
 		return err
 	}
 	continueSession := func() error {
-		_, err := sessions.continueRun(t.Context(), runId, "")
+		_, err := sessions.continueRun(t.Context(), sidecarSessionStart{runId: runId}, "")
 		return err
 	}
 	answerQuestion := func() error {
@@ -135,6 +135,41 @@ func TestSidecarHarnessRefusalsKeepTheirMeaningOverTheDaemon(t *testing.T) {
 		}
 		if !refusals.wasCalled() {
 			t.Errorf("%s: the daemon was not asked", test.name)
+		}
+	}
+}
+
+// A refusal for an entry that nobody checked crosses with what the screen says of it: the device, and the last entry
+// before it that was checked.
+func TestSidecarSessionNotCheckedKeepsItsOfferOverTheDaemon(t *testing.T) {
+	refusals := &testHarnessRefusals{}
+	owner, _ := newTestDaemonPair(t, newTestEnrolledSidecar(t).Core(), refusals.methods(sidecar.HarnessDaemonMethodContinuePlan, sidecar.HarnessDaemonMethodContinue))
+	sessions := newSidecarSessionsSource(owner, nil)
+	unchecked := &sidecar.SessionUncheckedError{RunId: sidecar.NewId(), NodeId: sidecar.NewId(), WriterSidecarId: sidecar.NewId(), TimeMillis: 1_700_000_100_000}
+	last := &sidecar.SessionCheckedNode{RunId: unchecked.RunId, NodeId: sidecar.NewId(), TimeMillis: 1_700_000_000_000}
+	start := sidecarSessionStart{runId: unchecked.RunId.String()}
+	for name, call := range map[string]func() error{
+		"the plan": func() error { _, err := sessions.plan(t.Context(), start, ""); return err },
+		"the send": func() error { _, err := sessions.continueRun(t.Context(), start, ""); return err },
+	} {
+		for _, checked := range []*sidecar.SessionCheckedNode{last, nil} {
+			refusal := *unchecked
+			refusal.Last = checked
+			refusals.refuse(&refusal)
+			err := call()
+			var notChecked *sidecarSessionNotCheckedError
+			if !errors.As(err, &notChecked) || notChecked.deviceId != unchecked.WriterSidecarId.String() || sidecarErrorIdOf(err) != SidecarSessionErrorNotChecked {
+				t.Fatalf("%s: %v", name, err)
+			}
+			switch {
+			case checked == nil:
+				if notChecked.last != nil {
+					t.Errorf("%s offers %+v where nothing was checked", name, *notChecked.last)
+				}
+			case notChecked.last == nil, notChecked.last.TimeMillis != last.TimeMillis,
+				notChecked.last.start != sidecarSessionStart{runId: last.RunId.String(), nodeId: last.NodeId.String()}:
+				t.Errorf("%s offers %+v", name, notChecked.last)
+			}
 		}
 	}
 }

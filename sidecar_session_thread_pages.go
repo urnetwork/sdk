@@ -115,6 +115,9 @@ type sidecarThreadRecordPage struct {
 	awayCount int
 	// this device has not read the vault to its end yet
 	unsynced bool
+	// how many of all the run's entries nobody checked, and the device that wrote them; "" for none
+	uncheckedCount  int
+	uncheckedFromId string
 }
 
 // One entry of a run's record.
@@ -124,10 +127,14 @@ type sidecarThreadNode struct {
 	nodeId     string
 	timeMillis int64
 	untrusted  bool
+	// see SidecarThreadRow.NotChecked
+	unchecked bool
 	// repeats an earlier entry, for the model's context
 	copied bool
 	// a SidecarThreadGone* reason for one with no text, else ""
 	gone string
+	// the device whose erasure nobody checked, for SidecarThreadGoneHidden
+	hiddenById string
 	// its item: a line of the session
 	item []byte
 	// the long strings kept out of the item, by their JSON pointers
@@ -167,6 +174,8 @@ type sidecarThreadRecordFacts struct {
 	unavailable bool
 	// texts are missing here, or newer entries may be
 	incomplete bool
+	// what nobody checked in the runs read so far
+	notChecked []*SidecarThreadNotChecked
 }
 
 // The thread's list source. Safe for concurrent use.
@@ -182,6 +191,9 @@ type sidecarThreadPages struct {
 	online bool
 	// the entry of each run back that the run after it goes on from, once read
 	ends []sidecarThreadRunEnd
+	// what nobody checked, by run (sidecar_session_thread_not_checked.go), and the devices' names once they were read
+	uncheckedRuns map[string]sidecarThreadUncheckedRun
+	deviceNames   map[string]string
 }
 
 type sidecarThreadRunEnd struct {
@@ -194,6 +206,7 @@ func (self *sidecarThreadPages) begin() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.ends = nil
+	self.uncheckedRuns = nil
 }
 
 // The next page asks the network for what this device does not hold.
@@ -249,6 +262,7 @@ func (self *sidecarThreadPages) readPage(ctx context.Context, request *sidecarPa
 	} else if facts.incomplete {
 		self.wantOnline()
 	}
+	facts.notChecked = self.nameNotChecked(ctx, page.rows)
 	page.facts = facts
 	return page, nil
 }
@@ -642,5 +656,6 @@ func (self *sidecarThreadPageRead) page(record *sidecarThreadRecordRequest) (*si
 	}
 	self.awayCount += page.awayCount
 	self.facts.incomplete = self.facts.incomplete || 0 < page.awayCount || page.unsynced
+	self.pages.noteUnchecked(record.runId, page)
 	return page, nil
 }

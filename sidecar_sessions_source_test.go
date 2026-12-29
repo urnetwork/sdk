@@ -153,7 +153,7 @@ func TestSidecarSessionsSourcePlansAndContinues(t *testing.T) {
 		continued: &sidecar.SessionContinued{AgentId: sidecar.Id{3}, NewRunId: sidecar.Id{4}},
 	}
 	source := newTestSessionsHarnessSource(t, history)
-	plan, err := source.plan(t.Context(), runId.String(), "m2")
+	plan, err := source.plan(t.Context(), sidecarSessionStart{runId: runId.String()}, "m2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestSidecarSessionsSourcePlansAndContinues(t *testing.T) {
 	if *plan != expected {
 		t.Errorf("the plan is %+v", *plan)
 	}
-	if agentId, err := source.continueRun(t.Context(), runId.String(), "m2"); err != nil || agentId != (sidecar.Id{3}).String() {
+	if agentId, err := source.continueRun(t.Context(), sidecarSessionStart{runId: runId.String()}, "m2"); err != nil || agentId != (sidecar.Id{3}).String() {
 		t.Errorf("it goes on as %q, %v", agentId, err)
 	}
 	for _, spec := range history.specs {
@@ -171,7 +171,7 @@ func TestSidecarSessionsSourcePlansAndContinues(t *testing.T) {
 		}
 	}
 	for _, runId := range []string{"", "not an id", (sidecar.Id{}).String()} {
-		if _, err := source.plan(t.Context(), runId, ""); err == nil {
+		if _, err := source.plan(t.Context(), sidecarSessionStart{runId: runId}, ""); err == nil {
 			t.Errorf("run %q is planned", runId)
 		}
 	}
@@ -180,7 +180,7 @@ func TestSidecarSessionsSourcePlansAndContinues(t *testing.T) {
 		sidecar.ErrSessionContinueRefused: SidecarSessionErrorContext, sidecar.ErrSessionContinueInvalid: "",
 	} {
 		history.planErr = fmt.Errorf("around: %w", coreErr)
-		if _, err := source.plan(t.Context(), runId.String(), ""); err == nil || sidecarErrorIdOf(err) != id {
+		if _, err := source.plan(t.Context(), sidecarSessionStart{runId: runId.String()}, ""); err == nil || sidecarErrorIdOf(err) != id {
 			t.Errorf("%v is %q", coreErr, sidecarErrorIdOf(err))
 		}
 	}
