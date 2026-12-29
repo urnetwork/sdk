@@ -1,6 +1,6 @@
 //go:build js && sidecar_page
 
-// sidecar_programs_device.go in ur.io's page Worker, whose core has no figures of a device and no key of the member.
+// sidecar_programs_device.go in ur.io's page Worker, whose core has no figures of a device.
 package sdk
 
 import (
@@ -20,13 +20,6 @@ func sidecarProgramScheduleReviewJson(ctx context.Context, schedules *sidecar.Pr
 		return "", errSidecarProgramsRequest
 	}
 	return sidecarProgramsJson(schedules.ReviewForPage(ctx, id, draft))
-}
-
-// A page only says how a program's runs are refined.
-const sidecarProgramRefines = false
-
-func sidecarProgramRefine(ctx context.Context, local *sidecar.Sidecar, origin *sidecar.MemberHarnessConfigUpdateArgs, args *sidecar.ProgramRefineArgs) (string, error) {
-	return "", errSidecarProgramsNoCore
 }
 
 // The member's devices, for the places a program runs on, from the Worker's own core. Nil when they could not be read.
