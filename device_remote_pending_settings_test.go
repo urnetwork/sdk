@@ -45,16 +45,19 @@ func newTestingPipeDeviceRpcDialer(
 	serve func(serverConn net.Conn, serverReverseConn net.Conn) func(),
 ) *testingPipeDeviceRpcDialer {
 	dialer := &testingPipeDeviceRpcDialer{serve: serve}
-	t.Cleanup(func() {
-		dialer.stateLock.Lock()
-		closes := dialer.closes
-		dialer.closes = nil
-		dialer.stateLock.Unlock()
-		for _, close := range closes {
-			close()
-		}
-	})
+	t.Cleanup(dialer.closeSessions)
 	return dialer
+}
+
+// Closes every session dialed so far. The remote dials the next one itself.
+func (self *testingPipeDeviceRpcDialer) closeSessions() {
+	self.stateLock.Lock()
+	closes := self.closes
+	self.closes = nil
+	self.stateLock.Unlock()
+	for _, close := range closes {
+		close()
+	}
 }
 
 func (self *testingPipeDeviceRpcDialer) Dial(ctx context.Context) (net.Conn, net.Conn, error) {

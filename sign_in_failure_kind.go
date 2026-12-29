@@ -86,7 +86,18 @@ func SignInFailureKindForError(callError error) string {
 // (connect.HttpRequestExhaustedError), or the transport failed (the url.Error
 // the http client wraps around every transport failure, a net.Error, a
 // connection cut before the answer ended) or timed out.
+//
+// A call that an app's remote relays gets no answer when its session ends. It
+// counts here only when the device process never got it, so its proof, such as
+// a mailed code, is unspent and the same call can be made again. One that may
+// have run keeps the words of any other failure: a call under a key already
+// repeated itself for as long as that is safe, and ended with an unknown
+// outcome (ApiErrorKindFor), and a verify has no key.
 func signInCallGotNoAnswer(err error) bool {
+	var sessionError *deviceRemoteHttpSessionError
+	if errors.As(err, &sessionError) {
+		return !sessionError.forwarded && !errors.Is(err, connect.ErrIdempotentOperationFailed)
+	}
 	var exhaustedError *connect.HttpRequestExhaustedError
 	if errors.As(err, &exhaustedError) {
 		return true
