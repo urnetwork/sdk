@@ -345,6 +345,52 @@ func TestSidecarTeamAgentsUseOnceTheDeviceIsBack(t *testing.T) {
 	}
 }
 
+// ur daemon as calls about teammates' sessions reach it: a session waits, and every act is done.
+type testTeamAgentsWaits struct {
+	sidecarBackend
+	// how long each call was to be waited for
+	waits []time.Duration
+}
+
+// See sidecarBackend.
+func (self *testTeamAgentsWaits) call(ctx context.Context, _ string, _ any, _ bool, result any) error {
+	until, ok := ctx.Deadline()
+	if !ok {
+		return errors.New("the call has no end")
+	}
+	self.waits = append(self.waits, time.Until(until))
+	if use, ok := result.(*sidecar.TeamAgentUse); ok {
+		use.Work = sidecar.TeamAgentWaits
+	}
+	return nil
+}
+
+// A yes to the computer's unlock ends with a lock and after some hours, which the app doesn't hear. So every call about a
+// teammate's session leaves the person the time to answer, one on a way that was open too.
+func TestSidecarTeamAgentsUseLeavesTimeToAnswerAgain(t *testing.T) {
+	ref := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+	remote := &testTeamAgentsWaits{}
+	settings := defaultSidecarTeamAgentsSourceSettings()
+	settings.AskTimeout = 2 * time.Hour
+	source := &sidecarTeamAgentsCoreSource{owner: &Sidecar{ctx: t.Context(), remote: remote}, settings: settings}
+	for range 2 {
+		if fact, err := source.use(t.Context(), ref.String()); err != nil || fact.stateId != SidecarAgentUseWaits {
+			t.Fatalf("a session that waits: %+v, %v", fact, err)
+		}
+	}
+	if err := errors.Join(source.task(t.Context(), ref.String(), "fix it"), source.stop(t.Context(), ref.String())); err != nil {
+		t.Fatal(err)
+	}
+	if len(remote.waits) != 4 {
+		t.Fatalf("%d calls, want 4", len(remote.waits))
+	}
+	for i, wait := range remote.waits {
+		if wait < time.Hour {
+			t.Errorf("call %d is waited for %v, which is no time to answer in", i, wait.Round(time.Second))
+		}
+	}
+}
+
 // A teammate's request on Pending approvals says who asks, for which session, at which level and limit and what a yes
 // replaces, and is decided as it was asked. An answer that waits stands beside the requests, and a daemon that can't say
 // them takes nothing from the list.
