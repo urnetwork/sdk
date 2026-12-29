@@ -26,3 +26,16 @@ func SetSpaceStorageForTest(t testing.TB, space *NetworkSpace, storagePath strin
 	}
 	space.storagePath = storagePath
 }
+
+// SetSpaceSignInForTest gives a space built from urls alone the store that an app keeps its account's sign-in in, which
+// says whose a lost or locked sidecar is asked for (sidecarSignedInPerson). The store stays the caller's to close.
+func SetSpaceSignInForTest(t testing.TB, space *NetworkSpace, state *AsyncLocalState) {
+	t.Helper()
+	if !testing.Testing() {
+		panic("SetSpaceSignInForTest runs only in a test binary")
+	}
+	if space.asyncLocalState != nil {
+		t.Fatal("the network space keeps a sign-in already")
+	}
+	space.asyncLocalState = state
+}
