@@ -8,8 +8,7 @@
 //	                     published now with its whole text (none while unpublished, when no search runs), every clause
 //	                     the network accepted with the member who accepted it and when, whether this person may accept,
 //	                     and whether the network accepted the clause, and the version published now; remote:
-//	                     compute.terms. Where the owner's own sign-in alone accepts the clause and the app has it,
-//	                     what api answers that sign-in
+//	                     compute.terms
 //	AcceptTerms(version) the web search clause accepted at version, the decimal form of the version Terms answered
 //	                     (CSURF's signature for §15.3's AcceptTerms(version)), an Owner's or Admin's act in the app's
 //	                     compute settings after the app showed the clause's whole text (§15.4); remote: the Confirm
@@ -67,14 +66,12 @@ func (self *SidecarCompute) terms(ctx context.Context) (string, error) {
 	if err != nil {
 		return word, err
 	}
-	var command *sidecar.AdminCommand
-	var body json.RawMessage
-	// the terms name no id the core would label, so api's answer to the person's sign-in is read here
-	if refusal := sidecarComputeRemoteRefusal(word); refusal != nil {
-		command, body, err = self.viewSignedIn(ctx, refusal, sidecar.ComputeTermsCommand)
-	} else {
-		command, body, err = self.termsSignedIn(ctx, word)
+	refusal := sidecarComputeRemoteRefusal(word)
+	if refusal == nil {
+		return self.termsSignedIn(ctx, word), nil
 	}
+	// the terms name no id the core would label, so api's answer to the person's sign-in is read here
+	command, body, err := self.viewSignedIn(ctx, refusal, sidecar.ComputeTermsCommand)
 	if err != nil {
 		return sidecarComputeJson(nil, err)
 	}
@@ -84,29 +81,26 @@ func (self *SidecarCompute) terms(ctx context.Context) (string, error) {
 	return sidecarComputeJson(sidecar.ReadComputeTerms(body))
 }
 
-// The terms as the person's sign-in reads them, where word, the device's own read, says that it may not accept them. A
-// network whose log is on its own devices lets each of those read the clause, and takes the owner's sign-in alone for its
-// acceptance (DESIGN-COMPUTE 14.3). Nil where the device's answer stands.
-func (self *SidecarCompute) termsSignedIn(ctx context.Context, word string) (*sidecar.AdminCommand, json.RawMessage, error) {
-	device := struct {
-		MayAccept bool `json:"may_accept"`
+// answer, the terms as api reads them to a device, or as it reads them to the person's sign-in where the device may not
+// accept them and api takes that sign-in for it: whether this person may accept is their sign-in's to say there. The
+// terms are worth showing without it, so a sign-in api doesn't answer now leaves the device's own.
+func (self *SidecarCompute) termsSignedIn(ctx context.Context, answer string) string {
+	terms := struct {
+		MayAccept   bool `json:"may_accept"`
+		OwnerSignIn bool `json:"owner_sign_in"`
 	}{}
-	if json.Unmarshal([]byte(word), &device) != nil || device.MayAccept {
-		return nil, nil, nil
+	if json.Unmarshal([]byte(answer), &terms) != nil || terms.MayAccept || !terms.OwnerSignIn {
+		return answer
 	}
-	if api := self.currentApi(); api == nil || !api.HasNetworkCredential() {
-		return nil, nil, nil
+	command, body, err := self.viewSignedIn(ctx, &sidecarComputeRefusal{Code: sidecar.ComputeRefusalRoleRequired}, sidecar.ComputeTermsCommand)
+	if err != nil || command == nil {
+		return answer
 	}
-	_, plans, err := self.deviceTiers(ctx)
-	if err != nil {
-		// the device's read of the clause is right without them
-		return nil, nil, nil
+	signedIn, err := sidecarComputeJson(sidecar.ReadComputeTerms(body))
+	if err != nil || sidecarComputeRemoteRefusal(signedIn) != nil {
+		return answer
 	}
-	session := self.signInOf(plans)
-	if session == nil {
-		return nil, nil, nil
-	}
-	return self.viewWith(ctx, session, plans.NetworkId, sidecar.ComputeTermsCommand)
+	return signedIn
 }
 
 // Accepts the shown version as canonical positive decimal text. Call only after an Owner or Admin reads the whole

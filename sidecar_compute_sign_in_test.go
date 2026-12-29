@@ -182,6 +182,21 @@ func TestSidecarComputeSendsTheOwnersSignIn(t *testing.T) {
 	if answer, err := compute.Balance(); err != nil || !strings.Contains(answer, `"may_buy":false`) {
 		t.Errorf("the balance without the Api: %q, %v", answer, err)
 	}
+
+	// api may read the device the terms itself, and takes the acceptance from the person's sign-in alone: whether they may
+	// accept is that sign-in's to say
+	own := testComputeTerms()
+	own.MayAccept, own.OwnerSignIn = false, true
+	replies[sidecarControlMethodComputeTerms] = own
+	compute = newSidecarCompute(&sidecarComputeArgs{remote: newTestComputeDaemon(replies)})
+	for _, signedIn := range []bool{false, true} {
+		if signedIn {
+			compute.SetApi(api)
+		}
+		if answer, err := compute.Terms(); err != nil || !strings.Contains(answer, "A synthetic clause") || strings.Contains(answer, `"may_accept":true`) != signedIn {
+			t.Errorf("the terms a device reads, signed in %t: %q, %v", signedIn, answer, err)
+		}
+	}
 }
 
 // A network whose log is on its own devices lets each of them read the clause, and takes the owner's sign-in alone for
@@ -194,7 +209,7 @@ func TestSidecarComputeTermsAreTheOwnersWhereTheDeviceMayNotAccept(t *testing.T)
 	ownDevices := func(owner bool) map[string]any {
 		return map[string]any{
 			sidecarControlMethodComputeTiers: &sidecar.ComputeTiers{NetworkId: &networkId, NetworkPlan: "community", SalesOpen: true, OwnerSignIn: owner},
-			sidecarControlMethodComputeTerms: &sidecar.ComputeTerms{TermsVersion: 1, WebSearchClause: clause, Accepted: []*sidecar.ComputeTermsAcceptance{}},
+			sidecarControlMethodComputeTerms: &sidecar.ComputeTerms{TermsVersion: 1, WebSearchClause: clause, Accepted: []*sidecar.ComputeTermsAcceptance{}, OwnerSignIn: owner},
 		}
 	}
 	signIn := credentialTestNetworkJwt(t, networkId.String())

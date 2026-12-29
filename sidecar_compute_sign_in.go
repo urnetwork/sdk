@@ -149,12 +149,6 @@ func (self *SidecarCompute) viewSignedIn(ctx context.Context, refusal *sidecarCo
 	if session == nil {
 		return nil, nil, nil
 	}
-	return self.viewWith(ctx, session, networkId, commandOf)
-}
-
-// Reads the view command names with the person's sign-in for the network of networkId.
-func (self *SidecarCompute) viewWith(ctx context.Context, session *apiTeamMemberSession, networkId *sidecar.Id,
-	commandOf func(networkId sidecar.Id) (*sidecar.AdminCommand, error)) (*sidecar.AdminCommand, json.RawMessage, error) {
 	command, err := commandOf(*networkId)
 	if err != nil {
 		return nil, nil, err
