@@ -66,6 +66,8 @@ type sidecarSessionRun struct {
 	holder string
 	// a helper's: it stands in the session of the agent that started it, and has no row of its own in the list
 	helper bool
+	// some of it is from a device that was removed before any device of the person had checked it
+	notChecked bool
 }
 
 // An agent of this device's harness.
@@ -438,6 +440,7 @@ func (self *sidecarSessions) row(index int) *SidecarSessionRow {
 		DeviceName:     self.nameOf(run.deviceId),
 		Here:           self.deviceId != "" && run.deviceId == self.deviceId,
 		ContextPercent: -1,
+		NotChecked:     run.notChecked,
 		Files:          NewSidecarSessionFileList(),
 	}
 	for _, file := range self.files[run.runId] {

@@ -247,6 +247,9 @@ func sidecarThreadRecordPageOf(page *sidecar.SessionPage) *sidecarThreadRecordPa
 		awayCount: page.AwayCount,
 		unsynced:  page.Unsynced,
 	}
+	if page.UncheckedFrom != nil {
+		answer.uncheckedFromId, answer.uncheckedCount = page.UncheckedFrom.String(), page.UncheckedCount
+	}
 	if page.Parent != nil {
 		answer.parentRunId, answer.parentNodeId = page.Parent.RunId.String(), page.Parent.NodeId.String()
 	}
@@ -257,6 +260,7 @@ func sidecarThreadRecordPageOf(page *sidecar.SessionPage) *sidecarThreadRecordPa
 			nodeId:     read.NodeId.String(),
 			timeMillis: read.TimeMillis,
 			untrusted:  read.Untrusted,
+			unchecked:  read.Unchecked,
 			copied:     read.Copied,
 			item:       read.Item,
 			parts:      map[string]*sidecarThreadNodePart{},
@@ -266,6 +270,11 @@ func sidecarThreadRecordPageOf(page *sidecar.SessionPage) *sidecarThreadRecordPa
 			node.gone = SidecarThreadGoneInvalid
 		case read.State == sidecar.RecordEntryErased:
 			node.gone = SidecarThreadGoneErased
+		case read.State == sidecar.RecordEntryHidden:
+			node.gone = SidecarThreadGoneHidden
+			if read.HiddenBy != nil {
+				node.hiddenById = read.HiddenBy.String()
+			}
 		case slices.Contains([]sidecar.RecordEntryState{sidecar.RecordEntryExpired, sidecar.RecordEntryArchived,
 			sidecar.RecordEntryDropped, sidecar.RecordEntryLost}, read.State):
 			node.gone = SidecarThreadGoneExpired

@@ -87,11 +87,11 @@ func TestSidecarHarnessRefusalsKeepTheirMeaningOverTheDaemon(t *testing.T) {
 	}
 	sessions := newSidecarSessionsSource(owner, nil)
 	planSession := func() error {
-		_, err := sessions.plan(t.Context(), runId, "")
+		_, err := sessions.plan(t.Context(), sidecarSessionStart{runId: runId}, "")
 		return err
 	}
 	continueSession := func() error {
-		_, err := sessions.continueRun(t.Context(), runId, "")
+		_, err := sessions.continueRun(t.Context(), sidecarSessionStart{runId: runId}, "")
 		return err
 	}
 	answerQuestion := func() error {

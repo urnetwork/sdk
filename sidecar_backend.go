@@ -423,6 +423,8 @@ type sidecarControlError struct {
 	ProgramRun error
 	// why a repository gets no plan of a template, likewise
 	TemplateRepository error
+	// why a session doesn't go on from an entry that nobody checked, likewise
+	SessionUnchecked error
 }
 
 // The daemon's message, which it writes knowing a same-user agent may read it.

@@ -84,6 +84,9 @@ const (
 	SidecarSessionErrorNotHeld = "session_not_held"
 	// something in it may not be carried over
 	SidecarSessionErrorContext = "session_context_refused"
+	// what it would go on from is from a device that was removed before any device of the person had checked it
+	// (SidecarSessionSwitch.NotCheckedDeviceName). LastChecked is what was
+	SidecarSessionErrorNotChecked = "session_not_checked"
 	// no session here is that run's, or another device holds it
 	SidecarSessionErrorNotFound = "session_not_found"
 	SidecarSessionErrorHeld     = "session_held"
@@ -184,6 +187,9 @@ type SidecarSessionRow struct {
 	HolderName     string `json:"holder_name"`
 	// a SidecarSessionAction* value
 	Action string `json:"action"`
+	// some of it is from the device of DeviceId, which was removed before any device of the person had checked it. It can
+	// be read and copied, and going on with it is refused (SidecarSessionErrorNotChecked)
+	NotChecked bool `json:"not_checked"`
 	// the files a search found named in it. A model's text: nothing opens one before the person taps it
 	Files *SidecarSessionFileList `json:"files"`
 }
@@ -273,6 +279,23 @@ type SidecarSessionSwitch struct {
 	LimitedUse bool `json:"limited_use"`
 	// a part of it is not held here, and stays behind
 	Cut bool `json:"cut"`
+
+	// with SidecarSessionErrorNotChecked: the device that wrote what nobody checked, by its name or the start of its id
+	NotCheckedDeviceId   string `json:"not_checked_device_id"`
+	NotCheckedDeviceName string `json:"not_checked_device_name"`
+	// the last entry before it that was checked, which PlanFromLastChecked plans to start from; nil where none was, and
+	// then nothing of the session can be gone on with
+	LastChecked *SidecarSessionChecked `json:"last_checked"`
+	// the plan is of a new session that starts at LastChecked: what came after it stays in the old one
+	FromLastChecked bool `json:"from_last_checked"`
+}
+
+// An entry of a session that a device of the person checked.
+type SidecarSessionChecked struct {
+	// when it was written, in unix milliseconds
+	TimeMillis int64 `json:"time_millis"`
+
+	start sidecarSessionStart
 }
 
 // A session another harness runs, watched from here. Its messages are JoinRows.
@@ -396,6 +419,34 @@ type sidecarSessionsFound struct {
 	unavailable bool
 }
 
+// Where a session goes on from: the end of a run, or with nodeId the entry of it that a new one starts at.
+type sidecarSessionStart struct {
+	runId  string
+	nodeId string
+}
+
+// Why a session doesn't go on: an entry is from a device that was removed before any device of the person had checked it.
+type sidecarSessionNotCheckedError struct {
+	deviceId string
+	// the last entry before it that was checked, nil where none was
+	last *SidecarSessionChecked
+}
+
+// The refusal's id.
+func (self *sidecarSessionNotCheckedError) Error() string {
+	return SidecarSessionErrorNotChecked
+}
+
+// See sidecarErrorIdOf.
+func (self *sidecarSessionNotCheckedError) Unwrap() error {
+	return &sidecarReadError{id: SidecarSessionErrorNotChecked}
+}
+
+// The start of an id, which stands for a device with no name.
+func sidecarSessionIdStart(id string) string {
+	return id[:min(len(id), 8)]
+}
+
 // What going on with a run would take.
 type sidecarSessionPlan struct {
 	runId        string
@@ -419,9 +470,9 @@ type sidecarSessionsSource interface {
 	agents(ctx context.Context) ([]sidecarSessionAgent, error)
 	search(ctx context.Context, query string) (*sidecarSessionsFound, error)
 	// model is "" for the run's own
-	plan(ctx context.Context, runId string, model string) (*sidecarSessionPlan, error)
-	// goes on with the run, and names the agent here that does, "" when it is not known
-	continueRun(ctx context.Context, runId string, model string) (agentId string, err error)
+	plan(ctx context.Context, start sidecarSessionStart, model string) (*sidecarSessionPlan, error)
+	// goes on from there, and names the agent here that does, "" when it is not known
+	continueRun(ctx context.Context, start sidecarSessionStart, model string) (agentId string, err error)
 	// the sessions open on the member's other harnesses, which are asked: it may take longer than the record
 	elsewhere(ctx context.Context) ([]sidecarSessionElsewhere, error)
 	// links to the harness that runs it. Its messages come to receive until close, and nil when the link ends
@@ -916,15 +967,31 @@ func (self *SidecarSessionsViewController) ConfirmSwitch(plan int64) {
 		if switching == nil || !switching.CanSwitch || switching.Plan != plan {
 			return
 		}
-		runId, model := switching.Key, self.chosenModel
+		start, model := switching.start(), self.chosenModel
 		self.changeSwitch(func(switching *SidecarSessionSwitch) {
 			switching.State = SidecarSessionSwitchSending
 			switching.ErrorId = ""
 			switching.CanSwitch = false
 		})
 		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (string, error) {
-			return self.source.continueRun(ctx, runId, model)
+			return self.source.continueRun(ctx, start, model)
 		}, self.switched)
+	})
+}
+
+// Plans a new session from the last entry that was checked, where the session itself goes on from one that nobody checked:
+// a press of its own, which the screen offers with LastChecked. ConfirmSwitch starts it.
+func (self *SidecarSessionsViewController) PlanFromLastChecked() {
+	self.do(func() {
+		switching := self.current().switching
+		if switching == nil || switching.State != SidecarSessionSwitchRefused || switching.ErrorId != SidecarSessionErrorNotChecked ||
+			switching.LastChecked == nil || switching.FromLastChecked {
+			return
+		}
+		self.changeSwitch(func(switching *SidecarSessionSwitch) {
+			switching.FromLastChecked = true
+		})
+		self.planSwitch()
 	})
 }
 
@@ -1330,11 +1397,15 @@ func (self *SidecarSessionsViewController) planSwitch() {
 		switching.ErrorId = ""
 		switching.CanSwitch = false
 	})
-	runId, model := self.current().switching.Key, self.chosenModel
+	runId, start, model := self.current().switching.Key, self.current().switching.start(), self.chosenModel
 	sidecarViewAsk(self.sidecarView, &self.plans, func(ctx context.Context) (*sidecarSessionPlan, error) {
-		return self.source.plan(ctx, runId, model)
+		return self.source.plan(ctx, start, model)
 	}, func(plan *sidecarSessionPlan, err error) {
-		if err != nil || plan == nil || plan.runId != runId {
+		if notChecked := (*sidecarSessionNotCheckedError)(nil); errors.As(err, &notChecked) {
+			self.refuseNotChecked(notChecked)
+			return
+		}
+		if err != nil || plan == nil || plan.runId != start.runId {
 			self.refuseSwitch(sidecarErrorIdOf(err))
 			return
 		}
@@ -1380,9 +1451,30 @@ func (self *SidecarSessionsViewController) planSwitch() {
 	})
 }
 
+// Says which device's entry nobody checked, and offers the last one before it that was. Nothing starts from there by
+// itself.
+func (self *SidecarSessionsViewController) refuseNotChecked(notChecked *sidecarSessionNotCheckedError) {
+	deviceName := self.scope.deviceNames[notChecked.deviceId]
+	self.changeSwitch(func(switching *SidecarSessionSwitch) {
+		switching.NotCheckedDeviceId = notChecked.deviceId
+		switching.NotCheckedDeviceName = cmp.Or(deviceName, sidecarSessionIdStart(notChecked.deviceId))
+		switching.LastChecked, switching.FromLastChecked = notChecked.last, false
+	})
+	self.refuseSwitch(SidecarSessionErrorNotChecked)
+}
+
+// Where the session goes on from: its end, or the last entry that was checked.
+func (self *SidecarSessionSwitch) start() sidecarSessionStart {
+	if self.FromLastChecked && self.LastChecked != nil {
+		return self.LastChecked.start
+	}
+	return sidecarSessionStart{runId: self.Key}
+}
+
 // The answer to a plan that was sent: the bot takes the session's new agent, or the person hears why not.
 func (self *SidecarSessionsViewController) switched(agentId string, err error) {
 	var readError *sidecarReadError
+	var notChecked *sidecarSessionNotCheckedError
 	switch {
 	case err == nil:
 		self.endSwitch()
@@ -1394,6 +1486,8 @@ func (self *SidecarSessionsViewController) switched(agentId string, err error) {
 		// the harness closed under it
 		self.endSwitch()
 		self.readFailed(err)
+	case errors.As(err, &notChecked):
+		self.refuseNotChecked(notChecked)
 	default:
 		self.changeSwitch(func(switching *SidecarSessionSwitch) {
 			switching.State = SidecarSessionSwitchFailed

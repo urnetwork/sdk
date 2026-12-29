@@ -123,8 +123,8 @@ func (self *testSessionsSource) search(ctx context.Context, query string) (*side
 	return self.found, self.searchErr
 }
 
-func (self *testSessionsSource) plan(ctx context.Context, runId string, model string) (*sidecarSessionPlan, error) {
-	if err := self.call(ctx, "plan", strings.TrimSpace(runId+" "+model)); err != nil {
+func (self *testSessionsSource) plan(ctx context.Context, start sidecarSessionStart, model string) (*sidecarSessionPlan, error) {
+	if err := self.call(ctx, "plan", strings.Join(strings.Fields(start.runId+" "+start.nodeId+" "+model), " ")); err != nil {
 		return nil, err
 	}
 	self.stateLock.Lock()
@@ -133,15 +133,15 @@ func (self *testSessionsSource) plan(ctx context.Context, runId string, model st
 		return nil, self.planErr
 	}
 	plan := *self.planned
-	plan.runId = runId
+	plan.runId = start.runId
 	if model != "" {
 		plan.model, plan.oldModel = model, plan.model
 	}
 	return &plan, nil
 }
 
-func (self *testSessionsSource) continueRun(ctx context.Context, runId string, model string) (string, error) {
-	if err := self.call(ctx, "continue", strings.TrimSpace(runId+" "+model)); err != nil {
+func (self *testSessionsSource) continueRun(ctx context.Context, start sidecarSessionStart, model string) (string, error) {
+	if err := self.call(ctx, "continue", strings.Join(strings.Fields(start.runId+" "+start.nodeId+" "+model), " ")); err != nil {
 		return "", err
 	}
 	self.stateLock.Lock()
