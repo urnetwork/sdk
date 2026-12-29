@@ -15,9 +15,33 @@ import (
 // method takes for an older peer, so
 // TestDeviceRpcMethodTablesServeEveryMethod holds each table to the methods of its
 // type, by the rules net/rpc uses to find them.
+//
+// A table is made when it is first asked for, by a function. As the initial value of
+// a package variable it was reached from the package's init, so a program that only
+// controls a device, such as the browser's sdk.wasm, kept every method of the
+// service, and with them the whole device.
+
+// The methods of a service, made once.
+type deviceRpcMethodTable struct {
+	once    sync.Once
+	methods map[string]*deviceRpcMethod
+}
+
+func (self *deviceRpcMethodTable) get(newMethods func() map[string]*deviceRpcMethod) map[string]*deviceRpcMethod {
+	self.once.Do(func() {
+		self.methods = newMethods()
+	})
+	return self.methods
+}
+
+var deviceLocalRpcMethodTable deviceRpcMethodTable
 
 // The forward service, served by the device process.
-var deviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
+func deviceLocalRpcMethods() map[string]*deviceRpcMethod {
+	return deviceLocalRpcMethodTable.get(newDeviceLocalRpcMethods)
+}
+
+func newDeviceLocalRpcMethods() map[string]*deviceRpcMethod {
 	return newDeviceRpcMethods(map[string]any{
 		"AddAllowForegroundChangeListener":                   (*DeviceLocalRpc).AddAllowForegroundChangeListener,
 		"AddBlockActionOverride":                             (*DeviceLocalRpc).AddBlockActionOverride,
@@ -295,10 +319,16 @@ var deviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"UploadLogsWithResult":                               (*DeviceLocalRpc).UploadLogsWithResult,
 		"WindowMonitorEvents":                                (*DeviceLocalRpc).WindowMonitorEvents,
 	})
-})
+}
+
+var deviceRemoteRpcMethodTable deviceRpcMethodTable
 
 // The reverse service, served by the app process.
-var deviceRemoteRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
+func deviceRemoteRpcMethods() map[string]*deviceRpcMethod {
+	return deviceRemoteRpcMethodTable.get(newDeviceRemoteRpcMethods)
+}
+
+func newDeviceRemoteRpcMethods() map[string]*deviceRpcMethod {
 	return newDeviceRpcMethods(map[string]any{
 		"AllowForegroundChanged":                (*DeviceRemoteRpc).AllowForegroundChanged,
 		"BlockActionOverridesChanged":           (*DeviceRemoteRpc).BlockActionOverridesChanged,
@@ -364,4 +394,4 @@ var deviceRemoteRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"WindowMonitorEventCallback":            (*DeviceRemoteRpc).WindowMonitorEventCallback,
 		"WindowStatusChanged":                   (*DeviceRemoteRpc).WindowStatusChanged,
 	})
-})
+}

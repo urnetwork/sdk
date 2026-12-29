@@ -796,8 +796,10 @@ type DeviceLocalSettings struct {
 	// testingAfterRpcStart, when set, runs on the constructor's goroutine just
 	// after the device starts its rpc manager, the first moment a remote can
 	// call the device. A test lands a remote's call there; production never
-	// sets it.
-	testingAfterRpcStart func(deviceLocal *DeviceLocal)
+	// sets it. It takes the device as a Device: a remote's settings hold these
+	// too, and a type they name keeps its methods in every program that has a
+	// remote.
+	testingAfterRpcStart func(device Device)
 	// MemoryTargetByteCount is this device's memory target. A targeted mobile
 	// or explicitly low-profile device uses DNS 2 parts, one shared 13-part
 	// transfer/topology root with
