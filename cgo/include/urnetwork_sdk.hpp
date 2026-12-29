@@ -5286,6 +5286,7 @@ inline constexpr const char* SidecarStorageConflictErrorFailed = "failed";
 inline constexpr const char* SidecarStorageConflictErrorFolder = "folder";
 inline constexpr const char* SidecarStorageConflictErrorHolderOffline = "holder_offline";
 inline constexpr const char* SidecarStorageConflictErrorMoved = "moved";
+inline constexpr const char* SidecarStorageConflictErrorNoRoom = "no_room";
 inline constexpr const char* SidecarStorageConflictErrorNone = "";
 inline constexpr const char* SidecarStorageConflictErrorUnsure = "unsure";
 inline constexpr const char* SidecarStorageConflictErrorWaits = "waits";
