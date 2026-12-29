@@ -43660,14 +43660,12 @@ inline void oneshot_stripe_prices(void* user_data, const char* result_json, cons
 inline void retained_stripe_trial_answer(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripeTrialAnswerCallback*>(user_data);
 	try {
-		std::optional<StripeTrialAnswerResult> result_v;
-		if (result_json) {
-			result_v = parseJson<StripeTrialAnswerResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<StripeTrialAnswerResult> result_v{};
+		parseAnswer<StripeTrialAnswerResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43677,14 +43675,12 @@ inline void retained_stripe_trial_answer(void* user_data, const char* result_jso
 inline void oneshot_stripe_trial_answer(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripeTrialAnswerCallback*>(user_data);
 	try {
-		std::optional<StripeTrialAnswerResult> result_v;
-		if (result_json) {
-			result_v = parseJson<StripeTrialAnswerResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<StripeTrialAnswerResult> result_v{};
+		parseAnswer<StripeTrialAnswerResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -51989,7 +51985,7 @@ inline std::optional<PerformanceProfile> LocalState::saveConnectOptionsPerforman
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<PerformanceProfile>(r_s->c_str());
+	return detail::parseResult<PerformanceProfile>(r_s->c_str());
 }
 inline std::string LocalState::selectClientJwtForInstance(const std::string& by_client_jwt, const std::string& instance_id) const {
 	char* err_c = nullptr;
