@@ -1845,6 +1845,10 @@ type DeviceLocal struct {
 	provideMode        ProvideMode
 	provideControlMode ProvideControlMode // auto, always, network, never
 	provideNetworkMode ProvideNetworkMode // wifi, cellular
+	// routeLocal and the provide modes for their getters, which read them
+	// without stateLock. Set under stateLock whenever one of them changes
+	// (updateHostSettingsWithLock).
+	hostSettings atomic.Pointer[deviceLocalHostSettings]
 	// The host's own state, reported from its ui thread, which must not wait on
 	// stateLock: a destination change holds it while it builds its window.
 	// Read and written without it.
@@ -2895,6 +2899,8 @@ func newDeviceLocalWithOverridesForPlatform(
 		providerIngressContractDetailsChangeListeners: connect.NewCallbackList[ContractDetailsChangeListener](),
 	}
 	deviceLocal.currentProvider.Store(provider)
+	// not published yet, so no reader and no lock
+	deviceLocal.updateHostSettingsWithLock()
 	// the default profile's post quantum setting until Load or a setter
 	// replaces it (applyPerformanceProfileWithLock), which the mux settings
 	// carry from here, as every later mux settings do
@@ -4904,9 +4910,35 @@ func (self *DeviceLocal) applyCanPromptIntroFunnelWithLock(canPrompt bool) (func
  * for example, auto, always, never
  */
 func (self *DeviceLocal) GetProvideControlMode() ProvideControlMode {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.provideControlMode
+	return self.readHostSettings().provideControlMode
+}
+
+// The settings a host reads from its ui thread, at each change of the
+// connection or the network. stateLock is held across a destination change, so
+// their getters never wait on it. While a change runs they answer the last
+// finished write.
+type deviceLocalHostSettings struct {
+	routeLocal         bool
+	provideMode        ProvideMode
+	provideControlMode ProvideControlMode
+	provideNetworkMode ProvideNetworkMode
+}
+
+func (self *DeviceLocal) readHostSettings() deviceLocalHostSettings {
+	if hostSettings := self.hostSettings.Load(); hostSettings != nil {
+		return *hostSettings
+	}
+	return deviceLocalHostSettings{}
+}
+
+// must be called with `stateLock`, in the same hold as the write
+func (self *DeviceLocal) updateHostSettingsWithLock() {
+	self.hostSettings.Store(&deviceLocalHostSettings{
+		routeLocal:         self.routeLocal,
+		provideMode:        self.provideMode,
+		provideControlMode: self.provideControlMode,
+		provideNetworkMode: self.provideNetworkMode,
+	})
 }
 
 /**
@@ -4929,6 +4961,7 @@ func (self *DeviceLocal) applyProvideControlModeWithLock(provideControlMode Prov
 		defer self.stateLock.Unlock()
 		if self.provideControlMode != provideControlMode {
 			self.provideControlMode = provideControlMode
+			self.updateHostSettingsWithLock()
 			provideControlModeChanged = true
 		}
 
@@ -4977,9 +5010,7 @@ func (self *DeviceLocal) applyProvideControlModeWithLock(provideControlMode Prov
  * for example, wifi, cellular
  */
 func (self *DeviceLocal) GetProvideNetworkMode() ProvideNetworkMode {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.provideNetworkMode
+	return self.readHostSettings().provideNetworkMode
 }
 
 func (self *DeviceLocal) SetProvideNetworkMode(mode ProvideNetworkMode) {
@@ -4998,6 +5029,7 @@ func (self *DeviceLocal) applyProvideNetworkModeWithLock(mode ProvideNetworkMode
 
 		if self.provideNetworkMode != mode {
 			self.provideNetworkMode = mode
+			self.updateHostSettingsWithLock()
 			set = true
 		}
 	}()
@@ -5093,6 +5125,7 @@ func (self *DeviceLocal) applyRouteLocalWithLock(routeLocal bool) (func(), error
 
 		if self.routeLocal != routeLocal {
 			self.routeLocal = routeLocal
+			self.updateHostSettingsWithLock()
 			set = true
 
 			if self.remoteUserNatClient != nil {
@@ -5109,10 +5142,7 @@ func (self *DeviceLocal) applyRouteLocalWithLock(routeLocal bool) (func(), error
 }
 
 func (self *DeviceLocal) GetRouteLocal() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	return self.routeLocal
+	return self.readHostSettings().routeLocal
 }
 
 func (self *DeviceLocal) SetBlockerEnabled(blockerEnabled bool) {
@@ -6302,6 +6332,7 @@ func (self *DeviceLocal) setProvideModeWithLock(provideMode ProvideMode) (change
 	if client := self.providerClient(); client != nil {
 		if self.provideMode != provideMode {
 			self.provideMode = provideMode
+			self.updateHostSettingsWithLock()
 			changed = true
 			self.updateMobilePacketPerformanceModeWithLock()
 
@@ -6359,9 +6390,7 @@ func provideModeProvidesForDiscovery(provideMode ProvideMode) bool {
 }
 
 func (self *DeviceLocal) GetProvideMode() ProvideMode {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.provideMode
+	return self.readHostSettings().provideMode
 }
 
 // Without a provider there is nothing to pause, and the write is dropped with
