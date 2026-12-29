@@ -55,13 +55,20 @@ func (self *sidecarTeamAgentsLink) end() {
 }
 
 // remote for a call about a teammate's session on device: on the session beside the app's one, timeout how long it is waited
-// for. A list, of the zero device, is read there too while the way to a device is open: what a session does is said on the
-// session alone that it is open for.
+// for.
 func (self *Sidecar) teamAgentsRemote(remote sidecarBackend, device sidecar.Id, timeout time.Duration) sidecarBackend {
-	if device == (sidecar.Id{}) && !self.teamAgentsLinkHears(remote) {
+	return &sidecarTeamAgentsBackend{sidecarBackend: remote, link: self.teamAgentsLinkOf(remote), device: device, life: self.ctx, timeout: timeout}
+}
+
+// remote for the list of the team's sessions. While the way to a device is open it is read on the session beside the app's
+// one too: what a session does is said on the session alone that it is open for. turnWait is how long the list waits for a
+// call that is under way there. It may be one to a device that is gone, or one that asks the person anew, and the app's one
+// session has the list then.
+func (self *Sidecar) teamAgentsListRemote(remote sidecarBackend, timeout time.Duration, turnWait time.Duration) sidecarBackend {
+	if !self.teamAgentsLinkHears(remote) {
 		return remote
 	}
-	return &sidecarTeamAgentsBackend{sidecarBackend: remote, link: self.teamAgentsLinkOf(remote), device: device, life: self.ctx, timeout: timeout}
+	return &sidecarTeamAgentsBackend{sidecarBackend: remote, link: self.teamAgentsLinkOf(remote), life: self.ctx, timeout: timeout, turnWait: turnWait}
 }
 
 // Whether the Sidecar has a session with remote that the way to a device is open for, and nobody is asked on it now.
@@ -85,14 +92,17 @@ func (self *sidecarTeamAgentsLink) begin(device sidecar.Id) (asks bool) {
 	return self.asks
 }
 
-// Notes what came of the call about device, whether the way to it is open.
-func (self *sidecarTeamAgentsLink) ended(device sidecar.Id, opened bool, err error) {
+// Notes what came of the call about device: whether the way to it is open, and whether the person refused to open it.
+func (self *sidecarTeamAgentsLink) ended(device sidecar.Id, opened bool, refused bool, err error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.asks = false
 	switch {
 	case err == nil && opened && device != (sidecar.Id{}):
 		self.open[device] = true
+	case refused:
+		// an earlier yes had ended
+		delete(self.open, device)
 	case err != nil && !sidecarRemoteRefused(err):
 		// the session closed, and the person's yes with it
 		clear(self.open)
@@ -107,7 +117,7 @@ func sidecarTeamAgentOpened(result any) bool {
 	return !ok || use.Opened || use.Work == sidecar.TeamAgentWorks || use.Work == sidecar.TeamAgentWaits
 }
 
-// ur daemon as the calls about one teammate's device reach it, or those about none.
+// ur daemon as the calls about one teammate's device reach it, or a list, about none.
 type sidecarTeamAgentsBackend struct {
 	sidecarBackend
 	link   *sidecarTeamAgentsLink
@@ -115,6 +125,8 @@ type sidecarTeamAgentsBackend struct {
 	// ends with the Sidecar
 	life    context.Context
 	timeout time.Duration
+	// how long a call waits for its turn before the app's one session has it, 0 for as long as it takes
+	turnWait time.Duration
 }
 
 // See sidecarBackendNetwork.
@@ -125,8 +137,16 @@ func (self *sidecarTeamAgentsBackend) network() string {
 // See sidecarBackend. Only a call to a device that the way is not open to ends with ctx, which takes the prompt off the
 // person's screen: any other is short, and one cut off would cost their yes.
 func (self *sidecarTeamAgentsBackend) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	var late <-chan time.Time
+	if 0 < self.turnWait {
+		timer := time.NewTimer(self.turnWait)
+		defer timer.Stop()
+		late = timer.C
+	}
 	select {
 	case self.link.turn <- struct{}{}:
+	case <-late:
+		return self.sidecarBackend.call(ctx, method, params, confirmed, result)
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -139,16 +159,15 @@ func (self *sidecarTeamAgentsBackend) call(ctx context.Context, method string, p
 	callCtx, cancel := context.WithTimeout(during, self.timeout)
 	defer cancel()
 	err := self.link.session.call(callCtx, method, params, confirmed, result)
-	self.link.ended(self.device, sidecarTeamAgentOpened(result), err)
-	var refusal *sidecarControlError
+	refusal, refused := (*sidecarControlError)(nil), false
+	if errors.As(err, &refusal) {
+		_, refused = sidecar.HarnessLinkRefusalIn(refusal.Message)
+	}
+	self.link.ended(self.device, sidecarTeamAgentOpened(result), refused, err)
 	switch {
 	case err == nil:
 		return ctx.Err()
-	case errors.As(err, &refusal):
-		if _, refused := sidecar.HarnessLinkRefusalIn(refusal.Message); refused {
-			return errors.Join(errSidecarTeamAgentNotOpened, err)
-		}
-	case asks && ctx.Err() == nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
+	case refused, refusal == nil && asks && ctx.Err() == nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
 		return errors.Join(errSidecarTeamAgentNotOpened, err)
 	}
 	return err

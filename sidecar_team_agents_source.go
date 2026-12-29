@@ -30,6 +30,10 @@ type sidecarTeamAgentsSourceSettings struct {
 	// and after some hours: the prompt's own 2 minutes, and what comes before and
 	// after it.
 	AskTimeout time.Duration
+	// How long the list waits for a call about a teammate's session that is under
+	// way, on whose session alone ur says what that session does. Without that the
+	// list is read beside it.
+	TurnWait time.Duration
 }
 
 func defaultSidecarTeamAgentsSourceSettings() *sidecarTeamAgentsSourceSettings {
@@ -39,6 +43,7 @@ func defaultSidecarTeamAgentsSourceSettings() *sidecarTeamAgentsSourceSettings {
 		ReadTimeout:     30 * time.Second,
 		ActTimeout:      60 * time.Second,
 		AskTimeout:      150 * time.Second,
+		TurnWait:        2 * time.Second,
 	}
 }
 
@@ -96,15 +101,16 @@ func sidecarTeamAgentsRead[T any](
 	method string,
 	params sidecar.DaemonTeamAgentParams,
 ) (*T, error) {
-	device, timeout := sidecar.Id{}, source.settings.ReadTimeout
-	if params.Ref != nil {
-		device, timeout = params.Ref.DeviceId, source.settings.AskTimeout
-	}
 	switch core, remote := source.owner.viewBackends(); {
 	case core != nil:
 		return fromCore(core)
 	case remote != nil:
-		remote = source.owner.teamAgentsRemote(remote, device, timeout)
+		switch {
+		case params.Ref != nil:
+			remote = source.owner.teamAgentsRemote(remote, params.Ref.DeviceId, source.settings.AskTimeout)
+		case method == sidecar.DaemonMethodTeamAgents:
+			remote = source.owner.teamAgentsListRemote(remote, source.settings.ReadTimeout, source.settings.TurnWait)
+		}
 		answer, err := sidecarDaemonCall[T](ctx, remote, method, false, func(network string) any {
 			params.Network = network
 			return &params

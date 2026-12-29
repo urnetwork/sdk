@@ -415,6 +415,69 @@ func TestSidecarTeamAgentsUseOfADeviceThatIsAwayKeepsTheYes(t *testing.T) {
 	}
 }
 
+// A yes that ended is asked for anew on a way that was open. The list and the answers on Pending approvals are read meanwhile
+// on the app's own session, and after a no the way isn't open any more.
+func TestSidecarTeamAgentsReadBesideAPromptAskedAnew(t *testing.T) {
+	ref := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+	var ended atomic.Bool
+	owner, daemon := testProjectsOverADaemon(t, func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecar.DaemonMethodTeamAgents:
+			return &sidecar.TeamAgents{}, nil, true
+		case sidecar.DaemonMethodTeamAgentAnswers:
+			return &sidecar.DaemonTeamAgentAnswersReply{}, nil, true
+		case sidecar.DaemonMethodTeamAgentUse:
+			if ended.Load() {
+				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: (&sidecar.HarnessLinkRefusal{Reason: "unlock_declined"}).Error()}, true
+			}
+			return &sidecar.TeamAgentUse{TeamAgentRef: ref, Work: sidecar.TeamAgentWaits, Opened: true}, nil, true
+		}
+		return nil, nil, false
+	})
+	prompts, answered := make(chan struct{}, 1), make(chan struct{})
+	daemon.beforeAnswer = func(request testRemoteDaemonRequest, _ net.Conn) {
+		if request.Method == sidecar.DaemonMethodTeamAgentUse && ended.Load() {
+			prompts <- struct{}{}
+			select {
+			case <-answered:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	settings := defaultSidecarTeamAgentsSourceSettings()
+	settings.TurnWait = time.Millisecond
+	source := &sidecarTeamAgentsCoreSource{owner: owner, settings: settings}
+	if fact, err := source.use(t.Context(), ref.String()); err != nil || fact.stateId != SidecarAgentUseWaits {
+		t.Fatalf("a session that waits: %+v, %v", fact, err)
+	}
+	_, remote := owner.viewBackends()
+	if !owner.teamAgentsLinkHears(remote) {
+		t.Fatal("after an answer the way isn't open")
+	}
+	ended.Store(true)
+	refused := make(chan error, 1)
+	go func() {
+		_, err := source.use(t.Context(), ref.String())
+		refused <- err
+	}()
+	<-prompts
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(5*time.Second))
+	defer cancel()
+	if _, err := source.read(ctx, ""); err != nil {
+		t.Errorf("the list while the person is asked anew: %v", err)
+	}
+	if _, err := owner.waitingTeamAgentAnswers(ctx); err != nil {
+		t.Errorf("the answers on Pending approvals while the person is asked anew: %v", err)
+	}
+	close(answered)
+	if err := <-refused; !errors.Is(err, errSidecarTeamAgentNotOpened) {
+		t.Errorf("the person's no: %v", err)
+	}
+	if owner.teamAgentsLinkHears(remote) {
+		t.Error("after the person's no the way is still taken for open")
+	}
+}
+
 // ur daemon as calls about teammates' sessions reach it: a session waits, and every act is done.
 type testTeamAgentsWaits struct {
 	sidecarBackend
