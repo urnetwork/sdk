@@ -344,7 +344,7 @@ func TestPreferenceBindingGeneratedFilesCarryGettersAndAdditiveAbi(t *testing.T)
 	_, secretTail, found := strings.Cut(cpp, "inline std::optional<ProvideSecretKeyList> LocalState::loadProvideSecretKeys() const {\n")
 	secretBody, _, ended := strings.Cut(secretTail, "\n}\n")
 	if !found || !ended ||
-		!strings.Contains(secretBody, "char* r_c = urnet_local_state_load_provide_secret_keys(handle(), &err_c);\n\tif (err_c) {\n\t\tdetail::throwError(err_c);\n\t}\n\tauto r_s = detail::takeStringOpt(r_c);\n\tif (!r_s) {\n\t\treturn std::nullopt;\n\t}\n\treturn detail::parseJson<ProvideSecretKeyList>(r_s->c_str());") ||
+		!strings.Contains(secretBody, "char* r_c = urnet_local_state_load_provide_secret_keys(handle(), &err_c);\n\tif (err_c) {\n\t\tdetail::throwError(err_c);\n\t}\n\tauto r_s = detail::takeStringOpt(r_c);\n\tif (!r_s) {\n\t\treturn std::nullopt;\n\t}\n\treturn detail::parseResult<ProvideSecretKeyList>(r_s->c_str());") ||
 		!strings.Contains(cpp, "if (j.is_null()) {\n\t\t\treturn T{};\n\t\t}") {
 		t.Fatal("generated C++ checked secret load conflated error, absence, or legacy empty list")
 	}

@@ -1,6 +1,6 @@
 {
   // Type-checks the examples against the sdk's source, the way a project that
-  // installed @urnetwork/sdk sees its types: `npm run typecheck:examples`.
+  // installed urnetwork sees its types: `npm run typecheck:examples`.
   // Nothing is emitted; the package build (../tsconfig.json) excludes this
   // folder.
   "extends": "../tsconfig.json",
@@ -12,8 +12,8 @@
     // the examples import the sdk's source (../src) through paths
     "rootDir": "..",
     "paths": {
-      "@urnetwork/sdk": ["../src/index.ts"],
-      "@urnetwork/sdk/client": ["../src/client.ts"]
+      "urnetwork": ["../src/index.ts"],
+      "urnetwork/client": ["../src/client.ts"]
     }
   },
   "include": ["*.ts"],

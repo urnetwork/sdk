@@ -245,6 +245,37 @@ func (self *DeviceLocal) Load() (*DeviceLocalLoadResult, error) {
 	return result, err
 }
 
+// Applies the performance profile as it is saved now, and saves nothing: for an
+// app that shares this device's local state and has just saved the profile there
+// (LocalState.SaveConnectOptionsPerformanceProfile). SetPerformanceProfile saves
+// its value again, as the app built it, over what was saved since.
+func (self *DeviceLocal) LoadPerformanceProfile() error {
+	notify, err := func() (func(), error) {
+		self.preferenceMutationLock.Lock()
+		defer self.preferenceMutationLock.Unlock()
+		if self.authPublication != nil {
+			release := self.authPublication.Begin()
+			if release == nil {
+				return nil, errors.New(localPreferencesClosedMessage)
+			}
+			defer release()
+		}
+		var performanceProfile *PerformanceProfile
+		err := self.withOwnedPreferenceStore(func(localState *LocalState) error {
+			performanceProfile = localState.GetPerformanceProfile()
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return self.applyPerformanceProfileWithLock(performanceProfile)
+	}()
+	if notify != nil {
+		notify()
+	}
+	return err
+}
+
 // Preserves Set's no-rebuild behavior while returning its actual save error.
 func (self *DeviceLocal) SetConnectLocationChecked(location *ConnectLocation) error {
 	return self.setConnectLocationChecked(location, false)
@@ -260,12 +291,6 @@ func (self *DeviceLocal) ReconnectChecked(location *ConnectLocation) error {
 func (self *DeviceLocal) setConnectLocationChecked(location *ConnectLocation, rebuild bool) error {
 	location = cloneConnectLocation(location)
 	return self.setDestinationChecked(location, locationProviderSpecs(location), rebuild)
-}
-
-// Sync defers this operation's notification until its service lock is released.
-func (self *DeviceLocal) setConnectLocationCheckedDeferred(location *ConnectLocation, rebuild bool) (func(), error) {
-	location = cloneConnectLocation(location)
-	return self.setDestinationCheckedDeferred(location, locationProviderSpecs(location), rebuild)
 }
 
 // The existing location record stores one selector, never a list of custom

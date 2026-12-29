@@ -156,7 +156,11 @@ type ProxyExit struct {
 // `model.ExtendedProxyDeviceState`. The server's
 // `dns_resolver_settings` (connect.DnsResolverSettings) is not modeled here.
 type ProxyDeviceState struct {
-	Location           *ConnectLocation    `json:"location"`
+	Location *ConnectLocation `json:"location"`
+	// StrictLocation keeps the proxy in its location for good. Unset, as in
+	// every proxy before the field, a city or region without a provider
+	// available for the proxy is answered from its region, then its country.
+	StrictLocation     bool                `json:"strict_location,omitempty"`
 	PerformanceProfile *PerformanceProfile `json:"performance_profile"`
 	// CountryCode is the lowercase iso 3166-1 alpha-2 country the proxy
 	// device should appear in

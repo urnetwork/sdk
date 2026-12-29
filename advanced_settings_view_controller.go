@@ -29,7 +29,18 @@ package sdk
 //     the sdk ignores the backup and the carrier while it is on. A greyed row
 //     carries its reason (AdvancedRowReason*), Unique IP's first, for the note
 //     the apps show under it.
+//   - Nearby locations, on by default: the switch that lets the connection use
+//     a provider in the same region or country while the chosen place has none
+//     available (LocalState.SetUseNearbyLocations). It applies in every mode
+//     and with every other setting, so its row is never greyed.
+//   - Post-quantum encryption, the last row: the saved performance profile's
+//     value (LocalState.GetPostQuantumEncryption), the switch that changes it,
+//     and whether the row shows. A hosted device always runs without it
+//     (hostedSafePerformanceProfile), so its panel has no row and no chip.
 //   - The exit filter status (Device.GetExitFilterStatus).
+//   - New address, the button under Unique IP's switch while it is on: whether
+//     it can be pressed and the note under it (Device.RotateUniqueIp,
+//     Device.GetUniqueIpRotationState).
 //   - The speed check (provider_speed_check.go), which the controller holds:
 //     its state, its button, and its rows as they draw.
 //
@@ -76,6 +87,28 @@ const (
 	AdvancedRowReasonFixedIpOff = "fixed_ip_off"
 )
 
+// The note under New address (AdvancedSettingsSnapshot.NewAddressNote), each
+// one line of the apps' own. Keep these untyped so gomobile exports them on
+// every app platform.
+const (
+	// nothing to say
+	AdvancedNewAddressNoteNone = ""
+	// greyed: the button works while the device is connected to a location
+	AdvancedNewAddressNoteNotConnected = "not_connected"
+	// greyed: the change runs
+	AdvancedNewAddressNoteChanging = "changing"
+	// the device has a new address
+	AdvancedNewAddressNoteChanged = "changed"
+	// the limit of once a minute and 60 times a day
+	AdvancedNewAddressNoteRateLimited = "rate_limited"
+	// no other unique exit in this location; the device keeps its own
+	AdvancedNewAddressNoteNoSupply = "no_supply"
+	// the answer was lost: it may have changed
+	AdvancedNewAddressNoteUnconfirmed = "unconfirmed"
+	// it did not change: try again in a minute
+	AdvancedNewAddressNoteFailed = "failed"
+)
+
 // A carrier the Carrier row offers.
 type AdvancedCarrier struct {
 	// opaque: SetCarrier saves it as it is
@@ -110,9 +143,11 @@ type AdvancedSpeedRow struct {
 	// its latency in whole milliseconds, once measured
 	HasLatency    bool
 	LatencyMillis int
-	// its speed in whole megabits a second, once measured
-	HasSpeed  bool
-	SpeedMbps int
+	// its speed in whole megabits a second, once measured; with SpeedAtLeast
+	// the apps say "or more" after it: the test read no further
+	HasSpeed     bool
+	SpeedMbps    int
+	SpeedAtLeast bool
 	// slow compared with the rest, once a test is done: RemoveSlowProviders
 	// removes it
 	Slow bool
@@ -164,6 +199,11 @@ type AdvancedSettingsSnapshot struct {
 	// residential exits only and unique IP, both Pro
 	ResidentialOnly bool
 	UniqueIp        bool
+	// New address, the button the apps show under Unique IP's switch while
+	// UniqueIp is on: whether it can be pressed (RequestNewAddress), and the
+	// note under it, an AdvancedNewAddressNote* value
+	NewAddressEnabled bool
+	NewAddressNote    string
 	// the chips of the Advanced row: the settings that differ from their
 	// defaults (LocalState.GetAdvancedSummary)
 	Chips *AdvancedSummaryItemList
@@ -195,6 +235,15 @@ type AdvancedSettingsSnapshot struct {
 	FixedIpBackupEnabled bool
 	FixedIpBackupReason  string
 
+	// nearby locations: whether the connection may use a provider in the same
+	// region or country while the chosen place has none available
+	UseNearbyLocations bool
+
+	// post-quantum encryption, and whether its row shows. No row, the value is
+	// false and says nothing
+	PostQuantumEncryption          bool
+	PostQuantumEncryptionAvailable bool
+
 	// what the server said about the exit filter, an ExitFilterStatus* value
 	ExitFilterStatus string
 
@@ -223,7 +272,11 @@ type advancedSettingsDevice interface {
 	AddConnectLocationChangeListener(listener ConnectLocationChangeListener) Sub
 	GetExitFilterStatus() string
 	AddExitFilterStatusChangeListener(listener ExitFilterStatusChangeListener) Sub
+	RotateUniqueIp() bool
+	GetUniqueIpRotationState() string
+	AddUniqueIpRotationStateChangeListener(listener UniqueIpRotationStateChangeListener) Sub
 	AddPerformanceProfileChangeListener(listener PerformanceProfileChangeListener) Sub
+	postQuantumEncryptionAvailable() bool
 }
 
 // compile check that both devices are what the panel reads
@@ -234,6 +287,7 @@ var _ advancedSettingsDevice = (*DeviceRemote)(nil)
 type advancedSettingsDirty struct {
 	settings   bool
 	exitFilter bool
+	rotation   bool
 	fixedIp    bool
 	speed      bool
 	// the connect location changed: its carriers are asked for while wanted,
@@ -244,7 +298,7 @@ type advancedSettingsDirty struct {
 }
 
 func (self advancedSettingsDirty) any() bool {
-	return self.settings || self.exitFilter || self.fixedIp || self.speed || self.location || self.askCarriers
+	return self.settings || self.exitFilter || self.rotation || self.fixedIp || self.speed || self.location || self.askCarriers
 }
 
 // What the snapshot is made of, by value, so two can be compared.
@@ -261,6 +315,8 @@ type advancedSettingsState struct {
 	// whether the device's performance profile is Fixed IP
 	fixedIp          bool
 	exitFilterStatus string
+	// the unique exit's rotation, a UniqueIpRotationState* value
+	uniqueIpRotationState string
 
 	speed advancedSpeedState
 }
@@ -279,6 +335,10 @@ type advancedSettingsValues struct {
 	carrierId              string
 	carrierName            string
 	fixedIpBackup          *ConnectLocation
+	useNearbyLocations     bool
+
+	postQuantumEncryption          bool
+	postQuantumEncryptionAvailable bool
 }
 
 type advancedSpeedState struct {
@@ -328,6 +388,15 @@ type AdvancedSettingsViewController struct {
 	refreshes *connect.MonitorValue[uint64]
 }
 
+// OpenAdvancedSettingsViewController opens the Advanced panel over a space's
+// saved settings alone, for an app that has no device yet: a desktop app with
+// no session. The settings it saves apply to the device the space gets next.
+// There is no exit filter status, and nothing to test the speed of. The caller
+// closes it; it ends with the api.
+func (self *Api) OpenAdvancedSettingsViewController(localState *LocalState) *AdvancedSettingsViewController {
+	return newAdvancedSettingsViewControllerWith(self.ctx, nil, localState, self.FindProviderCarriers, defaultProviderSpeedCheckSettings())
+}
+
 func newAdvancedSettingsViewController(ctx context.Context, device Device) *AdvancedSettingsViewController {
 	var advancedDevice advancedSettingsDevice
 	var localState *LocalState
@@ -370,6 +439,7 @@ func newAdvancedSettingsViewControllerWith(
 		dirty: advancedSettingsDirty{
 			settings:   true,
 			exitFilter: true,
+			rotation:   true,
 			fixedIp:    true,
 			speed:      true,
 		},
@@ -485,6 +555,23 @@ func (self *AdvancedSettingsViewController) SetUniqueIp(uniqueIp bool) {
 	})
 }
 
+// New address: moves the device's unique exit to another one
+// (Device.RotateUniqueIp). The note under the button says what it came to.
+func (self *AdvancedSettingsViewController) RequestNewAddress() {
+	self.enqueue(func() {
+		if self.device == nil {
+			return
+		}
+		if !self.device.RotateUniqueIp() {
+			// not asked for: the device has nothing to move by now, or its
+			// process did not answer. The device's next change replaces it.
+			self.changeState(func(state *advancedSettingsState) {
+				state.uniqueIpRotationState = UniqueIpRotationStateFailed
+			})
+		}
+	})
+}
+
 // Chooses one carrier by its id, with its name; an empty id is any carrier.
 func (self *AdvancedSettingsViewController) SetCarrier(carrierId string, carrierName string) {
 	self.withLocalState(func(localState *LocalState) {
@@ -501,7 +588,22 @@ func (self *AdvancedSettingsViewController) SetFixedIpBackup(location *ConnectLo
 	})
 }
 
-// Puts every advanced provider setting back to its default.
+// Turns nearby locations on or off (LocalState.SetUseNearbyLocations).
+func (self *AdvancedSettingsViewController) SetUseNearbyLocations(useNearbyLocations bool) {
+	self.withLocalState(func(localState *LocalState) {
+		localState.SetUseNearbyLocations(useNearbyLocations)
+	})
+}
+
+// Turns post-quantum encryption on or off (LocalState.SetPostQuantumEncryption).
+func (self *AdvancedSettingsViewController) SetPostQuantumEncryption(postQuantumEncryption bool) {
+	self.withLocalState(func(localState *LocalState) {
+		localState.SetPostQuantumEncryption(postQuantumEncryption)
+	})
+}
+
+// Puts every advanced provider setting back to its default, nearby locations
+// and post-quantum encryption on.
 func (self *AdvancedSettingsViewController) ResetToDefaults() {
 	self.withLocalState(func(localState *LocalState) {
 		localState.ResetAdvancedToDefaults()
@@ -671,12 +773,17 @@ func (self *AdvancedSettingsViewController) run() {
 func (self *AdvancedSettingsViewController) subscribe() {
 	if self.localState != nil {
 		self.keep(self.localState.AddAdvancedProviderSettingsChangeListener(advancedSettingsLocalStateListener{self}))
+		callbackId := self.localState.performanceProfileListeners.Add(self.localStateChanged)
+		self.keep(newSub(func() {
+			self.localState.performanceProfileListeners.Remove(callbackId)
+		}))
 	}
 	if self.device == nil {
 		return
 	}
 	self.keep(self.device.AddConnectLocationChangeListener(advancedSettingsConnectLocationListener{self}))
 	self.keep(self.device.AddExitFilterStatusChangeListener(advancedSettingsExitFilterListener{self}))
+	self.keep(self.device.AddUniqueIpRotationStateChangeListener(advancedSettingsRotationListener{self}))
 	self.keep(self.device.AddPerformanceProfileChangeListener(advancedSettingsPerformanceProfileListener{self}))
 	speedCheck := newProviderSpeedCheckViewControllerWithDevice(self.ctx, self.device, self.speedSettings)
 	opened := func() bool {
@@ -714,13 +821,24 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty,
 		}
 		exitFilterStatus = &status
 	}
+	var uniqueIpRotationState *string
+	if dirty.rotation {
+		rotationState := UniqueIpRotationStateUnavailable
+		if self.device != nil {
+			rotationState = self.device.GetUniqueIpRotationState()
+		}
+		uniqueIpRotationState = &rotationState
+	}
 	var fixedIpBackupAvailable *bool
 	var fixedIp *bool
 	if dirty.fixedIp {
-		// no profile is the default one, as the apps read it
+		// no profile is the default one, as the apps read it. The saved one is
+		// the next device's
 		var profile *PerformanceProfile
 		if self.device != nil {
 			profile = self.device.GetPerformanceProfile()
+		} else if self.localState != nil {
+			profile = self.localState.GetPerformanceProfile()
 		}
 		if profile == nil {
 			profile = DefaultPerformanceProfile()
@@ -741,6 +859,8 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty,
 	var location *ConnectLocation
 	if askCarriers && self.device != nil {
 		location = self.device.GetConnectLocation()
+	} else if askCarriers && self.localState != nil {
+		location = self.localState.GetConnectLocation()
 	}
 	askCarriers = askCarriers && self.findCarriers != nil
 
@@ -752,6 +872,9 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty,
 		}
 		if exitFilterStatus != nil {
 			state.exitFilterStatus = *exitFilterStatus
+		}
+		if uniqueIpRotationState != nil {
+			state.uniqueIpRotationState = *uniqueIpRotationState
 		}
 		if fixedIpBackupAvailable != nil {
 			state.fixedIpBackupAvailable = *fixedIpBackupAvailable
@@ -786,6 +909,7 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty,
 // The settings of the local state, the defaults with none.
 func (self *AdvancedSettingsViewController) readSettings() *advancedSettingsValues {
 	localState := self.localState
+	postQuantumEncryptionAvailable := self.device == nil || self.device.postQuantumEncryptionAvailable()
 	if localState == nil {
 		settings := defaultAdvancedProviderSettingsSettings()
 		var none advancedProviderSettings
@@ -796,13 +920,18 @@ func (self *AdvancedSettingsViewController) readSettings() *advancedSettingsValu
 			maxProviders:           none.maxProviders(settings),
 			maxProvidersLowerBound: advancedMaxProvidersLowerBound,
 			maxProvidersUpperBound: settings.MaxProvidersUpperBound,
+			useNearbyLocations:     !none.NearbyLocationsOff,
+
+			postQuantumEncryption:          postQuantumEncryptionAvailable && DefaultPostQuantumEncryption,
+			postQuantumEncryptionAvailable: postQuantumEncryptionAvailable,
 		}
 	}
 	chips := []AdvancedSummaryItem{}
 	for _, item := range localState.GetAdvancedSummary().getAll() {
-		if item != nil {
-			chips = append(chips, *item)
+		if item == nil || item.Kind == AdvancedSummaryKindPostQuantumOff && !postQuantumEncryptionAvailable {
+			continue
 		}
+		chips = append(chips, *item)
 	}
 	return &advancedSettingsValues{
 		minProviders:           localState.GetMinProviders(),
@@ -817,6 +946,10 @@ func (self *AdvancedSettingsViewController) readSettings() *advancedSettingsValu
 		carrierId:              localState.GetCarrierId(),
 		carrierName:            localState.GetCarrierName(),
 		fixedIpBackup:          localState.GetFixedIpBackup(),
+		useNearbyLocations:     localState.GetUseNearbyLocations(),
+
+		postQuantumEncryption:          postQuantumEncryptionAvailable && localState.GetPostQuantumEncryption(),
+		postQuantumEncryptionAvailable: postQuantumEncryptionAvailable,
 	}
 }
 
@@ -844,6 +977,7 @@ func (self *AdvancedSettingsViewController) readSpeed() *advancedSpeedState {
 			State:             result.State,
 			HasLatency:        result.HasLatency,
 			HasSpeed:          result.HasSpeed,
+			SpeedAtLeast:      result.SpeedAtLeast,
 			Slow:              result.Slow,
 			Legacy:            result.Legacy,
 			Removable:         connected,
@@ -985,9 +1119,15 @@ func advancedSettingsSnapshotOf(state *advancedSettingsState, version uint64) *A
 		SpeedHasSlowProviders:  state.speed.hasSlowProviders,
 		SpeedButton:            state.speed.button,
 		SpeedRows:              NewAdvancedSpeedRowList(),
+		UseNearbyLocations:     settings.useNearbyLocations,
+
+		PostQuantumEncryption:          settings.postQuantumEncryption,
+		PostQuantumEncryptionAvailable: settings.postQuantumEncryptionAvailable,
 	}
 	snapshot.FixedIpBackupEnabled, snapshot.FixedIpBackupReason, snapshot.CarrierEnabled, snapshot.CarrierReason =
 		advancedRowsEnabled(state.fixedIp, settings.uniqueIp)
+	snapshot.NewAddressEnabled, snapshot.NewAddressNote =
+		advancedNewAddress(settings.uniqueIp, state.exitFilterStatus, state.uniqueIpRotationState)
 	for _, chip := range settings.chips {
 		copied := chip
 		copied.FixedIpBackup = cloneConnectLocation(chip.FixedIpBackup)
@@ -1032,6 +1172,39 @@ func advancedRowsEnabled(fixedIp bool, uniqueIp bool) (backupEnabled bool, backu
 	return
 }
 
+// New address under Unique IP's switch: whether it can be pressed, and its
+// note. While Unique IP is off the button does not show. The exit filter
+// status has its own line, so the note is quiet where that line says why there
+// is no exit to change.
+func advancedNewAddress(uniqueIp bool, exitFilterStatus string, rotationState string) (enabled bool, note string) {
+	if !uniqueIp {
+		return false, AdvancedNewAddressNoteNone
+	}
+	switch rotationState {
+	case UniqueIpRotationStateReady:
+		return true, AdvancedNewAddressNoteNone
+	case UniqueIpRotationStateChanging:
+		return false, AdvancedNewAddressNoteChanging
+	case UniqueIpRotationStateChanged:
+		return true, AdvancedNewAddressNoteChanged
+	case UniqueIpRotationStateRateLimited:
+		return true, AdvancedNewAddressNoteRateLimited
+	case UniqueIpRotationStateNoSupply:
+		return true, AdvancedNewAddressNoteNoSupply
+	case UniqueIpRotationStateUnconfirmed:
+		return true, AdvancedNewAddressNoteUnconfirmed
+	case UniqueIpRotationStateFailed:
+		return true, AdvancedNewAddressNoteFailed
+	case UniqueIpRotationStateWaiting:
+		return false, AdvancedNewAddressNoteNone
+	default:
+		if exitFilterStatus == ExitFilterStatusUpgradeRequired {
+			return false, AdvancedNewAddressNoteNone
+		}
+		return false, AdvancedNewAddressNoteNotConnected
+	}
+}
+
 // The sources' listeners, each a mark of what to read again.
 
 type advancedSettingsLocalStateListener struct {
@@ -1039,8 +1212,17 @@ type advancedSettingsLocalStateListener struct {
 }
 
 func (self advancedSettingsLocalStateListener) AdvancedProviderSettingsChanged() {
-	self.vc.markDirty(func(dirty *advancedSettingsDirty) {
+	self.vc.localStateChanged()
+}
+
+// The saved settings or the saved profile changed. With no device the panel
+// reads Fixed IP from the saved profile too.
+func (self *AdvancedSettingsViewController) localStateChanged() {
+	self.markDirty(func(dirty *advancedSettingsDirty) {
 		dirty.settings = true
+		if self.device == nil {
+			dirty.fixedIp = true
+		}
 	})
 }
 
@@ -1064,13 +1246,26 @@ func (self advancedSettingsExitFilterListener) ExitFilterStatusChanged(exitFilte
 	})
 }
 
+type advancedSettingsRotationListener struct {
+	vc *AdvancedSettingsViewController
+}
+
+func (self advancedSettingsRotationListener) UniqueIpRotationStateChanged(uniqueIpRotationState string) {
+	self.vc.markDirty(func(dirty *advancedSettingsDirty) {
+		dirty.rotation = true
+	})
+}
+
 type advancedSettingsPerformanceProfileListener struct {
 	vc *AdvancedSettingsViewController
 }
 
+// The settings with it: a device that saves its own profile writes the record
+// their post-quantum value is read from.
 func (self advancedSettingsPerformanceProfileListener) PerformanceProfileChanged(performanceProfile *PerformanceProfile) {
 	self.vc.markDirty(func(dirty *advancedSettingsDirty) {
 		dirty.fixedIp = true
+		dirty.settings = true
 	})
 }
 

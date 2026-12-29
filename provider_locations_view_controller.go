@@ -66,7 +66,9 @@ type ProviderLocationsViewController struct {
 
 	stateLock sync.Mutex
 
-	window           providerWindow
+	window providerWindow
+	// the reads of the window's providers, one at each change
+	locationsReads   numberedReads
 	selectedClientId string
 
 	locationsChangedSub Sub
@@ -176,7 +178,14 @@ func newProviderLocationsViewController(ctx context.Context, device Device) *Pro
 
 // ConnectedProviderLocationChangeListener
 func (self *ProviderLocationsViewController) ConnectedProviderLocationsChanged() {
-	self.setLocations(self.device.GetConnectedProviderLocations())
+	read := self.beginLocationsRead()
+	self.setReadLocations(read, self.device.GetConnectedProviderLocations())
+}
+
+func (self *ProviderLocationsViewController) beginLocationsRead() uint64 {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.locationsReads.begin()
 }
 
 // setLocations rebuilds the window and re-points the selection at something
@@ -185,10 +194,19 @@ func (self *ProviderLocationsViewController) ConnectedProviderLocationsChanged()
 // so the state transition is exercised directly by tests, with no device to
 // stand up.
 func (self *ProviderLocationsViewController) setLocations(locations *ConnectedProviderLocationList) {
+	self.setReadLocations(self.beginLocationsRead(), locations)
+}
+
+// setReadLocations is setLocations with the answer of a read, dropped once a
+// later read's is in place.
+func (self *ProviderLocationsViewController) setReadLocations(read uint64, locations *ConnectedProviderLocationList) {
 	changed := false
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if !self.locationsReads.stores(read) {
+			return
+		}
 		previous := self.window
 		self.window = deriveProviderWindow(locations)
 		next := self.selectedClientId

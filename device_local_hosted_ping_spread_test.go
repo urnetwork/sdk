@@ -17,6 +17,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"sync"
@@ -48,11 +49,18 @@ func (self *testingPingSpreadPeerConn) Read(b []byte) (int, error) {
 
 // The phase of each transport's first ping in the ping interval: how far past
 // a wall-clock ping boundary it went out. Each transport is built from
-// windowPlatformTransportSettings and connects at the start of a synctest
-// bubble to its own synthetic h1+ platform peer, which records when each ping,
-// an empty message, arrives. The device's shared owners from outside the
-// bubble, its carrier budget, statistics and move decline, are replaced by
-// the bubble's own, since no ping reads them.
+// windowPlatformTransportSettings and dials at the start of a synctest bubble
+// to its own synthetic h1+ platform peer, which records when each ping, an
+// empty message, arrives. The device's shared owners from outside the bubble,
+// its carrier budget, statistics and move decline, are replaced by the
+// bubble's own, since no ping reads them.
+//
+// The transports share the device's dial ledger, which has room for a few
+// dials at once. A dial that finds no room once its connection is up closes it
+// unused, and the next one waits for the room first. So a transport may leave
+// one connection unused, never more, and connect a moment later than others.
+// It keeps the one it uses, and its first ping is due within two ping
+// intervals of its own connection.
 func testingWindowTransportFirstPingPhases(t *testing.T, device *DeviceLocal) (pingTimeout time.Duration, phases []time.Duration) {
 	t.Helper()
 	// the message pool is lazy and process wide: prime it outside the bubble
@@ -62,56 +70,84 @@ func testingWindowTransportFirstPingPhases(t *testing.T, device *DeviceLocal) (p
 		defer cancel()
 
 		var stateLock sync.Mutex
+		dialCounts := map[int]int{}
+		unusedConnCounts := map[int]int{}
+		connectTimes := map[int]time.Time{}
 		firstPings := map[int]time.Time{}
-		peerErrors := make(chan error, testingPingSpreadTransportCount)
+		var conns []net.Conn
+		var peerErrors []error
 		var peers sync.WaitGroup
 		var transports []*connect.PlatformTransport
 		var strategies []*connect.ClientStrategy
-		var conns []net.Conn
 
-		for i := range testingPingSpreadTransportCount {
+		runPeer := func(i int, peer net.Conn) error {
+			reader := bufio.NewReader(peer)
+			request, err := http.ReadRequest(reader)
+			if err == io.EOF {
+				func() {
+					stateLock.Lock()
+					defer stateLock.Unlock()
+					unusedConnCounts[i] += 1
+				}()
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if upgrade := request.Header.Get("Upgrade"); upgrade != connect.H1FramerProtocol {
+				return fmt.Errorf("transport %d asked for the %q upgrade, want h1+", i, upgrade)
+			}
+			if _, err := fmt.Fprintf(peer, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: %s\r\n\r\n", connect.H1FramerProtocol); err != nil {
+				return err
+			}
+			func() {
+				stateLock.Lock()
+				defer stateLock.Unlock()
+				connectTimes[i] = time.Now()
+			}()
+			framed, err := connect.NewFramedMessageConn(&testingPingSpreadPeerConn{Conn: peer, reader: reader}, connect.H1FramerProtocol, 65535, nil)
+			if err != nil {
+				return err
+			}
+			for {
+				_, message, err := framed.ReadMessage()
+				if err != nil {
+					// the test's end closes the connection
+					return nil
+				}
+				if len(message) == 0 {
+					func() {
+						stateLock.Lock()
+						defer stateLock.Unlock()
+						if _, ok := firstPings[i]; !ok {
+							firstPings[i] = time.Now()
+						}
+					}()
+				}
+			}
+		}
+		dialPeer := func(i int) net.Conn {
 			client, peer := net.Pipe()
-			conns = append(conns, client, peer)
+			func() {
+				stateLock.Lock()
+				defer stateLock.Unlock()
+				dialCounts[i] += 1
+				conns = append(conns, client, peer)
+			}()
 			peers.Add(1)
 			go func() {
 				defer peers.Done()
 				defer peer.Close()
-				reader := bufio.NewReader(peer)
-				request, err := http.ReadRequest(reader)
-				if err != nil {
-					peerErrors <- err
-					return
-				}
-				if upgrade := request.Header.Get("Upgrade"); upgrade != connect.H1FramerProtocol {
-					peerErrors <- fmt.Errorf("transport %d asked for the %q upgrade, want h1+", i, upgrade)
-					return
-				}
-				if _, err := fmt.Fprintf(peer, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: %s\r\n\r\n", connect.H1FramerProtocol); err != nil {
-					peerErrors <- err
-					return
-				}
-				framed, err := connect.NewFramedMessageConn(&testingPingSpreadPeerConn{Conn: peer, reader: reader}, connect.H1FramerProtocol, 65535, nil)
-				if err != nil {
-					peerErrors <- err
-					return
-				}
-				for {
-					_, message, err := framed.ReadMessage()
-					if err != nil {
-						return
-					}
-					if len(message) == 0 {
-						func() {
-							stateLock.Lock()
-							defer stateLock.Unlock()
-							if _, ok := firstPings[i]; !ok {
-								firstPings[i] = time.Now()
-							}
-						}()
-					}
+				if err := runPeer(i, peer); err != nil {
+					stateLock.Lock()
+					defer stateLock.Unlock()
+					peerErrors = append(peerErrors, err)
 				}
 			}()
+			return client
+		}
 
+		for i := range testingPingSpreadTransportCount {
 			strategySettings := connect.DefaultClientStrategySettings()
 			strategySettings.Log = connect.NewNoopLogger()
 			strategySettings.EnableNormal = true
@@ -123,22 +159,9 @@ func testingWindowTransportFirstPingPhases(t *testing.T, device *DeviceLocal) (p
 			strategySettings.InternalDohDomains = nil
 			strategySettings.MinNextConnectDelay = 0
 			strategySettings.MaxNextConnectDelay = 0
-			var dialLock sync.Mutex
-			dialed := false
 			strategySettings.DialContextSettings = &connect.DialContextSettings{
 				DialContext: func(ctx context.Context, network string, address string) (net.Conn, error) {
-					first := func() bool {
-						dialLock.Lock()
-						defer dialLock.Unlock()
-						first := !dialed
-						dialed = true
-						return first
-					}()
-					if first {
-						return client, nil
-					}
-					<-ctx.Done()
-					return nil, ctx.Err()
+					return dialPeer(i), nil
 				},
 			}
 			strategy := connect.NewClientStrategy(ctx, strategySettings)
@@ -163,27 +186,37 @@ func testingWindowTransportFirstPingPhases(t *testing.T, device *DeviceLocal) (p
 			))
 		}
 
-		// every transport pings within two ping intervals of connecting, and
-		// none of the peers goes quiet long enough to end it
-		time.Sleep(2 * pingTimeout)
+		// two ping intervals from the last transport's connection, and none of
+		// the peers goes quiet long enough to end it
+		time.Sleep(3 * pingTimeout)
 		synctest.Wait()
 
 		func() {
 			stateLock.Lock()
 			defer stateLock.Unlock()
 			for i := range testingPingSpreadTransportCount {
+				if 1 < unusedConnCounts[i] || dialCounts[i] != unusedConnCounts[i]+1 {
+					t.Errorf("window transport %d dialed %d times and left %d connections unused, want one connection used and at most one unused", i, dialCounts[i], unusedConnCounts[i])
+				}
 				firstPing, ok := firstPings[i]
 				if !ok {
 					continue
+				}
+				if delay := firstPing.Sub(connectTimes[i]); 2*pingTimeout < delay {
+					t.Errorf("window transport %d pinged %s after it connected, want within two %s ping intervals", i, delay, pingTimeout)
 				}
 				phases = append(phases, time.Duration(firstPing.UnixNano()%int64(pingTimeout)))
 			}
 		}()
 
 		cancel()
-		for _, conn := range conns {
-			conn.Close()
-		}
+		func() {
+			stateLock.Lock()
+			defer stateLock.Unlock()
+			for _, conn := range conns {
+				conn.Close()
+			}
+		}()
 		for _, strategy := range strategies {
 			strategy.Close()
 		}
@@ -193,13 +226,12 @@ func testingWindowTransportFirstPingPhases(t *testing.T, device *DeviceLocal) (p
 			}
 		}
 		peers.Wait()
-		close(peerErrors)
-		for err := range peerErrors {
+		for _, err := range peerErrors {
 			t.Errorf("synthetic platform peer: %v", err)
 		}
 	})
 	if len(phases) != testingPingSpreadTransportCount {
-		t.Fatalf("%d of %d window transports pinged within two ping intervals", len(phases), testingPingSpreadTransportCount)
+		t.Fatalf("%d of %d window transports pinged", len(phases), testingPingSpreadTransportCount)
 	}
 	return
 }

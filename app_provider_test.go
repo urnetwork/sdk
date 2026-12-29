@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -328,9 +329,10 @@ type testingAppProviderHost struct {
 	// the order of the host's calls
 	events  []string
 	devices []*testingAppProviderDevice
-	// when set, startDevice waits for it
-	startGate chan struct{}
-	startErr  error
+	// when set, startDevice reports to startWaiting and waits for it
+	startGate    chan struct{}
+	startWaiting chan struct{}
+	startErr     error
 	// when set, each device's close completes only once it closes
 	closeGate chan struct{}
 	stored    *clientIdentityDocument
@@ -341,7 +343,10 @@ type testingAppProviderHost struct {
 }
 
 func newTestingAppProviderHost() *testingAppProviderHost {
-	return &testingAppProviderHost{started: make(chan *testingAppProviderDevice, 16)}
+	return &testingAppProviderHost{
+		startWaiting: make(chan struct{}, 16),
+		started:      make(chan *testingAppProviderDevice, 16),
+	}
 }
 
 func (self *testingAppProviderHost) event(event string) {
@@ -364,6 +369,7 @@ func (self *testingAppProviderHost) startDevice(identity appProviderIdentity, rp
 		return self.startGate, self.startErr, self.closeGate
 	}()
 	if startGate != nil {
+		self.startWaiting <- struct{}{}
 		<-startGate
 	}
 	if startErr != nil {
@@ -526,6 +532,24 @@ func (self *testingAppProviderFixture) waitStatus(status string) {
 		case <-changed:
 		case <-deadline:
 			self.t.Fatalf("status %s, want %s", value, status)
+		}
+	}
+}
+
+// Waits for a tunnel's request that the loop has not taken yet. Only a loop that
+// is held keeps it long enough to be seen.
+func (self *testingAppProviderFixture) waitReleaseRequested() {
+	self.t.Helper()
+	deadline := time.After(10 * time.Second)
+	for !func() bool {
+		self.provider.stateLock.Lock()
+		defer self.provider.stateLock.Unlock()
+		return self.provider.releaseRequested
+	}() {
+		select {
+		case <-deadline:
+			self.t.Fatal("the request did not reach the app")
+		case <-time.After(time.Millisecond):
 		}
 	}
 }
@@ -711,23 +735,15 @@ func TestAppProviderReleaseRequestDuringStartStopsAfterTheStart(t *testing.T) {
 	fixture := newTestingAppProviderFixture(t, host)
 	fixture.signIn()
 	fixture.provider.SetTunnelStatus(AppProviderTunnelStatusDisconnected)
+	// the status is "starting" before the build begins, and a request that
+	// arrives before then is answered without a start
+	testingAwait(t, host.startWaiting, "the build")
 	fixture.waitStatus(AppProviderStatusStarting)
 
 	tunnel := fixture.tunnelLease(fixture.instanceId)
 	tunnelAcquired := testingAcquireAsync(tunnel, 10*time.Second)
 	// the request is answered while the build waits
-	deadline := time.After(10 * time.Second)
-	for !func() bool {
-		fixture.provider.stateLock.Lock()
-		defer fixture.provider.stateLock.Unlock()
-		return fixture.provider.releaseRequested
-	}() {
-		select {
-		case <-deadline:
-			t.Fatal("the request did not reach the app")
-		case <-time.After(time.Millisecond):
-		}
-	}
+	fixture.waitReleaseRequested()
 	connect.AssertEqual(t, tunnel.GetHeld(), false)
 
 	close(startGate)
@@ -736,6 +752,49 @@ func TestAppProviderReleaseRequestDuringStartStopsAfterTheStart(t *testing.T) {
 	hold := testingAwaitHold(t, tunnelAcquired)
 	connect.AssertEqual(t, hold != nil, true)
 	fixture.waitStatus(AppProviderStatusWaiting)
+}
+
+// Holds the provider's loop where it reports `status`, until `proceed`.
+type testingAppProviderStatusGate struct {
+	status  string
+	reached chan struct{}
+	proceed chan struct{}
+}
+
+func (self *testingAppProviderStatusGate) AppProviderStatusChanged(status string) {
+	if status == self.status {
+		self.reached <- struct{}{}
+		<-self.proceed
+	}
+}
+
+// The app reports "starting" once it has the lease, before the build begins. A
+// tunnel that asks in between gets the client at once: nothing is built.
+func TestAppProviderReleaseRequestBeforeTheStartHandsTheClientOver(t *testing.T) {
+	host := newTestingAppProviderHost()
+	fixture := newTestingAppProviderFixture(t, host)
+	gate := &testingAppProviderStatusGate{
+		status:  AppProviderStatusStarting,
+		reached: make(chan struct{}, 16),
+		proceed: make(chan struct{}),
+	}
+	proceed := sync.OnceFunc(func() { close(gate.proceed) })
+	defer proceed()
+	fixture.provider.AddStatusChangeListener(gate)
+	fixture.signIn()
+	fixture.provider.SetTunnelStatus(AppProviderTunnelStatusDisconnected)
+	testingAwait(t, gate.reached, "the status before the build")
+
+	tunnel := fixture.tunnelLease(fixture.instanceId)
+	tunnelAcquired := testingAcquireAsync(tunnel, 10*time.Second)
+	fixture.waitReleaseRequested()
+	connect.AssertEqual(t, tunnel.GetHeld(), false)
+
+	proceed()
+	hold := testingAwaitHold(t, tunnelAcquired)
+	connect.AssertEqual(t, hold != nil, true)
+	fixture.waitStatus(AppProviderStatusWaiting)
+	connect.AssertEqual(t, slices.Contains(host.eventList(), "start "+fixture.clientId.String()), false)
 }
 
 // The app's VPN manager wanting the tunnel gives the client up before the

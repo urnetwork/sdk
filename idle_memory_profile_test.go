@@ -34,7 +34,7 @@ func TestMobileRuntimeReclaimDoesNotTrimExpandedAllowanceEarly(t *testing.T) {
 		physicalTargetByteCount: func() int64 { return 40 * mib },
 		maxPoolOutstanding:      16, quietRetry: 2 * time.Second, cooldown: time.Minute,
 		now: func() time.Time { return now }, sample: func() mobileMemoryReclaimSnapshot { return state },
-		reclaim: func() { calls++ },
+		reclaim: func(bool) { calls++ },
 	}
 	for _, usage := range []int64{24*mib + 1, 32 * mib, 48 * mib} {
 		state.runtimeByteCount = usage

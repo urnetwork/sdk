@@ -269,8 +269,7 @@ func TestBrowserStateRemoteReadsClientLimitStatus(t *testing.T) {
 	defer remoteClientLimitSub.Close()
 
 	deviceLocal.SetProvideMode(ProvideModePublic)
-	declared := platform.nextConnectionDeclaring(t, connect.ProvideIntentDeclared)
-	waitProviderSettled(t, deviceLocal)
+	declared := platform.nextSettledConnectionDeclaring(t, deviceLocal, connect.ProvideIntentDeclared)
 	testingProviderStateBarrier(t, deviceLocal, listener)
 	connect.AssertEqual(t, deviceRemote.GetClientLimitStatus(), noneClientLimitStatus())
 
@@ -302,8 +301,7 @@ func TestBrowserStateRemoteReadsProviderConnected(t *testing.T) {
 	defer sub.Close()
 
 	deviceLocal.SetProvideMode(ProvideModePublic)
-	declared := platform.nextConnectionDeclaring(t, connect.ProvideIntentDeclared)
-	waitProviderSettled(t, deviceLocal)
+	declared := platform.nextSettledConnectionDeclaring(t, deviceLocal, connect.ProvideIntentDeclared)
 	testingProviderStateBarrier(t, deviceLocal, listener)
 	if !deviceRemote.GetProviderConnected() {
 		t.Fatal("the browser-state remote read the connected provider as not connected")
@@ -334,8 +332,7 @@ func TestDeviceRemoteLearnsProviderConnectedFromTheDevice(t *testing.T) {
 	connect.AssertEqual(t, deviceRemote.settings.BrowserStateOnly, false)
 
 	deviceLocal.SetProvideMode(ProvideModePublic)
-	platform.nextConnectionDeclaring(t, connect.ProvideIntentDeclared)
-	waitProviderSettled(t, deviceLocal)
+	platform.nextSettledConnectionDeclaring(t, deviceLocal, connect.ProvideIntentDeclared)
 	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderConnected), true)
 
 	deviceRemote.stateLock.Lock()

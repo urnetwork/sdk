@@ -14,17 +14,21 @@ package sdk
 //   - AdvancedSummaryKindCarrier, CarrierId and CarrierName: "Carrier: ..."
 //   - AdvancedSummaryKindExcludedLocations, Count: "2 regions excluded"
 //   - AdvancedSummaryKindFixedIpBackup, FixedIpBackup: "Fixed IP backup"
+//   - AdvancedSummaryKindNearbyLocationsOff: "Nearby locations off"
+//   - AdvancedSummaryKindPostQuantumOff: "Post-quantum off"
 //
 // No item is the defaults. AdvancedProviderSettingsChangeListener fires when the
 // summary may have changed.
 
 const (
-	AdvancedSummaryKindProviders         = "providers"
-	AdvancedSummaryKindResidentialOnly   = "residential_only"
-	AdvancedSummaryKindUniqueIp          = "unique_ip"
-	AdvancedSummaryKindCarrier           = "carrier"
-	AdvancedSummaryKindExcludedLocations = "excluded_locations"
-	AdvancedSummaryKindFixedIpBackup     = "fixed_ip_backup"
+	AdvancedSummaryKindProviders          = "providers"
+	AdvancedSummaryKindResidentialOnly    = "residential_only"
+	AdvancedSummaryKindUniqueIp           = "unique_ip"
+	AdvancedSummaryKindCarrier            = "carrier"
+	AdvancedSummaryKindExcludedLocations  = "excluded_locations"
+	AdvancedSummaryKindFixedIpBackup      = "fixed_ip_backup"
+	AdvancedSummaryKindNearbyLocationsOff = "nearby_locations_off"
+	AdvancedSummaryKindPostQuantumOff     = "post_quantum_off"
 )
 
 type AdvancedSummaryItem struct {
@@ -58,18 +62,21 @@ func NewAdvancedSummaryItemList() *AdvancedSummaryItemList {
 func (self *LocalState) GetAdvancedSummary() *AdvancedSummaryItemList {
 	var advanced advancedProviderSettings
 	var excludedCount int
+	var postQuantumEncryption bool
 	func() {
 		self.authStateLock.Lock()
 		defer self.authStateLock.Unlock()
 		advanced = self.loadAdvancedProviderSettingsWithLock()
 		excludedCount = len(self.loadLocationListWithLock(localExcludedExitLocationsFileName))
+		postQuantumEncryption = self.GetPerformanceProfile().PostQuantumEncryption
 	}()
-	return advancedSummary(advanced, excludedCount, defaultAdvancedProviderSettingsSettings())
+	return advancedSummary(advanced, excludedCount, postQuantumEncryption, defaultAdvancedProviderSettingsSettings())
 }
 
 func advancedSummary(
 	advanced advancedProviderSettings,
 	excludedCount int,
+	postQuantumEncryption bool,
 	settings *advancedProviderSettingsSettings,
 ) *AdvancedSummaryItemList {
 	items := NewAdvancedSummaryItemList()
@@ -104,6 +111,12 @@ func advancedSummary(
 			Kind:          AdvancedSummaryKindFixedIpBackup,
 			FixedIpBackup: cloneConnectLocation(advanced.FixedIpBackup),
 		})
+	}
+	if advanced.NearbyLocationsOff {
+		items.Add(&AdvancedSummaryItem{Kind: AdvancedSummaryKindNearbyLocationsOff})
+	}
+	if !postQuantumEncryption {
+		items.Add(&AdvancedSummaryItem{Kind: AdvancedSummaryKindPostQuantumOff})
 	}
 	return items
 }

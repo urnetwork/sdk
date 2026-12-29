@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -25,21 +26,21 @@ import (
 	"time"
 )
 
-var registryOrder = []string{"npm", "pypi", "nuget", "rubygems", "crates", "maven", "swift", "cocoapods", "conan", "vcpkg"}
+var registryOrder = []string{"npm", "pypi", "nuget", "rubygems", "crates", "maven", "swift", "vcpkg"}
 var repositoryName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 var registryCredentials = map[string][]string{
 	"npm": {"NPM_TOKEN", "NODE_AUTH_TOKEN"}, "pypi": {"TWINE_PASSWORD", "PYPI_TOKEN"},
 	"nuget": {"NUGET_API_KEY"}, "rubygems": {"GEM_HOST_API_KEY"}, "crates": {"CARGO_REGISTRY_TOKEN"},
 	"maven": {"MAVEN_CENTRAL_USERNAME", "MAVEN_CENTRAL_PASSWORD", "SDK_GPG_KEY_ID"},
-	"swift": {"SDK_SWIFT_GIT_TOKEN"}, "cocoapods": {"COCOAPODS_TRUNK_TOKEN"},
-	"conan": {"CONAN_LOGIN_USERNAME", "CONAN_PASSWORD"}, "vcpkg": {"SDK_VCPKG_GIT_TOKEN"},
+	"swift": {"SDK_SWIFT_GIT_TOKEN"},
+	"vcpkg": {"SDK_VCPKG_GIT_TOKEN"},
 }
-var registryLanguage = map[string]string{"npm": "js", "pypi": "python", "nuget": "csharp", "rubygems": "ruby", "crates": "rust", "maven": "java", "swift": "swift", "cocoapods": "swift", "conan": "cgo", "vcpkg": "cgo"}
+var registryLanguage = map[string]string{"npm": "js", "pypi": "python", "nuget": "csharp", "rubygems": "ruby", "crates": "rust", "maven": "java", "swift": "swift", "vcpkg": "cgo"}
 
 func hasCredential(registry string) bool {
 	names, ok := registryCredentials[registry]
 	require(ok, "unknown package registry: %s", registry)
-	if registry == "maven" || registry == "conan" {
+	if registry == "maven" {
 		for _, name := range names {
 			if strings.TrimSpace(os.Getenv(name)) == "" {
 				return false
@@ -78,7 +79,7 @@ func npmCredentialConfig() string {
 type registryClient struct{ client *http.Client }
 
 func newRegistryClient() registryClient {
-	return registryClient{&http.Client{Timeout: 5 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error {
+	return registryClient{&http.Client{Timeout: 30 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return fmt.Errorf("authenticated upload unexpectedly redirected")
 	}}}
 }
@@ -137,13 +138,90 @@ func publishNpm(artifacts []string) {
 	}
 	for _, p := range artifacts {
 		if strings.HasSuffix(p, ".tgz") {
-			command(temp, e, "npm", "publish", p, "--ignore-scripts", "--access", "public", "--registry", "https://registry.npmjs.org", "--tag", env("SDK_PACKAGE_CHANNEL", "nightly"))
+			npmUpload(temp, e, p)
 		}
 	}
 }
-func publishPyPI(artifacts []string) {
+
+// Uploads one tarball. A failure names what npm answered.
+func npmUpload(dir string, environment map[string]string, tarball string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "npm", "publish", tarball, "--ignore-scripts", "--access", "public", "--registry", "https://registry.npmjs.org", "--tag", env("SDK_PACKAGE_CHANNEL", "nightly"))
+	cmd.Dir = dir
+	cmd.Env = withEnv(environment)
+	cmd.Stdout = os.Stdout
+	// a process npm leaves behind can hold its stderr open
+	cmd.WaitDelay = npmWaitDelay
+	var answer bytes.Buffer
+	cmd.Stderr = io.MultiWriter(os.Stderr, &answer)
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		// npm itself ended with success
+		err = nil
+	}
+	require(err == nil, "npm publish %s: %v%s", filepath.Base(tarball), err, npmAnswer(answer.String()))
+}
+
+// The most a publication waits for npm's output after npm ended.
+var npmWaitDelay = 10 * time.Second
+
+// The error code of npm's output and the first line that explains it. Older
+// versions of npm write ERR! for error.
+func npmAnswer(stderr string) string {
+	lines := []string{}
+	for _, line := range strings.Split(stderr, "\n") {
+		line = strings.Replace(strings.TrimSpace(line), "npm ERR! ", "npm error ", 1)
+		if line, ok := strings.CutPrefix(line, "npm error "); ok && len(lines) < 2 {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return ": " + strings.Join(lines, ": ")
+}
+
+// Publishes the built npm packages: the first name, then `urnetwork`. A release
+// depends on the first name alone, so a failure of the second, here or when it
+// was made, is a warning, and its reason stays in js/release/npm-name.json for
+// the release's report.
+func publishNpmNames(version string) {
+	publishRegistry("npm", "", version)
+	if !hasCredential("npm") {
+		return
+	}
+	result := npmNameResult{Name: packageName, Version: version}
+	err := attempt(func() {
+		if !exists(npmNameOut()) {
+			var made npmNameResult
+			jsonRead(npmNameResultFile(), &made)
+			panic(made.Failed)
+		}
+		publishRegistry("npm", npmNameOut(), version)
+	})
+	if err != nil {
+		result.Failed = err.Error()
+		fmt.Printf("WARNING: npm %s@%s is not published: %v\n", packageName, version, err)
+	}
+	jsonWrite(npmNameResultFile(), result)
+}
+
+// The twine to upload with: SDK_TWINE, the one on PATH, or one installed beside
+// the build tools.
+func twineExecutable() string {
+	if twine := os.Getenv("SDK_TWINE"); twine != "" {
+		return twine
+	}
+	if twine, err := exec.LookPath("twine"); err == nil {
+		return twine
+	}
 	python := buildPython()
 	command(root, nil, python, "-m", "pip", "install", "twine>=6,<7")
+	return filepath.Join(filepath.Dir(python), "twine")
+}
+func publishPyPI(artifacts []string) {
+	twine := twineExecutable()
 	e := map[string]string{"TWINE_USERNAME": "__token__", "TWINE_PASSWORD": env("TWINE_PASSWORD", os.Getenv("PYPI_TOKEN")), "TWINE_NON_INTERACTIVE": "1"}
 	wheels := []string{}
 	for _, p := range artifacts {
@@ -153,8 +231,8 @@ func publishPyPI(artifacts []string) {
 	}
 	require(len(wheels) > 0, "PyPI requires wheels")
 	// The developer sdist requires the source checkout; it is not a public install.
-	command(root, e, python, append([]string{"-m", "twine", "check"}, wheels...)...)
-	command(root, e, python, append([]string{"-m", "twine", "upload", "--non-interactive", "--repository-url", "https://upload.pypi.org/legacy/"}, wheels...)...)
+	command(root, e, twine, append([]string{"check"}, wheels...)...)
+	command(root, e, twine, append([]string{"upload", "--non-interactive", "--repository-url", "https://upload.pypi.org/legacy/"}, wheels...)...)
 }
 func (c registryClient) publishNuget(artifacts []string) {
 	found := false
@@ -162,7 +240,7 @@ func (c registryClient) publishNuget(artifacts []string) {
 		if strings.HasSuffix(p, ".nupkg") {
 			found = true
 			b, contentType := multipartFile("package", p)
-			c.request("https://www.nuget.org/api/v2/package", "PUT", b, map[string]string{"X-NuGet-ApiKey": os.Getenv("NUGET_API_KEY"), "Content-Type": contentType})
+			c.request("https://www.nuget.org/api/v2/package", "PUT", b, map[string]string{"X-NuGet-ApiKey": os.Getenv("NUGET_API_KEY"), "X-NuGet-Protocol-Version": "4.1.0", "Content-Type": contentType})
 		}
 	}
 	require(found, "missing NuGet package")
@@ -276,15 +354,11 @@ func mavenBundle(artifacts []string, version, dir string) string {
 	found := false
 	for _, p := range artifacts {
 		ext := filepath.Ext(p)
-		if ext != ".jar" && ext != ".aar" && ext != ".pom" {
+		if ext != ".jar" && ext != ".aar" && ext != ".pom" && ext != ".module" {
 			continue
 		}
 		found = true
-		artifact := "urnetwork-sdk"
-		if strings.HasPrefix(filepath.Base(p), "urnetwork-sdk-android-") {
-			artifact = "urnetwork-sdk-android"
-		}
-		target := filepath.Join(temp, "io/ur", artifact, version, filepath.Base(p))
+		target := filepath.Join(temp, "io/ur", packageName, version, filepath.Base(p))
 		copyFile(p, target)
 		args := []string{"--batch", "--yes", "--armor", "--detach-sign", "--local-user", os.Getenv("SDK_GPG_KEY_ID"), "--output", target + ".asc"}
 		if password, ok := os.LookupEnv("SDK_GPG_PASSPHRASE"); ok {
@@ -324,13 +398,15 @@ func (c registryClient) publishMaven(artifacts []string, version, dir string) {
 	defer cancel()
 	for {
 		var status struct {
-			State string `json:"deploymentState"`
+			State  string          `json:"deploymentState"`
+			Errors json.RawMessage `json:"errors"`
 		}
 		must(json.Unmarshal(c.request("https://central.sonatype.com/api/v1/publisher/status?id="+url.QueryEscape(deployment), "POST", nil, map[string]string{"Authorization": "Bearer " + token}), &status))
 		if status.State == "PUBLISHED" {
 			return
 		}
-		require(status.State != "FAILED", "Maven Central deployment failed validation: %s", deployment)
+		// The reason is only here. It must not carry the credential into a log.
+		require(status.State != "FAILED", "Maven Central refused deployment %s: %s", deployment, strings.ReplaceAll(string(status.Errors), token, "[credential]"))
 		fmt.Println("Maven Central deployment", deployment+":", status.State)
 		select {
 		case <-ctx.Done():
@@ -363,7 +439,31 @@ func publishSwift(artifacts []string, version string) {
 	command(work, environment, "git", append([]string{"add", "--"}, names...)...)
 	command(work, environment, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "--allow-empty", "-m", "SDK "+version)
 	command(work, environment, "git", "tag", version)
-	command(work, environment, "git", "push", "origin", "refs/tags/"+version)
+	// The branch too, so the repository's page shows the newest package.
+	// Fast-forward only, and never one without the other.
+	command(work, environment, "git", "push", "--atomic", "origin", "HEAD", "refs/tags/"+version)
+}
+
+// The artifacts an earlier run did not upload. SDK_PUBLISH_SKIP names the ones
+// the registry already serves, whose sums the caller compared.
+func withoutPublished(artifacts []string) []string {
+	skip := map[string]bool{}
+	for _, name := range strings.Split(os.Getenv("SDK_PUBLISH_SKIP"), ",") {
+		if name != "" {
+			skip[name] = true
+		}
+	}
+	left := []string{}
+	for _, p := range artifacts {
+		if skip[filepath.Base(p)] {
+			delete(skip, filepath.Base(p))
+			continue
+		}
+		left = append(left, p)
+	}
+	require(len(skip) == 0, "SDK_PUBLISH_SKIP names a file this package does not have")
+	require(len(left) > 0, "SDK_PUBLISH_SKIP leaves nothing to publish")
+	return left
 }
 func publishRegistry(registry, dir, version string) {
 	if !hasCredential(registry) {
@@ -377,6 +477,7 @@ func publishRegistry(registry, dir, version string) {
 		}
 	}
 	_, artifacts := verifiedFiles(dir, version, true)
+	artifacts = withoutPublished(artifacts)
 	client := newRegistryClient()
 	switch registry {
 	case "npm":
@@ -393,19 +494,8 @@ func publishRegistry(registry, dir, version string) {
 		client.publishMaven(artifacts, version, dir)
 	case "swift":
 		publishSwift(artifacts, version)
-	case "conan":
-		publishConan(artifacts)
 	case "vcpkg":
 		publishVcpkg(artifacts, version)
-	case "cocoapods":
-		found := false
-		for _, p := range artifacts {
-			if strings.HasSuffix(p, ".podspec") {
-				found = true
-				command(root, nil, "pod", "trunk", "push", p, "--allow-warnings")
-			}
-		}
-		require(found, "missing CocoaPods spec")
 	}
 	jsonWrite(filepath.Join(dir, "published-"+registry+".json"), map[string]any{"registry": registry, "version": version, "manifest_sha256": hash(filepath.Join(dir, "manifest.json"))})
 	fmt.Println("Published", registry, version)

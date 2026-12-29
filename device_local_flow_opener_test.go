@@ -10,6 +10,7 @@ package sdk
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"hash/maphash"
 	"net/netip"
 	"runtime"
@@ -659,17 +660,13 @@ func TestDeviceLocalFlowOpenerCountsTheLocalRoute(t *testing.T) {
 	})
 }
 
-// A DNS question the upgrade mux answers itself (resolver.arpa, RFC 9462)
-// counts as an opener too, with the window's multi client behind the mux: of
-// 300 questions sent at once, each from its own port, the mux answers the
-// bucket's, 128, and the rest are dropped. The mux runs gvisor's stack, whose
-// goroutines park outside synctest's view, so this test runs on real time
-// with the bucket's refill held (its refill time an hour ahead): only the
-// bucket's tokens are spent. The mux answers resolver.arpa inline, so every
-// answer has arrived when the sends return.
-func TestDeviceLocalFlowOpenerCountsTheUpgradeMuxDns(t *testing.T) {
+// The device of the flow opener tests with a real upgrade mux in front of the
+// window's multi client, which has no provider. The bucket's refill is held
+// (its refill time an hour ahead), so only the bucket's tokens are spent.
+func newFlowOpenerTestMuxDevice(t *testing.T, muxSettings *connect.UpgradeMuxSettings, answer func()) *DeviceLocal {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	multiSettings := connect.DefaultMultiClientSettings()
 	multiSettings.Log = connect.NewNoopLogger()
 	multiSettings.ProviderProbe = false
@@ -677,58 +674,174 @@ func TestDeviceLocalFlowOpenerCountsTheUpgradeMuxDns(t *testing.T) {
 		return connect.DisableSecurityPolicy()
 	}
 	remote := connect.NewRemoteUserNatMultiClient(ctx, &testingDnsOwnerGenerator{}, nil, protocol.ProvideMode_Network, multiSettings)
-	defer func() {
+	t.Cleanup(func() {
 		joinCtx, joinCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer joinCancel()
 		if err := remote.CloseAndWait(joinCtx); err != nil {
 			t.Errorf("the multi client did not join: %v", err)
 		}
-	}()
+	})
 	device := newFlowOpenerTestDevice(remote, true)
 	device.ctx, device.cancel, device.log = ctx, cancel, connect.NewNoopLogger()
-	var answerCount atomic.Int64
 	mux, err := connect.NewUpgradeMux(ctx, connect.SourceId(device.clientId), protocol.ProvideMode_Network,
 		device.settings.SendTimeout,
 		func(source connect.TransferPath, mode protocol.ProvideMode, path *connect.IpPath, packet []byte) {
-			answerCount.Add(1)
-		}, testingDnsOwnerSettings(), device.log)
+			answer()
+		}, muxSettings, device.log)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer mux.Close()
+	t.Cleanup(mux.Close)
 	mux.SetUpstreamBatchClient(remote)
 	device.sendRoute.Store(&deviceLocalSendRoute{remoteUserNatClient: remote, upgradeMux: mux})
-	limiter := device.flowOpenerLimiter
 	func() {
-		limiter.stateLock.Lock()
-		defer limiter.stateLock.Unlock()
-		limiter.refillTime = time.Now().Add(time.Hour)
+		device.flowOpenerLimiter.stateLock.Lock()
+		defer device.flowOpenerLimiter.stateLock.Unlock()
+		device.flowOpenerLimiter.refillTime = time.Now().Add(time.Hour)
 	}()
+	return device
+}
 
+// Root cause: each DNS question the upgrade mux answers took a token of the
+// flow opener rate, so a page of 250 names, asked three ways each, spent the
+// bucket on its questions; the rest of them were dropped to their client's
+// retry, and so were the page's own connections. The mux bounds its questions
+// itself. Pinned: of 300 questions sent at once, each from its own port, the
+// mux answers every one, and the bucket is still whole for the page's
+// connections.
+//
+// The mux runs gvisor's stack, whose goroutines park outside synctest's view,
+// so this test runs on real time with the bucket's refill held. The mux
+// answers resolver.arpa inline (RFC 9462), so every answer has arrived when
+// the sends return.
+func TestDeviceLocalFlowOpenerLeavesDnsQuestionsToTheUpgradeMux(t *testing.T) {
 	const questionCount = 300
+	var answerCount atomic.Int64
+	device := newFlowOpenerTestMuxDevice(t, testingDnsOwnerSettings(), func() { answerCount.Add(1) })
+	limiter := device.flowOpenerLimiter
+	flowOpenerTestSendResolverArpaQuestions(t, device, questionCount)
+	if answered := answerCount.Load(); answered != questionCount {
+		t.Errorf("the upgrade mux answered %d of %d questions sent at once", answered, questionCount)
+	}
+	// the single packet entry follows the same rule
+	question := flowOpenerTestResolverArpaQuestion(t, questionCount)
+	if !device.SendPacket(question, int32(len(question))) {
+		t.Error("a question on the single packet entry was refused")
+	}
+	if admittedCount, droppedCount := limiter.stats(); admittedCount != 0 || droppedCount != 0 {
+		t.Errorf("the questions took %d tokens and %d were dropped, want none", admittedCount, droppedCount)
+	}
+	// the page's connections still have the whole bucket, and no more
+	flowOpenerTestDrain(t, device, 0, int(limiter.burst())+10)
+	if admittedCount, droppedCount := limiter.stats(); admittedCount != limiter.burst() || droppedCount != 10 {
+		t.Errorf("after the questions %d connections were admitted and %d dropped, want %d and 10", admittedCount, droppedCount, limiter.burst())
+	}
+}
+
+// A mux that does not answer DNS passes a question on, and it opens a flow of
+// its own upstream: of 300 sent at once the bucket's take tokens and the rest
+// are dropped, as for any opener.
+func TestDeviceLocalFlowOpenerCountsDnsQuestionsAMuxPassesOn(t *testing.T) {
+	const questionCount = 300
+	muxSettings := testingDnsOwnerSettings()
+	muxSettings.Dns = nil
+	device := newFlowOpenerTestMuxDevice(t, muxSettings, func() {})
+	limiter := device.flowOpenerLimiter
+	flowOpenerTestSendResolverArpaQuestions(t, device, questionCount)
+	if admittedCount, droppedCount := limiter.stats(); admittedCount != limiter.burst() || droppedCount != questionCount-limiter.burst() {
+		t.Errorf("the limiter admitted %d and dropped %d questions it passes on, want %d and %d", admittedCount, droppedCount, limiter.burst(), questionCount-limiter.burst())
+	}
+}
+
+// Sends `count` questions, each from its own port, in full batches.
+func flowOpenerTestSendResolverArpaQuestions(t *testing.T, device *DeviceLocal, count int) {
+	t.Helper()
 	var packets [][]byte
-	for i := range questionCount {
+	for i := range count {
 		packets = append(packets, flowOpenerTestResolverArpaQuestion(t, i))
 	}
 	for start := 0; start < len(packets); start += devicePacketBatchMaxPacketCount {
 		flowOpenerTestSend(device, packets[start:min(len(packets), start+devicePacketBatchMaxPacketCount)]...)
 	}
-	if answered := answerCount.Load(); answered != limiter.burst() {
-		t.Errorf("the upgrade mux answered %d of %d questions sent at once, want the bucket, %d", answered, questionCount, limiter.burst())
+}
+
+// The startup flood (TestDeviceLocalStartupFlowOpenerFloodIsAdmittedAtTheTargetRate)
+// into a device whose upgrade mux answers DNS: its 600 questions take no
+// token, each for its own name, and none is answered, as at a start with no
+// provider. The mux's own bounds, its pipelines, request slots and waiting
+// questions, hold what they set up: with the burst of connections, whose own
+// memory is a sixteenth of the target, the flood retains no more than an
+// eighth, 4 MiB. It took 2.6 to 3.4 MiB in 71 runs, most of it goroutine
+// stacks, whose size varies with where each was collected. The race detector
+// adds its own bytes to each allocation, so the bytes are not checked with it.
+func TestDeviceLocalStartupDnsFloodIsBoundedByTheUpgradeMux(t *testing.T) {
+	// the retained memory is the process's
+	if runIsolatedLoadTest(t) {
+		return
 	}
-	if admittedCount, droppedCount := limiter.stats(); admittedCount != limiter.burst() || droppedCount != questionCount-limiter.burst() {
-		t.Errorf("the limiter admitted %d and dropped %d questions, want %d and %d", admittedCount, droppedCount, limiter.burst(), questionCount-limiter.burst())
+	const tcpCount = 600
+	const quicCount = 200
+	const dnsCount = 600
+	settings := defaultDeviceLocalSettingsForPlatformPolicy("ios", false)
+	debug.SetMemoryLimit(settings.RuntimeSoftLimitByteCount)
+	muxSettings := connect.DefaultUpgradeMuxSettings()
+	dnsShareByteCount, _, _, _ := deviceMemoryShares(settings)
+	muxSettings.Dns.MemoryTarget = connect.NewMemoryTarget(dnsShareByteCount)
+	device := newFlowOpenerTestMuxDevice(t, muxSettings, func() {})
+	limiter := device.flowOpenerLimiter
+
+	var packets [][]byte
+	for i := range tcpCount {
+		packets = append(packets, flowOpenerTestPacket(t, flowOpenerTestTcpSyn, i, 0))
+		if i < quicCount {
+			packets = append(packets, flowOpenerTestPacket(t, flowOpenerTestQuicInitial, tcpCount+i, 0))
+		}
+		if i < dnsCount {
+			packets = append(packets, flowOpenerTestNameQuestion(t, i))
+		}
 	}
-	// an admitted question's retransmit is answered with the bucket empty
-	flowOpenerTestSend(device, flowOpenerTestResolverArpaQuestion(t, 0))
-	if answered := answerCount.Load(); answered != limiter.burst()+1 {
-		t.Errorf("an admitted question's retransmit was not answered (%d answers)", answered)
+	var encodedBatches [][]byte
+	for start := 0; start < len(packets); start += devicePacketBatchMaxPacketCount {
+		encodedBatches = append(encodedBatches, packetBatchTestEncode(packets[start:min(start+devicePacketBatchMaxPacketCount, len(packets))]))
 	}
+	baseline := flowOpenerTestRetainedByteCount()
+	for _, encodedBatch := range encodedBatches {
+		device.SendPacketBatch(encodedBatch)
+	}
+	// the highest of a second: the resolver's connections start in it
+	retained := int64(0)
+	for range 10 {
+		retained = max(retained, int64(flowOpenerTestRetainedByteCount())-int64(baseline))
+		time.Sleep(100 * time.Millisecond)
+	}
+	admittedCount, droppedCount := limiter.stats()
+	retainedLimit := settings.MemoryTargetByteCount / 8
+	t.Logf("flood: %d openers sent, %d took a token, %d dropped; retained %.2f MiB (limit %.2f MiB)",
+		len(packets), admittedCount, droppedCount, float64(retained)/(1024*1024), float64(retainedLimit)/(1024*1024))
+	if admittedCount != limiter.burst() || droppedCount != tcpCount+quicCount-limiter.burst() {
+		t.Errorf("%d openers took a token and %d were dropped, want %d and %d of the %d connections alone",
+			admittedCount, droppedCount, limiter.burst(), tcpCount+quicCount-limiter.burst(), tcpCount+quicCount)
+	}
+	if !raceEnabled && retainedLimit < retained {
+		t.Errorf("the flood retained %d bytes of heap and stacks, over an eighth of the target, %d", retained, retainedLimit)
+	}
+}
+
+// A question for the A record of the i-th name to the mux's DNS address, from
+// its own source port, with its own query id.
+func flowOpenerTestNameQuestion(t *testing.T, i int) []byte {
+	t.Helper()
+	return flowOpenerTestQuestion(t, i, fmt.Sprintf("name-%d.example.com", i))
 }
 
 // A question for _dns.resolver.arpa to the mux's DNS address, from its own
 // source port, with its own query id.
 func flowOpenerTestResolverArpaQuestion(t *testing.T, i int) []byte {
+	t.Helper()
+	return flowOpenerTestQuestion(t, i, "_dns.resolver.arpa")
+}
+
+func flowOpenerTestQuestion(t *testing.T, i int, name string) []byte {
 	t.Helper()
 	ip := &layers.IPv4{Version: 4, TTL: 64, SrcIP: netip.AddrFrom4([4]byte{198, 51, 100, 7}).AsSlice(),
 		DstIP: netip.MustParseAddr(connect.DefaultDnsUpgradeMaskAddress).AsSlice(), Protocol: layers.IPProtocolUDP}
@@ -737,7 +850,7 @@ func flowOpenerTestResolverArpaQuestion(t *testing.T, i int) []byte {
 		t.Fatal(err)
 	}
 	dns := &layers.DNS{ID: uint16(i), RD: true, Questions: []layers.DNSQuestion{
-		{Name: []byte("_dns.resolver.arpa"), Type: layers.DNSTypeA, Class: layers.DNSClassIN},
+		{Name: []byte(name), Type: layers.DNSTypeA, Class: layers.DNSClassIN},
 	}}
 	buffer := gopacket.NewSerializeBuffer()
 	if err := gopacket.SerializeLayers(buffer, gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true}, ip, udp, dns); err != nil {
@@ -907,13 +1020,13 @@ func BenchmarkFlowOpenerLimiterAdmittedBatch(b *testing.B) {
 				packets[i] = flowOpenerTestPacket(b, c.kind, i%16, 0)
 			}
 			// the flows are admitted
-			limiter.admitOwnedPacketBatch(append([][]byte(nil), packets...))
+			limiter.admitOwnedPacketBatch(append([][]byte(nil), packets...), false)
 			batch := make([][]byte, len(packets))
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
 				copy(batch, packets)
-				if kept := limiter.admitOwnedPacketBatch(batch); len(kept) != len(packets) {
+				if kept := limiter.admitOwnedPacketBatch(batch, false); len(kept) != len(packets) {
 					b.Fatalf("kept %d of %d", len(kept), len(packets))
 				}
 			}

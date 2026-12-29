@@ -30,6 +30,8 @@ func memoryBrakeStartupTestBrake(root *connect.TransferMemoryBudget, settings *m
 	brake := newMemoryBrake(settings, connect.NewNoopLogger(), root, nil)
 	process := &memoryBrakeTestProcess{}
 	brake.processMemory = process.read
+	// the test's process has no idle memory to return
+	brake.returnableMemory = func() ByteCount { return 0 }
 	source := &memoryBrakeTestSource{}
 	brake.setSource(source)
 	return brake, process, source

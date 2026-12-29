@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pion/dtls/v3"
@@ -332,8 +334,52 @@ type deviceSocketConn struct {
 	net.Conn
 	owner         *deviceSockets
 	once          sync.Once
+	closed        atomic.Bool
 	addrMu        sync.Mutex
 	local, remote net.Addr
+}
+
+func (c *deviceSocketConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	return n, c.connError("read", err)
+}
+
+func (c *deviceSocketConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	return n, c.connError("write", err)
+}
+
+// The error as net.Conn documents it. The TUN's connections report a passed
+// deadline with a timeout that is not os.ErrDeadlineExceeded, and a use after
+// Close as io.EOF or as an error of their own instead of net.ErrClosed.
+// os.ErrDeadlineExceeded is a timeout to net.Error too.
+func (c *deviceSocketConn) connError(op string, err error) error {
+	if err == nil {
+		return nil
+	}
+	documented := net.ErrClosed
+	if !c.closed.Load() {
+		var netError net.Error
+		if !errors.As(err, &netError) || !netError.Timeout() {
+			return err
+		}
+		documented = os.ErrDeadlineExceeded
+	}
+	if errors.Is(err, documented) {
+		return err
+	}
+	var opError *net.OpError
+	if errors.As(err, &opError) {
+		documentedOpError := *opError
+		documentedOpError.Err = documented
+		return &documentedOpError
+	}
+	remote := c.RemoteAddr()
+	opError = &net.OpError{Op: op, Source: c.LocalAddr(), Addr: remote, Err: documented}
+	if remote != nil {
+		opError.Net = remote.Network()
+	}
+	return opError
 }
 
 func (c *deviceSocketConn) LocalAddr() net.Addr {
@@ -358,6 +404,8 @@ func (c *deviceSocketConn) Close() error {
 	c.once.Do(func() {
 		_ = c.LocalAddr()
 		_ = c.RemoteAddr()
+		// before the close wakes a waiting read or write
+		c.closed.Store(true)
 		err = c.Conn.Close()
 		c.owner.mu.Lock()
 		delete(c.owner.conns, c)

@@ -37,6 +37,7 @@ package sdk
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -73,6 +74,9 @@ const uploadLogsEntryByteCount = int64(1024)
 // MiB), so this only stops a caller that hands over
 // far more descriptors than any log directory holds.
 const uploadLogsMaxOpenFileCount = 64
+
+// The upload's answer on a hosted device, where this tool is not available.
+var errUploadLogsHosted = errors.New("log upload is not available on a hosted device")
 
 // Bounds the length of a folder name (UploadLogsFile.Source).
 const uploadLogsMaxSourceLength = 32
@@ -399,14 +403,14 @@ func (self *uploadLogsPlan) writeZip(w io.Writer, log connect.Logger) (int, erro
 		var section io.Reader
 		if specialFile, special := logSpecialFileOf(logFileInfo.Name); special {
 			var err error
-			section, err = logSpecialFileSection(file, size, specialFile.carriedByteCount(size))
+			section, err = logSpecialFileSection(file, size, specialFile.carriedByteCount(size), redactor)
 			if err != nil {
 				return err
 			}
 		} else {
 			section = io.NewSectionReader(file, 0, logFileInfo.ByteCount)
 		}
-		byteCount, err := zipWriteMaskedEntry(zipWriter, self.zipName(logFileInfo), section, fileInfo, redactor.maskLogLine, remainingByteCount)
+		byteCount, err := zipWriteMaskedEntry(zipWriter, self.zipName(logFileInfo), section, fileInfo, redactor.linesOf(redactor.maskLogLine), remainingByteCount)
 		remainingByteCount -= byteCount
 		return err
 	}

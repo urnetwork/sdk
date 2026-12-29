@@ -16,9 +16,8 @@ import (
 // live limit: with the root at its floor, half its total, where the memory
 // brake's measured headroom cap may take it, each is half its size, and with
 // the cut lifted whole again. The root's own total is unchanged by them.
-// Before, both kept a fixed 0.22 of their size whatever the root (connect
-// SendBufferSettings.ResendQueueBudgetFraction): 593,194 bytes for the iOS
-// clients, which held an h1 upload over a 200-ms, 50-Mbit/s link at 58-63%
+// Before, both kept a fixed 0.22 of their size whatever the root: 593,194
+// bytes for the iOS clients, which held an h1 upload over a 200-ms, 50-Mbit/s link at 58-63%
 // of main's rate (owner 2026-12-19: follow the measured cap).
 func TestDeviceLocalResendBudgetsFollowTheRootsLiveLimit(t *testing.T) {
 	type platform struct {
@@ -84,7 +83,7 @@ func TestDeviceLocalResendBudgetsFollowTheRootsLiveLimit(t *testing.T) {
 
 	// a device without a memory tree, as the desktop's default profile:
 	// a plain budget of the whole size
-	unparented, _ := deviceLocalTransferBudgets(connect.DefaultSendBufferSettings(), 6*1024*1024)
+	unparented, _ := deviceLocalTransferBudgets(6 * 1024 * 1024)
 	if got, want := unparented.TotalByteCount(), byteCountFraction(6*1024*1024, 3, 7); got != want || unparented.Parent() != nil {
 		t.Errorf("an unparented resend budget is %d, want the whole %d", got, want)
 	}

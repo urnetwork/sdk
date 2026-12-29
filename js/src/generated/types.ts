@@ -538,6 +538,7 @@ export interface StripePaymentSheetArgs {
   plan: string;
   storefront_country?: string;
   stripe_version?: string;
+  skip_trial?: boolean;
 }
 
 export interface StripePaymentSheetResult {
@@ -568,6 +569,8 @@ export interface StripePricesResult {
   monthly_usd: number;
   publishable_key: string;
   yearly_trial_days: number;
+  yearly_trial_used: boolean;
+  yearly_skip_trial: boolean;
   onboarding_coupon_id?: string;
   offer_eligible: boolean;
   error?: OnboardingError | null;
@@ -836,6 +839,7 @@ export interface ConnectLocation {
 
 export interface ProxyDeviceState {
   location: ConnectLocation | null;
+  strict_location?: boolean;
   performance_profile: PerformanceProfile | null;
   country_code?: string;
 }
@@ -850,6 +854,7 @@ export interface PerformanceProfile {
   carrier_id?: string;
   fixed_ip_backup?: FixedIpBackupSpec | null;
   unique_ip?: boolean;
+  strict_location?: boolean;
 }
 
 export interface FixedIpBackupSpec {
@@ -1325,6 +1330,8 @@ export interface SnHeadResult {
   not_measurable_reason: string;
   claim_prompt: boolean;
   bound: boolean;
+  bound_from_epoch?: number;
+  bound_from_time?: string | null;
   hotkey?: string;
   uid?: number;
   rank?: number;

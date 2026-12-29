@@ -20,7 +20,10 @@ package sdk
 //     router/idempotency.go). The request may or may not have taken effect:
 //     re-check the state before saying it failed, and say "couldn't
 //     confirm" when the state cannot tell. Never offer "try again" at once,
-//     which would run it a second time.
+//     which would run it a second time. A call, keyed or not, whose answer
+//     arrived and could not be read is one too
+//     (connect.HttpAnswerUnreadableError): the server answered, so the request
+//     most likely ran, and no copy of it still does.
 //   - ApiErrorKindInProgress: the same, while the first copy may still be
 //     running: the server's last answer was that the key's request is in
 //     progress (409 idempotency_in_progress), or the last request timed out.
@@ -29,6 +32,8 @@ package sdk
 //     (connect.RequestNotSentError), such as a call that administers the
 //     account made without the network credential
 //     (ErrNetworkCredentialRequired). Nothing ran: the person signs in again.
+//     A call that only waited too long for its turn to be sent, such as under
+//     a rate limit, is not one: signing in again would not help it.
 //   - ApiErrorKindRetryShortly: the server could not take the request now
 //     (HTTP 503, such as the server's 503 idempotency_unavailable when its
 //     store of keys is unavailable). Nothing ran: back off for
@@ -40,7 +45,11 @@ package sdk
 //     to send or answer, and reading again refuses the same while the list is
 //     that long: say the list is too long to show here, not "try again".
 //   - ApiErrorKindFailed: any other failure, such as a refusal without a
-//     result, or a call without a key that got no answer.
+//     result, or a call without a key that got no answer. So is a 200 answer
+//     whose body is not json, here and in the TypeScript twin
+//     (js/src/api_error_kind.ts; both replay its vector). Go and the c abi's
+//     hosts decode an answer into a type, so only they meet an unreadable
+//     one.
 //
 // "" is no failure. A result's error code (result.error.code, with
 // ResultErrors) is a refusal the server answered, never one of these.
@@ -52,7 +61,9 @@ package sdk
 //     the classifier reads the Go error.
 //   - c abi: an error crosses as its text, and an error parameter takes that
 //     text back: the bridge resolves it to the Go error it handed out under
-//     that text (cgo errors.go).
+//     that text (cgo errors.go). A host that cannot decode an answer has the
+//     bridge hand out its error (urnet_unreadable_answer_error), as the c++
+//     wrapper does.
 //   - js/wasm: the Error an api promise rejects with carries the kind and
 //     the wait, read from the Go error when it was made (js api_error.go).
 
@@ -132,6 +143,11 @@ func ApiErrorKindFor(err error) string {
 			return ApiErrorKindOutcomeUnknown
 		}
 	}
+	var unreadableError *connect.HttpAnswerUnreadableError
+	if errors.As(err, &unreadableError) {
+		// the server answered, and what the request did can't be read
+		return ApiErrorKindOutcomeUnknown
+	}
 	return ApiErrorKindFailed
 }
 
@@ -206,11 +222,16 @@ func apiIdempotencyConflictCode(statusError *connect.HttpStatusError) string {
 // Whether err was refused before any of its request was sent: a
 // connect.RequestNotSentError on err's own chain. As connect reads it
 // (idempotencyRequestNotSent), the parts of a join are not searched, since
-// another part may have reached the server.
+// another part may have reached the server. connect marks a request that ended
+// while it waited for its turn the same way: that is a wait, not a refusal, so
+// it reads as the rate limit, the timeout or the cancel that ended it.
 func apiErrorNotSent(err error) bool {
 	for ; err != nil; err = errors.Unwrap(err) {
 		if _, ok := err.(*connect.RequestNotSentError); ok {
-			return true
+			var limited *connect.HttpRateLimitedError
+			return !errors.As(err, &limited) &&
+				!errors.Is(err, context.DeadlineExceeded) &&
+				!errors.Is(err, context.Canceled)
 		}
 	}
 	return false

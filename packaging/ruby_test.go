@@ -37,6 +37,31 @@ func TestRubyFFIInstallArguments(t *testing.T) {
 	}
 }
 
+// gem install takes a platform gem only when the Ruby's own platform matches it.
+// The installed RubyGems decides here, for the platform each Ruby reports.
+func TestGemPlatformsAreTheOnesRubyReports(t *testing.T) {
+	ruby, err := exec.LookPath("ruby")
+	if err != nil {
+		t.Skip("Ruby unavailable")
+	}
+	for platform, reported := range map[string]string{
+		"darwin-amd64":  "x86_64-darwin24",
+		"darwin-arm64":  "arm64-darwin24",
+		"linux-amd64":   "x86_64-linux",
+		"linux-arm64":   "aarch64-linux",
+		"windows-amd64": "x64-mingw-ucrt",
+		"windows-arm64": "aarch64-mingw-ucrt",
+	} {
+		const script = `exit(Gem::Platform.new(ARGV[0]) === Gem::Platform.new(ARGV[1]))`
+		if err := exec.Command(ruby, "-e", script, gemPlatform(platform), reported).Run(); err != nil {
+			t.Errorf("a Ruby on %s does not take the gem %s", reported, gemPlatform(platform))
+		}
+	}
+	if panicMessage(func() { gemPlatform("linux-riscv64") }) == "" {
+		t.Error("accepted a platform without a name")
+	}
+}
+
 func TestRubyFFIExplicitPlatformRejectsOtherDarwinArchitecture(t *testing.T) {
 	ruby, err := exec.LookPath("ruby")
 	if err != nil {
@@ -76,7 +101,7 @@ abort "correct CPU is not installable" unless match.(wanted)
 }
 
 func TestRubyPackageCheckPinsHostFFIPlatform(t *testing.T) {
-	out, artifact := fixturePackage(t, "urnetwork-sdk.fixture.gem")
+	out, artifact := fixturePackage(t, "urnetwork.fixture.gem")
 	bin := t.TempDir()
 	log := filepath.Join(bin, "commands")
 	ffiCommand := "install ffi -v 1.17.4 --no-document"

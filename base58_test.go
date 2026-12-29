@@ -2,7 +2,9 @@ package sdk
 
 import (
 	"bytes"
+	"math/big"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	mrtron "github.com/mr-tron/base58"
@@ -103,6 +105,67 @@ func TestBase58MatchesMrTron(t *testing.T) {
 			if got := base58Decode(text); got == nil || !bytes.Equal(got, want) {
 				t.Fatalf("%q decodes to %x, mr-tron %x, %v", text, got, want, err)
 			}
+		}
+	}
+}
+
+// base58EncodeDigitByDigit is the encoder as it was, with a number of its own for
+// each digit.
+func base58EncodeDigitByDigit(b []byte) string {
+	x := new(big.Int)
+	x.SetBytes(b)
+
+	answer := make([]byte, 0, len(b)*136/100)
+	for x.Cmp(base58BigZero) > 0 {
+		mod := new(big.Int)
+		x.DivMod(x, base58BigRadix, mod)
+		answer = append(answer, base58Alphabet[mod.Int64()])
+	}
+	for _, i := range b {
+		if i != 0 {
+			break
+		}
+		answer = append(answer, base58AlphabetIdx0)
+	}
+	slices.Reverse(answer)
+	return string(answer)
+}
+
+// The encoder writes what it wrote with a number for each digit: nothing, keys
+// with each count of leading zeros, only zeros, and input far longer than a key.
+func TestBase58EncodeWritesWhatItWrote(t *testing.T) {
+	inputs := [][]byte{nil, {}}
+	for zeroCount := range 33 {
+		key := bytes.Repeat([]byte{0xa7}, 32)
+		clear(key[:zeroCount])
+		inputs = append(inputs, key, make([]byte, zeroCount))
+	}
+	for _, length := range []int{64, 101, 1024, 4096} {
+		data := make([]byte, length)
+		for i := range data {
+			data[i] = byte(i*i + length)
+		}
+		inputs = append(inputs, data, append(make([]byte, 40), data...))
+	}
+	for _, input := range inputs {
+		if got, want := base58Encode(input), base58EncodeDigitByDigit(input); got != want {
+			t.Errorf("%x encodes to %q, and encoded to %q", input, got, want)
+		}
+	}
+}
+
+// An encode takes one number for all digits, not one for each, so it makes fewer
+// objects than half its digits.
+func TestBase58EncodeAllocatesNothingForEachDigit(t *testing.T) {
+	for _, first := range []byte{0x01, 0x7f, 0xff} {
+		publicKey := bytes.Repeat([]byte{first}, 32)
+		digitCount := len(base58Encode(publicKey))
+		allocations := testing.AllocsPerRun(100, func() {
+			base58Encode(publicKey)
+		})
+		t.Logf("%d digits: %.0f objects", digitCount, allocations)
+		if float64(digitCount)/2 <= allocations {
+			t.Errorf("the encode of %d digits makes %.0f objects", digitCount, allocations)
 		}
 	}
 }

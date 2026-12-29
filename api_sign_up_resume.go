@@ -6,10 +6,15 @@ package sdk
 // A sign-up (Api.NetworkCreate) is one operation that can span calls: its key
 // is kept from its first request until a definitive answer, a network or a
 // refusal, and a call for the same sign-up while it waits sends the first
-// request again with that key. The server records network create in Postgres
-// for 5 minutes, with the request's fingerprint in the record's key (server
-// routeidempotency/routes.go), so the request sent again is answered with
-// what its first copy did: the network, its token, and for a seedphrase
+// request again with that key. A seedphrase sign-up answered with its network
+// goes on waiting until the app hands over the network's token (Api.SetByJwt),
+// which shows that it has the answer: until then, a call for the same sign-up
+// gets the same network and phrase. A token of the network the sign-up was sent
+// from shows nothing: an app that starts again hands over its own older token
+// first, and a refresh hands over a new one. The server records network create in
+// Postgres for 5 minutes, with the request's fingerprint in the record's key
+// (server routeidempotency/routes.go), so the request sent again is answered
+// with what its first copy did: the network, its token, and for a seedphrase
 // sign-up the recovery phrase, which exists nowhere else. With a new key, a
 // second seedphrase sign-up made a second network, and the first, with its
 // phrase, was lost; any other sign-up was refused, because the name or the
@@ -30,11 +35,12 @@ package sdk
 //     only copy of the recovery phrase, so an app that restarts while the
 //     answer is lost must still get it. Its request holds no secret beyond a
 //     balance code, and the file keeps only the key, the request's sha-256,
-//     the placeholder name, the time of the first request, and the switches
-//     the person set (the product updates tick, the referral code, whether a
-//     balance code went with it, never the code), which PendingSignUp
-//     answers so an app can hold its form to them. A sign-out removes it
-//     with the account's state (LocalState.Logout).
+//     the placeholder name, the time of the first request, the id of the
+//     network it was sent from, and the switches the person set (the product
+//     updates tick, the referral code, whether a balance code went with it,
+//     never the code), which PendingSignUp answers so an app can hold its
+//     form to them. The answer, its phrase and its token are never kept. A
+//     sign-out removes it with the account's state (LocalState.Logout).
 //   - A sign-up with an email or phone, a sign-in provider's token or a
 //     wallet waits in memory only, one at a time: its body holds a password,
 //     a provider's token or a wallet's signature, which the sdk never writes
@@ -84,9 +90,8 @@ func DefaultSignUpResumeSettings() *SignUpResumeSettings {
 	}
 }
 
-// A sign-up that waits for a definitive answer: what a LocalState keeps of a
-// seedphrase sign-up, and what memory keeps of another. None of it is a
-// secret.
+// A sign-up that waits to resume: what a LocalState keeps of a seedphrase
+// sign-up, and what memory keeps of another. None of it is a secret.
 type signUpRecord struct {
 	// the key of the sign-up's requests
 	Key string `json:"key"`
@@ -98,6 +103,9 @@ type signUpRecord struct {
 	NetworkName string `json:"network_name,omitempty"`
 	// the first request's time, unix milliseconds
 	StartTimeMillis int64 `json:"start_time_millis"`
+	// the network whose token the first request carried, "" for none: another
+	// token of it does not end the sign-up (signedIn)
+	SentNetworkId string `json:"sent_network_id,omitempty"`
 	// what the person set in the request, for PendingSignUp: the product
 	// updates tick, the referral code, whether a balance code went with it
 	// (never the code), and the email or phone it signs up with
@@ -107,8 +115,9 @@ type signUpRecord struct {
 	UserAuth             string `json:"user_auth,omitempty"`
 }
 
-// A sign-up whose outcome is still unknown and that waits to resume
-// (Api.PendingSignUp), with what the person set in its request: a call of the
+// A sign-up that waits to resume (Api.PendingSignUp), since its outcome is
+// still unknown or, for a seedphrase sign-up, the app has not handed over its
+// network's token yet, with what the person set in its request: a call of the
 // same request resumes it, so an app that knows these can offer "Finish
 // signing up" and lock its form to them, after a restart too. A call with any
 // of them changed is a new sign-up.
@@ -190,12 +199,12 @@ func (self *apiSignUps) setStore(store *LocalState) {
 }
 
 // Starts a call of the sign-up args asks for, whose operation's own key is
-// newKey: it resumes the sign-up that waits for the same request, with that
-// sign-up's key and, for a seedphrase sign-up, the first request's network
-// name, or it starts a new one with newKey, which takes the slot. Returns the
-// call's part, the args to send, and a failure to save the seedphrase
-// sign-up, which then waits in memory only.
-func (self *apiSignUps) begin(args *NetworkCreateArgs, newKey string) (*apiSignUp, *NetworkCreateArgs, error) {
+// newKey and whose requests carry byJwt: it resumes the sign-up that waits for
+// the same request, with that sign-up's key and, for a seedphrase sign-up, the
+// first request's network name, or it starts a new one with newKey, which
+// takes the slot. Returns the call's part, the args to send, and a failure to
+// save the seedphrase sign-up, which then waits in memory only.
+func (self *apiSignUps) begin(args *NetworkCreateArgs, newKey string, byJwt string) (*apiSignUp, *NetworkCreateArgs, error) {
 	if self == nil || args == nil || self.resumeTimeout() <= 0 {
 		return &apiSignUp{key: newKey}, args, nil
 	}
@@ -222,6 +231,7 @@ func (self *apiSignUps) begin(args *NetworkCreateArgs, newKey string) (*apiSignU
 		Fingerprint:          fingerprint,
 		NetworkName:          args.NetworkName,
 		StartTimeMillis:      now.UnixMilli(),
+		SentNetworkId:        byJwtNetworkId(byJwt),
 		ProductUpdatesOptOut: args.ProductUpdatesOptOut,
 		ReferralCode:         args.ReferralCode,
 		HasBalanceCode:       args.BalanceCode != "",
@@ -230,11 +240,15 @@ func (self *apiSignUps) begin(args *NetworkCreateArgs, newKey string) (*apiSignU
 	return &apiSignUp{key: newKey, seedphrase: seedphrase, waits: true}, args, storeErr
 }
 
-// Ends the call's part with err, the call's end: a definitive answer ends the
-// sign-up, unless another sign-up took its slot meanwhile; anything else
-// keeps it waiting. Returns a failure to remove the saved sign-up.
-func (self *apiSignUps) end(signUp *apiSignUp, err error) error {
+// Ends the call's part with result or err, the call's end: a definitive answer
+// ends the sign-up, unless another sign-up took its slot meanwhile; anything
+// else keeps it waiting, and so does a seedphrase sign-up's network, until
+// signedIn. Returns a failure to remove the saved sign-up.
+func (self *apiSignUps) end(signUp *apiSignUp, result *NetworkCreateResult, err error) error {
 	if self == nil || !signUp.waits || !networkCreateAnswerIsDefinitive(err) {
+		return nil
+	}
+	if signUp.seedphrase && networkCreateMadeNetwork(result, err) {
 		return nil
 	}
 	self.stateLock.Lock()
@@ -243,6 +257,26 @@ func (self *apiSignUps) end(signUp *apiSignUp, err error) error {
 		return nil
 	}
 	return self.setWaitingWithLock(signUp.seedphrase, nil)
+}
+
+// Ends the seedphrase sign-up that waits, if any: the app handed over byJwt,
+// an account's token, so it has the sign-up's answer or went on without it.
+// A token of the network the sign-up was sent from ends nothing, since the app
+// had that account before. The other sign-up ends with its own answer. Returns
+// a failure to remove the saved sign-up.
+func (self *apiSignUps) signedIn(byJwt string) error {
+	if self == nil {
+		return nil
+	}
+	networkId := byJwtNetworkId(byJwt)
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if networkId != "" {
+		if waiting := self.waitingWithLock(true); waiting != nil && waiting.SentNetworkId == networkId {
+			return nil
+		}
+	}
+	return self.setWaitingWithLock(true, nil)
 }
 
 // Whether waiting can still resume at now: since its first request, less
@@ -347,6 +381,11 @@ func networkCreateFingerprint(args *NetworkCreateArgs, seedphrase bool) (string,
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// Whether result and err, the end of a sign-up call, are the network it made.
+func networkCreateMadeNetwork(result *NetworkCreateResult, err error) bool {
+	return err == nil && result != nil && result.Error == nil && result.Network != nil
+}
+
 // Whether err, the end of a sign-up call, is a definitive answer: the server
 // answered a network or a refusal (a coded refusal reads as a result, nil
 // here), or refused with a 4xx status and no result. An unknown outcome, a
@@ -417,14 +456,14 @@ func (self *Api) setSignUpStore(localState *LocalState) {
 	self.signUps.setStore(localState)
 }
 
-// PendingSignUp is the sign-up whose outcome is still unknown and that waits
-// to resume (B-5, SDK-A2): the seedphrase one when seedphrase is true, kept
-// across a restart by the network space's api, else the one with an email or
-// phone, a sign-in provider or a wallet, kept in this process only. Nil when
-// none waits. While it waits, a NetworkCreate of the same request resumes it
-// and is answered with what its first request did, the recovery phrase
-// included: an app offers "Finish signing up" and holds its form to the
-// values here.
+// PendingSignUp is the sign-up that waits to resume (B-5, SDK-A2): the
+// seedphrase one when seedphrase is true, kept across a restart by the network
+// space's api until SetByJwt takes its network's token, else the one with an
+// email or phone, a sign-in provider or a wallet, kept in this process only
+// while its outcome is unknown. Nil when none waits. While it waits, a
+// NetworkCreate of the same request resumes it and is answered with what its
+// first request did, the recovery phrase included: an app offers "Finish
+// signing up" and holds its form to the values here.
 func (self *Api) PendingSignUp(seedphrase bool) *PendingSignUp {
 	return self.signUps.pending(seedphrase)
 }

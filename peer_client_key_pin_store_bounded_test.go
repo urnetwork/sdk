@@ -337,6 +337,53 @@ func TestBoundedPeerPinStoreFailedPreparationPreservesServingOwner(t *testing.T)
 	}
 }
 
+// What loads and commits have counted in budget so far, all of it given back
+// between them.
+func boundedPinCountedByteCount(budget *connect.TransferMemoryBudget) connect.ByteCount {
+	counted, uncounted := budget.CountedCounts()
+	if counted != uncounted {
+		panic("a load or a commit is still counted")
+	}
+	return counted
+}
+
+// A full root refuses no key and holds up none: a new exit's key is stored, and
+// a stored one is read again after a restart, with not a byte of the root free.
+func TestBoundedPeerPinStoreStoresKeysWhileTheRootIsFull(t *testing.T) {
+	state, _ := pinStoreTestOwner(t)
+	root := connect.NewTransferMemoryBudget(2 * peerPinStoreMemoryByteCount)
+	store, err := newBoundedPeerClientKeyPinStore(state, nil, connect.NewTransferMemoryBudgetWithParent(peerPinStoreMemoryByteCount, root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	restarted := connect.NewTransferMemoryBudgetWithParent(peerPinStoreMemoryByteCount, root)
+	if !restarted.TryReserve(peerPinStoreMemoryByteCount) || root.TryReserve(1) {
+		t.Fatal("the root is not full")
+	}
+	for i := range 10 {
+		admitBoundedPin(t, store, i)
+	}
+	// the restarted store takes the place of what filled the root
+	store.Close()
+	if !root.TryReserve(peerPinStoreMemoryByteCount) {
+		t.Fatal("a closed store kept its claim")
+	}
+	defer root.Release(peerPinStoreMemoryByteCount)
+	restarted.Release(peerPinStoreMemoryByteCount)
+	restored, err := newBoundedPeerClientKeyPinStore(state, nil, restarted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	for i := range 10 {
+		requireBoundedPinned(t, restored, i, true)
+	}
+	if counted, uncounted := root.CountedCounts(); counted == 0 || counted != uncounted {
+		t.Fatalf("the commits and loads counted %d bytes in the root and gave back %d", counted, uncounted)
+	}
+}
+
 func TestBoundedPeerPinStoreLoadAllocationEnvelope(t *testing.T) {
 	if runIsolatedLoadTest(t) {
 		return
@@ -352,6 +399,7 @@ func TestBoundedPeerPinStoreLoadAllocationEnvelope(t *testing.T) {
 	warm.Close()
 	for range 3 {
 		runtime.GC()
+		counted := boundedPinCountedByteCount(budget)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
 		store, err := newBoundedPeerClientKeyPinStore(state, nil, budget)
@@ -361,9 +409,10 @@ func TestBoundedPeerPinStoreLoadAllocationEnvelope(t *testing.T) {
 		}
 		store.Close()
 		allocated := after.TotalAlloc - before.TotalAlloc
-		t.Logf("max-value 256-pin load allocated %d bytes within %d-byte claim", allocated, peerPinStoreMemoryByteCount)
-		if allocated > peerPinStoreMemoryByteCount {
-			t.Fatalf("fixed envelope is insufficient: allocated=%d", allocated)
+		held := peerPinStoreMemoryByteCount + boundedPinCountedByteCount(budget) - counted
+		t.Logf("max-value 256-pin loads allocated %d bytes within the %d claimed and counted", allocated, held)
+		if allocated > uint64(held) {
+			t.Fatalf("a load allocates %d bytes, past the %d the store claims and counts", allocated, held)
 		}
 	}
 }
@@ -406,6 +455,7 @@ func TestBoundedPeerPinStoreHostileInputAndSerializationEnvelope(t *testing.T) {
 				t.Fatal(err)
 			}
 			runtime.GC()
+			counted := boundedPinCountedByteCount(budget)
 			var before, after runtime.MemStats
 			runtime.ReadMemStats(&before)
 			store, err := newBoundedPeerClientKeyPinStore(state, nil, budget)
@@ -415,9 +465,10 @@ func TestBoundedPeerPinStoreHostileInputAndSerializationEnvelope(t *testing.T) {
 				t.Fatalf("load=%v want=%v", err, want)
 			}
 			allocated := after.TotalAlloc - before.TotalAlloc
-			t.Logf("%s load allocated %d bytes", kind, allocated)
-			if allocated > peerPinStoreMemoryByteCount {
-				t.Fatalf("input exceeded fixed allocation envelope: %d", allocated)
+			held := peerPinStoreMemoryByteCount + boundedPinCountedByteCount(budget) - counted
+			t.Logf("%s load allocated %d bytes within the %d claimed and counted", kind, allocated, held)
+			if allocated > uint64(held) {
+				t.Fatalf("a load allocates %d bytes, past the %d the store claims and counts", allocated, held)
 			}
 		})
 	}
@@ -431,6 +482,7 @@ func TestBoundedPeerPinStoreHostileInputAndSerializationEnvelope(t *testing.T) {
 	peer, pin := testBoundedPin(10)
 	pin.Generation++
 	runtime.GC()
+	counted := boundedPinCountedByteCount(budget)
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	err = store.CommitPeerClientKeyPin(peer, pin)
@@ -439,9 +491,9 @@ func TestBoundedPeerPinStoreHostileInputAndSerializationEnvelope(t *testing.T) {
 		t.Fatal(err)
 	}
 	allocated := after.TotalAlloc - before.TotalAlloc
-	// The already-retained fixed owner is ~164 KiB, and remains charged.
-	if allocated+uint64(192*1024) > peerPinStoreMemoryByteCount {
-		t.Fatalf("serialization exceeded owner+scratch claim: %d", allocated)
+	// what the store keeps stays claimed beside it
+	if held := boundedPinCountedByteCount(budget) - counted; allocated > uint64(held) {
+		t.Fatalf("a commit allocates %d bytes, past the %d it counts", allocated, held)
 	}
 	t.Logf("max-value full-store replacement serialization allocated %d bytes", allocated)
 }

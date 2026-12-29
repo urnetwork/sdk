@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net/url"
 	"sync"
 	"sync/atomic"
 
@@ -257,7 +256,9 @@ func NewApi(ctx context.Context, clientStrategy *connect.ClientStrategy, apiUrl 
 // this gets attached to api calls that need it. A network credential (the
 // network's sign-in token or an API key) is also the one the API keeps for the
 // calls that administer the network after a device installs its client token;
-// any other value clears that one.
+// any other value clears that one. A token also ends the seedphrase sign-up
+// that waits (api_sign_up_resume.go), so an app that signed up hands over the
+// new network's token once it has the answer with the recovery phrase.
 func (self *Api) SetByJwt(byJwt string) {
 	self.authMutationLock.Lock()
 	self.mutex.Lock()
@@ -272,6 +273,11 @@ func (self *Api) SetByJwt(byJwt string) {
 	self.mutex.Unlock()
 	self.authMutationLock.Unlock()
 
+	if byJwt != "" {
+		if storeErr := self.signUps.signedIn(byJwt); storeErr != nil {
+			self.logger().Infof("[api]the ended sign-up was not removed from storage: %s\n", storeErr)
+		}
+	}
 	if changed && tokenManager != nil {
 		tokenManager.TokenChanged()
 	}
@@ -1049,8 +1055,9 @@ type NetworkCreateResultError struct {
 // network for a seedphrase sign-up, which loses the first phrase with its
 // answer, or refusing any other sign-up's retry because the name or the
 // account is taken. A sign-up whose outcome is still unknown when the call
-// ends keeps its key until a definitive answer (api_sign_up_resume.go): the
-// next call for the same sign-up sends the first request again with it, a
+// ends keeps its key until a definitive answer, and a seedphrase sign-up
+// until SetByJwt takes its network's token (api_sign_up_resume.go): the next
+// call for the same sign-up sends the first request again with it, a
 // seedphrase sign-up's after a restart too, and is answered with what the
 // first request did. A different sign-up, or one past its wait, gets a new
 // key.
@@ -1058,7 +1065,8 @@ func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback Networ
 	networkCreate = networkCreateArgsWithNormalAcquisition(self.networkCreateArgsWithMailLocale(networkCreate))
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
 		operation := connect.NewIdempotentOperation(self.idempotentOperationSettings)
-		signUp, requestArgs, storeErr := self.signUps.begin(networkCreate, operation.Key())
+		byJwt := self.GetByJwt()
+		signUp, requestArgs, storeErr := self.signUps.begin(networkCreate, operation.Key(), byJwt)
 		if storeErr != nil {
 			self.logger().Infof("[api]the sign-up was not saved to resume after a restart: %s\n", storeErr)
 		}
@@ -1074,11 +1082,12 @@ func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback Networ
 			httpPostRaw,
 			fmt.Sprintf("%s/auth/network-create", self.apiUrl),
 			requestArgs,
-			self.GetByJwt(),
+			byJwt,
 			&NetworkCreateResult{},
 			connect.NewApiCallback[*NetworkCreateResult](func(result *NetworkCreateResult, err error) {
-				// a definitive answer ends the sign-up before the app hears it
-				if storeErr := self.signUps.end(signUp, err); storeErr != nil {
+				// a definitive answer ends the sign-up before the app hears it,
+				// but for a seedphrase sign-up's network (SetByJwt)
+				if storeErr := self.signUps.end(signUp, result, err); storeErr != nil {
 					self.logger().Infof("[api]the ended sign-up was not removed from storage: %s\n", storeErr)
 				}
 				callback.Result(result, err)
@@ -1353,6 +1362,10 @@ type NetworkClientsResult struct {
 	// the warning is live, and a server before it never does (see
 	// hosted_smtp_warning.go)
 	SmtpWarning *NetworkProxiesSmtpWarning `json:"smtp_warning,omitempty"`
+	// the devices list holds only the network's newest devices, without its
+	// providers: a network with more clients than an app can list. Only the
+	// /network/clients listing sets it, and a server before it never does
+	NewestDevicesOnly bool `json:"newest_devices_only,omitempty"`
 }
 
 type NetworkClientInfo struct {
@@ -1489,7 +1502,9 @@ type NetworkClientConnection struct {
 }
 
 // The network's devices, the whole list, read a page at a time so no answer
-// grows with the network (api_list_page.go). A list longer than the sdk keeps
+// grows with the network (api_list_page.go). For a network with more clients
+// than an app can list, the server answers its newest devices alone, and the
+// result says so (NewestDevicesOnly). A list longer than the sdk keeps
 // in one list is refused whole, with no result: ApiErrorKindFor reads the
 // error as ApiErrorKindListTooLong. For one device, such as this device's
 // name, read it alone with GetNetworkClient.
@@ -1512,21 +1527,8 @@ func (self *Api) GetNetworkClient(clientId *Id, callback GetNetworkClientsCallba
 			callback.Result(nil, errors.New("missing client id"))
 			return
 		}
-		query := url.Values{}
-		query.Set("client_id", clientId.String())
-		result, err := connect.HttpGetWithRawFunction(
-			self.ctx,
-			self.getHttpGetRaw(),
-			fmt.Sprintf("%s/network/clients?%s", self.apiUrl, query.Encode()),
-			self.GetByJwt(),
-			&NetworkClientsResult{},
-			connect.NewNoopApiCallback[*NetworkClientsResult](),
-		)
-		if err != nil {
-			callback.Result(nil, err)
-			return
-		}
-		callback.Result(networkClientsResultFor(result, clientId), nil)
+		result, err := self.readNetworkClient(self.ctx, self.GetByJwt(), clientId)
+		callback.Result(result, err)
 	})
 }
 
@@ -1981,6 +1983,7 @@ type WalletCircleInitError struct {
 	Message string `json:"message"`
 }
 
+// Deprecated: removed with the next module path.
 func (self *Api) WalletCircleInit(callback WalletCircleInitCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
@@ -2113,6 +2116,7 @@ type WalletBalanceResult struct {
 	WalletInfo *CircleWalletInfo `json:"wallet_info,omitempty"`
 }
 
+// Deprecated: removed with the next module path.
 func (self *Api) WalletBalance(callback WalletBalanceCallback) {
 	go connect.HandleError(func() {
 		connect.HttpGetWithRawFunction(
@@ -2185,6 +2189,7 @@ func NewWalletCircleTransferOutArgs(toAddress string, amountUsdcNanoCents NanoCe
 
 var ErrWalletCircleTransferRequestId = errors.New("wallet transfer requires a persisted caller request_id; reuse it for every retry")
 
+// Deprecated: removed with the next module path.
 func (self *Api) WalletCircleTransferOut(walletCircleTransferOut *WalletCircleTransferOutArgs, callback WalletCircleTransferOutCallback) {
 	if walletCircleTransferOut == nil || walletCircleTransferOut.RequestId == nil || walletCircleTransferOut.RequestId.id == ([16]byte{}) {
 		go connect.HandleError(func() { callback.Result(nil, ErrWalletCircleTransferRequestId) })
@@ -2768,6 +2773,7 @@ func (self *Api) RemoveWallet(
  */
 
 type FeedbackSendArgs struct {
+	// Deprecated: removed with the next module path.
 	Uses      *FeedbackSendUses  `json:"uses,omitempty"`
 	Needs     *FeedbackSendNeeds `json:"needs"`
 	StarCount int                `json:"star_count"`
@@ -2784,8 +2790,9 @@ type FeedbackSendUses struct {
 	Business bool `json:"business"`
 }
 
-// FeedbackSendNeeds is what the user needs from URnetwork: the form's tick
-// boxes plus the free-text Other
+// FeedbackSendNeeds is what the user needs from URnetwork: the free text Other,
+// and the tick boxes of a form that no app shows any more, which are removed
+// with the next module path
 type FeedbackSendNeeds struct {
 	Private          bool   `json:"private"`
 	Safe             bool   `json:"safe"`
@@ -4143,6 +4150,18 @@ const (
 	// answer and shows its neutral line for this code
 	// (IsSandboxPurchaseRefusal), never a way to pay elsewhere.
 	PurchaseErrorCodeSandboxPurchase = "sandbox_purchase"
+	// A free trial did not start, and nothing was charged: its card or its
+	// account already had one (trial_used), or the way to pay is not a card
+	// (trial_needs_card). Only the card payment report answers them, with the
+	// invalid status. With VerifyStorePurchaseResult.TrialQuestion the app asks
+	// whether to subscribe now (TrialQuestionViewController); without it the
+	// question is over, and the app shows StripeTrialRefusalKey or Message.
+	PurchaseErrorCodeTrialUsed      = "trial_used"
+	PurchaseErrorCodeTrialNeedsCard = "trial_needs_card"
+	// A payment was started, and the server doesn't know how it ended.
+	PurchaseErrorCodePaymentUnknown = "payment_unknown"
+	// Another plan already bills the network.
+	PurchaseErrorCodeAlreadySubscribed = "already_subscribed"
 )
 
 type SolanaPaymentIntentError struct {
@@ -4277,6 +4296,8 @@ type StripeCreateCheckoutSessionArgs struct {
 	// are priced at the caller's regional tier and the welcome-offer coupon is
 	// applied server-side when redeemable (yearly only)
 	StorefrontCountry string `json:"storefront_country,omitempty"`
+	// charges the yearly plan now, without its free trial (StripeSkipTrialButton)
+	SkipTrial bool `json:"skip_trial,omitempty"`
 }
 
 type StripeCreateCheckoutSessionError struct {
@@ -4584,6 +4605,10 @@ type VerifyStorePurchaseResult struct {
 	// for an app that has no line of its own for the code. Nil on every other
 	// answer, and from an older server.
 	Error *OnboardingError `json:"error,omitempty"`
+	// Beside PurchaseErrorCodeTrialUsed and PurchaseErrorCodeTrialNeedsCard:
+	// what to ask the customer. Nil when it can no longer be answered, on every
+	// other answer, and from an older server.
+	TrialQuestion *StripeTrialQuestion `json:"trial_question,omitempty"`
 	// The invoice a card purchase stands on (in_...), on a card payment
 	// report's credited, already_credited or pending answer: the id the
 	// server's invoice ledger and renewals key the credit on. A card

@@ -8,6 +8,7 @@ package sdk
 import (
 	"fmt"
 	"net/netip"
+	"reflect"
 	"runtime"
 	"runtime/metrics"
 	"testing"
@@ -33,6 +34,60 @@ func TestMemoryBoundIosDnsShareIsTheDnsPathTestsShare(t *testing.T) {
 	dnsShareByteCount, _, _, _ := deviceMemoryShares(settings)
 	if dnsShareByteCount != memoryBoundIosDnsPathShareByteCount {
 		t.Fatalf("the iOS device's dns share is %d, connect's dns path tests take %d", dnsShareByteCount, memoryBoundIosDnsPathShareByteCount)
+	}
+}
+
+// What connect's dns path tests take as the phone's settings is what the iOS packet
+// tunnel's device passes on: connect's defaults under the process budget its app sets
+// (SetMemoryLimit), every one of them unchanged, with the device's dns share as their
+// memory target. A setting changed on the way here would leave those tests green while
+// the phone's pages waited for their names. The device's own are its servers, their
+// learned order and the account's post quantum setting.
+func TestMemoryBoundIosDeviceDnsSettingsAreTheDnsPathTestsSettings(t *testing.T) {
+	// the memory limit is the process's
+	if runIsolatedLoadTest(t) {
+		return
+	}
+	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(iosPacketTunnelMemoryTargetByteCount, "ios", false)
+	SetMemoryLimit(settings.RuntimeSoftLimitByteCount)
+	if budget := connect.MemoryBudget(); budget != 32*1024*1024 {
+		t.Errorf("the iOS packet tunnel's process budget is %d, connect's dns path tests take 32 MiB", budget)
+	}
+	settings.DisableLogging = true
+	settings.AllowProvider = false
+	settings.GeneratorFunc = func([]*connect.ProviderSpec) connect.MultiClientGenerator { return &testingDnsOwnerGenerator{} }
+	fixture := testingPairedAuthSpace(t)
+	fixture.seedDistinctLogin(t)
+	device, err := newDeviceLocalWithOverrides(fixture.networkSpace, fixture.initialJwt, "dns-settings", "test", "0",
+		fixture.instanceId, settings, connect.NewId())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer device.Close()
+	// a location builds the mux, on the settings the device passes on
+	device.SetConnectLocation(testingStoredLocation("live-destination"))
+
+	var passed connect.DnsUpgradeSettings
+	func() {
+		device.stateLock.Lock()
+		defer device.stateLock.Unlock()
+		if device.upgradeMux == nil {
+			t.Fatal("the device built no mux")
+		}
+		passed = *device.upgradeMuxSettings.Dns
+	}()
+	if share := passed.MemoryTarget.Capacity(); share != memoryBoundIosDnsPathShareByteCount {
+		t.Errorf("the device passes a dns share of %d on, connect's dns path tests take %d", share, memoryBoundIosDnsPathShareByteCount)
+	}
+	defaults := *connect.DefaultUpgradeMuxSettings().Dns
+	for _, dns := range []*connect.DnsUpgradeSettings{&passed, &defaults} {
+		dns.MemoryTarget = nil
+		dns.Resolver = nil
+		dns.ServerStatsSeed = nil
+		dns.PostQuantumRequired = nil
+	}
+	if !reflect.DeepEqual(passed, defaults) {
+		t.Errorf("the device passes dns settings on that connect's dns path tests do not take:\n%+v\nwant\n%+v", passed, defaults)
 	}
 }
 
