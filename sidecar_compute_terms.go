@@ -25,6 +25,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 
@@ -62,9 +63,12 @@ func (self *SidecarCompute) terms(ctx context.Context) (string, error) {
 	} else {
 		word, err = sidecarComputeJson(client.Terms(ctx))
 	}
-	refusal := sidecarComputeRemoteRefusal(word)
-	if err != nil || refusal == nil {
+	if err != nil {
 		return word, err
+	}
+	refusal := sidecarComputeRemoteRefusal(word)
+	if refusal == nil {
+		return self.termsSignedIn(ctx, word), nil
 	}
 	// the terms name no id the core would label, so api's answer to the person's sign-in is read here
 	command, body, err := self.viewSignedIn(ctx, refusal, sidecar.ComputeTermsCommand)
@@ -75,6 +79,28 @@ func (self *SidecarCompute) terms(ctx context.Context) (string, error) {
 		return word, nil
 	}
 	return sidecarComputeJson(sidecar.ReadComputeTerms(body))
+}
+
+// answer, the terms as api reads them to a device, or as it reads them to the person's sign-in where the device may not
+// accept them and api takes that sign-in for it: whether this person may accept is their sign-in's to say there. The
+// terms are worth showing without it, so a sign-in api doesn't answer now leaves the device's own.
+func (self *SidecarCompute) termsSignedIn(ctx context.Context, answer string) string {
+	terms := struct {
+		MayAccept   bool `json:"may_accept"`
+		OwnerSignIn bool `json:"owner_sign_in"`
+	}{}
+	if json.Unmarshal([]byte(answer), &terms) != nil || terms.MayAccept || !terms.OwnerSignIn {
+		return answer
+	}
+	command, body, err := self.viewSignedIn(ctx, &sidecarComputeRefusal{Code: sidecar.ComputeRefusalRoleRequired}, sidecar.ComputeTermsCommand)
+	if err != nil || command == nil {
+		return answer
+	}
+	signedIn, err := sidecarComputeJson(sidecar.ReadComputeTerms(body))
+	if err != nil || sidecarComputeRemoteRefusal(signedIn) != nil {
+		return answer
+	}
+	return signedIn
 }
 
 // Accepts the shown version as canonical positive decimal text. Call only after an Owner or Admin reads the whole
