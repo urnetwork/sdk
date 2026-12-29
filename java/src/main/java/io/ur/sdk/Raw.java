@@ -405,6 +405,7 @@ public interface Raw extends Library {
   void urnet_advanced_settings_view_controller_set_post_quantum_encryption(long a0, byte a1);
   void urnet_advanced_settings_view_controller_set_residential_only(long a0, byte a1);
   void urnet_advanced_settings_view_controller_set_unique_ip(long a0, byte a1);
+  void urnet_advanced_settings_view_controller_set_use_nearby_locations(long a0, byte a1);
   void urnet_advanced_settings_view_controller_start(long a0);
   void urnet_advanced_settings_view_controller_step_max_providers(long a0, long a1);
   void urnet_advanced_settings_view_controller_step_min_providers(long a0, long a1);
@@ -1503,6 +1504,7 @@ public interface Raw extends Library {
   Pointer urnet_local_state_get_sn_wallet(long a0);
   Pointer urnet_local_state_get_transport_settings(long a0);
   byte urnet_local_state_get_unique_ip(long a0);
+  byte urnet_local_state_get_use_nearby_locations(long a0);
   byte urnet_local_state_get_vpn_interface_while_offline(long a0);
   byte urnet_local_state_is_excluded_exit_location(long a0, String a1);
   byte urnet_local_state_is_favorite_location(long a0, String a1);
@@ -1566,6 +1568,7 @@ public interface Raw extends Library {
   byte urnet_local_state_set_sn_wallet(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_transport_settings(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_unique_ip(long a0, byte a1, PointerByReference a2);
+  byte urnet_local_state_set_use_nearby_locations(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_vpn_interface_while_offline(long a0, byte a1, PointerByReference a2);
   long urnet_local_state_key_material_read_result_get_key_material(long a0);
   Pointer urnet_local_state_location_read_result_get_location(long a0);

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net/url"
 	"sync"
 	"sync/atomic"
 
@@ -1363,6 +1362,10 @@ type NetworkClientsResult struct {
 	// the warning is live, and a server before it never does (see
 	// hosted_smtp_warning.go)
 	SmtpWarning *NetworkProxiesSmtpWarning `json:"smtp_warning,omitempty"`
+	// the devices list holds only the network's newest devices, without its
+	// providers: a network with more clients than an app can list. Only the
+	// /network/clients listing sets it, and a server before it never does
+	NewestDevicesOnly bool `json:"newest_devices_only,omitempty"`
 }
 
 type NetworkClientInfo struct {
@@ -1499,7 +1502,9 @@ type NetworkClientConnection struct {
 }
 
 // The network's devices, the whole list, read a page at a time so no answer
-// grows with the network (api_list_page.go). A list longer than the sdk keeps
+// grows with the network (api_list_page.go). For a network with more clients
+// than an app can list, the server answers its newest devices alone, and the
+// result says so (NewestDevicesOnly). A list longer than the sdk keeps
 // in one list is refused whole, with no result: ApiErrorKindFor reads the
 // error as ApiErrorKindListTooLong. For one device, such as this device's
 // name, read it alone with GetNetworkClient.
@@ -1522,21 +1527,8 @@ func (self *Api) GetNetworkClient(clientId *Id, callback GetNetworkClientsCallba
 			callback.Result(nil, errors.New("missing client id"))
 			return
 		}
-		query := url.Values{}
-		query.Set("client_id", clientId.String())
-		result, err := connect.HttpGetWithRawFunction(
-			self.ctx,
-			self.getHttpGetRaw(),
-			fmt.Sprintf("%s/network/clients?%s", self.apiUrl, query.Encode()),
-			self.GetByJwt(),
-			&NetworkClientsResult{},
-			connect.NewNoopApiCallback[*NetworkClientsResult](),
-		)
-		if err != nil {
-			callback.Result(nil, err)
-			return
-		}
-		callback.Result(networkClientsResultFor(result, clientId), nil)
+		result, err := self.readNetworkClient(self.ctx, self.GetByJwt(), clientId)
+		callback.Result(result, err)
 	})
 }
 

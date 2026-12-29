@@ -5642,6 +5642,16 @@ func urnet_advanced_settings_view_controller_set_unique_ip(self C.uint64_t, uniq
 	self_.SetUniqueIp(bool(uniqueIp))
 }
 
+//export urnet_advanced_settings_view_controller_set_use_nearby_locations
+func urnet_advanced_settings_view_controller_set_use_nearby_locations(self C.uint64_t, useNearbyLocations C.bool) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_set_use_nearby_locations")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_set_use_nearby_locations")
+	if !ok {
+		return
+	}
+	self_.SetUseNearbyLocations(bool(useNearbyLocations))
+}
+
 //export urnet_advanced_settings_view_controller_start
 func urnet_advanced_settings_view_controller_start(self C.uint64_t) {
 	defer cgoGuard("urnet_advanced_settings_view_controller_start")
@@ -23096,6 +23106,17 @@ func urnet_local_state_get_unique_ip(self C.uint64_t) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_local_state_get_use_nearby_locations
+func urnet_local_state_get_use_nearby_locations(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_local_state_get_use_nearby_locations")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_get_use_nearby_locations")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetUseNearbyLocations()
+	return C.bool(r0)
+}
+
 //export urnet_local_state_get_vpn_interface_while_offline
 func urnet_local_state_get_vpn_interface_while_offline(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_local_state_get_vpn_interface_while_offline")
@@ -24188,6 +24209,21 @@ func urnet_local_state_set_unique_ip(self C.uint64_t, uniqueIp C.bool, outError 
 		return C.bool(false)
 	}
 	err := self_.SetUniqueIp(bool(uniqueIp))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_local_state_set_use_nearby_locations
+func urnet_local_state_set_use_nearby_locations(self C.uint64_t, useNearbyLocations C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_local_state_set_use_nearby_locations")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_set_use_nearby_locations")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetUseNearbyLocations(bool(useNearbyLocations))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)

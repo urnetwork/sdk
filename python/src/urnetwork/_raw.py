@@ -489,6 +489,8 @@ def bind(lib):
     lib.urnet_advanced_settings_view_controller_set_residential_only.restype = None
     lib.urnet_advanced_settings_view_controller_set_unique_ip.argtypes = [c_uint64, c_bool]
     lib.urnet_advanced_settings_view_controller_set_unique_ip.restype = None
+    lib.urnet_advanced_settings_view_controller_set_use_nearby_locations.argtypes = [c_uint64, c_bool]
+    lib.urnet_advanced_settings_view_controller_set_use_nearby_locations.restype = None
     lib.urnet_advanced_settings_view_controller_start.argtypes = [c_uint64]
     lib.urnet_advanced_settings_view_controller_start.restype = None
     lib.urnet_advanced_settings_view_controller_step_max_providers.argtypes = [c_uint64, c_int64]
@@ -2685,6 +2687,8 @@ def bind(lib):
     lib.urnet_local_state_get_transport_settings.restype = c_void_p
     lib.urnet_local_state_get_unique_ip.argtypes = [c_uint64]
     lib.urnet_local_state_get_unique_ip.restype = c_bool
+    lib.urnet_local_state_get_use_nearby_locations.argtypes = [c_uint64]
+    lib.urnet_local_state_get_use_nearby_locations.restype = c_bool
     lib.urnet_local_state_get_vpn_interface_while_offline.argtypes = [c_uint64]
     lib.urnet_local_state_get_vpn_interface_while_offline.restype = c_bool
     lib.urnet_local_state_is_excluded_exit_location.argtypes = [c_uint64, c_char_p]
@@ -2811,6 +2815,8 @@ def bind(lib):
     lib.urnet_local_state_set_transport_settings.restype = c_bool
     lib.urnet_local_state_set_unique_ip.argtypes = [c_uint64, c_bool, POINTER(c_void_p)]
     lib.urnet_local_state_set_unique_ip.restype = c_bool
+    lib.urnet_local_state_set_use_nearby_locations.argtypes = [c_uint64, c_bool, POINTER(c_void_p)]
+    lib.urnet_local_state_set_use_nearby_locations.restype = c_bool
     lib.urnet_local_state_set_vpn_interface_while_offline.argtypes = [c_uint64, c_bool, POINTER(c_void_p)]
     lib.urnet_local_state_set_vpn_interface_while_offline.restype = c_bool
     lib.urnet_local_state_key_material_read_result_get_key_material.argtypes = [c_uint64]

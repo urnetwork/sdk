@@ -141,6 +141,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_ADVANCED_SUMMARY_KIND_CARRIER "carrier"
 #define URNET_ADVANCED_SUMMARY_KIND_EXCLUDED_LOCATIONS "excluded_locations"
 #define URNET_ADVANCED_SUMMARY_KIND_FIXED_IP_BACKUP "fixed_ip_backup"
+#define URNET_ADVANCED_SUMMARY_KIND_NEARBY_LOCATIONS_OFF "nearby_locations_off"
 #define URNET_ADVANCED_SUMMARY_KIND_POST_QUANTUM_OFF "post_quantum_off"
 #define URNET_ADVANCED_SUMMARY_KIND_PROVIDERS "providers"
 #define URNET_ADVANCED_SUMMARY_KIND_RESIDENTIAL_ONLY "residential_only"
@@ -587,6 +588,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_EVENT_WIDGET_ADDED "widget.added"
 #define URNET_EXIT_FILTER_STATUS_CARRIER_UNSUPPORTED "carrier_unsupported"
 #define URNET_EXIT_FILTER_STATUS_NONE ""
+#define URNET_EXIT_FILTER_STATUS_NO_LOCATION_SUPPLY "no_location_supply"
 #define URNET_EXIT_FILTER_STATUS_NO_RESIDENTIAL_SUPPLY "no_residential_supply"
 #define URNET_EXIT_FILTER_STATUS_NO_UNIQUE_SUPPLY "no_unique_supply"
 #define URNET_EXIT_FILTER_STATUS_UNIQUE_RATE_LIMITED "unique_rate_limited"
@@ -2176,6 +2178,7 @@ void urnet_advanced_settings_view_controller_set_min_providers(uint64_t self, in
 void urnet_advanced_settings_view_controller_set_post_quantum_encryption(uint64_t self, bool post_quantum_encryption);
 void urnet_advanced_settings_view_controller_set_residential_only(uint64_t self, bool residential_only);
 void urnet_advanced_settings_view_controller_set_unique_ip(uint64_t self, bool unique_ip);
+void urnet_advanced_settings_view_controller_set_use_nearby_locations(uint64_t self, bool use_nearby_locations);
 void urnet_advanced_settings_view_controller_start(uint64_t self);
 void urnet_advanced_settings_view_controller_step_max_providers(uint64_t self, int64_t step);
 void urnet_advanced_settings_view_controller_step_min_providers(uint64_t self, int64_t step);
@@ -3403,6 +3406,7 @@ char* urnet_local_state_get_sn_chain_settings(uint64_t self);
 char* urnet_local_state_get_sn_wallet(uint64_t self);
 char* urnet_local_state_get_transport_settings(uint64_t self);
 bool urnet_local_state_get_unique_ip(uint64_t self);
+bool urnet_local_state_get_use_nearby_locations(uint64_t self);
 bool urnet_local_state_get_vpn_interface_while_offline(uint64_t self);
 bool urnet_local_state_is_excluded_exit_location(uint64_t self, const char* location_json);
 bool urnet_local_state_is_favorite_location(uint64_t self, const char* location_json);
@@ -3466,6 +3470,7 @@ bool urnet_local_state_set_sn_chain_settings(uint64_t self, const char* settings
 bool urnet_local_state_set_sn_wallet(uint64_t self, const char* wallet_json, char** out_error);
 bool urnet_local_state_set_transport_settings(uint64_t self, const char* settings_json, char** out_error);
 bool urnet_local_state_set_unique_ip(uint64_t self, bool unique_ip, char** out_error);
+bool urnet_local_state_set_use_nearby_locations(uint64_t self, bool use_nearby_locations, char** out_error);
 bool urnet_local_state_set_vpn_interface_while_offline(uint64_t self, bool vpn_interface_while_offline, char** out_error);
 
 /* ----- LocalStateKeyMaterialReadResult ----- */
@@ -4874,6 +4879,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   FixedIpBackupAvailable: boolean
  *   FixedIpBackupEnabled: boolean
  *   FixedIpBackupReason: string
+ *   UseNearbyLocations: boolean
  *   PostQuantumEncryption: boolean
  *   PostQuantumEncryptionAvailable: boolean
  *   ExitFilterStatus: string
@@ -7252,6 +7258,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* ManageDevicesSnapshot (json):
  *   Devices: ManagedDeviceList | null
+ *   NewestDevicesOnly: boolean
  *   Loaded: boolean
  *   Loading: boolean
  *   RemovingClientId: string (uuid) | null
@@ -7424,6 +7431,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   clients: NetworkClientInfoList | null
  *   plan?: NetworkProxiesPlan | null
  *   smtp_warning?: NetworkProxiesSmtpWarning | null
+ *   newest_devices_only?: boolean
  */
 
 /* NetworkCreateArgs (json):
@@ -7838,6 +7846,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   carrier_id?: string
  *   fixed_ip_backup?: FixedIpBackupSpec | null
  *   unique_ip?: boolean
+ *   strict_location?: boolean
  */
 
 /* PlanChangeState (json):
@@ -8326,6 +8335,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* ProxyDeviceState (json):
  *   location: ConnectLocation | null
+ *   strict_location?: boolean
  *   performance_profile: PerformanceProfile | null
  *   country_code?: string
  */

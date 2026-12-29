@@ -226,6 +226,40 @@ func TestExitFilterStatusFollowsTheLatestAnswer(t *testing.T) {
 	}
 }
 
+// Without nearby locations a discovery that finds nothing says so, while the
+// window holds no exit. With residential exits only as well, the status names
+// those. With nearby locations the same answer says nothing.
+func TestExitFilterStatusWithoutNearbyLocations(t *testing.T) {
+	strict := connect.ExitFilter{Strict: true}
+	residential := connect.ExitFilter{ExitClass: connect.ExitClassResidential, Strict: true}
+	for _, c := range []struct {
+		name       string
+		filter     connect.ExitFilter
+		found      bool
+		connected  bool
+		uniqueNone bool
+		want       string
+	}{
+		{name: "nothing in the location", filter: strict, want: ExitFilterStatusNoLocationSupply},
+		{name: "a provider in the location", filter: strict, found: true, want: ExitFilterStatusNone},
+		{name: "no more, but connected", filter: strict, connected: true, want: ExitFilterStatusNone},
+		{name: "a carrier", filter: connect.ExitFilter{Carrier: "carrier-a", Strict: true}, want: ExitFilterStatusNoLocationSupply},
+		{name: "residential exits only", filter: residential, want: ExitFilterStatusNoResidentialSupply},
+		{name: "unique ip has its own", filter: strict, uniqueNone: true, want: ExitFilterStatusNoUniqueSupply},
+		{name: "with nearby locations", filter: connect.ExitFilter{Carrier: "carrier-a"}, want: ExitFilterStatusNone},
+	} {
+		status := newDeviceLocalExitFilterStatus()
+		generation, _ := status.reset(c.filter)
+		if c.uniqueNone {
+			status.setUniqueStatus(ExitFilterStatusNoUniqueSupply)
+		}
+		status.observe(generation, connect.ExitFilterObservation{Filter: c.filter, NoProviders: !c.found}, func() bool { return c.connected })
+		if got := status.get(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 // The device puts the profile's filter on its connection's generator, reports
 // the server's refusal, and on a changed filter asks with the new one and
 // starts the status over.
@@ -297,6 +331,64 @@ func TestDeviceExitFilterFromTheProfile(t *testing.T) {
 	}
 	if device.GetExitFilterStatus() != ExitFilterStatusNone {
 		t.Fatal("a disconnected device kept a status")
+	}
+}
+
+// The user chose residential exits only, there is none, and they turn it off
+// while the windows still wait out the search it left empty: the device asks
+// for any exit at once, and for a carrier's as soon as they choose one.
+func TestDeviceAsksAtOnceForAChangedExitFilter(t *testing.T) {
+	testingH3PolicyBubble(t, testingDeviceAsksAtOnceForAChangedExitFilter)
+}
+
+func testingDeviceAsksAtOnceForAChangedExitFilter(t *testing.T) {
+	var requestsLock sync.Mutex
+	asked := map[connect.ExitFilter]int{}
+	askedCount := func(exitFilter connect.ExitFilter) int {
+		requestsLock.Lock()
+		defer requestsLock.Unlock()
+		return asked[exitFilter]
+	}
+	discovery := connectLocalDiscovery(func(args *connect.FindProviders2Args) *connect.FindProviders2Result {
+		requestsLock.Lock()
+		defer requestsLock.Unlock()
+		asked[connect.ExitFilter{ExitClass: args.ExitClass, Carrier: args.Carrier, Strict: args.Strict}] += 1
+		return &connect.FindProviders2Result{Providers: []*connect.FindProvidersProvider{}, Carrier: args.Carrier}
+	})
+	// as newH3PolicyBubbleDevice builds its device, with this discovery
+	fixture := testingAuthClientShapeSpace(t)
+	settings := DefaultLowMemoryDeviceLocalSettings()
+	settings.AllowProvider = false
+	settings.DisableLogging = true
+	settings.ProviderDiscovery = discovery
+	device := newSettingsOwnershipDevice(t, fixture, settings, true)
+	device.SetUpgradeMuxSettings(nil)
+
+	device.SetPerformanceProfile(&PerformanceProfile{WindowType: WindowTypeAuto, ResidentialOnly: true})
+	location := &ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}}
+	if err := device.SetConnectLocationChecked(location); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	if askedCount(connect.ExitFilter{ExitClass: connect.ExitClassResidential}) == 0 {
+		t.Fatal("the device did not ask for residential exits")
+	}
+	for _, step := range []struct {
+		profile *PerformanceProfile
+		want    connect.ExitFilter
+	}{
+		{profile: &PerformanceProfile{WindowType: WindowTypeAuto}, want: connect.ExitFilter{}},
+		{
+			profile: &PerformanceProfile{WindowType: WindowTypeAuto, CarrierId: "carrier-a"},
+			want:    connect.ExitFilter{Carrier: "carrier-a"},
+		},
+	} {
+		before := askedCount(step.want)
+		device.SetPerformanceProfile(step.profile)
+		time.Sleep(time.Second)
+		if askedCount(step.want) == before {
+			t.Fatalf("a second after the change the device has not asked with %+v", step.want)
+		}
 	}
 }
 

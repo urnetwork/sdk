@@ -12,12 +12,12 @@ package sdk
 // require_modern_provider that answers none, then one without it that answers
 // some, give the notice for that location. A location with no exits at all is
 // not a post-quantum notice, and best available and a client id are never
-// checked. Both requests ask as a window does, not strict, so a city a window
-// answers from its region or country is answered the same way here. A notice
-// stands until the location changes, post-quantum turns off, the connection
-// connects, or a recheck, every RecheckInterval, finds post-quantum exits. A
-// check that fails or times out gives no notice, and is retried after
-// RecheckInterval.
+// checked. Both requests ask as a window does, strict only while the user turned
+// nearby locations off, so a city a window answers from its region or country
+// is answered the same way here. A notice stands until the location or that
+// setting changes, post-quantum turns off, the connection connects, or a
+// recheck, every RecheckInterval, finds post-quantum exits. A check that fails
+// or times out gives no notice, and is retried after RecheckInterval.
 //
 // Isolation: the notice never touches the tunnel or the connect path. It
 // learns of changes through the device's own listeners for the connect
@@ -167,8 +167,9 @@ func (self *deviceLocalPostQuantumNotice) run() {
 	defer checks.Wait()
 
 	// the location the notice and its check are for, nil while no check
-	// applies
+	// applies, and whether they are strict
 	var location *ConnectLocation
+	var strict bool
 	// the check of location in flight: its answer arrives on checkDone, and
 	// checkCancel ends it. nil while none is in flight
 	var checkDone chan postQuantumSupplyAnswer
@@ -202,12 +203,12 @@ func (self *deviceLocalPostQuantumNotice) run() {
 		}
 		// buffered, so an abandoned check finishes and exits on its own
 		done := make(chan postQuantumSupplyAnswer, 1)
-		checkLocation := location
+		checkLocation, checkStrict := location, strict
 		checks.Add(1)
 		go connect.HandleError(func() {
 			defer checks.Done()
 			defer cancel()
-			unavailable, err := self.findPostQuantumSupply(checkCtx, checkLocation)
+			unavailable, err := self.findPostQuantumSupply(checkCtx, checkLocation, checkStrict)
 			done <- postQuantumSupplyAnswer{unavailable: unavailable, err: err}
 		})
 		checkDone = done
@@ -216,18 +217,19 @@ func (self *deviceLocalPostQuantumNotice) run() {
 	}
 
 	for {
-		next, selectedBySetting := self.applicableLocation()
-		if selectedBySetting {
+		next, nextStrict, selectedBySetting := self.applicableLocation()
+		if selectedBySetting || nextStrict != strict {
 			// the user's selection or setting, not the connection, decided:
 			// the next check of a location starts at once
 			lastCheckLocation = nil
 		}
-		if next == nil || location == nil || !connectLocationTransportEqual(next, location) {
-			// another location, or none: the notice and the check were for
-			// the one before
+		if next == nil || location == nil || !connectLocationTransportEqual(next, location) || nextStrict != strict {
+			// another location, or none, or its providers alone in place of
+			// nearby ones too: the notice and the check were for the one
+			// before
 			self.setPostQuantumUnavailable(nil)
 			endCheck()
-			location = next
+			location, strict = next, nextStrict
 			if location != nil {
 				var delay time.Duration
 				if lastCheckLocation != nil && connectLocationTransportEqual(lastCheckLocation, location) {
@@ -272,39 +274,42 @@ func (self *deviceLocalPostQuantumNotice) run() {
 
 // The location a check applies to now, nil when none does: post-quantum
 // encryption is on, the selection is a location or a group, and the
-// connection is not connected. selectedBySetting says the profile or the
-// selection decided, not the connection.
-func (self *deviceLocalPostQuantumNotice) applicableLocation() (location *ConnectLocation, selectedBySetting bool) {
+// connection is not connected. strict says whether it is asked for without
+// nearby locations, as the windows ask now. selectedBySetting says the profile
+// or the selection decided, not the connection.
+func (self *deviceLocalPostQuantumNotice) applicableLocation() (location *ConnectLocation, strict bool, selectedBySetting bool) {
 	performanceProfile := self.device.GetPerformanceProfile()
 	if performanceProfile == nil || !performanceProfile.PostQuantumEncryption {
-		return nil, true
+		return nil, false, true
 	}
+	strict = performanceProfile.StrictLocation
 	location = self.device.GetConnectLocation()
 	if !postQuantumSupplyCheckable(location) {
-		return nil, true
+		return nil, strict, true
 	}
 	if windowStatus := self.windowStatus(); windowStatus != nil && connectionSatisfied(
 		windowStatus.MinSatisfied,
 		windowStatus.ProviderStateAdded,
 		location.ProviderCount,
 	) {
-		return nil, false
+		return nil, strict, false
 	}
-	return location, false
+	return location, strict, false
 }
 
 // Whether the location has no post-quantum exits but has others, so turning
 // post-quantum encryption off would connect: a find-providers2 request with
 // the post-quantum requirement answers none, and one without it answers some.
 // A location with no exits at all is not a post-quantum notice. Both requests
-// ask as a window does (not strict).
-func (self *deviceLocalPostQuantumNotice) findPostQuantumSupply(ctx context.Context, location *ConnectLocation) (bool, error) {
+// ask as a window does (strict only without nearby locations).
+func (self *deviceLocalPostQuantumNotice) findPostQuantumSupply(ctx context.Context, location *ConnectLocation, strict bool) (bool, error) {
 	api := self.device.GetApi()
 	find := func(requireModernProvider bool) (int, error) {
 		result, err := api.FindProviders2SyncWithContext(ctx, &FindProviders2Args{
 			Specs:                 locationProviderSpecs(location),
 			Count:                 self.settings.ProviderCount,
 			RequireModernProvider: requireModernProvider,
+			Strict:                strict,
 		})
 		if err != nil {
 			return 0, err

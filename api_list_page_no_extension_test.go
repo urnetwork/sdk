@@ -160,9 +160,96 @@ func TestAccountPointsViewControllerSaysThePointsAreTooLong(t *testing.T) {
 	connect.AssertEqual(t, snapshot.Net, AccountPointsSumsOf(list).Net+NanoPointsToPoints(server.points[len(server.points)-1].PointValue))
 }
 
-// Devices past the walk's byte cap: the manage devices list says the list is
-// too long, and lists none.
-func TestManageDevicesSaysTheDevicesAreTooLong(t *testing.T) {
+// The server answers a network with more clients than an app can list its newest
+// devices alone: the manage devices list holds them and says so, until a load
+// answers the whole list.
+func TestManageDevicesSaysTheDevicesAreTheNewestOnly(t *testing.T) {
+	server := &testingListPageServer{
+		devices:           testingListPageDevices(networkClientsPageLimit + 50),
+		newestDevicesOnly: true,
+	}
+	api := newTestingManageDevicesApi(t, testingManageDevicesNetworkJwt)
+	server.install(t, api)
+	device := &testingManageDevicesDevice{api: api, clientId: server.devices[0].ClientId, retries: make(chan struct{}, 8)}
+	vc := newManageDevicesViewControllerWithDevice(t.Context(), device, defaultManageDevicesSettings())
+	defer vc.Close()
+	listener := newTestingManageDevicesListener()
+	defer vc.AddManageDevicesListener(listener).Close()
+	connect.AssertEqual(t, vc.GetSnapshot().NewestDevicesOnly, false)
+
+	vc.Start()
+	snapshot := listener.until(t, "the list never loaded", func(s *ManageDevicesSnapshot) bool { return s.Loaded && !s.Loading })
+	connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorNone)
+	connect.AssertEqual(t, snapshot.NewestDevicesOnly, true)
+	connect.AssertEqual(t, snapshot.Devices.Len(), networkClientsPageLimit)
+
+	func() {
+		server.stateLock.Lock()
+		defer server.stateLock.Unlock()
+		server.newestDevicesOnly = false
+	}()
+	vc.Refresh()
+	snapshot = listener.until(t, "the whole list never loaded", func(s *ManageDevicesSnapshot) bool {
+		return !s.Loading && s.Devices.Len() == len(server.devices)
+	})
+	connect.AssertEqual(t, snapshot.NewestDevicesOnly, false)
+}
+
+// The device a screen runs on is always in its list: when the network's newest
+// devices lack it, it is read by its id. A device the network doesn't have adds
+// nothing, and one the list holds is not read again.
+func TestTheNewestDevicesAloneHoldThisDevice(t *testing.T) {
+	devices := testingListPageDevices(networkClientsPageLimit + 50)
+	for _, test := range []struct {
+		this      *Id
+		listed    bool
+		listCount int
+		readCount int
+	}{
+		{this: devices[len(devices)-1].ClientId, listed: true, listCount: networkClientsPageLimit + 1, readCount: 2},
+		{this: devices[0].ClientId, listed: true, listCount: networkClientsPageLimit, readCount: 1},
+		{this: NewId(), listed: false, listCount: networkClientsPageLimit, readCount: 2},
+	} {
+		readCount := func(server *testingListPageServer) (count int) {
+			paths, _ := server.requests()
+			for _, path := range paths {
+				if path == "/network/clients" {
+					count += 1
+				}
+			}
+			return
+		}
+
+		server := &testingListPageServer{devices: devices, newestDevicesOnly: true}
+		api := newTestingManageDevicesApi(t, testingManageDevicesNetworkJwt)
+		server.install(t, api)
+		device := &testingManageDevicesDevice{api: api, clientId: test.this, retries: make(chan struct{}, 8)}
+		vc := newManageDevicesViewControllerWithDevice(t.Context(), device, defaultManageDevicesSettings())
+		defer vc.Close()
+		listener := newTestingManageDevicesListener()
+		defer vc.AddManageDevicesListener(listener).Close()
+		vc.Start()
+		snapshot := listener.until(t, "the list never loaded", func(s *ManageDevicesSnapshot) bool { return s.Loaded && !s.Loading })
+		connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorNone)
+		connect.AssertEqual(t, snapshot.NewestDevicesOnly, true)
+		connect.AssertEqual(t, snapshot.Devices.Len(), test.listCount)
+		connect.AssertEqual(t, snapshot.Devices.Get(0).ThisDevice, test.listed)
+		connect.AssertEqual(t, readCount(server), test.readCount)
+
+		server = &testingListPageServer{devices: devices, newestDevicesOnly: true}
+		api = newTestingNetworkMenuApi(t, test.this, testingNetworkMenuNetworkJwt)
+		server.install(t, api)
+		menu := newTestingNetworkMenu(t, api, nil)
+		menu.vc.MenuOpened()
+		menu.read(t)
+		connect.AssertEqual(t, menu.vc.GetSnapshot().ThisDevice != nil, test.listed)
+		connect.AssertEqual(t, readCount(server), test.readCount)
+	}
+}
+
+// A list longer than the sdk keeps is now a failed load, which every screen has
+// words and a retry for.
+func TestManageDevicesTooLongIsAFailedLoad(t *testing.T) {
 	server := &testingListPageServer{devices: testingListPageDevices(2*networkClientsPageLimit + 50)}
 	api := newTestingManageDevicesApi(t, testingManageDevicesNetworkJwt)
 	server.install(t, api)
@@ -177,16 +264,16 @@ func TestManageDevicesSaysTheDevicesAreTooLong(t *testing.T) {
 
 	vc.Start()
 	snapshot := listener.until(t, "the load never failed", func(s *ManageDevicesSnapshot) bool { return !s.Loading && s.ErrorId != "" })
-	connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorListTooLong)
+	connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorLoadFailed)
 	connect.AssertEqual(t, snapshot.Loaded, false)
 	connect.AssertEqual(t, snapshot.Devices.Len(), 0)
 	paths, _ := server.requests()
 	connect.AssertEqual(t, paths, []string{"/network/clients"})
 }
 
-// Devices past the walk's byte cap: the network menu says the list is too
-// long, and shows no device.
-func TestNetworkMenuSaysTheDevicesAreTooLong(t *testing.T) {
+// Devices past the walk's byte cap are a failed read in the network menu too,
+// which shows no device.
+func TestNetworkMenuTooLongIsAFailedRead(t *testing.T) {
 	devices := testingListPageDevices(2*networkClientsPageLimit + 50)
 	server := &testingListPageServer{devices: devices}
 	this := devices[len(devices)-1].ClientId
@@ -199,7 +286,7 @@ func TestNetworkMenuSaysTheDevicesAreTooLong(t *testing.T) {
 	menu.vc.MenuOpened()
 	menu.read(t)
 	snapshot := menu.vc.GetSnapshot()
-	connect.AssertEqual(t, snapshot.ErrorId, NetworkMenuErrorListTooLong)
+	connect.AssertEqual(t, snapshot.ErrorId, NetworkMenuErrorLoadFailed)
 	connect.AssertEqual(t, snapshot.Loaded, false)
 	connect.AssertEqual(t, snapshot.ThisDevice == nil, true)
 	connect.AssertEqual(t, snapshot.Peers.Len(), 0)
