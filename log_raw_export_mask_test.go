@@ -12,11 +12,16 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/connect"
 )
 
 const testingLogJwt = "eyJhbGciOiJub25lIn0.eyJuZXR3b3JrIjoic3ludGhldGljIn0.c3ludGhldGlj"
 
 var testingLogSecretToken = regexp.MustCompile(`<(?:secret|token):[0-9a-f]{12}>`)
+
+// The digits of a token, which are others in each export.
+var testingLogMaskDigits = regexp.MustCompile(`:[0-9a-f]{12}>`)
 
 // Every entry of a raw export loses each kind of secret and nothing else.
 func TestLogSecretsOfARawExport(t *testing.T) {
@@ -49,7 +54,7 @@ func TestLogSecretsOfARawExport(t *testing.T) {
 	}
 	key := "-----BEGIN PRIVATE KEY-----\n%[1]s\n%[1]s\n-----END PRIVATE KEY-----\n"
 	log += fmt.Sprintf(key, testingLogPrivateKeyBody) + "the last line has no end"
-	want += fmt.Sprintf(key, logPrivateKeyMask) + "the last line has no end"
+	want += fmt.Sprintf(key, connect.LogPrivateKeyMask) + "the last line has no end"
 
 	dir := t.TempDir()
 	logName := "urnetwork.host.user.log.INFO.20261223-120000.4242"
@@ -146,7 +151,7 @@ func TestLogPrivateKeyCutInARawExport(t *testing.T) {
 			continue
 		}
 		content := readZipEntry(t, path, file.Name)
-		if want := strings.Repeat(logPrivateKeyMask+"\n", 2) + "-----END PRIVATE KEY-----\n" + after; content != want {
+		if want := strings.Repeat(connect.LogPrivateKeyMask+"\n", 2) + "-----END PRIVATE KEY-----\n" + after; content != want {
 			t.Errorf("it starts %q, %d bytes, want %q, %d bytes", content[:min(len(content), 160)], len(content), want[:160], len(want))
 		}
 		return
@@ -235,5 +240,21 @@ func TestLogSecretsOfARawExportFindEveryJwt(t *testing.T) {
 	}
 	if took := time.Since(start); 20*time.Second < took {
 		t.Errorf("a line of %d bytes took %s", many.Len(), took)
+	}
+}
+
+// The secret in a self-run server's address is masked in every way out, and the
+// rest of a raw export's address stays.
+func TestNetworkSpaceSecretsAreMaskedInEveryExport(t *testing.T) {
+	registerLogSecretLiteralsOfUrls("SyntheticEnvSecret1", "https://api.synthetic.example/SyntheticEnvSecret1", "wss://synthetic-user:SyntheticUrlSecret2@connect.synthetic.example/x")
+	redactor := testingLogRedactor(t)
+	line := `Get "https://api.synthetic.example/SyntheticEnvSecret1/hello": EOF, then SyntheticUrlSecret2`
+	for name, mask := range map[string]func(string) string{"export": redactor.redactLine, "raw export": redactor.maskLineSecrets, "upload": redactor.maskLogLine} {
+		if masked := mask(line); strings.Contains(masked, "SyntheticEnvSecret1") || strings.Contains(masked, "SyntheticUrlSecret2") || strings.Count(masked, "<env-secret>") != 2 {
+			t.Errorf("%s: %q", name, masked)
+		}
+	}
+	if masked, want := redactor.maskLineSecrets(line), `Get "https://api.synthetic.example/<env-secret>/hello": EOF, then <env-secret>`; masked != want {
+		t.Errorf("%q, want %q", masked, want)
 	}
 }
