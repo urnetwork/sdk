@@ -7056,9 +7056,11 @@ func (self *DeviceLocal) applyDestination(
 			if self.upgradeMuxSettings != nil {
 				if m, unmap, err := self.newUpgradeMuxWithLock(remoteReceive); err != nil {
 					// never on without the mux (device_local_upgrade_mux.go)
-					generator = self.holdForUpgradeMuxWithLock(generator, err)
+					generator = self.holdForUpgradeMuxWithLock(generator, priorUpgradeMux, err)
 				} else {
-					self.upgradeMuxHold.retryInterval = 0
+					if heldUpgradeMux := self.upgradeMuxHold.release(); priorUpgradeMux == nil {
+						priorUpgradeMux = heldUpgradeMux
+					}
 					upgradeMux = m
 					upgradeMuxTunnelNatUnmap = unmap
 					// carry the prior mux's learned server names across the rebuild
@@ -7067,6 +7069,8 @@ func (self *DeviceLocal) applyDestination(
 					muxReceivePackets = m.ReceivePackets
 					m.AddPacketsReceiver(remoteReceivePackets)
 				}
+			} else {
+				self.upgradeMuxHold.release()
 			}
 
 			// A trusted same-network peer (the user tapped one of their own devices in
@@ -7213,6 +7217,7 @@ func (self *DeviceLocal) applyDestination(
 				provideChanged = self.setProvideModeWithLock(ProvideModePublic)
 			}
 		} else {
+			self.upgradeMuxHold.release()
 			// a disconnect ends the connection, and its removed providers
 			// with it (device_local_removed_providers.go)
 			self.storeRemovedProviders(self.forgetRemovedProvidersWithLock())
@@ -8122,6 +8127,7 @@ func (self *DeviceLocal) close() {
 	self.transportConnect.close()
 	self.startLifecycleWorkerWithLock(self.transportConnect.wait)
 	self.closeUpgradeMuxWithLock()
+	self.upgradeMuxHold.release()
 	self.closeRemoteUserNatClientWithLock()
 	self.updateSendRouteWithLock()
 	// self.localUserNat.RemoveReceivePacketCallback(self.receive)

@@ -47,7 +47,10 @@ type upgradeMuxHold struct {
 	failureCount int64
 	// the wait before the last new try; zero once a mux was made
 	retryInterval time.Duration
-	settings      *upgradeMuxHoldSettings
+	// the closed mux of the last connection that had one, whose learned server
+	// names the next mux takes
+	priorUpgradeMux *connect.UpgradeMux
+	settings        *upgradeMuxHoldSettings
 	// when set, asked before each mux; its error is the mux's
 	failForTest func() error
 }
@@ -96,13 +99,28 @@ func (self *DeviceLocal) newUpgradeMuxWithLock(
 	return m, unmap, nil
 }
 
+// Ends what a held connection keeps for the next one: its mux is made, or the
+// user or a close ended the connection. Returns the last mux, nil for none.
+func (self *upgradeMuxHold) release() *connect.UpgradeMux {
+	priorUpgradeMux := self.priorUpgradeMux
+	self.held = false
+	self.retryInterval = 0
+	self.priorUpgradeMux = nil
+	return priorUpgradeMux
+}
+
 // Holds the connection being made, whose mux could not be, and makes it again
-// after the wait. Returns the generator its multi client is to use.
+// after the wait. priorUpgradeMux is the mux of the connection it replaces, nil
+// for none. Returns the generator its multi client is to use.
 func (self *DeviceLocal) holdForUpgradeMuxWithLock(
 	generator connect.MultiClientGenerator,
+	priorUpgradeMux *connect.UpgradeMux,
 	err error,
 ) connect.MultiClientGenerator {
 	hold := &self.upgradeMuxHold
+	if priorUpgradeMux != nil {
+		hold.priorUpgradeMux = priorUpgradeMux
+	}
 	settings := hold.settings
 	if settings == nil {
 		settings = defaultUpgradeMuxHoldSettings()

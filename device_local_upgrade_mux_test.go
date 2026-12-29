@@ -92,7 +92,7 @@ func testingAwaitUpgradeMux(t *testing.T, device *DeviceLocal) {
 		time.Sleep(time.Millisecond)
 	}
 	hold, _ := testingUpgradeMuxHoldState(device)
-	if hold.held || hold.retryInterval != 0 {
+	if hold.held || hold.retryInterval != 0 || hold.priorUpgradeMux != nil {
 		t.Fatalf("the recovered connection is still held: %+v", hold)
 	}
 	if !device.GetTunnelDnsClaimed() {
@@ -124,6 +124,51 @@ func TestConnectionWaitsForItsUpgradeMuxAndRecovers(t *testing.T) {
 	testingAwaitUpgradeMux(t, device)
 	if connected := device.GetConnectLocation(); connected == nil || connected.ConnectLocationId.Cmp(location.ConnectLocationId) != 0 {
 		t.Fatalf("the connection recovered to %+v, want the user's location", connected)
+	}
+}
+
+// The last mux stays until the next one is made, however many tries that takes:
+// the next takes the server names it learned.
+func TestHeldConnectionKeepsItsLastUpgradeMux(t *testing.T) {
+	device, failing, _ := testingUpgradeMuxHoldDevice(t, &upgradeMuxHoldSettings{
+		MinRetryInterval: time.Hour,
+		MaxRetryInterval: time.Hour,
+	})
+	currentUpgradeMux := func() *connect.UpgradeMux {
+		device.stateLock.Lock()
+		defer device.stateLock.Unlock()
+		return device.upgradeMux
+	}
+	location := testingStoredLocation("held-for-its-mux")
+	failing.Store(false)
+	device.SetConnectLocation(location)
+	first := currentUpgradeMux()
+	if first == nil {
+		t.Fatal("the first connection has no mux")
+	}
+	failing.Store(true)
+	device.Reconnect(location)
+	for range 3 {
+		hold, generation := testingUpgradeMuxHoldState(device)
+		if !hold.held || hold.priorUpgradeMux != first {
+			t.Fatalf("after %d failures the last mux is not kept", hold.failureCount)
+		}
+		device.reconnectHeldForUpgradeMux(generation)
+	}
+	failing.Store(false)
+	_, generation := testingUpgradeMuxHoldState(device)
+	device.reconnectHeldForUpgradeMux(generation)
+	testingAwaitUpgradeMux(t, device)
+	if next := currentUpgradeMux(); next == nil || next == first {
+		t.Fatal("the connection recovered without a new mux")
+	}
+
+	// the user's disconnect ends it with the connection
+	failing.Store(true)
+	device.Reconnect(location)
+	device.RemoveDestination()
+	if hold, _ := testingUpgradeMuxHoldState(device); hold.held || hold.priorUpgradeMux != nil {
+		t.Fatal("a disconnected device keeps its last mux")
 	}
 }
 
