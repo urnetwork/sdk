@@ -24,9 +24,9 @@ test("refused start vectors", () => {
 });
 
 test("pay now question vectors", () => {
-  for (const { name, refused, price_usd, renewal_usd, want } of vectors.questions) {
+  for (const { name, refused, price_usd, renewal_usd, now, want } of vectors.questions) {
     assert.deepEqual(
-      stripePayNowQuestion(refused && { line: refused.line, retryAt: time(refused.retry_at), trial: refused.trial }, price_usd, renewal_usd),
+      stripePayNowQuestion(refused && { line: refused.line, retryAt: time(refused.retry_at), trial: refused.trial }, price_usd, renewal_usd, new Date(now)),
       want && { priceUsd: want.price_usd, renewalUsd: want.renewal_usd, firstYear: want.first_year, retryAt: time(want.retry_at) },
       name,
     );

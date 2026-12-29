@@ -14,6 +14,7 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -63,7 +64,7 @@ type StripePayNowQuestion struct {
 	// (plan_terms_first_year_billed_today in place of trial_refused_pay_charge)
 	FirstYear bool `json:"first_year"`
 	// when the free trial can be started again (trial_refused_pay_time); 0 when it
-	// isn't known, and the text then has no such line
+	// isn't known or has come, and the text then has no such line
 	RetryTimeUnixMillis int64 `json:"retry_time_unix_millis"`
 }
 
@@ -99,17 +100,20 @@ func stripeRefusedStart(code string, limit string, retryAt *Time, withTrial bool
 }
 
 // stripePayNowQuestion is the question that a purchase without the trial asks after
-// `refused`; nil when no trial was refused.
-func stripePayNowQuestion(refused *StripeRefusedStart, priceUsd float64, renewalUsd float64) *StripePayNowQuestion {
+// `refused`, at the time `now`; nil when no trial was refused.
+func stripePayNowQuestion(refused *StripeRefusedStart, priceUsd float64, renewalUsd float64, now time.Time) *StripePayNowQuestion {
 	if refused == nil || !refused.Trial {
 		return nil
 	}
-	return &StripePayNowQuestion{
-		PriceUsd:            priceUsd,
-		RenewalUsd:          renewalUsd,
-		FirstYear:           stripeCentUsd/2 < renewalUsd-priceUsd,
-		RetryTimeUnixMillis: refused.RetryTimeUnixMillis,
+	question := &StripePayNowQuestion{
+		PriceUsd:   priceUsd,
+		RenewalUsd: renewalUsd,
+		FirstYear:  stripeCentUsd/2 < renewalUsd-priceUsd,
 	}
+	if now.UnixMilli() < refused.RetryTimeUnixMillis {
+		question.RetryTimeUnixMillis = refused.RetryTimeUnixMillis
+	}
+	return question
 }
 
 const stripeCentUsd = 0.01
@@ -167,5 +171,5 @@ func stripeStartRateLimited(err error) bool {
 // charged today, and `renewalUsd` what every later year costs.
 func (self *Api) StripePayNowQuestion(priceUsd float64, renewalUsd float64) *StripePayNowQuestion {
 	networkId, _ := credentialNetworkId(self.GetByJwt())
-	return stripePayNowQuestion(self.stripeRefusedTrial.get(networkId), priceUsd, renewalUsd)
+	return stripePayNowQuestion(self.stripeRefusedTrial.get(networkId), priceUsd, renewalUsd, time.Now())
 }

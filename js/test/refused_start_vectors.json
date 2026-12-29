@@ -11,10 +11,12 @@
     { "name": "no error", "error": null, "with_trial": true, "want": null }
   ],
   "questions": [
-    { "name": "nothing was refused", "refused": null, "price_usd": 40, "renewal_usd": 40, "want": null },
-    { "name": "a purchase without a trial was refused", "refused": { "line": "", "retry_at": "2026-12-29T18:00:00Z", "trial": false }, "price_usd": 40, "renewal_usd": 40, "want": null },
-    { "name": "the trial was refused", "refused": { "line": "trial", "retry_at": "2026-12-30T14:11:00Z", "trial": true }, "price_usd": 40, "renewal_usd": 40, "want": { "price_usd": 40, "renewal_usd": 40, "first_year": false, "retry_at": "2026-12-30T14:11:00Z" } },
-    { "name": "another price, no time", "refused": { "line": "", "trial": true }, "price_usd": 4, "renewal_usd": 4, "want": { "price_usd": 4, "renewal_usd": 4, "first_year": false } },
-    { "name": "a welcome offer on the first year", "refused": { "line": "trial", "retry_at": "2026-12-30T14:11:00Z", "trial": true }, "price_usd": 30, "renewal_usd": 40, "want": { "price_usd": 30, "renewal_usd": 40, "first_year": true, "retry_at": "2026-12-30T14:11:00Z" } }
+    { "name": "nothing was refused", "refused": null, "price_usd": 40, "renewal_usd": 40, "now": "2026-12-29T17:33:00Z", "want": null },
+    { "name": "a purchase without a trial was refused", "refused": { "line": "", "retry_at": "2026-12-29T18:00:00Z", "trial": false }, "price_usd": 40, "renewal_usd": 40, "now": "2026-12-29T17:33:00Z", "want": null },
+    { "name": "the trial was refused", "refused": { "line": "trial", "retry_at": "2026-12-30T14:11:00Z", "trial": true }, "price_usd": 40, "renewal_usd": 40, "now": "2026-12-29T17:33:00Z", "want": { "price_usd": 40, "renewal_usd": 40, "first_year": false, "retry_at": "2026-12-30T14:11:00Z" } },
+    { "name": "another price, no time", "refused": { "line": "", "trial": true }, "price_usd": 4, "renewal_usd": 4, "now": "2026-12-29T17:33:00Z", "want": { "price_usd": 4, "renewal_usd": 4, "first_year": false } },
+    { "name": "the trial can start again from this minute on", "refused": { "line": "trial", "retry_at": "2026-12-30T14:11:00Z", "trial": true }, "price_usd": 40, "renewal_usd": 40, "now": "2026-12-30T14:11:00Z", "want": { "price_usd": 40, "renewal_usd": 40, "first_year": false } },
+    { "name": "a minute before", "refused": { "line": "trial", "retry_at": "2026-12-30T14:11:00Z", "trial": true }, "price_usd": 40, "renewal_usd": 40, "now": "2026-12-30T14:10:00Z", "want": { "price_usd": 40, "renewal_usd": 40, "first_year": false, "retry_at": "2026-12-30T14:11:00Z" } },
+    { "name": "a welcome offer on the first year", "refused": { "line": "trial", "retry_at": "2026-12-30T14:11:00Z", "trial": true }, "price_usd": 30, "renewal_usd": 40, "now": "2026-12-29T17:33:00Z", "want": { "price_usd": 30, "renewal_usd": 40, "first_year": true, "retry_at": "2026-12-30T14:11:00Z" } }
   ]
 }

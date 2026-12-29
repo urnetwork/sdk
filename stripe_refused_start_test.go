@@ -25,6 +25,7 @@ type stripeRefusedStartVectors struct {
 		Refused    *stripeRefusedStartVector `json:"refused"`
 		PriceUsd   float64                   `json:"price_usd"`
 		RenewalUsd float64                   `json:"renewal_usd"`
+		Now        *Time                     `json:"now"`
 		Want       *struct {
 			PriceUsd   float64 `json:"price_usd"`
 			RenewalUsd float64 `json:"renewal_usd"`
@@ -91,7 +92,7 @@ func TestStripeRefusedStartVectors(t *testing.T) {
 		if vector.Refused != nil {
 			refused = &StripeRefusedStart{Line: vector.Refused.Line, RetryTimeUnixMillis: stripeTestUnixMillis(vector.Refused.RetryAt), Trial: vector.Refused.Trial}
 		}
-		got := stripePayNowQuestion(refused, vector.PriceUsd, vector.RenewalUsd)
+		got := stripePayNowQuestion(refused, vector.PriceUsd, vector.RenewalUsd, vector.Now.toTime())
 		if (got == nil) != (vector.Want == nil) {
 			t.Errorf("%s: %+v, want %+v", vector.Name, got, vector.Want)
 			continue
@@ -105,11 +106,13 @@ func TestStripeRefusedStartVectors(t *testing.T) {
 
 // After a free trial that a limit refused, paying without the trial asks first,
 // whichever of the two checkout calls refused it and whichever screen started it, until a
-// trial start goes through. The question has the server's time. Before, the button
-// beside the refusal charged the year at once.
+// trial start goes through. The question has the server's time.
 func TestARefusedTrialIsAskedAboutBeforePayingWithoutIt(t *testing.T) {
-	const trialRefused = `{"error": {"code": "too_many_attempts", "message": "Please try again in 15 hours.", "limit": "trial", "retry_at": "2026-12-30T14:11:00Z"}}`
-	const everythingRefused = `{"error": {"code": "rate_limited", "message": "Please try again in 12 minutes.", "limit": "general", "retry_at": "2026-12-29T18:00:00Z"}}`
+	// far enough ahead of any clock that runs this
+	const trialRetryAt, everythingRetryAt = "2126-12-30T14:11:00Z", "2126-12-29T18:00:00Z"
+	const trialRefused = `{"error": {"code": "too_many_attempts", "message": "Please try again in 15 hours.", "limit": "trial", "retry_at": "` + trialRetryAt + `"}}`
+	const trialRefusedLongAgo = `{"error": {"code": "too_many_attempts", "message": "Please try again in 15 hours.", "limit": "trial", "retry_at": "2025-12-30T14:11:00Z"}}`
+	const everythingRefused = `{"error": {"code": "rate_limited", "message": "Please try again in 12 minutes.", "limit": "general", "retry_at": "` + everythingRetryAt + `"}}`
 	const failed = `{"error": {"code": "start_failed", "message": "Could not start the payment. Please try again."}}`
 	const started = `{"session_id": "cs_test", "checkout_url": "https://checkout.stripe.com/c/pay/cs_test"}`
 
@@ -177,31 +180,34 @@ func TestARefusedTrialIsAskedAboutBeforePayingWithoutIt(t *testing.T) {
 	requirePaysAtOnce("a trial start that failed")
 
 	checkout(StripeItemProYearly, false, http.StatusOK, trialRefused)
-	requireAsks("a checkout's trial", "2026-12-30T14:11:00Z")
+	requireAsks("a checkout's trial", trialRetryAt)
 	// what isn't a trial start, or says nothing of it, changes nothing
 	checkout(StripeItemProYearly, true, http.StatusOK, started)
 	checkout(StripeItemProMonthly, false, http.StatusOK, started)
 	checkout(StripeItemProYearly, false, http.StatusOK, failed)
-	requireAsks("other purchases after it", "2026-12-30T14:11:00Z")
+	requireAsks("other purchases after it", trialRetryAt)
 
 	// the question is this network's
 	api.SetByJwt(second)
 	requirePaysAtOnce("another network")
 	api.SetByJwt(first)
-	requireAsks("the first network again", "2026-12-30T14:11:00Z")
+	requireAsks("the first network again", trialRetryAt)
 
 	checkout(StripeItemProYearly, false, http.StatusOK, started)
 	requirePaysAtOnce("a trial that started")
 
 	paymentSheet(PlanYearly, false, trialRefused)
-	requireAsks("a payment sheet's trial", "2026-12-30T14:11:00Z")
+	requireAsks("a payment sheet's trial", trialRetryAt)
 	paymentSheet(PlanYearly, false, `{"customer_id": "cus_test"}`)
 	requirePaysAtOnce("a payment sheet that opened")
 
 	// refused by a limit on every purchase, or before the server looked at it
 	paymentSheet(PlanYearly, false, everythingRefused)
-	requireAsks("every purchase refused", "2026-12-29T18:00:00Z")
+	requireAsks("every purchase refused", everythingRetryAt)
 	paymentSheet(PlanYearly, false, `{"customer_id": "cus_test"}`)
 	checkout(StripeItemProYearly, false, http.StatusTooManyRequests, `{}`)
 	requireAsks("too many requests", "")
+	// a time that has passed isn't named, and the question stays
+	paymentSheet(PlanYearly, false, trialRefusedLongAgo)
+	requireAsks("the trial can start again by now", "")
 }

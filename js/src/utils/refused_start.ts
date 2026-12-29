@@ -47,7 +47,10 @@ export interface StripePayNowQuestion {
    * (plan_terms_first_year_billed_today in place of trial_refused_pay_charge)
    */
   firstYear: boolean;
-  /** when the free trial can be started again (trial_refused_pay_time); null for no such line */
+  /**
+   * when the free trial can be started again (trial_refused_pay_time); null when it isn't
+   * known or has come, for no such line
+   */
   retryAt: Date | null;
 }
 
@@ -71,13 +74,16 @@ export function stripeRefusedStart(
 /**
  * The question that a purchase without the trial asks after `refused`; null when no
  * trial was refused, and the purchase starts at once. `priceUsd` is what the screen says
- * is charged today, and `renewalUsd` what every later year costs.
+ * is charged today, and `renewalUsd` what every later year costs. A time that has passed
+ * at `now` isn't named.
  */
 export function stripePayNowQuestion(
   refused: StripeRefusedStart | null | undefined,
   priceUsd: number,
   renewalUsd: number,
+  now: Date = new Date(),
 ): StripePayNowQuestion | null {
   if (!refused?.trial) return null;
-  return { priceUsd, renewalUsd, firstYear: CENT_USD / 2 < renewalUsd - priceUsd, retryAt: refused.retryAt };
+  const retryAt = refused.retryAt && now < refused.retryAt ? refused.retryAt : null;
+  return { priceUsd, renewalUsd, firstYear: CENT_USD / 2 < renewalUsd - priceUsd, retryAt };
 }
