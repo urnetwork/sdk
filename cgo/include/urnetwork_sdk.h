@@ -7247,6 +7247,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* ManageDevicesSnapshot (json):
  *   Devices: ManagedDeviceList | null
+ *   NewestDevicesOnly: boolean
  *   Loaded: boolean
  *   Loading: boolean
  *   RemovingClientId: string (uuid) | null
@@ -7419,6 +7420,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   clients: NetworkClientInfoList | null
  *   plan?: NetworkProxiesPlan | null
  *   smtp_warning?: NetworkProxiesSmtpWarning | null
+ *   newest_devices_only?: boolean
  */
 
 /* NetworkCreateArgs (json):
