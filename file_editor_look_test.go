@@ -282,15 +282,18 @@ func TestFileViewSearchesMore(t *testing.T) {
 		close(fetched)
 		view.Search("", true)
 		wait()
-		view.Search("other", false)
-		wait()
+		// other words, typed or searched for, look only where the names are, whatever the search before them did
 		view.Type("others")
+		wait()
+		view.SearchMore()
+		wait()
+		view.Search("other", false)
 		wait()
 		asked := []string{}
 		for _, one := range source.take() {
 			asked = append(asked, fmt.Sprint(one.Query, " ", one.NamesOnly, " ", one.Typing, " ", one.More))
 		}
-		if !slices.Equal(asked, []string{"plan true false true", "other false false false", "others false true false", "others false false false"}) {
+		if !slices.Equal(asked, []string{"plan true false true", "others false true false", "others false false false", "others false false true", "other false false false"}) {
 			t.Fatalf("after it: %q", asked)
 		}
 	})
