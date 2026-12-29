@@ -821,6 +821,12 @@
       "unlocked": "the passkey says so (askUnlock)"
     }
   },
+  "hiddenTexts": {
+    "unversioned": ["refresh", "dismissNotice"],
+    "left_out": {
+      "showAgain": "a page approves nothing for its person, so no device takes its word on it: can_show is false there"
+    }
+  },
   "mailCleanup": {
     "unversioned": [
       "back",

@@ -183,7 +183,8 @@ type SidecarThreadRow struct {
 	Untrusted bool `json:"untrusted"`
 	// a SidecarThreadGone* reason for a row with no text, else ""
 	Gone string `json:"gone"`
-	// with SidecarThreadGoneHidden the device that erased it, by its name or the start of its id, else ""
+	// with SidecarThreadGoneHidden the device that erased it, by its name or the start of its id, else "".
+	// SidecarHiddenTextsViewController has both answers to it
 	GoneDevice string `json:"gone_device"`
 	// it is from a device that was removed before any device of the person had checked it. SidecarThreadSnapshot's
 	// NotChecked says so once for all of them: an app marks no row
