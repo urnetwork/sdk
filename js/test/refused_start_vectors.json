@@ -1,0 +1,20 @@
+{
+  "refused": [
+    { "name": "the free trial's limit", "error": { "code": "too_many_attempts", "message": "Please try again in 15 hours.", "limit": "trial", "retry_at": "2026-12-30T14:11:00Z" }, "with_trial": true, "want": { "line": "trial", "retry_at": "2026-12-30T14:11:00Z", "trial": true } },
+    { "name": "a limit on every card purchase, met by a trial", "error": { "code": "too_many_attempts", "message": "Please try again in 15 hours.", "limit": "general", "retry_at": "2026-12-30T14:11:00Z" }, "with_trial": true, "want": { "line": "", "retry_at": "2026-12-30T14:11:00Z", "trial": true } },
+    { "name": "the hourly limit, met by the monthly plan", "error": { "code": "rate_limited", "message": "Please try again in 12 minutes.", "limit": "general", "retry_at": "2026-12-29T18:00:00Z" }, "with_trial": false, "want": { "line": "", "retry_at": "2026-12-29T18:00:00Z", "trial": false } },
+    { "name": "a limit without a time", "error": { "code": "rate_limited", "message": "Please try again in a moment.", "limit": "general" }, "with_trial": true, "want": { "line": "", "trial": true } },
+    { "name": "the trial's limit without a time", "error": { "code": "too_many_attempts", "message": "Please try again.", "limit": "trial" }, "with_trial": true, "want": { "line": "", "trial": true } },
+    { "name": "an older server, which doesn't say which limit", "error": { "code": "too_many_attempts", "message": "Please try again in 15 hours." }, "with_trial": true, "want": { "line": "", "trial": true } },
+    { "name": "a refusal by no limit", "error": { "code": "already_subscribed", "message": "You already have a plan." }, "with_trial": true, "want": null },
+    { "name": "a start that failed", "error": { "code": "start_failed", "message": "Could not start the payment. Please try again." }, "with_trial": true, "want": null },
+    { "name": "no error", "error": null, "with_trial": true, "want": null }
+  ],
+  "questions": [
+    { "name": "nothing was refused", "refused": null, "price_usd": 40, "renewal_usd": 40, "want": null },
+    { "name": "a purchase without a trial was refused", "refused": { "line": "", "retry_at": "2026-12-29T18:00:00Z", "trial": false }, "price_usd": 40, "renewal_usd": 40, "want": null },
+    { "name": "the trial was refused", "refused": { "line": "trial", "retry_at": "2026-12-30T14:11:00Z", "trial": true }, "price_usd": 40, "renewal_usd": 40, "want": { "price_usd": 40, "renewal_usd": 40, "first_year": false, "retry_at": "2026-12-30T14:11:00Z" } },
+    { "name": "another price, no time", "refused": { "line": "", "trial": true }, "price_usd": 4, "renewal_usd": 4, "want": { "price_usd": 4, "renewal_usd": 4, "first_year": false } },
+    { "name": "a welcome offer on the first year", "refused": { "line": "trial", "retry_at": "2026-12-30T14:11:00Z", "trial": true }, "price_usd": 30, "renewal_usd": 40, "want": { "price_usd": 30, "renewal_usd": 40, "first_year": true, "retry_at": "2026-12-30T14:11:00Z" } }
+  ]
+}
