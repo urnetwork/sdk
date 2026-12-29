@@ -1089,3 +1089,51 @@ func TestSidecarEraseIsAnsweredAfterTheHoldLetGo(t *testing.T) {
 		})
 	}
 }
+
+// A readable sign-in that comes later is shown with its parts, once for two profiles, with no word for a kind this build
+// doesn't know. A look that finds the same changes nothing, and one that finds it gone takes it away with no event.
+func TestSidecarDaemonReadableSignIns(t *testing.T) {
+	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+	defer test.close()
+	test.hold.tuning.ReadableSignInInterval = 5 * time.Millisecond
+	clean := test.hold.GetSnapshot()
+	if clean.ReadableSignIns == nil || clean.ReadableSignIns.Len() != 0 {
+		t.Fatalf("shown before anything answered: %+v", clean.ReadableSignIns)
+	}
+	edge := map[string]any{"kind": "extension", "browser": "Microsoft Edge", "version": "1.4.0", "clean_version": "2.0.0", "off": true, "advice": "ur's own"}
+	test.daemon.setExtra("credential_stores", []map[string]any{edge, edge, {"kind": "app", "advice": "ur's own"}, {"kind": "later", "advice": "ur's own"}})
+	test.daemon.set("online", "", 1)
+	test.daemon.answer = testingEmptyEvents
+	test.daemon.start()
+	test.hold.start()
+
+	shown := test.until("the readable sign-ins", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.ReadableSignIns.Len() != 0 })
+	want := []SidecarDaemonReadableSignIn{
+		{KindId: SidecarDaemonReadableSignInExtension, Browser: "Microsoft Edge", BrowserVersion: "1.4.0", CleanVersion: "2.0.0", Off: true},
+		{KindId: SidecarDaemonReadableSignInApp},
+	}
+	if shown.State != SidecarDaemonStateReady || shown.ReadableSignIns.Len() != len(want) {
+		t.Fatalf("%+v shows %d", shown, shown.ReadableSignIns.Len())
+	}
+	for i, signIn := range shown.ReadableSignIns.getAll() {
+		if *signIn != want[i] {
+			t.Errorf("row %d is %+v, want %+v", i, signIn, want[i])
+		}
+	}
+	list := shown.ReadableSignIns
+	looks := func() (count int) {
+		for _, method := range test.daemon.seenMethods() {
+			if method == sidecarControlMethodStatus {
+				count++
+			}
+		}
+		return count
+	}
+	looked := looks()
+	test.eventually("the looks go on", func() bool { return looked+testingSidecarDaemonLookCount <= looks() })
+	if now := test.hold.GetSnapshot(); now.ReadableSignIns != list {
+		t.Errorf("the same rows became others: %+v", now.ReadableSignIns.getAll())
+	}
+	test.daemon.setExtra("credential_stores", []map[string]any{})
+	test.until("none is left", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.ReadableSignIns.Len() == 0 })
+}

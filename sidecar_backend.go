@@ -112,6 +112,8 @@ type sidecarControlStatus struct {
 	IdleLocked bool                          `json:"idle_locked"`
 	Networks   []sidecarControlNetworkStatus `json:"networks"`
 	NoSidecar  string                        `json:"no_sidecar,omitempty"`
+	// What else on this computer keeps a readable sign-in (sidecar_daemon_readable_sign_in.go).
+	CredentialStores []sidecarControlCredentialStore `json:"credential_stores,omitempty"`
 	// Which store holds the daemon's key.
 	KeyStore string `json:"key_store,omitempty"`
 	// What keeps the daemon from that store: unreached, closed, failed or unknown.
@@ -122,6 +124,16 @@ type sidecarControlStatus struct {
 	PassRetryAfterMs int64 `json:"pass_retry_after_ms,omitempty"`
 	// The backend stamps the reply before releasing its control session.
 	sequence uint64
+}
+
+// Something on this computer that keeps the account's sign-in where other programs read it, in status. ur's own English
+// sentence of it stays ur's.
+type sidecarControlCredentialStore struct {
+	Kind         string `json:"kind"`
+	Browser      string `json:"browser,omitempty"`
+	Version      string `json:"version,omitempty"`
+	CleanVersion string `json:"clean_version,omitempty"`
+	Off          bool   `json:"off,omitempty"`
 }
 
 // One hosted network in status.
