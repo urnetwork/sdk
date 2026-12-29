@@ -22,7 +22,7 @@ import (
 func sidecarMigrationOfServed(move *sidecarServedMove, files string, now time.Time) *SidecarMigration {
 	state, partId, waitsFor := move.Shown(now, files)
 	migration := &SidecarMigration{
-		MigrationId: sidecarIdOfValue(move.MigrationId), Reason: sidecarMigrationUpgrade, State: string(state),
+		MigrationId: sidecarIdOfValue(move.MigrationId), Reason: sidecarMigrationUpgrade, State: string(state), Direction: SidecarStorageMoveDirectionUp,
 		Source: SidecarStorageStoreNetwork, SourceName: move.DeviceName, Destination: SidecarStorageStoreHosted,
 		Choices: NewSidecarDeviceList(), Repos: NewSidecarMigrationRepoList(), Clashes: NewSidecarMigrationClashList(), Readmit: NewSidecarDeviceList(),
 		ByteCount: move.ByteCount, MovedByteCount: move.MovedByteCount, RoomByteCount: -1,

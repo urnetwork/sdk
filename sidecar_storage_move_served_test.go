@@ -78,6 +78,9 @@ func TestAMoveIsReadFromOurServersAlone(t *testing.T) {
 		if migration.Driver || migration.planId != SidecarStorageMovePlanPro || migration.NeedNanoUsd != 5 || len(migration.devices) != 2 {
 			t.Fatalf("%+v", migration)
 		}
+		if migration.Direction != SidecarStorageMoveDirectionUp {
+			t.Errorf("another device's move to our servers goes %q", migration.Direction)
+		}
 		if row := migration.devices[1]; row.Name != "desk" || row.This || row.State != sidecar.StorageMoveDeviceMoving || row.MovedByteCount != 1000 {
 			t.Fatalf("%+v", row)
 		}
