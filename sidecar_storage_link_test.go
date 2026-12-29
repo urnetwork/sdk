@@ -88,8 +88,10 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 			}, name):
 				// the web app's own thread, which asks the Worker, and the account pages, which load no core
 				want = leg.types && !leg.controller && !leg.page
-			case slices.Contains([]string{"sidecar_storage_repositories_source_none.go", "sidecar_storage_enclave_view_source_none.go"}, name):
-				// a core without git, and one that only asks over https (sidecar_http): none of these builds is either
+			case slices.Contains([]string{
+				"sidecar_storage_repositories_source_none.go", "sidecar_storage_enclave_view_source_none.go", "sidecar_storage_engines_testhooks.go",
+			}, name):
+				// a core without git, one that only asks over https (sidecar_http), and a test binary's: none of these builds is one
 				want = false
 			case name == "sidecar_storage_engines_app.go":
 				want = leg.app

@@ -155,7 +155,9 @@ type sidecarStorageReading struct {
 	canPair       bool
 	// Sidecar.StorageStartId's SidecarStorageStartJoined
 	joined bool
-	export *SidecarStorageExport
+	// the core's StorageKeysMissing
+	keysMissing bool
+	export      *SidecarStorageExport
 	// the export's folder, "" for none
 	exportDir string
 	// a browser that does not hold the store: only the one it holds leaves it
@@ -478,7 +480,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 	if status := reading.status; status != nil {
 		snapshot.WhereNotKnown = status.Mode == ""
 		snapshot.JoinedAfterStartOver = reading.joined && snapshot.Where != nil && snapshot.Where.HolderName != "" && !snapshot.Where.HolderThis
-		snapshot.KeysMissing = status.BackupRecovery
+		snapshot.KeysMissing = reading.keysMissing
 		snapshot.PairedCount = int64(status.PairedCount)
 		snapshot.HostedByteCount, snapshot.IncludedByteCount = status.HostedByteCount, status.IncludedByteCount
 		snapshot.CanMoveToHosted, snapshot.CanMoveHome = status.CanMoveToHosted, status.CanMoveHome
