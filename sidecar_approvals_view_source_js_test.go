@@ -42,7 +42,7 @@ func TestPendingPageOffersARecoveryToWhoMayDecideIt(t *testing.T) {
 	// a browser that waits says what the code served to it can do
 	ids = []string{}
 	item = &sidecar.SidecarApprovalItem{Kind: SidecarApprovalKindAdmission, Decisions: []string{approve, deny}, Browser: true}
-	for _, note := range sidecarPendingPageAuthorityCard(item, nil, sidecar.SidecarAdmissionClaims{}).detail.Meanings.getAll() {
+	for _, note := range sidecarPendingPageAuthorityCard(item, nil, sidecar.SidecarAdmissionClaims{}, "").detail.Meanings.getAll() {
 		ids = append(ids, note.Id)
 	}
 	connect.AssertEqual(t, ids, []string{sidecar.ApprovalNoteDoesAdmitDevice, sidecar.ApprovalNoteDoesAdmitBrowser})
@@ -53,14 +53,14 @@ func TestPendingPageOffersARecoveryToWhoMayDecideIt(t *testing.T) {
 func TestPendingPageSaysWhomAnAdmissionLetsIn(t *testing.T) {
 	item := &sidecar.SidecarApprovalItem{ApprovalId: sidecar.NewId(), Kind: SidecarApprovalKindAdmission, Decisions: []string{sidecarApprovalApprove}}
 	claims := sidecar.SidecarAdmissionClaims{MemberEmail: "kim@team-test.example"}
-	if detail := sidecarPendingPageAuthorityCard(item, nil, claims).detail; detail.Invited || detail.InvitedEmail != "" || detail.GivesRoleId != "" || detail.InTeam {
+	if detail := sidecarPendingPageAuthorityCard(item, nil, claims, "").detail; detail.Invited || detail.InvitedEmail != "" || detail.GivesRoleId != "" || detail.InTeam {
 		t.Fatalf("a claimed address is shown as an invited one: %+v", detail)
 	}
 	item.Invite = &sidecar.SidecarApprovalInvite{SidecarMemberInvite: sidecar.SidecarMemberInvite{Email: "priya@team-test.example",
 		Role: bridge.MemberRole_MEMBER_ROLE_ADMIN, AdmitRole: bridge.MemberRole_MEMBER_ROLE_MEMBER}}
-	detail := sidecarPendingPageAuthorityCard(item, nil, claims).detail
+	detail := sidecarPendingPageAuthorityCard(item, nil, claims, "").detail
 	connect.AssertEqual(t, []string{detail.InvitedEmail, detail.GivesRoleId, detail.ClaimedMemberEmail}, []string{"priya@team-test.example", SidecarTeamRoleMember, "kim@team-test.example"})
 	connect.AssertEqual(t, []bool{detail.Invited, detail.InTeam}, []bool{true, false})
 	item.Invite.MemberStands = true
-	connect.AssertEqual(t, sidecarPendingPageAuthorityCard(item, nil, claims).detail.InTeam, true)
+	connect.AssertEqual(t, sidecarPendingPageAuthorityCard(item, nil, claims, "").detail.InTeam, true)
 }
