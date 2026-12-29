@@ -2362,8 +2362,9 @@ paths:
         re-auth of a hosted proxy's own client is refused the same way. The
         refusal removes no proxy: those the network holds work again once it
         has Pro or an Embed plan's allowance. A free network created before
-        hosted proxies became part of Pro still has the free plan's, under
-        the limits below.
+        hosted proxies became part of Pro that had an email address or phone
+        number by then keeps the free plan's for 30 days, under the limits
+        below.
 
         Two more limits apply to every hosted proxy create (a new client
         with `proxy_config`, top-level or ancillary), and these are always
@@ -6419,6 +6420,9 @@ paths:
       operationId: stripePlanChange
       security:
         - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UrIdempotencyKey"
       requestBody:
         required: true
         content:
@@ -6432,6 +6436,9 @@ paths:
       responses:
         "200":
           description: OK.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
           content:
             application/json:
               schema:
@@ -6449,8 +6456,16 @@ paths:
                     error:
                       code: card_declined
                       message: Your payment didn't go through, and nothing was charged. Try again, or pay another way.
+        "400":
+          $ref: "#/components/responses/IdempotencyKeyInvalid"
         "403":
           $ref: "#/components/responses/ClientJwtRefused"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
+        "503":
+          $ref: "#/components/responses/IdempotencyUnavailable"
 
   /subscription/cancel:
     post:
@@ -18856,6 +18871,13 @@ paths:
         that lands in the log with no denial before it ends the member's auth
         keys and API keys the same way.
 
+        Every open invitation to the team that the person could still accept
+        is deleted in the same write: each made to the member's email or to
+        another email address the person signs in with. An invitation made
+        after the removal lets the person join the team anew. A `MemberRevoke`
+        that lands in the log with no denial before it ends these invitations
+        the same way.
+
         Every application the member approved for the team on the consent
         page is ended in the same write, and the access tokens it still has
         are refused once that is done: `ended_application_count` counts them.
@@ -20525,7 +20547,9 @@ components:
         has failed with its outcome unknown, so report it as failed and stop
         sending its key; trying again is a new operation, with a new key. Do
         not send one key with two different requests, or two copies of a
-        request with one key at once.
+        request with one key at once. A server that answers with
+        `X-UR-Idempotency: 1` runs a request once for each key even when a
+        second copy arrives while the first runs.
 
         A key is 16 to 255 printable ASCII characters (`!` to `~`); a random
         UUID is a good key. The server also takes the key in
@@ -24566,6 +24590,36 @@ components:
           items:
             description: udid
             type: string
+        cascade:
+          description: |
+            Beside a `signed` removal as compromised: what it does to the
+            network's other devices, by the signer's own verified log. The
+            parked ones no longer count as let in (`POST /sidecar/let-in`).
+            Taken only from a device that counts itself.
+          type: object
+          properties:
+            parks:
+              description: The devices that the log parks with it.
+              type: array
+              items:
+                type: object
+                required:
+                  - sidecar_id
+                properties:
+                  sidecar_id:
+                    description: udid
+                    type: string
+                  browser:
+                    description: Whether the device is a browser.
+                    type: boolean
+            stands:
+              description: |
+                The devices that stand on, of those that the removed device or
+                a parked one let in or confirmed.
+              type: array
+              items:
+                description: udid
+                type: string
 
     RemoveNetworkClientResult:
       type: object
@@ -24729,11 +24783,20 @@ components:
               type: boolean
             hosted_proxies:
               description: |
-                `pro_required`: the network's plan has no hosted proxies. Its
-                proxies are refused, and so is a new one, until it has Pro or
-                an Embed plan's allowance. This removes none. Absent for a
-                network that has hosted proxies. More values may follow.
+                - `pro_required`: the network's plan has no hosted proxies.
+                  Its proxies are refused, and so is a new one, until it has
+                  Pro or an Embed plan's allowance. This removes none.
+                - `grace`: the network keeps the free plan's hosted proxy
+                  until `hosted_proxies_end_time`.
+                - `included`: the network's plan has hosted proxies.
+
+                More values may follow.
               type: string
+            hosted_proxies_end_time:
+              description: |
+                When a `grace` ends, in UTC. Absent for the other values.
+              type: string
+              format: date-time
         counts:
           description: |
             With `order` alone, on the first page: how many devices there are.
@@ -30994,6 +31057,7 @@ components:
           type: string
           enum:
             - not_providing
+            - client_limit
             - not_connected
             - location_invalid
             - network_only
@@ -31021,8 +31085,8 @@ components:
             The numbers find-providers2 admits and orders the provider by, in
             display order. The mode-level numbers (`weight_*`, `tier_*`) are
             left out when the provider is in no pool (not_providing,
-            not_connected, location_invalid, not_eligible, egress_no_success,
-            egress_low_success).
+            client_limit, not_connected, location_invalid, not_eligible,
+            egress_no_success, egress_low_success).
           type: array
           items:
             $ref: "#/components/schemas/ProviderRankingNumber"
@@ -31036,6 +31100,33 @@ components:
           $ref: "#/components/schemas/ProviderAppearanceHistogram"
         provided:
           $ref: "#/components/schemas/ProviderStatusProvided"
+        check_trial:
+          $ref: "#/components/schemas/ProviderCheckTrial"
+
+    ProviderCheckTrial:
+      description: |
+        The provider's latest network check trial. A device that comes to
+        provide has one: while it runs, and once it passed, the device takes
+        no place of the account's client limit. After a failed trial it can
+        take one, until a later trial passes. Decided with the admission and
+        cached with it. Absent while the provider has no trial.
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - running
+            - passed
+            - failed
+        next_trial_time:
+          description: |
+            after a failed trial only: from when on the next one may start. It
+            starts while the device is connected, or as it connects, so a time
+            in the past means with its next connection.
+          type: string
+          format: date-time
 
     ProviderStatusProvided:
       description: |
@@ -31110,7 +31201,9 @@ components:
 
         - `not_providing`: providing is off on the device; turn it on
           (`not_providing`).
-        - `not_connected`: the device isn't connected (`not_connected`).
+        - `not_connected`: the device isn't connected (`not_connected`), or
+          the client limit closed its connection because it failed its network
+          checks and the account had no free client slot (`client_limit`).
         - `location_invalid`: the device connects from more than one
           address, or its location is unknown (`location_invalid`).
         - `network_only`: the device provides only to the network's own
@@ -31314,6 +31407,7 @@ components:
           type: string
           enum:
             - not_providing
+            - client_limit
             - not_connected
             - location_invalid
             - network_only
@@ -31348,6 +31442,8 @@ components:
           $ref: "#/components/schemas/ProviderAppearanceHistogram"
         provided:
           $ref: "#/components/schemas/ProviderStatusProvided"
+        check_trial:
+          $ref: "#/components/schemas/ProviderCheckTrial"
 
     ProviderRankingNumberCompact:
       description: |

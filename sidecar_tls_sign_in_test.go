@@ -813,14 +813,15 @@ func TestSidecarTlsSignInOffEndsTheChargesAtApi(t *testing.T) {
 		t.Errorf("recorded ended %v", ended)
 	}
 
-	// a sign-in of another network ends nothing
+	// a sign-in of another network ends nothing. The Sidecar's state event tells the controller of the change, since the
+	// read that the last write asked for may have run before it
 	network.move("00000000-0000-0000-0000-00000000b002")
-	// as watchLocalSelection does where the core says that its state changed
 	signIn.refreshScope(false)
 	testAwaitTlsSignIn(t, listener.states, func(*sidecarTlsSignInState) bool {
 		// a state sent before the move is the former network's
-		state, _ := signIn.State()
-		return strings.Contains(state, published.Name)
+		text, _ := signIn.State()
+		state := &sidecarTlsSignInState{}
+		return json.Unmarshal([]byte(text), state) == nil && len(state.Endpoints) == 1 && strings.Contains(text, published.Name)
 	})
 	text, err = signIn.SetSignIn(published.Name, sidecar.TlsPublishAudienceMembers, sidecar.TlsPublishVisitorPaysOff)
 	testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeChargesPending)
@@ -1277,8 +1278,8 @@ func TestSidecarTlsSignInReadsTheDaemonAndWritesConfirmed(t *testing.T) {
 	}
 }
 
-// The sdk's copies of daemon_tls.go's names, codes and params, which builds on the desktop legs alone, are the
-// daemon's.
+// The sdk's copies of the names, codes and params of daemon_tls.go and tls_names_sign_in.go, which build on the desktop
+// legs alone, are the daemon's.
 func TestSidecarTlsSignInRemoteMethodsMatchTheDaemon(t *testing.T) {
 	root := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "daemon_tls.go"), filepath.Join("..", "sidecar", "tls_names_sign_in.go"),
 		filepath.Join("..", "sidecar", "daemon_client.go"))

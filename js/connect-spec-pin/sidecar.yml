@@ -495,13 +495,22 @@ paths:
           took effect. The caller must count as let in, and must be a device
           of the same person or of an Owner, Admin or IT admin; of an Owner or
           Admin where the other device is an Owner's or Admin's.
+        - `signed` with `cascade`: the caller's removal of another device as
+          compromised (`SidecarRevoke`, or a proposal or cosign of one), and
+          what the network's log parked by it. Those devices count no more.
+          The caller's person must have a say over them, as above.
+        - `signed`: the caller's `AdmissionConfirm` or `OwnerConfirm` that
+          took a device out of a park. It counts again if this was signed at a
+          later position of the log than the removal that parked it, whichever
+          comes first.
         - `signed`: the caller's own `KeyRegister` or `KeyRevoke` of a
-          presence key. The server keeps the public key alone.
+          presence key. The server keeps the public key alone, and forgets it
+          while the device is parked.
         - `stands`: the caller stands in the log, with `began` where it began
           it. The first Owner's device that says `began` is taken at once. One
           that no counting device let in is taken once it signed up 7 days ago
           and its person has had no other device that counts for 7 days: the
-          way back for a person who lost them all.
+          way back for a person who lost them all. A parked one never is.
 
         Statements of a device that has a live presence key carry that key's
         countersignature, and a browser's always do. Sending the same again
@@ -851,9 +860,22 @@ paths:
         429 with Retry-After when a window resets, 402 when a purchase or a
         higher tier lifts the limit, with x402 terms where the server can
         quote them, else 429 with no Retry-After.
+
+        With `team_seats=true` the answer also holds a Team's paid seats, for
+        a device that is about to sign, propose or approve a change of
+        members' roles: a role that takes a seat, given to a member whose
+        role takes none, is refused with a `QuotaRefusal` whose `limit_key`
+        is `team_seats` while no seat is free. Only a member's own device
+        whose person is an Owner or an Admin is answered them.
       operationId: sidecarLimits
       security:
         - BearerAuth: []
+      parameters:
+        - in: query
+          name: team_seats
+          description: "`true` adds `team_seats`, the Team's paid seats, to the answer. Any other value, or none, leaves it out."
+          schema:
+            type: boolean
       responses:
         "200":
           description: OK.
@@ -2227,9 +2249,15 @@ paths:
         Either network of a share ends it, and it is gone for both. From the
         sharing network it also withdraws the invite the share came of, so the
         code serves nobody after. From the invited one the code still serves the
-        other networks it was given to. A share neither of the caller's networks
-        is a side of, and one that ended before, answer 404. Only a device of an
-        Owner or Admin of the caller's network, never an agent's or a worker's.
+        other networks it was given to. Shares that other networks claimed with
+        the same code stay. A share neither of the caller's networks is a side
+        of, and one that ended before, answer 404, to a repeat of this call as
+        to every other. Only a device of an Owner or Admin of the caller's
+        network, never an agent's or a worker's.
+
+        The route writes to neither network's log: the sharing network revokes
+        its grant, and the invited network releases its aliases, by a statement
+        in its own log.
         A sidecar's client token only, on the sidecar allowlist.
       operationId: endNetworkBridgeShare
       security:
@@ -5444,8 +5472,10 @@ paths:
         "503":
           description: |
             gkm cannot answer now: its gate is closed to the token's network, it
-            is draining, or a write admitted before the repo stopped may still
-            land. No body. The same request goes again after `Retry-After`.
+            is draining, it cannot yet check the token or tell what its verified
+            authorization state or the store holds, or a write admitted before
+            the repo stopped may still land. No body. The same request goes
+            again after `Retry-After`.
           headers:
             Retry-After:
               $ref: "#/components/headers/GkmRetryAfter"
@@ -14356,6 +14386,35 @@ components:
             `AuthorityProposal` that it names, base64.
           type: string
           format: byte
+        cascade:
+          description: |
+            Beside a removal as compromised in `signed`: what it does to the
+            network's other devices, by the caller's verified log.
+          type: object
+          properties:
+            parks:
+              description: The devices that the log parks with it.
+              type: array
+              items:
+                type: object
+                required:
+                  - sidecar_id
+                properties:
+                  sidecar_id:
+                    description: udid
+                    type: string
+                  browser:
+                    description: Whether the device is a browser.
+                    type: boolean
+            stands:
+              description: |
+                The devices that stand on, of those that the removed device or
+                a parked one let in or confirmed. Any other that one of them
+                let in here counts no more either.
+              type: array
+              items:
+                description: udid
+                type: string
         stands:
           description: The caller stands in the network's log. Without `signed`.
           type: boolean
@@ -16822,10 +16881,26 @@ components:
         more:
           type: boolean
     SidecarLimitsAnswer:
+      description: |
+        `QuotaLimits` as `GET /sidecar/limits` answers it, with what that route
+        alone adds.
       allOf:
         - $ref: "#/components/schemas/QuotaLimits"
         - type: object
           properties:
+            stored_byte_time:
+              description: When `stored_byte_count` was counted. Absent where the server keeps no count.
+              type: string
+              format: date-time
+            grace_reason:
+              description: |
+                `payment_failed` in a `lapse` that a failed payment began, to a
+                device of the network's Owner or of a Billing admin. Absent for
+                every other caller and reason.
+              type: string
+              enum: [payment_failed]
+            team_seats:
+              $ref: "#/components/schemas/TeamSeatRoom"
             restored_since_ms:
               description: |
                 The server's database was restored from a backup of this time, in
@@ -16835,6 +16910,24 @@ components:
                 again. Absent otherwise.
               type: integer
               format: int64
+    TeamSeatRoom:
+      description: |
+        A Team's paid seats, answered to `team_seats=true`. Absent without it,
+        for a caller that is not an Owner's or an Admin's own device, for a
+        network that is no Team, and for a Team held to no number of seats.
+      type: object
+      required: [limit, used]
+      properties:
+        limit:
+          description: The paid seats that renew, which the members' roles may fill.
+          type: integer
+          format: int64
+        used:
+          description: |
+            The seats members hold now, above `limit` in a Team over its seats.
+            An Auditor and a Billing admin hold none.
+          type: integer
+          format: int64
     SidecarRemovalPreviewArgs:
       type: object
       required: [sidecar_id]

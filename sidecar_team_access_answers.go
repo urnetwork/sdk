@@ -457,7 +457,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			memberId: sidecarTeamAccessIdOf(proposal.MemberId), deviceId: sidecarTeamAccessIdOf(proposal.SidecarId), role: proposal.Role,
 			tags: proposal.Tags, compromised: proposal.Compromised, replaces: proposal.Replaces, neededBefore: int64(proposal.NeededBefore), neededAfter: int64(proposal.NeededAfter),
 			completes: proposal.Completes, needsOwner: proposal.NeedsOwner, superseded: proposal.Superseded, locking: proposal.Locking, digest: proposal.Digest,
-			noDevice: proposal.NoDevice, ownerFirst: proposal.OwnerFirst,
+			noDevice: proposal.NoDevice, ownerFirst: proposal.OwnerFirst, needsSeat: proposal.Seats != nil,
 			ownRoleId: sidecarTeamAccessIdOf(proposal.RoleId), rightsBefore: proposal.RightsBefore, rightsAfter: proposal.RightsAfter,
 			rightsMoved: sidecarTeamRightsMovedOf(proposal.People), losses: sidecarTeamInboxLossesOf(proposal.Inboxes), follows: proposal.Follows, followGroup: sidecar.DirectoryGroupShown(proposal.FollowGroup),
 		}

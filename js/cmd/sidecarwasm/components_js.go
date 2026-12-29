@@ -27,7 +27,6 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
@@ -135,7 +134,7 @@ func configurePageBurnerComponents(registrations []*pageComponentRegistration, s
 // What start makes on network: nil for a part that refuses, or panics, which leaves the others and their network running.
 func startPageComponent(start func(network *pageNetwork) (pageComponent, error), network *pageNetwork) pageComponent {
 	var started pageComponent
-	connect.HandleError(func() {
+	containPanic(func() {
 		if component, err := start(network); err == nil {
 			started = component
 		}
@@ -181,7 +180,7 @@ func startPageComponents(registrations []*pageComponentRegistration, network *pa
 func closePageComponents(entries []*pageComponentEntry) {
 	for index := len(entries) - 1; 0 <= index; index -= 1 {
 		if entry := entries[index]; entry.component != nil {
-			connect.HandleError(entry.component.Close)
+			containPanic(entry.component.Close)
 		}
 	}
 }

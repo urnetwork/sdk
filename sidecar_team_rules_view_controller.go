@@ -91,7 +91,8 @@ const (
 
 // Why the person can't sign a waiting change (SidecarTeamAccessChange.ReasonId), beside
 // SidecarTeamErrorAddressUnconfirmed for one that gives more to somebody whose address
-// the server's list and the Team's rules don't agree on,
+// the server's list and the Team's rules don't agree on, SidecarTeamErrorUpgrade for one
+// that takes a paid seat while the Team has none free,
 // beside SidecarViewNotBuilt and SidecarViewUpdateRequired.
 const (
 	// they did, on this device

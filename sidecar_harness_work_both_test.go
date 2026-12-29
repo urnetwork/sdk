@@ -266,6 +266,54 @@ func TestSidecarHarnessCompactsAlikeOnBothBackends(t *testing.T) {
 	}
 }
 
+// A daemon whose model still works on the summary for the first stillRuns answers.
+type testCompactingDaemon struct {
+	*testComputeDaemon
+	compactionId sidecar.Id
+	stillRuns    int
+}
+
+func (self *testCompactingDaemon) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.replies = map[string]any{sidecar.HarnessDaemonMethodCompact: &sidecar.HarnessCompactReply{Compaction: self.compactionId, Done: self.stillRuns == 0}}
+		self.stillRuns -= 1
+	}()
+	return self.testComputeDaemon.call(ctx, method, params, confirmed, result)
+}
+
+// The app asks after a compaction until its summary is in place, however many of the daemon's waits the model takes. Only
+// the first call starts one: each later one names it, and has no instructions.
+func TestSidecarHarnessCompactIsAskedAfterUntilItsEnd(t *testing.T) {
+	daemon := &testCompactingDaemon{testComputeDaemon: newTestComputeDaemon(nil), compactionId: sidecar.NewId(), stillRuns: 3}
+	view, err := newSidecarHarness(&sidecarComputeArgs{ctx: t.Context(), remote: daemon}, "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agentId := sidecar.NewId()
+	if err := view.Compact(agentId.String(), "Keep the totals."); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 4 {
+		t.Fatalf("%d calls, want one for each answer", len(calls))
+	}
+	for i, call := range calls {
+		params := &sidecar.HarnessCompactParams{}
+		if err := json.Unmarshal(call.params, params); err != nil {
+			t.Fatal(err)
+		}
+		if call.method != sidecar.HarnessDaemonMethodCompact || !call.confirmed || params.Agent != agentId.String() || params.WaitMs <= 0 {
+			t.Errorf("call %d: %s, confirmed %t, %+v", i, call.method, call.confirmed, params)
+		}
+		if first := i == 0; first != (params.Compaction == nil) || first != (params.Instructions == "Keep the totals.") ||
+			!first && (*params.Compaction != daemon.compactionId || params.Instructions != "") {
+			t.Errorf("call %d asks %+v", i, params)
+		}
+	}
+}
+
 // A daemon with none of the methods answers the id a screen shows, for each call.
 func TestSidecarHarnessWorkUnsupportedByAnOlderDaemon(t *testing.T) {
 	view, err := newSidecarHarness(&sidecarComputeArgs{ctx: t.Context(), remote: newTestComputeDaemon(nil)}, "{}")

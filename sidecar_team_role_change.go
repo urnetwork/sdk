@@ -28,6 +28,8 @@ const SidecarTeamRoleNotAdmitted = "not_admitted"
 
 // Why a change was not made (SidecarTeamRoleChange.ErrorId and
 // SidecarTeamChangeSign.ErrorId), beside the refusals every Team call has.
+// SidecarTeamErrorUpgrade is a role that takes a paid seat while the Team has none
+// free.
 const (
 	// the Team's last Owner: another person becomes Owner first
 	SidecarTeamErrorLastOwner = "last_owner"

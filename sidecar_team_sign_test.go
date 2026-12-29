@@ -196,6 +196,9 @@ func TestSidecarTeamChangeIsSignable(t *testing.T) {
 			admin: SidecarTeamChangeNoDevice, other: SidecarTeamChangeNotCounted},
 		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.ownerFirst, proposal.maySign = true, false }),
 			admin: SidecarTeamChangeOwnerFirst, other: SidecarTeamChangeNotCounted},
+		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.needsSeat = true }), admin: SidecarTeamErrorUpgrade, other: SidecarTeamErrorUpgrade},
+		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.needsSeat, proposal.maySign = true, false }),
+			admin: SidecarTeamChangeNotCounted, other: SidecarTeamChangeNotCounted},
 		// an own role's rights: signed with what they do, and never without
 		{proposal: with(func(proposal *sidecarTeamAccessProposal) {
 			proposal.change, proposal.rightsMoved = SidecarTeamChangeRoleRights, []*sidecarTeamRightsMoved{{memberId: "member-ben", gains: []string{SidecarTeamRightRead}}}

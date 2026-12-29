@@ -102,3 +102,8 @@ func sidecarTeamLimitOf(body []byte) (limit *sidecarTeamLimit, ok bool) {
 		known: quota.LimitKey == "team",
 	}, true
 }
+
+// Never one: a page without a core gives nobody a role.
+func sidecarTeamSeatsLimitOf(err error) *sidecarTeamLimit {
+	return nil
+}

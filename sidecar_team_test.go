@@ -2560,7 +2560,7 @@ func TestSidecarTeamSettingsDefaults(t *testing.T) {
 		"InviteCheckPause": 0 < settings.InviteCheckPause, "PresenceTimeout": 0 < settings.PresenceTimeout,
 		"RefreshInterval": 0 < settings.RefreshInterval, "RefreshMinInterval": 0 < settings.RefreshMinInterval,
 		"InviteDefaultExpireDays": 0 < settings.InviteDefaultExpireDays, "MessageMaxByteCount": 0 < settings.MessageMaxByteCount,
-		"UsageDayCount": 0 < settings.UsageDayCount, "AdminEventPageCount": 0 < settings.AdminEventPageCount,
+		"UsageDayCount": 0 < settings.UsageDayCount, "AdminEventPageCount": 0 < settings.AdminEventPageCount, "NetworksReadPause": 0 < settings.NetworksReadPause,
 	} {
 		if !positive {
 			t.Errorf("%s is not positive", name)
