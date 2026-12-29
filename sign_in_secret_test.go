@@ -123,6 +123,8 @@ func TestApiSendsTheSignInSecretWithTheToken(t *testing.T) {
 	}
 	login(loginArgs)
 	requireSecret("/auth/login")
+	// a sign-in is added to an account, so only with its network's credential
+	api.SetByJwt(credentialTestNetworkJwt(t, connect.NewId().String()))
 	add(addArgs)
 	requireSecret("/auth/add-auth")
 	for _, args := range []any{loginArgs, createArgs, addArgs} {
