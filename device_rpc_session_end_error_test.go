@@ -166,17 +166,21 @@ func testingRelayedRequestErrorOfASessionEnd(t *testing.T, method string) error 
 	}
 }
 
-// Returns once the remote has the device process's answer to every rpc it made
-// before: the answers come in order. A request the api has by then only waits.
+// Returns once no rpc of the remote's session is without its answer, so the
+// device process has taken a request the api has by now, and the remote only
+// waits for what the api answers.
 func testingRequireForwarded(t *testing.T, remote *DeviceRemote) {
 	t.Helper()
 	service := remote.getHttpService()
 	if service == nil {
 		t.Fatal("the remote has no session")
 	}
-	var tunnelStarted bool
-	if err := service.Call("DeviceLocalRpc.GetTunnelStarted", 0, &tunnelStarted); err != nil {
-		t.Fatal(err)
+	if !testing_waitFor(30*time.Second, func() bool {
+		service.client.stateLock.Lock()
+		defer service.client.stateLock.Unlock()
+		return len(service.client.pendingSeqCalls) == 0
+	}) {
+		t.Fatal("the device process did not answer the remote's rpcs")
 	}
 }
 
