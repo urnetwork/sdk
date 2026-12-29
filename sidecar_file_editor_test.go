@@ -3,6 +3,7 @@
 package sdk
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -25,6 +26,8 @@ type testFilesDaemon struct {
 	lock         sync.Mutex
 	content      string
 	destinations []*sidecar.FileDestination
+	// what the person is to have pressed, Export where it is empty
+	choice string
 	// before an export's bytes are answered
 	exporting func()
 	changed   chan struct{}
@@ -60,7 +63,7 @@ func (self *testFilesDaemon) call(ctx context.Context, name string, params any, 
 	case "files.open":
 		answer.Editor = &sidecar.FileEditorResult{SessionId: "one", Path: asked.Path, Text: self.content, Version: "1", State: "opened", EditByteCount: 1024}
 	case "files.export":
-		if asked.Choice != "export" {
+		if asked.Choice != cmp.Or(self.choice, "export") {
 			return errors.New("not what was asked for")
 		}
 		if self.exporting != nil {
