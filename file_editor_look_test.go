@@ -215,6 +215,87 @@ func TestFileViewLookThatFails(t *testing.T) {
 	})
 }
 
+// The repos whose names a browser or a phone put away are looked in too once the person asks for it, and what was found
+// stays meanwhile. Other words ask for it anew, and a second try, or the list of all the names, does not.
+func TestFileViewSearchesMore(t *testing.T) {
+	const line = "2 repos not searched in this browser: Search more"
+	synctest.Test(t, func(t *testing.T) {
+		fetched, fails := make(chan struct{}), true
+		view, source := newTestFileLook(t, func(asked fileViewSelection) (string, error) {
+			switch {
+			case asked.Typing:
+				return `{"cards":[]}`, nil
+			case !asked.More:
+				return `{"cards":[{"path":"held.md"}],"coverage":["build1 not searched","` + line + `"],"away":{"count":2,"line":"` + line + `"}}`, nil
+			}
+			<-fetched
+			if fails {
+				return "", errors.New("unavailable")
+			}
+			return `{"cards":[{"path":"held.md"},{"path":"away.md"}],"coverage":["build1 not searched"]}`, nil
+		})
+		defer view.Close()
+		wait := func() *FileEditorView {
+			time.Sleep(fileLookRest)
+			synctest.Wait()
+			return view.GetView()
+		}
+		view.SearchMore()
+		view.Type("plan")
+		if now := view.GetView(); now.CanSearchMore || now.SearchingMore || now.AwayCount != 0 {
+			t.Fatalf("before the answer: %s", sidecarTestJson(t, now))
+		}
+		first := wait()
+		if first.AwayCount != 2 || first.AwayLine != line || !first.Coverage.Contains(line) || !first.CanSearchMore || first.SearchingMore || first.Reading {
+			t.Fatalf("without the two repos: %s", sidecarTestJson(t, first))
+		}
+		source.take()
+
+		more := func(when string, search func()) {
+			t.Helper()
+			search()
+			// a second press while it is on its way asks nothing
+			view.SearchMore()
+			if now := view.GetView(); !now.SearchingMore || !now.Reading || now.CanSearchMore || now.Busy || now.Failed != "" || now.AwayCount != 2 || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md"}) {
+				t.Fatalf("%s: %s", when, sidecarTestJson(t, now))
+			}
+			fetched <- struct{}{}
+			synctest.Wait()
+			if asked := source.take(); len(asked) != 1 || !asked[0].More || asked[0].Typing || asked[0].Query != "plan" || asked[0].NamesOnly {
+				t.Fatalf("%s asked %+v", when, asked)
+			}
+		}
+		for _, one := range []struct {
+			when   string
+			search func()
+		}{{when: "Search more", search: view.SearchMore}, {when: "a second try", search: func() { view.Search("", false) }}} {
+			more(one.when, one.search)
+			if now := view.GetView(); now.Failed != FileEditorActFind || now.SearchingMore || !now.CanSearchMore || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md"}) {
+				t.Fatalf("%s that failed: %s", one.when, sidecarTestJson(t, now))
+			}
+		}
+		fails = false
+		more("at last", view.SearchMore)
+		if now := view.GetView(); now.Failed != "" || now.AwayCount != 0 || now.AwayLine != "" || now.CanSearchMore || now.SearchingMore || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md", "away.md"}) {
+			t.Fatalf("with the two repos: %s", sidecarTestJson(t, now))
+		}
+		close(fetched)
+		view.Search("", true)
+		wait()
+		view.Search("other", false)
+		wait()
+		view.Type("others")
+		wait()
+		asked := []string{}
+		for _, one := range source.take() {
+			asked = append(asked, fmt.Sprint(one.Query, " ", one.NamesOnly, " ", one.Typing, " ", one.More))
+		}
+		if !slices.Equal(asked, []string{"plan true false true", "other false false false", "others false true false", "others false false false"}) {
+			t.Fatalf("after it: %q", asked)
+		}
+	})
+}
+
 // A name opens before the whole answer is there, which then changes nothing. So does a
 // file that deleted mail found.
 func TestFileViewChoosesWhileItReads(t *testing.T) {

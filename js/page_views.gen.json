@@ -5903,6 +5903,9 @@
           }
         ]
       },
+      "searchMore": {
+        "params": []
+      },
       "selectRow": {
         "params": [
           {
@@ -6076,6 +6079,9 @@
       "view.cards.open_on",
       "view.more_count",
       "view.coverage",
+      "view.away_count",
+      "view.away_line",
+      "view.searching_more",
       "view.deleted_cards",
       "view.deleted_cards.key",
       "view.deleted_cards.name",
@@ -6262,6 +6268,7 @@
       "view.can_build_go_app",
       "view.can_search",
       "view.can_advance",
+      "view.can_search_more",
       "text",
       "keep_text",
       "copy",

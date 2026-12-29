@@ -438,10 +438,12 @@ func (self *FileEditorViewController) Search(words string, namesOnly bool) {
 	}
 	target := *self.editor.Selection
 	if words != "" {
-		target.Path, target.Query, target.DraftId = "", words, ""
+		target.Path, target.Query, target.DraftId, target.More = "", words, "", false
 	}
+	// what stands is the same search's, which a second failure doesn't take away
+	again := words == "" && target.NamesOnly == namesOnly
 	target.NamesOnly = namesOnly
-	self.look(&fileViewLook{target: target})
+	self.look(&fileViewLook{target: target, isNamed: again})
 }
 
 // Paths and names are shown only after the actual core reply was validated.
@@ -491,7 +493,7 @@ func (self *FileEditorViewController) Choose(path, draftId string) {
 			continue
 		}
 		target := *editor.Selection
-		target.Path, target.Query, target.DraftId = path, "", draftId
+		target.Path, target.Query, target.DraftId, target.More = path, "", draftId, false
 		if target.NamesOnly {
 			target.NamesOnly = false
 			self.cards(target)
