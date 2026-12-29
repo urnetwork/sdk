@@ -100,12 +100,12 @@ func (self testKeptBuying) press(holder *testComputePlansHolder) {
 	}
 }
 
-// What takes the money is open, or was sent.
-func (self testKeptBuying) opened(holder *testComputePlansHolder) {
+// What takes the money is open, or was sent. bought is the store's sheet, nil for another payment.
+func (self testKeptBuying) opened(holder *testComputePlansHolder) (bought *SidecarComputeHandoff) {
 	holder.t.Helper()
 	switch {
 	case self.store():
-		holder.take(SidecarComputeHandoffBuyInStore)
+		bought = holder.take(SidecarComputeHandoffBuyInStore)
 	case self.inPlace:
 		holder.purchase(SidecarComputePurchaseChecking)
 	case self.restarted == SidecarComputePurchaseInvoice:
@@ -114,6 +114,7 @@ func (self testKeptBuying) opened(holder *testComputePlansHolder) {
 		holder.take(SidecarComputeHandoffOpenUrl)
 	}
 	holder.settle()
+	return bought
 }
 
 // The sheet tells of the payment and sells nothing beside it, also not when it is pressed.
@@ -240,7 +241,7 @@ func TestSidecarComputeTwoWindowsSellOnce(t *testing.T) {
 			// each looks for what is kept as it starts: both have, before anybody pays
 			synctest.Wait()
 			buying.press(first)
-			buying.opened(first)
+			bought := buying.opened(first)
 			url := first.vc.GetSnapshot().Purchase.Url
 			buying.press(second)
 			// its own press may ask the service for a page, and finds the first one's payment as it would open that
@@ -252,6 +253,11 @@ func TestSidecarComputeTwoWindowsSellOnce(t *testing.T) {
 			}
 
 			close(answered)
+			if bought != nil {
+				// while its sheet is open the store alone can say how it went: it closes, paid, and its proof is still to come
+				first.vc.HandoffDone(bought.HandoffId, bought.Kind, SidecarComputeOutcomeDone)
+				first.purchase(SidecarComputePurchaseCrediting)
+			}
 			switch {
 			case buying.sheet == SidecarComputeSheetCredits:
 				source.set(func(source *testComputePlansSource) { source.testAddCredits(25) })
