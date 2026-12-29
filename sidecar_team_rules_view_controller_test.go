@@ -224,3 +224,54 @@ func TestSidecarTeamRulesWaitingChanges(t *testing.T) {
 		}
 	})
 }
+
+// The rules that a start took as it found them stand on the page of who may change the rules, the oldest first, with
+// who signed the state and what they allow more, until the person says that they have seen them.
+func TestSidecarTeamRulesTakenStandUntilSeen(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamAccessSource()
+		source.policy.rulesTaken = []*sidecarTeamRulesTaken{
+			{version: 7, beforeMillis: 1_690_000_000_000, timeMillis: 1_699_000_000_000, signerDeviceId: "device-ben", signerMemberId: "member-ben",
+				compared: true, gainCount: 3, gains: []*sidecarTeamRulesPlanEffect{{gains: true, kind: "reach", memberIds: []string{"member-ben"}, toDeviceIds: []string{"device-db"}}}},
+			{version: 9, timeMillis: 1_699_500_000_000},
+		}
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		taken := view.GetSnapshot().Taken
+		if taken == nil || taken.Key != "7" || taken.MoreCount != 1 || taken.BeforeMillis != 1_690_000_000_000 || taken.TakenMillis != 1_699_000_000_000 ||
+			!taken.Compared || taken.Gains.Len() != 1 || taken.MoreGainCount != 2 || taken.StepId != "" {
+			t.Fatalf("the first: %+v", taken)
+		}
+		if taken.SignedBy == nil || taken.SignedBy.Email != "ben@fleet.example" || taken.SignedBy.DeviceName != "Ben's phone" {
+			t.Errorf("signed by %+v", taken.SignedBy)
+		}
+		view.SeeRulesTaken("9")
+		sidecarViewSettle()
+		source.stateLock.Lock()
+		seen := slices.Clone(source.seen)
+		source.seeErr = errors.New("no answer")
+		source.stateLock.Unlock()
+		if len(seen) != 0 {
+			t.Fatalf("one that isn't shown was seen: %v", seen)
+		}
+		view.SeeRulesTaken("7")
+		sidecarViewSettle()
+		if taken := view.GetSnapshot().Taken; taken == nil || taken.Key != "7" || taken.StepId != SidecarTeamRulesTakenFailed {
+			t.Fatalf("a look that failed: %+v", taken)
+		}
+		func() {
+			source.stateLock.Lock()
+			defer source.stateLock.Unlock()
+			source.seeErr = nil
+		}()
+		view.SeeRulesTaken("7")
+		sidecarViewSettle()
+		if taken := view.GetSnapshot().Taken; taken == nil || taken.Key != "9" || taken.MoreCount != 0 || taken.Compared || taken.SignedBy != nil || taken.BeforeMillis != 0 {
+			t.Fatalf("the next: %+v", taken)
+		}
+		view.SeeRulesTaken("9")
+		sidecarViewSettle()
+		if taken := view.GetSnapshot().Taken; taken != nil {
+			t.Errorf("after both: %+v", taken)
+		}
+	})
+}
