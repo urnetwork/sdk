@@ -74,6 +74,9 @@ func TestFileEditorPageSaysWhatBecameOfACopy(t *testing.T) {
 		{share: true, kind: ""},
 	} {
 		view, daemon, files := openTestPageFile(t)
+		if one.share {
+			daemon.choice = "share"
+		}
 		view.Export(one.share)
 		daemon.wait(t, view, func(now *FileEditorView) bool { return view.pageSnapshotSince(0).Copy != nil })
 		snapshot := view.pageSnapshotSince(0)
