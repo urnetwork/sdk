@@ -1,17 +1,30 @@
 # URnetwork SDK for Swift
 
-Add `https://github.com/urnetwork/sdk-swift` in Xcode or a SwiftPM manifest, selecting a socket-capable release. The distribution repository's first publication is pending.
+The URnetwork SDK as a Swift package, for iOS 16, macOS 13.5 and later. In
+Xcode, choose File › Add Package Dependencies and enter
+`https://github.com/urnetwork/sdk-swift`. In a `Package.swift`, add the package
+and its product:
 
-Swift uses the existing **gomobile XCFramework**, with `SdkDeviceLocal`, `SdkSocket` and `SdkSocketTLSOptions`. It does not use the desktop CGo/JNA ABI. `openSocket` with nil TLS options opens plain TCP/UDP; nonnil options select TLS/DTLS. Perform these blocking operations on a worker queue and close the Socket before its Device.
-
-Build the Apple SDK first, then package its output:
-
-```sh
-make -C sdk/swift package check-package SDK_XCFRAMEWORK_ZIP=/path/to/URnetworkSdk.xcframework.zip
+```swift
+.package(url: "https://github.com/urnetwork/sdk-swift", from: "0.0.1-dev.0")
+.product(name: "URnetworkSdk", package: "sdk-swift")
 ```
 
-The Go helper generates an immutable-URL/checksum SwiftPM manifest, CocoaPods spec, and Carthage JSON. SwiftPM/CocoaPods include the static runtime's `resolv` dependency. Direct XCFramework/Carthage consumers must link `libresolv`. The SDK baseline is iOS 16 and macOS 13.5; the URLSession proxy example uses macOS 14 APIs.
+```swift
+import URnetworkSdk
 
-`make publish` skips without `SDK_SWIFT_GIT_TOKEN`. `make publish-cocoapods` skips without `COCOAPODS_TRUNK_TOKEN`. The pipeline waits for the exact public XCFramework asset before publishing either distribution.
+print(Sdk.version())
+```
 
-See the [executable Swift socket example](https://github.com/urnetwork/examples/tree/main/swift/socket), [socket design](../SOCKET.md), and [package plan](../PACKAGEMANAGERS.md).
+SwiftPM downloads the framework from the URnetwork release that `Package.swift`
+names and checks its SHA-256 sum. The iOS Simulator needs a Mac with Apple
+silicon.
+
+`openSocket` with nil TLS options opens plain TCP or UDP; with
+`SdkSocketTLSOptions` it opens TLS or DTLS. These calls block, so make them on a
+worker queue, and close the socket before its device.
+
+An app that uses the XCFramework without SwiftPM must link `libresolv`.
+
+See the [Swift socket example](https://github.com/urnetwork/examples/tree/main/swift/socket)
+and the [socket design](https://github.com/urnetwork/sdk/blob/main/SOCKET.md).

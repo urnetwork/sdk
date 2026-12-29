@@ -3,6 +3,7 @@ package main
 
 import (
 	"crypto/sha512"
+	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,6 +23,42 @@ type cNativeIndex struct {
 	Assets  []cNativeAsset `json:"assets"`
 }
 
+// The folder of an archive that has the library a program loads.
+func runtimeDirectory(system string) string {
+	if system == "windows" {
+		return "bin"
+	}
+	return "lib"
+}
+
+// The files with which CMake finds the library in an archive.
+func writeCMakePackage(dir, system string) {
+	config := `get_filename_component(_ur_prefix "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+if(NOT TARGET urnetwork::sdk)
+  add_library(urnetwork::sdk SHARED IMPORTED)
+  set_target_properties(urnetwork::sdk PROPERTIES
+    IMPORTED_LOCATION "${_ur_prefix}/` + runtimeDirectory(system) + "/" + files[system] + `"
+    INTERFACE_INCLUDE_DIRECTORIES "${_ur_prefix}/include")
+`
+	if system == "windows" {
+		config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_IMPLIB "${_ur_prefix}/lib/URnetworkSdk.lib")
+`
+	}
+	if system == "linux" {
+		// The library has no name of its own. Without this a program asks for it
+		// by the full path it had on the machine that linked the program.
+		config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_NO_SONAME TRUE)
+`
+	}
+	config += `  add_library(urnetwork::sdk-cpp INTERFACE IMPORTED)
+  set_target_properties(urnetwork::sdk-cpp PROPERTIES INTERFACE_LINK_LIBRARIES urnetwork::sdk)
+endif()
+`
+	textFile(filepath.Join(dir, "lib/cmake", packageName, packageName+"-config.cmake"), config)
+	textFile(filepath.Join(dir, "lib/cmake", packageName, packageName+"-config-version.cmake"),
+		fmt.Sprintf("set(PACKAGE_VERSION %q)\nif(PACKAGE_FIND_VERSION VERSION_EQUAL PACKAGE_VERSION)\n  set(PACKAGE_VERSION_EXACT TRUE)\n  set(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n", packageVersion()))
+}
+
 func packageCNative() {
 	out := packageOut("cgo")
 	must(os.RemoveAll(out))
@@ -33,40 +70,19 @@ func packageCNative() {
 		dir := filepath.Join(out, "runtime", lib.Platform)
 		system, arch, ok := strings.Cut(lib.Platform, "-")
 		require(ok && files[system] != "", "invalid C runtime platform")
-		libraryDir := "lib"
-		if system == "windows" {
-			libraryDir = "bin"
-		}
-		copyFile(lib.Path, filepath.Join(dir, libraryDir, files[system]))
+		copyFile(lib.Path, filepath.Join(dir, runtimeDirectory(system), files[system]))
 		for _, name := range []string{"urnetwork_sdk.h", "urnetwork_sdk.hpp", "urnetwork_sdk.def"} {
 			copyFile(path("cgo/include", name), filepath.Join(dir, "include", name))
 		}
 		// the copyright notice (NOTICE), then the license text (LICENSE)
-		textFile(filepath.Join(dir, "share/urnetwork-sdk/copyright"), string(read(path("NOTICE")))+"\n"+string(read(path("LICENSE"))))
+		textFile(filepath.Join(dir, "share", packageName, "copyright"), string(read(legalPath("NOTICE")))+"\n"+string(read(legalPath("LICENSE"))))
 		if system == "windows" {
 			machine := map[string]string{"amd64": "i386:x86-64", "arm64": "arm64"}[arch]
 			require(machine != "", "unsupported Windows machine")
 			mkdir(filepath.Join(dir, "lib"))
 			command(root, nil, "zig", "dlltool", "-m", machine, "-D", "URnetworkSdk.dll", "-d", path("cgo/include/urnetwork_sdk.def"), "-l", filepath.Join(dir, "lib/URnetworkSdk.lib"))
 		}
-		config := `get_filename_component(_ur_prefix "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
-if(NOT TARGET urnetwork::sdk)
-  add_library(urnetwork::sdk SHARED IMPORTED)
-  set_target_properties(urnetwork::sdk PROPERTIES
-    IMPORTED_LOCATION "${_ur_prefix}/` + libraryDir + "/" + files[system] + `"
-    INTERFACE_INCLUDE_DIRECTORIES "${_ur_prefix}/include")
-`
-		if system == "windows" {
-			config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_IMPLIB "${_ur_prefix}/lib/URnetworkSdk.lib")
-`
-		}
-		config += `  add_library(urnetwork::sdk-cpp INTERFACE IMPORTED)
-  set_target_properties(urnetwork::sdk-cpp PROPERTIES INTERFACE_LINK_LIBRARIES urnetwork::sdk)
-endif()
-`
-		textFile(filepath.Join(dir, "lib/cmake/urnetwork-sdk/urnetwork-sdk-config.cmake"), config)
-		textFile(filepath.Join(dir, "lib/cmake/urnetwork-sdk/urnetwork-sdk-config-version.cmake"),
-			fmt.Sprintf("set(PACKAGE_VERSION %q)\nif(PACKAGE_FIND_VERSION VERSION_EQUAL PACKAGE_VERSION)\n  set(PACKAGE_VERSION_EXACT TRUE)\n  set(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n", packageVersion()))
+		writeCMakePackage(dir, system)
 		archive := "URnetworkSdk-C-" + packageVersion() + "-" + lib.Platform + ".zip"
 		p := filepath.Join(artifacts, archive)
 		zipTree(dir, p)
@@ -77,30 +93,25 @@ endif()
 		}
 	}
 	indexDir := filepath.Join(out, "recipes")
-	copyFile(path("packaging/conanfile.py"), filepath.Join(indexDir, "conan/conanfile.py"))
-	jsonWrite(filepath.Join(indexDir, "conan/native.json"), index)
 	jsonWrite(filepath.Join(indexDir, "vcpkg/native.json"), index)
-	jsonWrite(filepath.Join(indexDir, "vcpkg/vcpkg.json"), map[string]any{"name": "urnetwork-sdk", "version-semver": packageVersion(),
+	jsonWrite(filepath.Join(indexDir, "vcpkg/vcpkg.json"), map[string]any{"name": packageName, "version-semver": packageVersion(),
 		"description": "URnetwork user-space networking SDK with C and C++ interfaces", "homepage": "https://ur.io", "license": "MPL-2.0", "supports": "(osx | linux | windows) & (x64 | arm64)",
 		"dependencies": []string{"nlohmann-json"}})
 	copyFile(path("packaging/portfile.cmake"), filepath.Join(indexDir, "vcpkg/portfile.cmake"))
-	zipTree(indexDir, filepath.Join(artifacts, "urnetwork-sdk-recipes.zip"))
-	if hasCredential("conan") || os.Getenv("SDK_CHECK_CONAN") == "1" {
-		buildConanCache(index, filepath.Join(indexDir, "conan"), artifacts)
-	}
+	zipTree(indexDir, filepath.Join(artifacts, packageName+"-recipes.zip"))
 	public := publicNative(native)
 	jsonWrite(filepath.Join(out, "manifest.json"), inventory{Version: packageVersion(), Native: &public, Artifacts: artifactsIn(artifacts)})
 }
 func unpackCRecipes(artifacts []string, directory string) cNativeIndex {
 	for _, file := range artifacts {
-		if filepath.Base(file) != "urnetwork-sdk-recipes.zip" {
+		if filepath.Base(file) != packageName+"-recipes.zip" {
 			continue
 		}
 		for name, data := range zipFiles(file) {
 			write(filepath.Join(directory, name), data)
 		}
 		var index cNativeIndex
-		jsonRead(filepath.Join(directory, "conan/native.json"), &index)
+		jsonRead(filepath.Join(directory, "vcpkg/native.json"), &index)
 		return index
 	}
 	panic("missing checked C package recipes")
@@ -126,7 +137,7 @@ func checkCNative() {
 		}
 		textFile(filepath.Join(temp, "CMakeLists.txt"), `cmake_minimum_required(VERSION 3.24)
 project(consumer LANGUAGES C)
-find_package(urnetwork-sdk CONFIG REQUIRED)
+find_package(urnetwork CONFIG REQUIRED)
 add_executable(consumer main.c)
 target_link_libraries(consumer PRIVATE urnetwork::sdk)
 `)
@@ -145,99 +156,115 @@ int main(void) { if (urnet_abi_version()!=2) return 1; char* v=urnet_version(); 
 		tested = true
 	}
 	require(tested, "no host runtime for C consumer check")
-	for _, file := range artifacts {
-		if filepath.Base(file) == "urnetwork-sdk-conan-cache.tgz" {
-			conan := conanExecutable()
-			e := map[string]string{"CONAN_HOME": filepath.Join(temp, "conan")}
-			command(temp, e, conan, "cache", "restore", file)
-			command(temp, e, conan, "cache", "check-integrity", "urnetwork-sdk/"+packageVersion()+"#*:*#*")
-		}
-	}
 	markChecked(out)
 }
 
-func conanExecutable() string {
-	python := buildPython()
-	command(root, nil, python, "-m", "pip", "install", "conan>=2.12,<3")
-	return filepath.Join(filepath.Dir(python), "conan")
-}
-func buildConanCache(index cNativeIndex, recipe, artifacts string) {
-	temp, cleanup := temporary("urnetwork-conan-package-")
-	defer cleanup()
-	conan := conanExecutable()
-	e := map[string]string{"CONAN_HOME": filepath.Join(temp, "cache"), "SDK_CONAN_ASSET_CACHE": artifacts}
-	command(temp, e, conan, "profile", "detect", "--force")
-	for _, asset := range index.Assets {
-		system, arch, _ := strings.Cut(asset.Platform, "-")
-		command(temp, e, conan, "create", recipe, "--version="+index.Version, "--build=missing", "-tf=",
-			"-s", "os="+map[string]string{"darwin": "Macos", "linux": "Linux", "windows": "Windows"}[system],
-			"-s", "arch="+map[string]string{"amd64": "x86_64", "arm64": "armv8"}[arch], "-cc", "core:non_interactive=True")
-	}
-	list := filepath.Join(artifacts, "urnetwork-sdk-conan-list.json")
-	command(temp, e, conan, "list", "urnetwork-sdk/"+index.Version+"#*:*#*", "--format=json", "--out-file="+list)
-	command(temp, e, conan, "cache", "save", "--list="+list, "--file="+filepath.Join(artifacts, "urnetwork-sdk-conan-cache.tgz"))
-}
-func publishConan(artifacts []string) {
-	temp, cleanup := temporary("urnetwork-conan-publish-")
-	defer cleanup()
-	conan := conanExecutable()
-	e := map[string]string{"CONAN_HOME": filepath.Join(temp, "cache")}
-	archive, list := "", ""
-	for _, file := range artifacts {
-		switch filepath.Base(file) {
-		case "urnetwork-sdk-conan-cache.tgz":
-			archive = file
-		case "urnetwork-sdk-conan-list.json":
-			list = file
-		}
-	}
-	require(archive != "" && list != "", "Conan publishing requires checked recipe and binary cache")
-	remote := os.Getenv("SDK_CONAN_REMOTE_URL")
-	require(strings.HasPrefix(remote, "https://"), "set SDK_CONAN_REMOTE_URL to the first-party HTTPS Conan remote")
-	command(temp, e, conan, "cache", "restore", archive)
-	command(temp, e, conan, "remote", "add", "urnetwork", remote)
-	command(temp, e, conan, "upload", "--list="+list, "-r", "urnetwork", "--check", "--confirm", "-cc", "core:non_interactive=True")
-}
+// The page of the registry's repository.
+//
+//go:embed vcpkg-registry.md
+var vcpkgReadme string
+
 func publishVcpkg(artifacts []string, version string) {
 	temp, cleanup := temporary("urnetwork-vcpkg-publish-")
 	defer cleanup()
 	recipes := filepath.Join(temp, "recipes")
 	unpackCRecipes(artifacts, recipes)
+	registry := cloneVcpkgRegistry(temp)
+	for _, v := range registry.versions()["versions"] {
+		require(v["version-semver"] != version, "vcpkg version already exists")
+	}
+	port := registry.path("ports", packageName)
+	must(os.RemoveAll(port))
+	copyTree(filepath.Join(recipes, "vcpkg"), port, nil)
+	registry.publish(version, 0)
+}
+
+// publishVcpkgRevision repairs the port of a version that is public already. The
+// version keeps its downloads and gets the next port-version. What changes is in
+// vcpkg-revisions/<version>-<port-version>.cmake, which goes to the end of the
+// public portfile. The next SDK version replaces the whole port, so the repair
+// ends with the version it is for.
+func publishVcpkgRevision(version string) {
+	temp, cleanup := temporary("urnetwork-vcpkg-publish-")
+	defer cleanup()
+	registry := cloneVcpkgRegistry(temp)
+	manifestPath := registry.path("ports", packageName, "vcpkg.json")
+	var manifest map[string]any
+	jsonRead(manifestPath, &manifest)
+	require(manifest["version-semver"] == version, "the vcpkg registry's port has version %v, not %s", manifest["version-semver"], version)
+	last, _ := manifest["port-version"].(float64)
+	revision := int(last) + 1
+	change := path("packaging/vcpkg-revisions", fmt.Sprintf("%s-%d.cmake", version, revision))
+	require(exists(change), "there is no port version %d of %s to publish: %s is missing", revision, version, filepath.Base(change))
+	manifest["port-version"] = revision
+	jsonWrite(manifestPath, manifest)
+	portfile := registry.path("ports", packageName, "portfile.cmake")
+	textFile(portfile, string(read(portfile))+string(read(change)))
+	registry.publish(version, revision)
+}
+
+// vcpkgRegistry is a clone of the registry's repository.
+type vcpkgRegistry struct {
+	work        string
+	environment map[string]string
+}
+
+func cloneVcpkgRegistry(temp string) vcpkgRegistry {
 	repo := env("SDK_VCPKG_REPOSITORY", "urnetwork/vcpkg-registry")
 	require(repositoryName.MatchString(repo), "SDK_VCPKG_REPOSITORY must be owner/repo")
 	self, err := os.Executable()
 	must(err)
-	e := map[string]string{"GIT_ASKPASS": self, "SDK_GIT_ASKPASS": "1", "SDK_GIT_TOKEN_VARIABLE": "SDK_VCPKG_GIT_TOKEN", "GIT_TERMINAL_PROMPT": "0"}
-	work := filepath.Join(temp, "repo")
-	command(temp, e, "git", "clone", "--quiet", "https://github.com/"+repo+".git", work)
-	versionsPath := filepath.Join(work, "versions/u-/urnetwork-sdk.json")
+	r := vcpkgRegistry{filepath.Join(temp, "repo"), map[string]string{"GIT_ASKPASS": self, "SDK_GIT_ASKPASS": "1", "SDK_GIT_TOKEN_VARIABLE": "SDK_VCPKG_GIT_TOKEN", "GIT_TERMINAL_PROMPT": "0"}}
+	command(temp, r.environment, "git", "clone", "--quiet", "https://github.com/"+repo+".git", r.work)
+	return r
+}
+func (r vcpkgRegistry) path(parts ...string) string {
+	return filepath.Join(append([]string{r.work}, parts...)...)
+}
+func (r vcpkgRegistry) versions() map[string][]map[string]any {
 	versions := map[string][]map[string]any{"versions": {}}
-	if exists(versionsPath) {
-		jsonRead(versionsPath, &versions)
+	if p := r.path("versions/u-", packageName+".json"); exists(p) {
+		jsonRead(p, &versions)
 	}
-	for _, v := range versions["versions"] {
-		require(v["version-semver"] != version, "vcpkg version already exists")
+	return versions
+}
+func (r vcpkgRegistry) commit(message string, files ...string) string {
+	command(r.work, r.environment, "git", append([]string{"add", "--"}, files...)...)
+	command(r.work, r.environment, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "-m", message)
+	return strings.TrimSpace(string(output(r.work, r.environment, "git", "rev-parse", "HEAD")))
+}
+
+// publish commits the port as it is in the clone now, adds it to the index and
+// pushes. Every version before it stays in the index, with its own files.
+func (r vcpkgRegistry) publish(version string, portVersion int) {
+	name := version
+	if portVersion > 0 {
+		name = fmt.Sprintf("%s#%d", version, portVersion) // as vcpkg writes it
 	}
-	port := filepath.Join(work, "ports/urnetwork-sdk")
-	must(os.RemoveAll(port))
-	copyTree(filepath.Join(recipes, "vcpkg"), port, nil)
-	command(work, e, "git", "add", "--", "ports/urnetwork-sdk")
-	command(work, e, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "-m", "SDK port "+version)
-	tree := strings.TrimSpace(string(output(work, e, "git", "rev-parse", "HEAD:ports/urnetwork-sdk")))
-	versions["versions"] = append([]map[string]any{{"version-semver": version, "port-version": 0, "git-tree": tree}}, versions["versions"]...)
-	jsonWrite(versionsPath, versions)
-	baselinePath := filepath.Join(work, "versions/baseline.json")
+	r.commit("SDK port "+name, "ports/"+packageName)
+	tree := strings.TrimSpace(string(output(r.work, r.environment, "git", "rev-parse", "HEAD:ports/"+packageName)))
+	versions := r.versions()
+	versions["versions"] = append([]map[string]any{{"version-semver": version, "port-version": portVersion, "git-tree": tree}}, versions["versions"]...)
+	versionsFile, baselineFile := "versions/u-/"+packageName+".json", "versions/baseline.json"
+	jsonWrite(r.path(versionsFile), versions)
 	baselines := map[string]map[string]any{"default": {}}
-	if exists(baselinePath) {
-		jsonRead(baselinePath, &baselines)
+	if exists(r.path(baselineFile)) {
+		jsonRead(r.path(baselineFile), &baselines)
 	}
 	if baselines["default"] == nil {
 		baselines["default"] = map[string]any{}
 	}
-	baselines["default"]["urnetwork-sdk"] = map[string]any{"baseline": version, "port-version": 0}
-	jsonWrite(baselinePath, baselines)
-	command(work, e, "git", "add", "--", "versions/u-/urnetwork-sdk.json", "versions/baseline.json")
-	command(work, e, "git", "-c", "user.name=URnetwork Release", "-c", "user.email=support@ur.io", "commit", "-m", "Index SDK "+version)
+	baselines["default"][packageName] = map[string]any{"baseline": version, "port-version": portVersion}
+	jsonWrite(r.path(baselineFile), baselines)
+	// A user names the commit that has the version, so the README can only follow it.
+	baseline := r.commit("Index SDK "+name, versionsFile, baselineFile)
+	readme := vcpkgReadme
+	for placeholder, value := range map[string]string{strings.Repeat("0", 40): baseline, "0.0.1-dev.0": version} {
+		require(strings.Count(readme, placeholder) == 1, "the vcpkg registry's README does not show %s once", placeholder)
+		readme = strings.Replace(readme, placeholder, value, 1)
+	}
+	textFile(r.path("README.md"), readme)
+	r.commit("README of SDK "+name, "README.md")
 	// Fast-forward only; concurrent releases cause a push failure, not an overwrite.
-	command(work, e, "git", "push", "origin", "HEAD")
+	command(r.work, r.environment, "git", "push", "origin", "HEAD")
 }

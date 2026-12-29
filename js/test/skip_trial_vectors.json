@@ -1,0 +1,11 @@
+[
+  { "name": "the year by card, with a trial", "prices": { "yearly_trial_days": 14, "yearly_skip_trial": true }, "plan": "yearly", "pay_by_card": true, "want": "shown" },
+  { "name": "the month by card", "prices": { "yearly_trial_days": 14, "yearly_skip_trial": true }, "plan": "monthly", "pay_by_card": true, "want": "room" },
+  { "name": "the year with crypto", "prices": { "yearly_trial_days": 14, "yearly_skip_trial": true }, "plan": "yearly", "pay_by_card": false, "want": "room" },
+  { "name": "the prices are on their way", "prices": null, "plan": "yearly", "pay_by_card": true, "want": "room" },
+  { "name": "the account had its trial", "prices": { "yearly_trial_days": 0, "yearly_trial_used": true, "yearly_skip_trial": true }, "plan": "yearly", "pay_by_card": true, "want": "" },
+  { "name": "no trial beside paid days", "prices": { "yearly_trial_days": 0, "yearly_skip_trial": true }, "plan": "yearly", "pay_by_card": true, "want": "" },
+  { "name": "an older server", "prices": { "yearly_trial_days": 14 }, "plan": "yearly", "pay_by_card": true, "want": "" },
+  { "name": "an older server, the month", "prices": { "yearly_trial_days": 14 }, "plan": "monthly", "pay_by_card": true, "want": "" },
+  { "name": "the server refused the prices", "prices": { "yearly_trial_days": 14, "yearly_skip_trial": true, "error": { "message": "Prices are not configured." } }, "plan": "yearly", "pay_by_card": true, "want": "" }
+]

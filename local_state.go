@@ -72,6 +72,10 @@ type LocalState struct {
 	// Changes on committed auth mutations, including explicit equality no-ops.
 	// Unlike durable Generation, logout must not reset this in-process epoch.
 	deviceAuthGeneration uint64
+	// How many of those changes were renewals of the network credential
+	// (replaceNetworkByJwt). A renewal continues the sign-in, so a device start
+	// that read the sign-in before it goes on (deviceAuthStartup).
+	networkRenewalCount uint64
 	// The sign-in fence (local_state_sign_in.go), guarded by authStateLock.
 	// Every sign-out advances the generation and sets signedOut; a stored
 	// credential clears it. Credential renewal changes neither.
@@ -92,6 +96,9 @@ type LocalState struct {
 	// made in this process, and of a sign-out (advanced_provider_settings.go),
 	// with no lock held. Never nil once built.
 	advancedProviderSettingsListeners *connect.CallbackList[AdvancedProviderSettingsChangeListener]
+	// Told when another profile was saved (savePerformanceProfile), with no lock
+	// held. Never nil once built.
+	performanceProfileListeners *connect.CallbackList[func()]
 	// Test-only storage barriers, installed before concurrent work. They run
 	// under authStateLock; production never installs callbacks here.
 	testingAfterAuthSnapshotRead  func()
@@ -102,6 +109,8 @@ type LocalState struct {
 	testingBeforeLocationCommit func(string) error
 	// The same atomic boundary for the closed non-location preference catalog.
 	testingBeforePreferenceCommit func(string) error
+	// between the build and the save of SaveConnectOptionsPerformanceProfile
+	testingAfterConnectOptionsBuild func()
 
 	// providerPriorsRetention is stamped into every saved provider-priors
 	// envelope (see persistedProviderPriors.Retention) and defaults to
@@ -271,6 +280,7 @@ func newLocalState(ctx context.Context, localStorageHome string) *LocalState {
 		alwaysUseExtendersListeners:       connect.NewCallbackList[func(bool)](),
 		appearanceListeners:               connect.NewCallbackList[AppearanceChangeListener](),
 		advancedProviderSettingsListeners: connect.NewCallbackList[AdvancedProviderSettingsChangeListener](),
+		performanceProfileListeners:       connect.NewCallbackList[func()](),
 	}
 	// Best-effort eager migration. Reads remain compatible with legacy state if
 	// the first write cannot complete (for example, a temporarily read-only
@@ -330,7 +340,8 @@ func (self *LocalState) dismissAccountSignInNotice() error {
 	if err != nil {
 		return err
 	}
-	if !state.AccountSignInRequired || state.AccountSignInNoticeDismissed {
+	required := state.AccountSignInRequired || state.accountSignInOverwritten()
+	if !required || state.AccountSignInNoticeDismissed {
 		return nil
 	}
 	state.AccountSignInNoticeDismissed = true
@@ -348,7 +359,10 @@ func (self *LocalState) replaceNetworkByJwt(previousByJwt string, byJwt string) 
 	if previousByJwt == "" || byJwt == "" {
 		return "", false, nil
 	}
-	returnErr = self.updateAuthState(func(state *persistedLocalAuthState) (bool, error) {
+	self.authStateLock.Lock()
+	defer self.authStateLock.Unlock()
+	replaced := false
+	returnErr = self.updateAuthStateWithLock(func(state *persistedLocalAuthState) (bool, error) {
 		storedByJwt = state.ByJwt
 		if state.ByJwt == byJwt {
 			accepted = true
@@ -360,8 +374,12 @@ func (self *LocalState) replaceNetworkByJwt(previousByJwt string, byJwt string) 
 		state.ByJwt = byJwt
 		storedByJwt = byJwt
 		accepted = true
+		replaced = true
 		return true, nil
 	})
+	if returnErr == nil && replaced {
+		self.networkRenewalCount += 1
+	}
 	return
 }
 
@@ -1696,35 +1714,64 @@ func (self *LocalState) GetProvideControlMode() ProvideControlMode {
 // the post-quantum default version (performanceProfileRecord), so the choice
 // saved here is kept.
 func (self *LocalState) SetPerformanceProfile(profile *PerformanceProfile) error {
-	path := filepath.Join(self.localStorageDir, ".performance_profile")
-	if profile == nil {
-		return self.writeSignedIn(func() error {
-			os.Remove(path)
-			return nil
-		})
-	} else {
+	_, err := self.savePerformanceProfile(func() *PerformanceProfile {
+		return profile
+	})
+	return err
+}
+
+// Saves the profile buildWithLock returns, called with authStateLock held, and
+// returns it. The listeners hear of an actual change, with no lock held.
+func (self *LocalState) savePerformanceProfile(buildWithLock func() *PerformanceProfile) (*PerformanceProfile, error) {
+	profile, changed, err := func() (*PerformanceProfile, bool, error) {
+		self.authStateLock.Lock()
+		defer self.authStateLock.Unlock()
+		profile := buildWithLock()
+		changed, err := self.savePerformanceProfileWithLock(profile)
+		return profile, changed, err
+	}()
+	if changed {
+		for _, listener := range self.performanceProfileListeners.Get() {
+			connect.HandleError(listener)
+		}
+	}
+	return profile, err
+}
+
+// Whether the saved profile changed. The record is replaced whole, as the
+// device's own save of it, so a process that ends in the middle leaves the one
+// before. The caller holds authStateLock.
+func (self *LocalState) savePerformanceProfileWithLock(profile *PerformanceProfile) (bool, error) {
+	var profileBytes []byte
+	if profile != nil {
 		// a profile the device would refuse is not saved; the saved profile
 		// stays as it was
 		if err := validatePerformanceProfile(profile); err != nil {
-			return localStorageStageError("invalid performance-profile", err)
+			return false, localStorageStageError("invalid performance-profile", err)
 		}
-		profileBytes, err := encodePerformanceProfileRecord(profile)
+		var err error
+		profileBytes, err = encodePerformanceProfileRecord(profile)
 		if err != nil {
-			return err
+			return false, err
 		}
-		return self.writeSignedIn(func() error {
-			// App view models reconstruct equivalent value objects while
-			// resuming. Avoid an identical filesystem write independently of
-			// the live-device no-op guards; exact JSON equality preserves the
-			// caller's persisted representation while removing needless flash
-			// I/O.
-			if currentBytes, readErr := os.ReadFile(path); readErr == nil &&
-				bytes.Equal(currentBytes, profileBytes) {
-				return nil
-			}
-			return writeLocalStateFile(path, profileBytes)
-		})
 	}
+	if self.signedOut {
+		return false, nil
+	}
+	currentBytes, readErr := os.ReadFile(filepath.Join(self.localStorageDir, performanceProfileFileName))
+	saved := readErr == nil
+	// App view models reconstruct equivalent value objects while
+	// resuming. Avoid an identical filesystem write independently of
+	// the live-device no-op guards; exact JSON equality preserves the
+	// caller's persisted representation while removing needless flash
+	// I/O.
+	if saved && profile != nil && bytes.Equal(currentBytes, profileBytes) {
+		return false, nil
+	}
+	if err := self.writePreferenceBytesWithLock(performanceProfileFileName, profileBytes); err != nil {
+		return false, err
+	}
+	return saved || profile != nil, nil
 }
 
 // The saved profile, an older sdk's with the post-quantum default applied
@@ -1732,7 +1779,7 @@ func (self *LocalState) SetPerformanceProfile(profile *PerformanceProfile) error
 // after sign-out, or an unreadable one, the default profile
 // (DefaultPerformanceProfile). Never nil.
 func (self *LocalState) GetPerformanceProfile() *PerformanceProfile {
-	path := filepath.Join(self.localStorageDir, ".performance_profile")
+	path := filepath.Join(self.localStorageDir, performanceProfileFileName)
 	if performanceProfileBytes, err := os.ReadFile(path); err == nil {
 		if performanceProfile, err := decodePerformanceProfileRecord(performanceProfileBytes); err == nil {
 			return performanceProfile

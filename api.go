@@ -1981,6 +1981,7 @@ type WalletCircleInitError struct {
 	Message string `json:"message"`
 }
 
+// Deprecated: removed with the next module path.
 func (self *Api) WalletCircleInit(callback WalletCircleInitCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
@@ -2113,6 +2114,7 @@ type WalletBalanceResult struct {
 	WalletInfo *CircleWalletInfo `json:"wallet_info,omitempty"`
 }
 
+// Deprecated: removed with the next module path.
 func (self *Api) WalletBalance(callback WalletBalanceCallback) {
 	go connect.HandleError(func() {
 		connect.HttpGetWithRawFunction(
@@ -2185,6 +2187,7 @@ func NewWalletCircleTransferOutArgs(toAddress string, amountUsdcNanoCents NanoCe
 
 var ErrWalletCircleTransferRequestId = errors.New("wallet transfer requires a persisted caller request_id; reuse it for every retry")
 
+// Deprecated: removed with the next module path.
 func (self *Api) WalletCircleTransferOut(walletCircleTransferOut *WalletCircleTransferOutArgs, callback WalletCircleTransferOutCallback) {
 	if walletCircleTransferOut == nil || walletCircleTransferOut.RequestId == nil || walletCircleTransferOut.RequestId.id == ([16]byte{}) {
 		go connect.HandleError(func() { callback.Result(nil, ErrWalletCircleTransferRequestId) })
@@ -2768,6 +2771,7 @@ func (self *Api) RemoveWallet(
  */
 
 type FeedbackSendArgs struct {
+	// Deprecated: removed with the next module path.
 	Uses      *FeedbackSendUses  `json:"uses,omitempty"`
 	Needs     *FeedbackSendNeeds `json:"needs"`
 	StarCount int                `json:"star_count"`
@@ -2784,8 +2788,9 @@ type FeedbackSendUses struct {
 	Business bool `json:"business"`
 }
 
-// FeedbackSendNeeds is what the user needs from URnetwork: the form's tick
-// boxes plus the free-text Other
+// FeedbackSendNeeds is what the user needs from URnetwork: the free text Other,
+// and the tick boxes of a form that no app shows any more, which are removed
+// with the next module path
 type FeedbackSendNeeds struct {
 	Private          bool   `json:"private"`
 	Safe             bool   `json:"safe"`
@@ -4143,6 +4148,18 @@ const (
 	// answer and shows its neutral line for this code
 	// (IsSandboxPurchaseRefusal), never a way to pay elsewhere.
 	PurchaseErrorCodeSandboxPurchase = "sandbox_purchase"
+	// A free trial did not start, and nothing was charged: its card or its
+	// account already had one (trial_used), or the way to pay is not a card
+	// (trial_needs_card). Only the card payment report answers them, with the
+	// invalid status. With VerifyStorePurchaseResult.TrialQuestion the app asks
+	// whether to subscribe now (TrialQuestionViewController); without it the
+	// question is over, and the app shows StripeTrialRefusalKey or Message.
+	PurchaseErrorCodeTrialUsed      = "trial_used"
+	PurchaseErrorCodeTrialNeedsCard = "trial_needs_card"
+	// A payment was started, and the server doesn't know how it ended.
+	PurchaseErrorCodePaymentUnknown = "payment_unknown"
+	// Another plan already bills the network.
+	PurchaseErrorCodeAlreadySubscribed = "already_subscribed"
 )
 
 type SolanaPaymentIntentError struct {
@@ -4277,6 +4294,8 @@ type StripeCreateCheckoutSessionArgs struct {
 	// are priced at the caller's regional tier and the welcome-offer coupon is
 	// applied server-side when redeemable (yearly only)
 	StorefrontCountry string `json:"storefront_country,omitempty"`
+	// charges the yearly plan now, without its free trial (StripeSkipTrialButton)
+	SkipTrial bool `json:"skip_trial,omitempty"`
 }
 
 type StripeCreateCheckoutSessionError struct {
@@ -4584,6 +4603,10 @@ type VerifyStorePurchaseResult struct {
 	// for an app that has no line of its own for the code. Nil on every other
 	// answer, and from an older server.
 	Error *OnboardingError `json:"error,omitempty"`
+	// Beside PurchaseErrorCodeTrialUsed and PurchaseErrorCodeTrialNeedsCard:
+	// what to ask the customer. Nil when it can no longer be answered, on every
+	// other answer, and from an older server.
+	TrialQuestion *StripeTrialQuestion `json:"trial_question,omitempty"`
 	// The invoice a card purchase stands on (in_...), on a card payment
 	// report's credited, already_credited or pending answer: the id the
 	// server's invoice ledger and renewals key the credit on. A card

@@ -47,7 +47,7 @@ test("hosted proxies constants", () => {
       HOSTED_PROXIES_ENTRY_UNCHANGED: "",
       HOSTED_PROXIES_ENTRY_SITE: "site",
       HOSTED_PROXIES_ENTRY_UPGRADE: "upgrade",
-      HOSTED_PROXIES_EMBED_ADDRESS: "ur.io/embed",
+      HOSTED_PROXIES_EMBED_ADDRESS: "support@ur.io",
       AUTH_NETWORK_CLIENT_REASON_PROXY_PRO_REQUIRED: "proxy_pro_required",
       PRO_FEATURES_PROMPT_STOPPED_GRACE: "stopped_grace",
       PRO_FEATURES_PROMPT_HOSTED_PROXIES_GRACE: "hosted_proxies_grace",

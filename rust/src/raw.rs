@@ -168,6 +168,8 @@ pub type urnet_offline_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool
 pub type urnet_onboarding_click_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_onboarding_feedback_token_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_onboarding_offer_issue_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_optimize_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_optimize_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_packet_stats_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_parse_by_jwt_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, bool) -> ()>;
 pub type urnet_payments_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -227,6 +229,7 @@ pub type urnet_set_network_leaderboard_public_cb = Option<unsafe extern "C" fn(*
 pub type urnet_set_network_referral_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_set_points_leaderboard_public_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_setup_new_device_cb = Option<unsafe extern "C" fn(*mut c_void, u64, *const c_char) -> bool>;
+pub type urnet_sign_in_methods_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sn_claim_confirmed_cb = Option<unsafe extern "C" fn(*mut c_void, i64, *const c_char, i64) -> ()>;
 pub type urnet_sn_claim_done_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sn_claim_failed_cb = Option<unsafe extern "C" fn(*mut c_void, i64, *const c_char) -> ()>;
@@ -275,6 +278,7 @@ pub type urnet_stripe_create_customer_portal_cb = Option<unsafe extern "C" fn(*m
 pub type urnet_stripe_payment_intent_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_stripe_payment_sheet_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_stripe_prices_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_stripe_trial_answer_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_subprotocol_cb = Option<unsafe extern "C" fn(*mut c_void, i64, *const c_char, *const u8, i32) -> ()>;
 pub type urnet_subprotocols_query_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, bool) -> ()>;
 pub type urnet_subscription_balance_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
@@ -292,7 +296,9 @@ pub type urnet_throughput_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_transport_delay_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_transport_settings_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_transport_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_trial_question_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_tunnel_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
+pub type urnet_unique_ip_rotation_state_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_unlink_referral_network_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_unpaid_byte_count_cb = Option<unsafe extern "C" fn(*mut c_void, i64) -> ()>;
 pub type urnet_upgrade_guest_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
@@ -388,12 +394,14 @@ pub struct Raw {
     pub urnet_advanced_settings_view_controller_reload_carriers: unsafe extern "C" fn(u64) -> (),
     pub urnet_advanced_settings_view_controller_remove_provider: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_advanced_settings_view_controller_remove_slow_providers: unsafe extern "C" fn(u64) -> (),
+    pub urnet_advanced_settings_view_controller_request_new_address: unsafe extern "C" fn(u64) -> (),
     pub urnet_advanced_settings_view_controller_reset_to_defaults: unsafe extern "C" fn(u64) -> (),
     pub urnet_advanced_settings_view_controller_set_carrier: unsafe extern "C" fn(u64, *const c_char, *const c_char) -> (),
     pub urnet_advanced_settings_view_controller_set_carriers_wanted: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_advanced_settings_view_controller_set_fixed_ip_backup: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_advanced_settings_view_controller_set_max_providers: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_advanced_settings_view_controller_set_min_providers: unsafe extern "C" fn(u64, i64) -> (),
+    pub urnet_advanced_settings_view_controller_set_post_quantum_encryption: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_advanced_settings_view_controller_set_residential_only: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_advanced_settings_view_controller_set_unique_ip: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_advanced_settings_view_controller_start: unsafe extern "C" fn(u64) -> (),
@@ -503,6 +511,7 @@ pub struct Raw {
     pub urnet_api_open_account_deletion_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_account_points_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_account_preferences_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_api_open_advanced_settings_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_api_open_blocked_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_client_session_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_crash_report_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
@@ -570,6 +579,7 @@ pub struct Raw {
     pub urnet_api_stripe_create_customer_portal: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_create_customer_portal_cb, *mut c_void) -> (),
     pub urnet_api_stripe_payment_sheet: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_payment_sheet_cb, *mut c_void) -> (),
     pub urnet_api_stripe_prices: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_prices_cb, *mut c_void) -> (),
+    pub urnet_api_stripe_trial_answer: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_trial_answer_cb, *mut c_void) -> (),
     pub urnet_api_subscription_balance: unsafe extern "C" fn(u64, urnet_subscription_balance_cb, *mut c_void) -> (),
     pub urnet_api_subscription_balance_for_storefront: unsafe extern "C" fn(u64, *const c_char, urnet_subscription_balance_cb, *mut c_void) -> (),
     pub urnet_api_subscription_create_payment_id: unsafe extern "C" fn(u64, *const c_char, urnet_subscription_create_payment_id_cb, *mut c_void) -> (),
@@ -847,6 +857,8 @@ pub struct Raw {
     pub urnet_contract_view_controller_set_window_duration_seconds: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_contract_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_contract_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_crash_report_store_add_native_crash: unsafe extern "C" fn(u64, i64, i64) -> i64,
+    pub urnet_crash_report_store_take_crash_files: unsafe extern "C" fn(u64, *const c_char, *const c_char) -> i64,
     pub urnet_crash_report_view_controller_add_crash_report_listener: unsafe extern "C" fn(u64, urnet_crash_report_cb, *mut c_void) -> u64,
     pub urnet_crash_report_view_controller_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_crash_report_view_controller_dont_send: unsafe extern "C" fn(u64) -> (),
@@ -906,6 +918,7 @@ pub struct Raw {
     pub urnet_device_add_jwt_refresh_listener: unsafe extern "C" fn(u64, urnet_jwt_refresh_cb, *mut c_void) -> u64,
     pub urnet_device_add_network_peers_change_listener: unsafe extern "C" fn(u64, urnet_network_peers_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_offline_change_listener: unsafe extern "C" fn(u64, urnet_offline_change_cb, *mut c_void) -> u64,
+    pub urnet_device_add_optimize_status_change_listener: unsafe extern "C" fn(u64, urnet_optimize_status_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_packet_stats_change_listener: unsafe extern "C" fn(u64, urnet_packet_stats_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_performance_profile_change_listener: unsafe extern "C" fn(u64, urnet_performance_profile_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_post_quantum_unavailable_change_listener: unsafe extern "C" fn(u64, urnet_post_quantum_unavailable_change_cb, *mut c_void) -> u64,
@@ -929,6 +942,7 @@ pub struct Raw {
     pub urnet_device_add_transport_settings_change_listener: unsafe extern "C" fn(u64, urnet_transport_settings_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_transport_status_change_listener: unsafe extern "C" fn(u64, urnet_transport_status_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_tunnel_change_listener: unsafe extern "C" fn(u64, urnet_tunnel_change_cb, *mut c_void) -> u64,
+    pub urnet_device_add_unique_ip_rotation_state_change_listener: unsafe extern "C" fn(u64, urnet_unique_ip_rotation_state_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_vpn_interface_while_offline_change_listener: unsafe extern "C" fn(u64, urnet_vpn_interface_while_offline_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_window_status_change_listener: unsafe extern "C" fn(u64, urnet_window_status_change_cb, *mut c_void) -> u64,
     pub urnet_device_allow_hotspot_proxy_device: unsafe extern "C" fn(u64, *const c_char) -> (),
@@ -941,6 +955,7 @@ pub struct Raw {
     pub urnet_device_get_always_use_extenders: unsafe extern "C" fn(u64) -> bool,
     pub urnet_device_get_api: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_get_auth_logout_cause: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_device_get_automatic_optimize: unsafe extern "C" fn(u64) -> bool,
     pub urnet_device_get_block_action_overrides: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_block_actions: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_block_stats: unsafe extern "C" fn(u64) -> *mut c_char,
@@ -980,6 +995,7 @@ pub struct Raw {
     pub urnet_device_get_network_peers: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_network_space: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_get_offline: unsafe extern "C" fn(u64) -> bool,
+    pub urnet_device_get_optimize_status: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_packet_stats: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_performance_profile: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_post_quantum_unavailable: unsafe extern "C" fn(u64) -> *mut c_char,
@@ -1010,11 +1026,13 @@ pub struct Raw {
     pub urnet_device_get_transport_settings: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_transport_status: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_tunnel_started: unsafe extern "C" fn(u64) -> bool,
+    pub urnet_device_get_unique_ip_rotation_state: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_vpn_interface_while_offline: unsafe extern "C" fn(u64) -> bool,
     pub urnet_device_get_window_status: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_init_provide_secret_keys: unsafe extern "C" fn(u64) -> (),
     pub urnet_device_load_provide_secret_keys: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_device_open_socket: unsafe extern "C" fn(u64, *const c_char, *const c_char, i64, *const c_char, *mut *mut c_char) -> u64,
+    pub urnet_device_optimize: unsafe extern "C" fn(u64) -> (),
     pub urnet_device_reconnect: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_device_refresh_token: unsafe extern "C" fn(u64, i64, *mut *mut c_char) -> bool,
     pub urnet_device_regenerate_hotspot_proxy_credentials: unsafe extern "C" fn(u64) -> (),
@@ -1027,6 +1045,7 @@ pub struct Raw {
     pub urnet_device_rotate_unique_ip: unsafe extern "C" fn(u64) -> bool,
     pub urnet_device_set_allow_foreground: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_device_set_always_use_extenders: unsafe extern "C" fn(u64, bool) -> (),
+    pub urnet_device_set_automatic_optimize: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_device_set_block_action_overrides: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_device_set_blocker_enabled: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_device_set_can_prompt_intro_funnel: unsafe extern "C" fn(u64, bool) -> (),
@@ -1091,6 +1110,7 @@ pub struct Raw {
     pub urnet_device_local_close_proxy_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_local_close_referral_code_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_local_close_rpc_server: unsafe extern "C" fn(u64) -> (),
+    pub urnet_device_local_close_trial_question_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_local_close_view_controller: unsafe extern "C" fn(u64, urnet_view_controller_close_cb, urnet_view_controller_start_cb, urnet_view_controller_stop_cb, *mut c_void) -> (),
     pub urnet_device_local_connect_sn_wallet: unsafe extern "C" fn(u64, *const c_char, *const c_char, *const c_char, urnet_sn_connect_wallet_cb, *mut c_void) -> (),
     pub urnet_device_local_disable_subprotocol: unsafe extern "C" fn(u64, i64) -> (),
@@ -1122,6 +1142,7 @@ pub struct Raw {
     pub urnet_device_local_get_tunnel_dns_claimed: unsafe extern "C" fn(u64) -> bool,
     pub urnet_device_local_get_tunnel_dns_interceptor_active: unsafe extern "C" fn(u64) -> bool,
     pub urnet_device_local_load: unsafe extern "C" fn(u64, *mut *mut c_char) -> u64,
+    pub urnet_device_local_load_performance_profile: unsafe extern "C" fn(u64, *mut *mut c_char) -> bool,
     pub urnet_device_local_memory_used: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_local_migrate_exit: unsafe extern "C" fn(u64, *const c_char) -> i64,
     pub urnet_device_local_network_changed: unsafe extern "C" fn(u64) -> (),
@@ -1147,6 +1168,7 @@ pub struct Raw {
     pub urnet_device_local_open_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_manage_devices_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_network_user_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_device_local_open_optimize_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_peer_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_plan_change_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_points_leaderboard_view_controller: unsafe extern "C" fn(u64) -> u64,
@@ -1161,6 +1183,7 @@ pub struct Raw {
     pub urnet_device_local_open_split_rules_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_split_tunnel_enforcement: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_subscription_balance_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_device_local_open_trial_question_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_wallet_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_probe_all_exits: unsafe extern "C" fn(u64) -> i64,
     pub urnet_device_local_probe_suite_running: unsafe extern "C" fn(u64) -> bool,
@@ -1268,6 +1291,7 @@ pub struct Raw {
     pub urnet_device_remote_close_provider_status_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_remote_close_proxy_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_remote_close_referral_code_view_controller: unsafe extern "C" fn(u64, u64) -> (),
+    pub urnet_device_remote_close_trial_question_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_remote_close_view_controller: unsafe extern "C" fn(u64, urnet_view_controller_close_cb, urnet_view_controller_start_cb, urnet_view_controller_stop_cb, *mut c_void) -> (),
     pub urnet_device_remote_connect_sn_wallet: unsafe extern "C" fn(u64, *const c_char, *const c_char, *const c_char, urnet_sn_connect_wallet_cb, *mut c_void) -> (),
     pub urnet_device_remote_drop_exit: unsafe extern "C" fn(u64, *const c_char) -> bool,
@@ -1306,6 +1330,7 @@ pub struct Raw {
     pub urnet_device_remote_open_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_manage_devices_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_network_user_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_device_remote_open_optimize_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_peer_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_plan_change_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_points_leaderboard_view_controller: unsafe extern "C" fn(u64) -> u64,
@@ -1320,6 +1345,7 @@ pub struct Raw {
     pub urnet_device_remote_open_split_rules_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_split_tunnel_enforcement: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_subscription_balance_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_device_remote_open_trial_question_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_wallet_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_probe_all_exits: unsafe extern "C" fn(u64) -> i64,
     pub urnet_device_remote_probe_suite_running: unsafe extern "C" fn(u64) -> bool,
@@ -1461,6 +1487,7 @@ pub struct Raw {
     pub urnet_local_state_get_min_providers_lower_bound: unsafe extern "C" fn(u64) -> i64,
     pub urnet_local_state_get_min_providers_upper_bound: unsafe extern "C" fn(u64) -> i64,
     pub urnet_local_state_get_performance_profile: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_local_state_get_post_quantum_encryption: unsafe extern "C" fn(u64) -> bool,
     pub urnet_local_state_get_provide_control_mode: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_local_state_get_provide_extender: unsafe extern "C" fn(u64) -> bool,
     pub urnet_local_state_get_provide_extender_port_mapping: unsafe extern "C" fn(u64) -> bool,
@@ -1493,6 +1520,7 @@ pub struct Raw {
     pub urnet_local_state_remove_excluded_exit_location: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_local_state_remove_favorite_location: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_local_state_reset_advanced_to_defaults: unsafe extern "C" fn(u64, *mut *mut c_char) -> bool,
+    pub urnet_local_state_save_connect_options_performance_profile: unsafe extern "C" fn(u64, *const c_char, bool, bool, *mut *mut c_char) -> *mut c_char,
     pub urnet_local_state_select_client_jwt_for_instance: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_local_state_set_allow_foreground: unsafe extern "C" fn(u64, bool, *mut *mut c_char) -> bool,
     pub urnet_local_state_set_always_use_extenders: unsafe extern "C" fn(u64, bool, *mut *mut c_char) -> bool,
@@ -1522,6 +1550,7 @@ pub struct Raw {
     pub urnet_local_state_set_measurements_enabled: unsafe extern "C" fn(u64, bool, *mut *mut c_char) -> bool,
     pub urnet_local_state_set_min_providers: unsafe extern "C" fn(u64, i64, *mut *mut c_char) -> bool,
     pub urnet_local_state_set_performance_profile: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_local_state_set_post_quantum_encryption: unsafe extern "C" fn(u64, bool, *mut *mut c_char) -> bool,
     pub urnet_local_state_set_provide_control_mode: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_local_state_set_provide_extender: unsafe extern "C" fn(u64, bool, *mut *mut c_char) -> bool,
     pub urnet_local_state_set_provide_extender_port_mapping: unsafe extern "C" fn(u64, bool, *mut *mut c_char) -> bool,
@@ -1656,6 +1685,7 @@ pub struct Raw {
     pub urnet_network_space_import_extender_seed: unsafe extern "C" fn(u64, *const c_char) -> *mut c_char,
     pub urnet_network_space_import_extender_seed_data: unsafe extern "C" fn(u64, *const u8, i32) -> *mut c_char,
     pub urnet_network_space_import_extender_seed_file: unsafe extern "C" fn(u64, *const c_char) -> *mut c_char,
+    pub urnet_network_space_open_sign_in_methods_view_controller: unsafe extern "C" fn(u64, *const c_char) -> u64,
     pub urnet_network_space_reset_extenders: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_network_space_reset_local_state_if_current: unsafe extern "C" fn(u64, u64, *mut *mut c_char) -> u64,
     pub urnet_network_space_same: unsafe extern "C" fn(u64, u64) -> bool,
@@ -1690,6 +1720,12 @@ pub struct Raw {
     pub urnet_network_user_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_network_user_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_network_user_view_controller_update_network_user: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_optimize_view_controller_add_listener: unsafe extern "C" fn(u64, urnet_optimize_cb, *mut c_void) -> u64,
+    pub urnet_optimize_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_optimize_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_optimize_view_controller_optimize: unsafe extern "C" fn(u64) -> (),
+    pub urnet_optimize_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_optimize_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_packet_batch_ip_protocol: unsafe extern "C" fn(u64, i64) -> i64,
     pub urnet_packet_batch_ip_version: unsafe extern "C" fn(u64, i64) -> i64,
     pub urnet_packet_batch_len: unsafe extern "C" fn(u64) -> i64,
@@ -1912,6 +1948,11 @@ pub struct Raw {
     pub urnet_session_sign_out_result_get_credential_cleared: unsafe extern "C" fn(u64) -> bool,
     pub urnet_session_sign_out_result_get_operation_id: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_session_sign_out_result_get_revocation_confirmed: unsafe extern "C" fn(u64) -> bool,
+    pub urnet_sign_in_methods_view_controller_add_sign_in_methods_listener: unsafe extern "C" fn(u64, urnet_sign_in_methods_cb, *mut c_void) -> u64,
+    pub urnet_sign_in_methods_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sign_in_methods_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sign_in_methods_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sign_in_methods_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_sn_fleet_claim_advance: unsafe extern "C" fn(u64, urnet_sn_fleet_claim_cb, *mut c_void) -> (),
     pub urnet_sn_fleet_claim_leave: unsafe extern "C" fn(u64, u64, urnet_sn_fleet_device_leave_cb, *mut c_void) -> (),
     pub urnet_sn_fleet_claim_refresh: unsafe extern "C" fn(u64, urnet_sn_fleet_claim_cb, *mut c_void) -> (),
@@ -2032,6 +2073,15 @@ pub struct Raw {
     pub urnet_subscription_state_tracker_refresh: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_state_tracker_trial_reminder_plan: unsafe extern "C" fn(u64, bool, *const c_char) -> *mut c_char,
     pub urnet_subscription_state_tracker_update_balance: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_trial_question_view_controller_add_trial_question_listener: unsafe extern "C" fn(u64, urnet_trial_question_cb, *mut c_void) -> u64,
+    pub urnet_trial_question_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_trial_question_view_controller_get_state: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_trial_question_view_controller_not_now: unsafe extern "C" fn(u64) -> (),
+    pub urnet_trial_question_view_controller_open: unsafe extern "C" fn(u64, *const c_char) -> bool,
+    pub urnet_trial_question_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_trial_question_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_trial_question_view_controller_subscribe: unsafe extern "C" fn(u64) -> (),
+    pub urnet_trial_question_view_controller_take_other_way: unsafe extern "C" fn(u64) -> (),
     pub urnet_tunnel_cancel: unsafe extern "C" fn(u64) -> (),
     pub urnet_tunnel_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_tunnel_get_done: unsafe extern "C" fn(u64) -> bool,
@@ -2358,6 +2408,7 @@ pub struct Raw {
     pub urnet_new_subscription_state_tracker: unsafe extern "C" fn(u64, bool) -> u64,
     pub urnet_new_time_unix_milli: unsafe extern "C" fn(i64) -> i64,
     pub urnet_new_transfer_path: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> *mut c_char,
+    pub urnet_new_trial_question_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_new_tunnel: unsafe extern "C" fn() -> u64,
     pub urnet_new_tunnel_start_backoff: unsafe extern "C" fn(*const c_char) -> u64,
     pub urnet_new_tunnel_start_backoff_with_defaults: unsafe extern "C" fn() -> u64,
@@ -2479,6 +2530,9 @@ pub struct Raw {
     pub urnet_split_tunnel_app_resolves_natively: unsafe extern "C" fn(*const c_char, *const c_char) -> bool,
     pub urnet_split_tunnel_default_bypass_apps: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_store_paywall_for: unsafe extern "C" fn(bool, bool, *const c_char) -> *mut c_char,
+    pub urnet_stripe_skip_trial_button: unsafe extern "C" fn(*const c_char, *const c_char, bool) -> *mut c_char,
+    pub urnet_stripe_trial_note_key: unsafe extern "C" fn(*const c_char) -> *mut c_char,
+    pub urnet_stripe_trial_refusal_key: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_stripe_yearly_trial_days: unsafe extern "C" fn(*const c_char) -> i64,
     pub urnet_subscription_state_for: unsafe extern "C" fn(*const c_char, *const c_char, bool, i64) -> *mut c_char,
     pub urnet_suggest_emoji_tag: unsafe extern "C" fn(i64) -> *mut c_char,
@@ -2526,2212 +2580,2480 @@ impl Raw {
     /// The library must implement the exact URnetwork C ABI declared here.
     pub unsafe fn load(path: &std::path::Path) -> Result<Self, libloading::Error> {
         let library = unsafe { libloading::Library::new(path)? };
-        Ok(Self {
-            urnet_version: unsafe { *library.get(b"urnet_version\0")? },
-            urnet_abi_version: unsafe { *library.get(b"urnet_abi_version\0")? },
-            urnet_free_string: unsafe { *library.get(b"urnet_free_string\0")? },
-            urnet_copy_string: unsafe { *library.get(b"urnet_copy_string\0")? },
-            urnet_release: unsafe { *library.get(b"urnet_release\0")? },
-            urnet_live_handle_count: unsafe { *library.get(b"urnet_live_handle_count\0")? },
-            urnet_device_dial: unsafe { *library.get(b"urnet_device_dial\0")? },
-            urnet_device_dial_tls: unsafe { *library.get(b"urnet_device_dial_tls\0")? },
-            urnet_conn_read: unsafe { *library.get(b"urnet_conn_read\0")? },
-            urnet_conn_write: unsafe { *library.get(b"urnet_conn_write\0")? },
-            urnet_conn_set_deadline: unsafe { *library.get(b"urnet_conn_set_deadline\0")? },
-            urnet_conn_set_read_deadline: unsafe { *library.get(b"urnet_conn_set_read_deadline\0")? },
-            urnet_conn_set_write_deadline: unsafe { *library.get(b"urnet_conn_set_write_deadline\0")? },
-            urnet_conn_close: unsafe { *library.get(b"urnet_conn_close\0")? },
-            urnet_conn_close_read: unsafe { *library.get(b"urnet_conn_close_read\0")? },
-            urnet_conn_close_write: unsafe { *library.get(b"urnet_conn_close_write\0")? },
-            urnet_conn_local_addr: unsafe { *library.get(b"urnet_conn_local_addr\0")? },
-            urnet_conn_remote_addr: unsafe { *library.get(b"urnet_conn_remote_addr\0")? },
-            urnet_decode_base58: unsafe { *library.get(b"urnet_decode_base58\0")? },
-            urnet_decrypt_data: unsafe { *library.get(b"urnet_decrypt_data\0")? },
-            urnet_generate_shared_secret: unsafe { *library.get(b"urnet_generate_shared_secret\0")? },
-            urnet_device_local_get_client_key_seed: unsafe { *library.get(b"urnet_device_local_get_client_key_seed\0")? },
-            urnet_device_local_get_provide_tls_certificate_pem: unsafe { *library.get(b"urnet_device_local_get_provide_tls_certificate_pem\0")? },
-            urnet_device_local_get_provide_tls_private_key_pem: unsafe { *library.get(b"urnet_device_local_get_provide_tls_private_key_pem\0")? },
-            urnet_device_local_get_extender_key_seed: unsafe { *library.get(b"urnet_device_local_get_extender_key_seed\0")? },
-            urnet_device_local_key_material_get_client_key_seed: unsafe { *library.get(b"urnet_device_local_key_material_get_client_key_seed\0")? },
-            urnet_device_local_key_material_get_provide_tls_certificate_pem: unsafe { *library.get(b"urnet_device_local_key_material_get_provide_tls_certificate_pem\0")? },
-            urnet_device_local_key_material_get_provide_tls_private_key_pem: unsafe { *library.get(b"urnet_device_local_key_material_get_provide_tls_private_key_pem\0")? },
-            urnet_device_local_key_material_get_extender_key_seed: unsafe { *library.get(b"urnet_device_local_key_material_get_extender_key_seed\0")? },
-            urnet_render_identicon_png: unsafe { *library.get(b"urnet_render_identicon_png\0")? },
-            urnet_device_get_public_identity_key: unsafe { *library.get(b"urnet_device_get_public_identity_key\0")? },
-            urnet_post_quantum_identity_view_controller_get_identicon_png: unsafe { *library.get(b"urnet_post_quantum_identity_view_controller_get_identicon_png\0")? },
-            urnet_packet_batch_get: unsafe { *library.get(b"urnet_packet_batch_get\0")? },
-            urnet_device_local_start_hotspot_proxy: unsafe { *library.get(b"urnet_device_local_start_hotspot_proxy\0")? },
-            urnet_account_deletion_view_controller_add_account_deletion_listener: unsafe { *library.get(b"urnet_account_deletion_view_controller_add_account_deletion_listener\0")? },
-            urnet_account_deletion_view_controller_cancel_page: unsafe { *library.get(b"urnet_account_deletion_view_controller_cancel_page\0")? },
-            urnet_account_deletion_view_controller_close: unsafe { *library.get(b"urnet_account_deletion_view_controller_close\0")? },
-            urnet_account_deletion_view_controller_get_snapshot: unsafe { *library.get(b"urnet_account_deletion_view_controller_get_snapshot\0")? },
-            urnet_account_deletion_view_controller_refresh: unsafe { *library.get(b"urnet_account_deletion_view_controller_refresh\0")? },
-            urnet_account_deletion_view_controller_start: unsafe { *library.get(b"urnet_account_deletion_view_controller_start\0")? },
-            urnet_account_deletion_view_controller_stop: unsafe { *library.get(b"urnet_account_deletion_view_controller_stop\0")? },
-            urnet_account_points_view_controller_add_snapshot_listener: unsafe { *library.get(b"urnet_account_points_view_controller_add_snapshot_listener\0")? },
-            urnet_account_points_view_controller_close: unsafe { *library.get(b"urnet_account_points_view_controller_close\0")? },
-            urnet_account_points_view_controller_get_payment_points: unsafe { *library.get(b"urnet_account_points_view_controller_get_payment_points\0")? },
-            urnet_account_points_view_controller_get_snapshot: unsafe { *library.get(b"urnet_account_points_view_controller_get_snapshot\0")? },
-            urnet_account_points_view_controller_refresh: unsafe { *library.get(b"urnet_account_points_view_controller_refresh\0")? },
-            urnet_account_preferences_view_controller_add_allow_product_updates_listener: unsafe { *library.get(b"urnet_account_preferences_view_controller_add_allow_product_updates_listener\0")? },
-            urnet_account_preferences_view_controller_add_earnings_email_view_listener: unsafe { *library.get(b"urnet_account_preferences_view_controller_add_earnings_email_view_listener\0")? },
-            urnet_account_preferences_view_controller_add_product_updates_view_listener: unsafe { *library.get(b"urnet_account_preferences_view_controller_add_product_updates_view_listener\0")? },
-            urnet_account_preferences_view_controller_close: unsafe { *library.get(b"urnet_account_preferences_view_controller_close\0")? },
-            urnet_account_preferences_view_controller_get_allow_product_updates: unsafe { *library.get(b"urnet_account_preferences_view_controller_get_allow_product_updates\0")? },
-            urnet_account_preferences_view_controller_get_earnings_email_error: unsafe { *library.get(b"urnet_account_preferences_view_controller_get_earnings_email_error\0")? },
-            urnet_account_preferences_view_controller_get_earnings_email_view: unsafe { *library.get(b"urnet_account_preferences_view_controller_get_earnings_email_view\0")? },
-            urnet_account_preferences_view_controller_get_product_updates_error: unsafe { *library.get(b"urnet_account_preferences_view_controller_get_product_updates_error\0")? },
-            urnet_account_preferences_view_controller_get_product_updates_view: unsafe { *library.get(b"urnet_account_preferences_view_controller_get_product_updates_view\0")? },
-            urnet_account_preferences_view_controller_refresh: unsafe { *library.get(b"urnet_account_preferences_view_controller_refresh\0")? },
-            urnet_account_preferences_view_controller_set_consent_context: unsafe { *library.get(b"urnet_account_preferences_view_controller_set_consent_context\0")? },
-            urnet_account_preferences_view_controller_start: unsafe { *library.get(b"urnet_account_preferences_view_controller_start\0")? },
-            urnet_account_preferences_view_controller_stop: unsafe { *library.get(b"urnet_account_preferences_view_controller_stop\0")? },
-            urnet_account_preferences_view_controller_update_allow_product_updates: unsafe { *library.get(b"urnet_account_preferences_view_controller_update_allow_product_updates\0")? },
-            urnet_account_preferences_view_controller_update_earnings_email: unsafe { *library.get(b"urnet_account_preferences_view_controller_update_earnings_email\0")? },
-            urnet_account_preferences_view_controller_update_product_updates: unsafe { *library.get(b"urnet_account_preferences_view_controller_update_product_updates\0")? },
-            urnet_account_view_controller_close: unsafe { *library.get(b"urnet_account_view_controller_close\0")? },
-            urnet_account_view_controller_start: unsafe { *library.get(b"urnet_account_view_controller_start\0")? },
-            urnet_account_view_controller_stop: unsafe { *library.get(b"urnet_account_view_controller_stop\0")? },
-            urnet_account_view_controller_wallet_validate_address: unsafe { *library.get(b"urnet_account_view_controller_wallet_validate_address\0")? },
-            urnet_advanced_settings_view_controller_add_listener: unsafe { *library.get(b"urnet_advanced_settings_view_controller_add_listener\0")? },
-            urnet_advanced_settings_view_controller_close: unsafe { *library.get(b"urnet_advanced_settings_view_controller_close\0")? },
-            urnet_advanced_settings_view_controller_get_snapshot: unsafe { *library.get(b"urnet_advanced_settings_view_controller_get_snapshot\0")? },
-            urnet_advanced_settings_view_controller_reload_carriers: unsafe { *library.get(b"urnet_advanced_settings_view_controller_reload_carriers\0")? },
-            urnet_advanced_settings_view_controller_remove_provider: unsafe { *library.get(b"urnet_advanced_settings_view_controller_remove_provider\0")? },
-            urnet_advanced_settings_view_controller_remove_slow_providers: unsafe { *library.get(b"urnet_advanced_settings_view_controller_remove_slow_providers\0")? },
-            urnet_advanced_settings_view_controller_reset_to_defaults: unsafe { *library.get(b"urnet_advanced_settings_view_controller_reset_to_defaults\0")? },
-            urnet_advanced_settings_view_controller_set_carrier: unsafe { *library.get(b"urnet_advanced_settings_view_controller_set_carrier\0")? },
-            urnet_advanced_settings_view_controller_set_carriers_wanted: unsafe { *library.get(b"urnet_advanced_settings_view_controller_set_carriers_wanted\0")? },
-            urnet_advanced_settings_view_controller_set_fixed_ip_backup: unsafe { *library.get(b"urnet_advanced_settings_view_controller_set_fixed_ip_backup\0")? },
-            urnet_advanced_settings_view_controller_set_max_providers: unsafe { *library.get(b"urnet_advanced_settings_view_controller_set_max_providers\0")? },
-            urnet_advanced_settings_view_controller_set_min_providers: unsafe { *library.get(b"urnet_advanced_settings_view_controller_set_min_providers\0")? },
-            urnet_advanced_settings_view_controller_set_residential_only: unsafe { *library.get(b"urnet_advanced_settings_view_controller_set_residential_only\0")? },
-            urnet_advanced_settings_view_controller_set_unique_ip: unsafe { *library.get(b"urnet_advanced_settings_view_controller_set_unique_ip\0")? },
-            urnet_advanced_settings_view_controller_start: unsafe { *library.get(b"urnet_advanced_settings_view_controller_start\0")? },
-            urnet_advanced_settings_view_controller_step_max_providers: unsafe { *library.get(b"urnet_advanced_settings_view_controller_step_max_providers\0")? },
-            urnet_advanced_settings_view_controller_step_min_providers: unsafe { *library.get(b"urnet_advanced_settings_view_controller_step_min_providers\0")? },
-            urnet_advanced_settings_view_controller_stop: unsafe { *library.get(b"urnet_advanced_settings_view_controller_stop\0")? },
-            urnet_advanced_settings_view_controller_stop_test: unsafe { *library.get(b"urnet_advanced_settings_view_controller_stop_test\0")? },
-            urnet_advanced_settings_view_controller_test_connected_providers: unsafe { *library.get(b"urnet_advanced_settings_view_controller_test_connected_providers\0")? },
-            urnet_api_account_epochs: unsafe { *library.get(b"urnet_api_account_epochs\0")? },
-            urnet_api_account_preferences_get: unsafe { *library.get(b"urnet_api_account_preferences_get\0")? },
-            urnet_api_account_preferences_update: unsafe { *library.get(b"urnet_api_account_preferences_update\0")? },
-            urnet_api_add_account_sign_in_required_listener: unsafe { *library.get(b"urnet_api_add_account_sign_in_required_listener\0")? },
-            urnet_api_add_auth: unsafe { *library.get(b"urnet_api_add_auth\0")? },
-            urnet_api_add_auth_logout_event_listener: unsafe { *library.get(b"urnet_api_add_auth_logout_event_listener\0")? },
-            urnet_api_add_auth_logout_listener: unsafe { *library.get(b"urnet_api_add_auth_logout_listener\0")? },
-            urnet_api_add_client_refresh_integrity_listener: unsafe { *library.get(b"urnet_api_add_client_refresh_integrity_listener\0")? },
-            urnet_api_add_jwt_refresh_listener: unsafe { *library.get(b"urnet_api_add_jwt_refresh_listener\0")? },
-            urnet_api_add_network_sessions_change_listener: unsafe { *library.get(b"urnet_api_add_network_sessions_change_listener\0")? },
-            urnet_api_auth_code_create: unsafe { *library.get(b"urnet_api_auth_code_create\0")? },
-            urnet_api_auth_code_login: unsafe { *library.get(b"urnet_api_auth_code_login\0")? },
-            urnet_api_auth_email_change: unsafe { *library.get(b"urnet_api_auth_email_change\0")? },
-            urnet_api_auth_email_change_and_recheck: unsafe { *library.get(b"urnet_api_auth_email_change_and_recheck\0")? },
-            urnet_api_auth_email_change_cancel: unsafe { *library.get(b"urnet_api_auth_email_change_cancel\0")? },
-            urnet_api_auth_email_change_confirm: unsafe { *library.get(b"urnet_api_auth_email_change_confirm\0")? },
-            urnet_api_auth_email_change_confirm_and_recheck: unsafe { *library.get(b"urnet_api_auth_email_change_confirm_and_recheck\0")? },
-            urnet_api_auth_email_change_status: unsafe { *library.get(b"urnet_api_auth_email_change_status\0")? },
-            urnet_api_auth_login: unsafe { *library.get(b"urnet_api_auth_login\0")? },
-            urnet_api_auth_login_with_password: unsafe { *library.get(b"urnet_api_auth_login_with_password\0")? },
-            urnet_api_auth_network_client: unsafe { *library.get(b"urnet_api_auth_network_client\0")? },
-            urnet_api_auth_network_client_sync: unsafe { *library.get(b"urnet_api_auth_network_client_sync\0")? },
-            urnet_api_auth_password_reset: unsafe { *library.get(b"urnet_api_auth_password_reset\0")? },
-            urnet_api_auth_verify: unsafe { *library.get(b"urnet_api_auth_verify\0")? },
-            urnet_api_auth_verify_send: unsafe { *library.get(b"urnet_api_auth_verify_send\0")? },
-            urnet_api_auth_wallet_challenge: unsafe { *library.get(b"urnet_api_auth_wallet_challenge\0")? },
-            urnet_api_auth_wallet_challenge_sync: unsafe { *library.get(b"urnet_api_auth_wallet_challenge_sync\0")? },
-            urnet_api_change_network_name: unsafe { *library.get(b"urnet_api_change_network_name\0")? },
-            urnet_api_check_balance_code: unsafe { *library.get(b"urnet_api_check_balance_code\0")? },
-            urnet_api_claim_network_name: unsafe { *library.get(b"urnet_api_claim_network_name\0")? },
-            urnet_api_client_events_send: unsafe { *library.get(b"urnet_api_client_events_send\0")? },
-            urnet_api_close: unsafe { *library.get(b"urnet_api_close\0")? },
-            urnet_api_create_account_wallet: unsafe { *library.get(b"urnet_api_create_account_wallet\0")? },
-            urnet_api_create_api_key: unsafe { *library.get(b"urnet_api_create_api_key\0")? },
-            urnet_api_create_crypto_payment_intent: unsafe { *library.get(b"urnet_api_create_crypto_payment_intent\0")? },
-            urnet_api_create_data_crypto_payment_intent: unsafe { *library.get(b"urnet_api_create_data_crypto_payment_intent\0")? },
-            urnet_api_create_proxy_open_vpn_profile: unsafe { *library.get(b"urnet_api_create_proxy_open_vpn_profile\0")? },
-            urnet_api_create_proxy_open_vpn_profile_sync: unsafe { *library.get(b"urnet_api_create_proxy_open_vpn_profile_sync\0")? },
-            urnet_api_create_proxy_wg_config: unsafe { *library.get(b"urnet_api_create_proxy_wg_config\0")? },
-            urnet_api_create_proxy_wg_config_sync: unsafe { *library.get(b"urnet_api_create_proxy_wg_config_sync\0")? },
-            urnet_api_create_solana_payment_intent: unsafe { *library.get(b"urnet_api_create_solana_payment_intent\0")? },
-            urnet_api_create_stripe_checkout_session: unsafe { *library.get(b"urnet_api_create_stripe_checkout_session\0")? },
-            urnet_api_create_stripe_payment_intent: unsafe { *library.get(b"urnet_api_create_stripe_payment_intent\0")? },
-            urnet_api_delete_api_key: unsafe { *library.get(b"urnet_api_delete_api_key\0")? },
-            urnet_api_device_set_name: unsafe { *library.get(b"urnet_api_device_set_name\0")? },
-            urnet_api_dismiss_account_sign_in_notice: unsafe { *library.get(b"urnet_api_dismiss_account_sign_in_notice\0")? },
-            urnet_api_epoch_earnings_email_get: unsafe { *library.get(b"urnet_api_epoch_earnings_email_get\0")? },
-            urnet_api_epoch_earnings_email_update: unsafe { *library.get(b"urnet_api_epoch_earnings_email_update\0")? },
-            urnet_api_find_locations: unsafe { *library.get(b"urnet_api_find_locations\0")? },
-            urnet_api_find_provider_carriers: unsafe { *library.get(b"urnet_api_find_provider_carriers\0")? },
-            urnet_api_find_provider_locations: unsafe { *library.get(b"urnet_api_find_provider_locations\0")? },
-            urnet_api_find_providers: unsafe { *library.get(b"urnet_api_find_providers\0")? },
-            urnet_api_find_providers2: unsafe { *library.get(b"urnet_api_find_providers2\0")? },
-            urnet_api_generate_seedphrase: unsafe { *library.get(b"urnet_api_generate_seedphrase\0")? },
-            urnet_api_get_account_payments: unsafe { *library.get(b"urnet_api_get_account_payments\0")? },
-            urnet_api_get_account_points: unsafe { *library.get(b"urnet_api_get_account_points\0")? },
-            urnet_api_get_account_sign_in_required_cause: unsafe { *library.get(b"urnet_api_get_account_sign_in_required_cause\0")? },
-            urnet_api_get_account_wallets: unsafe { *library.get(b"urnet_api_get_account_wallets\0")? },
-            urnet_api_get_api_key_usage: unsafe { *library.get(b"urnet_api_get_api_key_usage\0")? },
-            urnet_api_get_auth_logout_cause: unsafe { *library.get(b"urnet_api_get_auth_logout_cause\0")? },
-            urnet_api_get_by_jwt: unsafe { *library.get(b"urnet_api_get_by_jwt\0")? },
-            urnet_api_get_client_info: unsafe { *library.get(b"urnet_api_get_client_info\0")? },
-            urnet_api_get_credential_persistence_error: unsafe { *library.get(b"urnet_api_get_credential_persistence_error\0")? },
-            urnet_api_get_crypto_payment_assets: unsafe { *library.get(b"urnet_api_get_crypto_payment_assets\0")? },
-            urnet_api_get_crypto_payment_status: unsafe { *library.get(b"urnet_api_get_crypto_payment_status\0")? },
-            urnet_api_get_leaderboard: unsafe { *library.get(b"urnet_api_get_leaderboard\0")? },
-            urnet_api_get_mail_locale_time_zone: unsafe { *library.get(b"urnet_api_get_mail_locale_time_zone\0")? },
-            urnet_api_get_mail_locales: unsafe { *library.get(b"urnet_api_get_mail_locales\0")? },
-            urnet_api_get_network_blocked_locations: unsafe { *library.get(b"urnet_api_get_network_blocked_locations\0")? },
-            urnet_api_get_network_client: unsafe { *library.get(b"urnet_api_get_network_client\0")? },
-            urnet_api_get_network_clients: unsafe { *library.get(b"urnet_api_get_network_clients\0")? },
-            urnet_api_get_network_leaderboard_ranking: unsafe { *library.get(b"urnet_api_get_network_leaderboard_ranking\0")? },
-            urnet_api_get_network_redeemed_balance_codes: unsafe { *library.get(b"urnet_api_get_network_redeemed_balance_codes\0")? },
-            urnet_api_get_network_referral_code: unsafe { *library.get(b"urnet_api_get_network_referral_code\0")? },
-            urnet_api_get_network_reliability: unsafe { *library.get(b"urnet_api_get_network_reliability\0")? },
-            urnet_api_get_network_session_operation: unsafe { *library.get(b"urnet_api_get_network_session_operation\0")? },
-            urnet_api_get_network_sessions: unsafe { *library.get(b"urnet_api_get_network_sessions\0")? },
-            urnet_api_get_network_user: unsafe { *library.get(b"urnet_api_get_network_user\0")? },
-            urnet_api_get_points_leaderboard: unsafe { *library.get(b"urnet_api_get_points_leaderboard\0")? },
-            urnet_api_get_provider_locations: unsafe { *library.get(b"urnet_api_get_provider_locations\0")? },
-            urnet_api_get_provider_status: unsafe { *library.get(b"urnet_api_get_provider_status\0")? },
-            urnet_api_get_referral_network: unsafe { *library.get(b"urnet_api_get_referral_network\0")? },
-            urnet_api_get_sign_in_methods: unsafe { *library.get(b"urnet_api_get_sign_in_methods\0")? },
-            urnet_api_get_transfer_stats: unsafe { *library.get(b"urnet_api_get_transfer_stats\0")? },
-            urnet_api_has_account_sign_in_notice: unsafe { *library.get(b"urnet_api_has_account_sign_in_notice\0")? },
-            urnet_api_has_network_credential: unsafe { *library.get(b"urnet_api_has_network_credential\0")? },
-            urnet_api_is_auth_logout_current: unsafe { *library.get(b"urnet_api_is_auth_logout_current\0")? },
-            urnet_api_list_api_keys: unsafe { *library.get(b"urnet_api_list_api_keys\0")? },
-            urnet_api_network_block_location: unsafe { *library.get(b"urnet_api_network_block_location\0")? },
-            urnet_api_network_check: unsafe { *library.get(b"urnet_api_network_check\0")? },
-            urnet_api_network_client_registration_endpoint: unsafe { *library.get(b"urnet_api_network_client_registration_endpoint\0")? },
-            urnet_api_network_create: unsafe { *library.get(b"urnet_api_network_create\0")? },
-            urnet_api_network_delete: unsafe { *library.get(b"urnet_api_network_delete\0")? },
-            urnet_api_network_unblock_location: unsafe { *library.get(b"urnet_api_network_unblock_location\0")? },
-            urnet_api_network_user_update: unsafe { *library.get(b"urnet_api_network_user_update\0")? },
-            urnet_api_onboarding_click: unsafe { *library.get(b"urnet_api_onboarding_click\0")? },
-            urnet_api_onboarding_feedback_token: unsafe { *library.get(b"urnet_api_onboarding_feedback_token\0")? },
-            urnet_api_onboarding_offer_issue: unsafe { *library.get(b"urnet_api_onboarding_offer_issue\0")? },
-            urnet_api_open_account_deletion_view_controller: unsafe { *library.get(b"urnet_api_open_account_deletion_view_controller\0")? },
-            urnet_api_open_account_points_view_controller: unsafe { *library.get(b"urnet_api_open_account_points_view_controller\0")? },
-            urnet_api_open_account_preferences_view_controller: unsafe { *library.get(b"urnet_api_open_account_preferences_view_controller\0")? },
-            urnet_api_open_blocked_locations_view_controller: unsafe { *library.get(b"urnet_api_open_blocked_locations_view_controller\0")? },
-            urnet_api_open_client_session_view_controller: unsafe { *library.get(b"urnet_api_open_client_session_view_controller\0")? },
-            urnet_api_open_crash_report_view_controller: unsafe { *library.get(b"urnet_api_open_crash_report_view_controller\0")? },
-            urnet_api_open_locations_view_controller: unsafe { *library.get(b"urnet_api_open_locations_view_controller\0")? },
-            urnet_api_open_manage_devices_view_controller: unsafe { *library.get(b"urnet_api_open_manage_devices_view_controller\0")? },
-            urnet_api_open_network_menu_view_controller: unsafe { *library.get(b"urnet_api_open_network_menu_view_controller\0")? },
-            urnet_api_open_points_leaderboard_view_controller: unsafe { *library.get(b"urnet_api_open_points_leaderboard_view_controller\0")? },
-            urnet_api_open_pro_features_view_controller: unsafe { *library.get(b"urnet_api_open_pro_features_view_controller\0")? },
-            urnet_api_open_referral_code_view_controller: unsafe { *library.get(b"urnet_api_open_referral_code_view_controller\0")? },
-            urnet_api_pending_sign_up: unsafe { *library.get(b"urnet_api_pending_sign_up\0")? },
-            urnet_api_redeem_balance_code: unsafe { *library.get(b"urnet_api_redeem_balance_code\0")? },
-            urnet_api_redeem_balance_code_and_classify: unsafe { *library.get(b"urnet_api_redeem_balance_code_and_classify\0")? },
-            urnet_api_refresh_jwt: unsafe { *library.get(b"urnet_api_refresh_jwt\0")? },
-            urnet_api_refresh_jwt_sync: unsafe { *library.get(b"urnet_api_refresh_jwt_sync\0")? },
-            urnet_api_regenerate_seedphrase: unsafe { *library.get(b"urnet_api_regenerate_seedphrase\0")? },
-            urnet_api_remove_auth: unsafe { *library.get(b"urnet_api_remove_auth\0")? },
-            urnet_api_remove_network_client: unsafe { *library.get(b"urnet_api_remove_network_client\0")? },
-            urnet_api_remove_network_client_sync: unsafe { *library.get(b"urnet_api_remove_network_client_sync\0")? },
-            urnet_api_remove_wallet: unsafe { *library.get(b"urnet_api_remove_wallet\0")? },
-            urnet_api_report_stripe_purchase: unsafe { *library.get(b"urnet_api_report_stripe_purchase\0")? },
-            urnet_api_request_jwt_refresh: unsafe { *library.get(b"urnet_api_request_jwt_refresh\0")? },
-            urnet_api_requote_crypto_payment: unsafe { *library.get(b"urnet_api_requote_crypto_payment\0")? },
-            urnet_api_revoke_api_key: unsafe { *library.get(b"urnet_api_revoke_api_key\0")? },
-            urnet_api_revoke_network_session: unsafe { *library.get(b"urnet_api_revoke_network_session\0")? },
-            urnet_api_revoke_other_network_sessions: unsafe { *library.get(b"urnet_api_revoke_other_network_sessions\0")? },
-            urnet_api_revoke_proxy_open_vpn_profiles: unsafe { *library.get(b"urnet_api_revoke_proxy_open_vpn_profiles\0")? },
-            urnet_api_revoke_proxy_open_vpn_profiles_sync: unsafe { *library.get(b"urnet_api_revoke_proxy_open_vpn_profiles_sync\0")? },
-            urnet_api_rotate_proxy_exit: unsafe { *library.get(b"urnet_api_rotate_proxy_exit\0")? },
-            urnet_api_rotate_proxy_exit_sync: unsafe { *library.get(b"urnet_api_rotate_proxy_exit_sync\0")? },
-            urnet_api_send_feedback: unsafe { *library.get(b"urnet_api_send_feedback\0")? },
-            urnet_api_set_api_key_policy: unsafe { *library.get(b"urnet_api_set_api_key_policy\0")? },
-            urnet_api_set_by_jwt: unsafe { *library.get(b"urnet_api_set_by_jwt\0")? },
-            urnet_api_set_client_info: unsafe { *library.get(b"urnet_api_set_client_info\0")? },
-            urnet_api_set_emoji_tag: unsafe { *library.get(b"urnet_api_set_emoji_tag\0")? },
-            urnet_api_set_mail_locale: unsafe { *library.get(b"urnet_api_set_mail_locale\0")? },
-            urnet_api_set_network_credential_store: unsafe { *library.get(b"urnet_api_set_network_credential_store\0")? },
-            urnet_api_set_network_leaderboard_public: unsafe { *library.get(b"urnet_api_set_network_leaderboard_public\0")? },
-            urnet_api_set_network_referral: unsafe { *library.get(b"urnet_api_set_network_referral\0")? },
-            urnet_api_set_points_leaderboard_public: unsafe { *library.get(b"urnet_api_set_points_leaderboard_public\0")? },
-            urnet_api_sign_out: unsafe { *library.get(b"urnet_api_sign_out\0")? },
-            urnet_api_sn_claim_relay: unsafe { *library.get(b"urnet_api_sn_claim_relay\0")? },
-            urnet_api_sn_claim_relay_claim_now: unsafe { *library.get(b"urnet_api_sn_claim_relay_claim_now\0")? },
-            urnet_api_sn_epoch: unsafe { *library.get(b"urnet_api_sn_epoch\0")? },
-            urnet_api_sn_epoch_sync: unsafe { *library.get(b"urnet_api_sn_epoch_sync\0")? },
-            urnet_api_sn_get_wallet: unsafe { *library.get(b"urnet_api_sn_get_wallet\0")? },
-            urnet_api_sn_head: unsafe { *library.get(b"urnet_api_sn_head\0")? },
-            urnet_api_sn_network_consent_challenge: unsafe { *library.get(b"urnet_api_sn_network_consent_challenge\0")? },
-            urnet_api_sn_network_consent_challenge_sync: unsafe { *library.get(b"urnet_api_sn_network_consent_challenge_sync\0")? },
-            urnet_api_sn_network_consent_status: unsafe { *library.get(b"urnet_api_sn_network_consent_status\0")? },
-            urnet_api_sn_network_consent_status_sync: unsafe { *library.get(b"urnet_api_sn_network_consent_status_sync\0")? },
-            urnet_api_sn_network_consent_submit: unsafe { *library.get(b"urnet_api_sn_network_consent_submit\0")? },
-            urnet_api_sn_network_consent_submit_sync: unsafe { *library.get(b"urnet_api_sn_network_consent_submit_sync\0")? },
-            urnet_api_sn_network_wallet_mapping_challenge_sync: unsafe { *library.get(b"urnet_api_sn_network_wallet_mapping_challenge_sync\0")? },
-            urnet_api_sn_pool_claim_sync: unsafe { *library.get(b"urnet_api_sn_pool_claim_sync\0")? },
-            urnet_api_sn_set_wallet: unsafe { *library.get(b"urnet_api_sn_set_wallet\0")? },
-            urnet_api_sn_set_wallet_sync: unsafe { *library.get(b"urnet_api_sn_set_wallet_sync\0")? },
-            urnet_api_sn_top: unsafe { *library.get(b"urnet_api_sn_top\0")? },
-            urnet_api_sn_top_me: unsafe { *library.get(b"urnet_api_sn_top_me\0")? },
-            urnet_api_sn_validate_wallet: unsafe { *library.get(b"urnet_api_sn_validate_wallet\0")? },
-            urnet_api_sn_wallet_disconnect: unsafe { *library.get(b"urnet_api_sn_wallet_disconnect\0")? },
-            urnet_api_sn_wallet_disconnect_and_recheck: unsafe { *library.get(b"urnet_api_sn_wallet_disconnect_and_recheck\0")? },
-            urnet_api_sn_wallet_disconnect_code: unsafe { *library.get(b"urnet_api_sn_wallet_disconnect_code\0")? },
-            urnet_api_sn_wallet_mapping_challenge_sync: unsafe { *library.get(b"urnet_api_sn_wallet_mapping_challenge_sync\0")? },
-            urnet_api_start_jwt_refresh: unsafe { *library.get(b"urnet_api_start_jwt_refresh\0")? },
-            urnet_api_stripe_create_customer_portal: unsafe { *library.get(b"urnet_api_stripe_create_customer_portal\0")? },
-            urnet_api_stripe_payment_sheet: unsafe { *library.get(b"urnet_api_stripe_payment_sheet\0")? },
-            urnet_api_stripe_prices: unsafe { *library.get(b"urnet_api_stripe_prices\0")? },
-            urnet_api_subscription_balance: unsafe { *library.get(b"urnet_api_subscription_balance\0")? },
-            urnet_api_subscription_balance_for_storefront: unsafe { *library.get(b"urnet_api_subscription_balance_for_storefront\0")? },
-            urnet_api_subscription_create_payment_id: unsafe { *library.get(b"urnet_api_subscription_create_payment_id\0")? },
-            urnet_api_subscription_details: unsafe { *library.get(b"urnet_api_subscription_details\0")? },
-            urnet_api_subscription_plan_change: unsafe { *library.get(b"urnet_api_subscription_plan_change\0")? },
-            urnet_api_subscription_plan_change_preview: unsafe { *library.get(b"urnet_api_subscription_plan_change_preview\0")? },
-            urnet_api_unlink_referral_network: unsafe { *library.get(b"urnet_api_unlink_referral_network\0")? },
-            urnet_api_upgrade_guest: unsafe { *library.get(b"urnet_api_upgrade_guest\0")? },
-            urnet_api_upgrade_guest_existing: unsafe { *library.get(b"urnet_api_upgrade_guest_existing\0")? },
-            urnet_api_upload_logs: unsafe { *library.get(b"urnet_api_upload_logs\0")? },
-            urnet_api_validate_referral_code: unsafe { *library.get(b"urnet_api_validate_referral_code\0")? },
-            urnet_api_verify_apple_transaction: unsafe { *library.get(b"urnet_api_verify_apple_transaction\0")? },
-            urnet_api_verify_apple_transaction_sync: unsafe { *library.get(b"urnet_api_verify_apple_transaction_sync\0")? },
-            urnet_api_verify_keys_sync: unsafe { *library.get(b"urnet_api_verify_keys_sync\0")? },
-            urnet_api_verify_play_purchase: unsafe { *library.get(b"urnet_api_verify_play_purchase\0")? },
-            urnet_api_verify_play_purchase_sync: unsafe { *library.get(b"urnet_api_verify_play_purchase_sync\0")? },
-            urnet_api_verify_seeker_holder: unsafe { *library.get(b"urnet_api_verify_seeker_holder\0")? },
-            urnet_api_verify_stripe_checkout: unsafe { *library.get(b"urnet_api_verify_stripe_checkout\0")? },
-            urnet_api_wallet_balance: unsafe { *library.get(b"urnet_api_wallet_balance\0")? },
-            urnet_api_wallet_circle_init: unsafe { *library.get(b"urnet_api_wallet_circle_init\0")? },
-            urnet_api_wallet_circle_transfer_out: unsafe { *library.get(b"urnet_api_wallet_circle_transfer_out\0")? },
-            urnet_api_wallet_validate_address: unsafe { *library.get(b"urnet_api_wallet_validate_address\0")? },
-            urnet_app_split_view_controller_add_listener: unsafe { *library.get(b"urnet_app_split_view_controller_add_listener\0")? },
-            urnet_app_split_view_controller_block_action_overrides_changed: unsafe { *library.get(b"urnet_app_split_view_controller_block_action_overrides_changed\0")? },
-            urnet_app_split_view_controller_close: unsafe { *library.get(b"urnet_app_split_view_controller_close\0")? },
-            urnet_app_split_view_controller_get_snapshot: unsafe { *library.get(b"urnet_app_split_view_controller_get_snapshot\0")? },
-            urnet_app_split_view_controller_set_app_mode: unsafe { *library.get(b"urnet_app_split_view_controller_set_app_mode\0")? },
-            urnet_app_split_view_controller_set_capabilities: unsafe { *library.get(b"urnet_app_split_view_controller_set_capabilities\0")? },
-            urnet_app_split_view_controller_set_installed_apps: unsafe { *library.get(b"urnet_app_split_view_controller_set_installed_apps\0")? },
-            urnet_app_split_view_controller_start: unsafe { *library.get(b"urnet_app_split_view_controller_start\0")? },
-            urnet_app_split_view_controller_stop: unsafe { *library.get(b"urnet_app_split_view_controller_stop\0")? },
-            urnet_async_local_state_close: unsafe { *library.get(b"urnet_async_local_state_close\0")? },
-            urnet_async_local_state_get_by_client_jwt: unsafe { *library.get(b"urnet_async_local_state_get_by_client_jwt\0")? },
-            urnet_async_local_state_get_by_jwt: unsafe { *library.get(b"urnet_async_local_state_get_by_jwt\0")? },
-            urnet_async_local_state_get_instance_id: unsafe { *library.get(b"urnet_async_local_state_get_instance_id\0")? },
-            urnet_async_local_state_get_local_state: unsafe { *library.get(b"urnet_async_local_state_get_local_state\0")? },
-            urnet_async_local_state_logout: unsafe { *library.get(b"urnet_async_local_state_logout\0")? },
-            urnet_async_local_state_parse_by_jwt: unsafe { *library.get(b"urnet_async_local_state_parse_by_jwt\0")? },
-            urnet_async_local_state_set_by_client_jwt: unsafe { *library.get(b"urnet_async_local_state_set_by_client_jwt\0")? },
-            urnet_async_local_state_set_by_jwt: unsafe { *library.get(b"urnet_async_local_state_set_by_jwt\0")? },
-            urnet_bittensor_convert_view_controller_add_listener: unsafe { *library.get(b"urnet_bittensor_convert_view_controller_add_listener\0")? },
-            urnet_bittensor_convert_view_controller_check_now: unsafe { *library.get(b"urnet_bittensor_convert_view_controller_check_now\0")? },
-            urnet_bittensor_convert_view_controller_close: unsafe { *library.get(b"urnet_bittensor_convert_view_controller_close\0")? },
-            urnet_bittensor_convert_view_controller_confirm: unsafe { *library.get(b"urnet_bittensor_convert_view_controller_confirm\0")? },
-            urnet_bittensor_convert_view_controller_get_snapshot: unsafe { *library.get(b"urnet_bittensor_convert_view_controller_get_snapshot\0")? },
-            urnet_bittensor_convert_view_controller_set_amount: unsafe { *library.get(b"urnet_bittensor_convert_view_controller_set_amount\0")? },
-            urnet_bittensor_convert_view_controller_start: unsafe { *library.get(b"urnet_bittensor_convert_view_controller_start\0")? },
-            urnet_bittensor_convert_view_controller_start_over: unsafe { *library.get(b"urnet_bittensor_convert_view_controller_start_over\0")? },
-            urnet_bittensor_convert_view_controller_stop: unsafe { *library.get(b"urnet_bittensor_convert_view_controller_stop\0")? },
-            urnet_bittensor_convert_view_controller_use_max: unsafe { *library.get(b"urnet_bittensor_convert_view_controller_use_max\0")? },
-            urnet_bittensor_local_key_flow_add_bittensor_local_key_flow_listener: unsafe { *library.get(b"urnet_bittensor_local_key_flow_add_bittensor_local_key_flow_listener\0")? },
-            urnet_bittensor_local_key_flow_cancel_confirmation: unsafe { *library.get(b"urnet_bittensor_local_key_flow_cancel_confirmation\0")? },
-            urnet_bittensor_local_key_flow_check_words: unsafe { *library.get(b"urnet_bittensor_local_key_flow_check_words\0")? },
-            urnet_bittensor_local_key_flow_close: unsafe { *library.get(b"urnet_bittensor_local_key_flow_close\0")? },
-            urnet_bittensor_local_key_flow_close_screen: unsafe { *library.get(b"urnet_bittensor_local_key_flow_close_screen\0")? },
-            urnet_bittensor_local_key_flow_confirm_delete: unsafe { *library.get(b"urnet_bittensor_local_key_flow_confirm_delete\0")? },
-            urnet_bittensor_local_key_flow_confirm_keep: unsafe { *library.get(b"urnet_bittensor_local_key_flow_confirm_keep\0")? },
-            urnet_bittensor_local_key_flow_finish_setup: unsafe { *library.get(b"urnet_bittensor_local_key_flow_finish_setup\0")? },
-            urnet_bittensor_local_key_flow_forget_network: unsafe { *library.get(b"urnet_bittensor_local_key_flow_forget_network\0")? },
-            urnet_bittensor_local_key_flow_funds_disclaimer_at: unsafe { *library.get(b"urnet_bittensor_local_key_flow_funds_disclaimer_at\0")? },
-            urnet_bittensor_local_key_flow_get_card: unsafe { *library.get(b"urnet_bittensor_local_key_flow_get_card\0")? },
-            urnet_bittensor_local_key_flow_get_screen: unsafe { *library.get(b"urnet_bittensor_local_key_flow_get_screen\0")? },
-            urnet_bittensor_local_key_flow_go_string: unsafe { *library.get(b"urnet_bittensor_local_key_flow_go_string\0")? },
-            urnet_bittensor_local_key_flow_hide: unsafe { *library.get(b"urnet_bittensor_local_key_flow_hide\0")? },
-            urnet_bittensor_local_key_flow_needs_backup: unsafe { *library.get(b"urnet_bittensor_local_key_flow_needs_backup\0")? },
-            urnet_bittensor_local_key_flow_open_screen: unsafe { *library.get(b"urnet_bittensor_local_key_flow_open_screen\0")? },
-            urnet_bittensor_local_key_flow_phrase_to_copy: unsafe { *library.get(b"urnet_bittensor_local_key_flow_phrase_to_copy\0")? },
-            urnet_bittensor_local_key_flow_reload: unsafe { *library.get(b"urnet_bittensor_local_key_flow_reload\0")? },
-            urnet_bittensor_local_key_flow_reminder: unsafe { *library.get(b"urnet_bittensor_local_key_flow_reminder\0")? },
-            urnet_bittensor_local_key_flow_reminder_delivered: unsafe { *library.get(b"urnet_bittensor_local_key_flow_reminder_delivered\0")? },
-            urnet_bittensor_local_key_flow_reminder_scheduled: unsafe { *library.get(b"urnet_bittensor_local_key_flow_reminder_scheduled\0")? },
-            urnet_bittensor_local_key_flow_retry_save_now: unsafe { *library.get(b"urnet_bittensor_local_key_flow_retry_save_now\0")? },
-            urnet_bittensor_local_key_flow_reveal: unsafe { *library.get(b"urnet_bittensor_local_key_flow_reveal\0")? },
-            urnet_bittensor_local_key_flow_revealed_words: unsafe { *library.get(b"urnet_bittensor_local_key_flow_revealed_words\0")? },
-            urnet_bittensor_local_key_flow_save_first: unsafe { *library.get(b"urnet_bittensor_local_key_flow_save_first\0")? },
-            urnet_bittensor_local_key_flow_set_capture_active: unsafe { *library.get(b"urnet_bittensor_local_key_flow_set_capture_active\0")? },
-            urnet_bittensor_local_key_flow_set_consent: unsafe { *library.get(b"urnet_bittensor_local_key_flow_set_consent\0")? },
-            urnet_bittensor_local_key_flow_set_consent_unavailable: unsafe { *library.get(b"urnet_bittensor_local_key_flow_set_consent_unavailable\0")? },
-            urnet_bittensor_local_key_flow_set_current_epoch: unsafe { *library.get(b"urnet_bittensor_local_key_flow_set_current_epoch\0")? },
-            urnet_bittensor_local_key_flow_set_guest: unsafe { *library.get(b"urnet_bittensor_local_key_flow_set_guest\0")? },
-            urnet_bittensor_local_key_flow_set_top200_registered: unsafe { *library.get(b"urnet_bittensor_local_key_flow_set_top200_registered\0")? },
-            urnet_bittensor_local_key_flow_set_up_payouts: unsafe { *library.get(b"urnet_bittensor_local_key_flow_set_up_payouts\0")? },
-            urnet_bittensor_local_key_flow_string: unsafe { *library.get(b"urnet_bittensor_local_key_flow_string\0")? },
-            urnet_bittensor_local_key_flow_submit_words: unsafe { *library.get(b"urnet_bittensor_local_key_flow_submit_words\0")? },
-            urnet_bittensor_wallet_session_bridge_url: unsafe { *library.get(b"urnet_bittensor_wallet_session_bridge_url\0")? },
-            urnet_bittensor_wallet_session_cancel: unsafe { *library.get(b"urnet_bittensor_wallet_session_cancel\0")? },
-            urnet_bittensor_wallet_session_challenge_args: unsafe { *library.get(b"urnet_bittensor_wallet_session_challenge_args\0")? },
-            urnet_bittensor_wallet_session_error_code: unsafe { *library.get(b"urnet_bittensor_wallet_session_error_code\0")? },
-            urnet_bittensor_wallet_session_expires_at_millis: unsafe { *library.get(b"urnet_bittensor_wallet_session_expires_at_millis\0")? },
-            urnet_bittensor_wallet_session_handle_bridge_return: unsafe { *library.get(b"urnet_bittensor_wallet_session_handle_bridge_return\0")? },
-            urnet_bittensor_wallet_session_handle_signature: unsafe { *library.get(b"urnet_bittensor_wallet_session_handle_signature\0")? },
-            urnet_bittensor_wallet_session_is_return: unsafe { *library.get(b"urnet_bittensor_wallet_session_is_return\0")? },
-            urnet_bittensor_wallet_session_message: unsafe { *library.get(b"urnet_bittensor_wallet_session_message\0")? },
-            urnet_bittensor_wallet_session_platform: unsafe { *library.get(b"urnet_bittensor_wallet_session_platform\0")? },
-            urnet_bittensor_wallet_session_proof: unsafe { *library.get(b"urnet_bittensor_wallet_session_proof\0")? },
-            urnet_bittensor_wallet_session_purpose: unsafe { *library.get(b"urnet_bittensor_wallet_session_purpose\0")? },
-            urnet_bittensor_wallet_session_set_challenge: unsafe { *library.get(b"urnet_bittensor_wallet_session_set_challenge\0")? },
-            urnet_bittensor_wallet_session_set_fleet_authorization: unsafe { *library.get(b"urnet_bittensor_wallet_session_set_fleet_authorization\0")? },
-            urnet_bittensor_wallet_session_set_network_consent_challenge: unsafe { *library.get(b"urnet_bittensor_wallet_session_set_network_consent_challenge\0")? },
-            urnet_bittensor_wallet_session_set_wallet_connect_project_id: unsafe { *library.get(b"urnet_bittensor_wallet_session_set_wallet_connect_project_id\0")? },
-            urnet_bittensor_wallet_session_sign_request: unsafe { *library.get(b"urnet_bittensor_wallet_session_sign_request\0")? },
-            urnet_bittensor_wallet_session_state: unsafe { *library.get(b"urnet_bittensor_wallet_session_state\0")? },
-            urnet_bittensor_wallet_session_transport: unsafe { *library.get(b"urnet_bittensor_wallet_session_transport\0")? },
-            urnet_bittensor_wallet_session_wallet_id: unsafe { *library.get(b"urnet_bittensor_wallet_session_wallet_id\0")? },
-            urnet_block_action_view_controller_add_block_action_stats_listener: unsafe { *library.get(b"urnet_block_action_view_controller_add_block_action_stats_listener\0")? },
-            urnet_block_action_view_controller_add_block_actions_listener: unsafe { *library.get(b"urnet_block_action_view_controller_add_block_actions_listener\0")? },
-            urnet_block_action_view_controller_add_local_override_app_ids_listener: unsafe { *library.get(b"urnet_block_action_view_controller_add_local_override_app_ids_listener\0")? },
-            urnet_block_action_view_controller_block_action_overrides_changed: unsafe { *library.get(b"urnet_block_action_view_controller_block_action_overrides_changed\0")? },
-            urnet_block_action_view_controller_block_action_window_changed: unsafe { *library.get(b"urnet_block_action_view_controller_block_action_window_changed\0")? },
-            urnet_block_action_view_controller_block_stats_changed: unsafe { *library.get(b"urnet_block_action_view_controller_block_stats_changed\0")? },
-            urnet_block_action_view_controller_close: unsafe { *library.get(b"urnet_block_action_view_controller_close\0")? },
-            urnet_block_action_view_controller_get_block_actions: unsafe { *library.get(b"urnet_block_action_view_controller_get_block_actions\0")? },
-            urnet_block_action_view_controller_get_block_stats: unsafe { *library.get(b"urnet_block_action_view_controller_get_block_stats\0")? },
-            urnet_block_action_view_controller_get_local_override_app_ids: unsafe { *library.get(b"urnet_block_action_view_controller_get_local_override_app_ids\0")? },
-            urnet_block_action_view_controller_get_max_block_actions: unsafe { *library.get(b"urnet_block_action_view_controller_get_max_block_actions\0")? },
-            urnet_block_action_view_controller_get_window_duration_seconds: unsafe { *library.get(b"urnet_block_action_view_controller_get_window_duration_seconds\0")? },
-            urnet_block_action_view_controller_set_max_block_actions: unsafe { *library.get(b"urnet_block_action_view_controller_set_max_block_actions\0")? },
-            urnet_block_action_view_controller_set_window_duration_seconds: unsafe { *library.get(b"urnet_block_action_view_controller_set_window_duration_seconds\0")? },
-            urnet_block_action_view_controller_start: unsafe { *library.get(b"urnet_block_action_view_controller_start\0")? },
-            urnet_block_action_view_controller_stop: unsafe { *library.get(b"urnet_block_action_view_controller_stop\0")? },
-            urnet_blocked_locations_view_controller_add_blocked_locations_listener: unsafe { *library.get(b"urnet_blocked_locations_view_controller_add_blocked_locations_listener\0")? },
-            urnet_blocked_locations_view_controller_block: unsafe { *library.get(b"urnet_blocked_locations_view_controller_block\0")? },
-            urnet_blocked_locations_view_controller_clear_error: unsafe { *library.get(b"urnet_blocked_locations_view_controller_clear_error\0")? },
-            urnet_blocked_locations_view_controller_close: unsafe { *library.get(b"urnet_blocked_locations_view_controller_close\0")? },
-            urnet_blocked_locations_view_controller_get_snapshot: unsafe { *library.get(b"urnet_blocked_locations_view_controller_get_snapshot\0")? },
-            urnet_blocked_locations_view_controller_refresh: unsafe { *library.get(b"urnet_blocked_locations_view_controller_refresh\0")? },
-            urnet_blocked_locations_view_controller_set_candidate_query: unsafe { *library.get(b"urnet_blocked_locations_view_controller_set_candidate_query\0")? },
-            urnet_blocked_locations_view_controller_start: unsafe { *library.get(b"urnet_blocked_locations_view_controller_start\0")? },
-            urnet_blocked_locations_view_controller_stop: unsafe { *library.get(b"urnet_blocked_locations_view_controller_stop\0")? },
-            urnet_blocked_locations_view_controller_unblock: unsafe { *library.get(b"urnet_blocked_locations_view_controller_unblock\0")? },
-            urnet_client_event_queue_add: unsafe { *library.get(b"urnet_client_event_queue_add\0")? },
-            urnet_client_event_queue_add_all: unsafe { *library.get(b"urnet_client_event_queue_add_all\0")? },
-            urnet_client_event_queue_close: unsafe { *library.get(b"urnet_client_event_queue_close\0")? },
-            urnet_client_event_queue_flush: unsafe { *library.get(b"urnet_client_event_queue_flush\0")? },
-            urnet_client_event_queue_flush_and_wait: unsafe { *library.get(b"urnet_client_event_queue_flush_and_wait\0")? },
-            urnet_client_event_queue_get_session: unsafe { *library.get(b"urnet_client_event_queue_get_session\0")? },
-            urnet_client_event_queue_new_session: unsafe { *library.get(b"urnet_client_event_queue_new_session\0")? },
-            urnet_client_event_queue_pending_count: unsafe { *library.get(b"urnet_client_event_queue_pending_count\0")? },
-            urnet_client_event_queue_set_app_version: unsafe { *library.get(b"urnet_client_event_queue_set_app_version\0")? },
-            urnet_client_event_queue_set_locale: unsafe { *library.get(b"urnet_client_event_queue_set_locale\0")? },
-            urnet_client_limit_notice_tracker_reset: unsafe { *library.get(b"urnet_client_limit_notice_tracker_reset\0")? },
-            urnet_client_limit_notice_tracker_update: unsafe { *library.get(b"urnet_client_limit_notice_tracker_update\0")? },
-            urnet_client_refresh_integrity_notice_close_api_if_current: unsafe { *library.get(b"urnet_client_refresh_integrity_notice_close_api_if_current\0")? },
-            urnet_client_session_action_get_error: unsafe { *library.get(b"urnet_client_session_action_get_error\0")? },
-            urnet_client_session_action_get_loading: unsafe { *library.get(b"urnet_client_session_action_get_loading\0")? },
-            urnet_client_session_action_get_operation_id: unsafe { *library.get(b"urnet_client_session_action_get_operation_id\0")? },
-            urnet_client_session_action_get_pending: unsafe { *library.get(b"urnet_client_session_action_get_pending\0")? },
-            urnet_client_session_action_get_session_id: unsafe { *library.get(b"urnet_client_session_action_get_session_id\0")? },
-            urnet_client_session_action_get_state: unsafe { *library.get(b"urnet_client_session_action_get_state\0")? },
-            urnet_client_session_action_get_status: unsafe { *library.get(b"urnet_client_session_action_get_status\0")? },
-            urnet_client_session_action_list_add: unsafe { *library.get(b"urnet_client_session_action_list_add\0")? },
-            urnet_client_session_action_list_contains: unsafe { *library.get(b"urnet_client_session_action_list_contains\0")? },
-            urnet_client_session_action_list_get: unsafe { *library.get(b"urnet_client_session_action_list_get\0")? },
-            urnet_client_session_action_list_len: unsafe { *library.get(b"urnet_client_session_action_list_len\0")? },
-            urnet_client_session_action_list_unmarshal_json: unsafe { *library.get(b"urnet_client_session_action_list_unmarshal_json\0")? },
-            urnet_client_session_error_get_message: unsafe { *library.get(b"urnet_client_session_error_get_message\0")? },
-            urnet_client_session_error_get_retryable: unsafe { *library.get(b"urnet_client_session_error_get_retryable\0")? },
-            urnet_client_session_error_get_session_revoked: unsafe { *library.get(b"urnet_client_session_error_get_session_revoked\0")? },
-            urnet_client_session_error_get_sign_in_required: unsafe { *library.get(b"urnet_client_session_error_get_sign_in_required\0")? },
-            urnet_client_session_error_get_unsupported: unsafe { *library.get(b"urnet_client_session_error_get_unsupported\0")? },
-            urnet_client_session_group_get_count: unsafe { *library.get(b"urnet_client_session_group_get_count\0")? },
-            urnet_client_session_group_get_expanded: unsafe { *library.get(b"urnet_client_session_group_get_expanded\0")? },
-            urnet_client_session_group_get_has_more: unsafe { *library.get(b"urnet_client_session_group_get_has_more\0")? },
-            urnet_client_session_group_get_kind: unsafe { *library.get(b"urnet_client_session_group_get_kind\0")? },
-            urnet_client_session_group_get_sessions: unsafe { *library.get(b"urnet_client_session_group_get_sessions\0")? },
-            urnet_client_session_group_list_add: unsafe { *library.get(b"urnet_client_session_group_list_add\0")? },
-            urnet_client_session_group_list_contains: unsafe { *library.get(b"urnet_client_session_group_list_contains\0")? },
-            urnet_client_session_group_list_get: unsafe { *library.get(b"urnet_client_session_group_list_get\0")? },
-            urnet_client_session_group_list_len: unsafe { *library.get(b"urnet_client_session_group_list_len\0")? },
-            urnet_client_session_group_list_unmarshal_json: unsafe { *library.get(b"urnet_client_session_group_list_unmarshal_json\0")? },
-            urnet_client_session_snapshot_get_actions: unsafe { *library.get(b"urnet_client_session_snapshot_get_actions\0")? },
-            urnet_client_session_snapshot_get_bulk_action: unsafe { *library.get(b"urnet_client_session_snapshot_get_bulk_action\0")? },
-            urnet_client_session_snapshot_get_current_session_id: unsafe { *library.get(b"urnet_client_session_snapshot_get_current_session_id\0")? },
-            urnet_client_session_snapshot_get_error: unsafe { *library.get(b"urnet_client_session_snapshot_get_error\0")? },
-            urnet_client_session_snapshot_get_event_id: unsafe { *library.get(b"urnet_client_session_snapshot_get_event_id\0")? },
-            urnet_client_session_snapshot_get_generation: unsafe { *library.get(b"urnet_client_session_snapshot_get_generation\0")? },
-            urnet_client_session_snapshot_get_groups: unsafe { *library.get(b"urnet_client_session_snapshot_get_groups\0")? },
-            urnet_client_session_snapshot_get_legacy_coverage: unsafe { *library.get(b"urnet_client_session_snapshot_get_legacy_coverage\0")? },
-            urnet_client_session_snapshot_get_loaded: unsafe { *library.get(b"urnet_client_session_snapshot_get_loaded\0")? },
-            urnet_client_session_snapshot_get_loading: unsafe { *library.get(b"urnet_client_session_snapshot_get_loading\0")? },
-            urnet_client_session_snapshot_get_other_session_count: unsafe { *library.get(b"urnet_client_session_snapshot_get_other_session_count\0")? },
-            urnet_client_session_snapshot_get_refreshing: unsafe { *library.get(b"urnet_client_session_snapshot_get_refreshing\0")? },
-            urnet_client_session_snapshot_get_session_count: unsafe { *library.get(b"urnet_client_session_snapshot_get_session_count\0")? },
-            urnet_client_session_snapshot_get_sessions: unsafe { *library.get(b"urnet_client_session_snapshot_get_sessions\0")? },
-            urnet_client_session_snapshot_get_sessions_has_more: unsafe { *library.get(b"urnet_client_session_snapshot_get_sessions_has_more\0")? },
-            urnet_client_session_snapshot_get_supported: unsafe { *library.get(b"urnet_client_session_snapshot_get_supported\0")? },
-            urnet_client_session_snapshot_get_truncated: unsafe { *library.get(b"urnet_client_session_snapshot_get_truncated\0")? },
-            urnet_client_session_view_controller_add_client_session_listener: unsafe { *library.get(b"urnet_client_session_view_controller_add_client_session_listener\0")? },
-            urnet_client_session_view_controller_close: unsafe { *library.get(b"urnet_client_session_view_controller_close\0")? },
-            urnet_client_session_view_controller_get_snapshot: unsafe { *library.get(b"urnet_client_session_view_controller_get_snapshot\0")? },
-            urnet_client_session_view_controller_network_sessions_changed: unsafe { *library.get(b"urnet_client_session_view_controller_network_sessions_changed\0")? },
-            urnet_client_session_view_controller_refresh: unsafe { *library.get(b"urnet_client_session_view_controller_refresh\0")? },
-            urnet_client_session_view_controller_revoke_other_sessions: unsafe { *library.get(b"urnet_client_session_view_controller_revoke_other_sessions\0")? },
-            urnet_client_session_view_controller_revoke_session: unsafe { *library.get(b"urnet_client_session_view_controller_revoke_session\0")? },
-            urnet_client_session_view_controller_set_foreground: unsafe { *library.get(b"urnet_client_session_view_controller_set_foreground\0")? },
-            urnet_client_session_view_controller_set_group_expanded: unsafe { *library.get(b"urnet_client_session_view_controller_set_group_expanded\0")? },
-            urnet_client_session_view_controller_set_visible: unsafe { *library.get(b"urnet_client_session_view_controller_set_visible\0")? },
-            urnet_client_session_view_controller_show_more_sessions: unsafe { *library.get(b"urnet_client_session_view_controller_show_more_sessions\0")? },
-            urnet_client_session_view_controller_start: unsafe { *library.get(b"urnet_client_session_view_controller_start\0")? },
-            urnet_client_session_view_controller_stop: unsafe { *library.get(b"urnet_client_session_view_controller_stop\0")? },
-            urnet_connect_grid_get_height: unsafe { *library.get(b"urnet_connect_grid_get_height\0")? },
-            urnet_connect_grid_get_provider_grid_point_by_client_id: unsafe { *library.get(b"urnet_connect_grid_get_provider_grid_point_by_client_id\0")? },
-            urnet_connect_grid_get_provider_grid_point_list: unsafe { *library.get(b"urnet_connect_grid_get_provider_grid_point_list\0")? },
-            urnet_connect_grid_get_width: unsafe { *library.get(b"urnet_connect_grid_get_width\0")? },
-            urnet_connect_grid_get_window_current_size: unsafe { *library.get(b"urnet_connect_grid_get_window_current_size\0")? },
-            urnet_connect_grid_get_window_target_size: unsafe { *library.get(b"urnet_connect_grid_get_window_target_size\0")? },
-            urnet_connect_pill_stack_view_controller_add_listener: unsafe { *library.get(b"urnet_connect_pill_stack_view_controller_add_listener\0")? },
-            urnet_connect_pill_stack_view_controller_close: unsafe { *library.get(b"urnet_connect_pill_stack_view_controller_close\0")? },
-            urnet_connect_pill_stack_view_controller_get_snapshot: unsafe { *library.get(b"urnet_connect_pill_stack_view_controller_get_snapshot\0")? },
-            urnet_connect_pill_stack_view_controller_set_account_pro: unsafe { *library.get(b"urnet_connect_pill_stack_view_controller_set_account_pro\0")? },
-            urnet_connect_pill_stack_view_controller_set_platform: unsafe { *library.get(b"urnet_connect_pill_stack_view_controller_set_platform\0")? },
-            urnet_connect_pill_stack_view_controller_start: unsafe { *library.get(b"urnet_connect_pill_stack_view_controller_start\0")? },
-            urnet_connect_pill_stack_view_controller_stop: unsafe { *library.get(b"urnet_connect_pill_stack_view_controller_stop\0")? },
-            urnet_connect_pill_stack_view_controller_toggle_mode: unsafe { *library.get(b"urnet_connect_pill_stack_view_controller_toggle_mode\0")? },
-            urnet_connect_start_gate_add_change_listener: unsafe { *library.get(b"urnet_connect_start_gate_add_change_listener\0")? },
-            urnet_connect_start_gate_admit_connect: unsafe { *library.get(b"urnet_connect_start_gate_admit_connect\0")? },
-            urnet_connect_start_gate_cancel_start_wait: unsafe { *library.get(b"urnet_connect_start_gate_cancel_start_wait\0")? },
-            urnet_connect_start_gate_get_balance_exhausted: unsafe { *library.get(b"urnet_connect_start_gate_get_balance_exhausted\0")? },
-            urnet_connect_start_gate_get_insufficient_balance: unsafe { *library.get(b"urnet_connect_start_gate_get_insufficient_balance\0")? },
-            urnet_connect_start_gate_get_out_of_balance: unsafe { *library.get(b"urnet_connect_start_gate_get_out_of_balance\0")? },
-            urnet_connect_start_gate_get_start_waiting: unsafe { *library.get(b"urnet_connect_start_gate_get_start_waiting\0")? },
-            urnet_connect_start_gate_refresh_balance_if_stale: unsafe { *library.get(b"urnet_connect_start_gate_refresh_balance_if_stale\0")? },
-            urnet_connect_start_gate_set_account_balance: unsafe { *library.get(b"urnet_connect_start_gate_set_account_balance\0")? },
-            urnet_connect_start_gate_set_account_pro: unsafe { *library.get(b"urnet_connect_start_gate_set_account_pro\0")? },
-            urnet_connect_start_gate_set_confirming_purchase: unsafe { *library.get(b"urnet_connect_start_gate_set_confirming_purchase\0")? },
-            urnet_connect_start_gate_set_contract_insufficient_balance: unsafe { *library.get(b"urnet_connect_start_gate_set_contract_insufficient_balance\0")? },
-            urnet_connect_view_controller_add_connection_status_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_connection_status_listener\0")? },
-            urnet_connect_view_controller_add_grid_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_grid_listener\0")? },
-            urnet_connect_view_controller_add_kill_switch_notice_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_kill_switch_notice_listener\0")? },
-            urnet_connect_view_controller_add_location_match_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_location_match_listener\0")? },
-            urnet_connect_view_controller_add_post_quantum_unavailable_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_post_quantum_unavailable_listener\0")? },
-            urnet_connect_view_controller_add_selected_location_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_selected_location_listener\0")? },
-            urnet_connect_view_controller_add_snapshot_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_snapshot_listener\0")? },
-            urnet_connect_view_controller_add_system_stop_notice_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_system_stop_notice_listener\0")? },
-            urnet_connect_view_controller_admit_connect: unsafe { *library.get(b"urnet_connect_view_controller_admit_connect\0")? },
-            urnet_connect_view_controller_close: unsafe { *library.get(b"urnet_connect_view_controller_close\0")? },
-            urnet_connect_view_controller_connect: unsafe { *library.get(b"urnet_connect_view_controller_connect\0")? },
-            urnet_connect_view_controller_connect_best_available: unsafe { *library.get(b"urnet_connect_view_controller_connect_best_available\0")? },
-            urnet_connect_view_controller_connect_location_changed: unsafe { *library.get(b"urnet_connect_view_controller_connect_location_changed\0")? },
-            urnet_connect_view_controller_disconnect: unsafe { *library.get(b"urnet_connect_view_controller_disconnect\0")? },
-            urnet_connect_view_controller_excluded_exit_locations_changed: unsafe { *library.get(b"urnet_connect_view_controller_excluded_exit_locations_changed\0")? },
-            urnet_connect_view_controller_get_connected: unsafe { *library.get(b"urnet_connect_view_controller_get_connected\0")? },
-            urnet_connect_view_controller_get_connection_status: unsafe { *library.get(b"urnet_connect_view_controller_get_connection_status\0")? },
-            urnet_connect_view_controller_get_grid: unsafe { *library.get(b"urnet_connect_view_controller_get_grid\0")? },
-            urnet_connect_view_controller_get_kill_switch_notice_visible: unsafe { *library.get(b"urnet_connect_view_controller_get_kill_switch_notice_visible\0")? },
-            urnet_connect_view_controller_get_location_match: unsafe { *library.get(b"urnet_connect_view_controller_get_location_match\0")? },
-            urnet_connect_view_controller_get_post_quantum_unavailable: unsafe { *library.get(b"urnet_connect_view_controller_get_post_quantum_unavailable\0")? },
-            urnet_connect_view_controller_get_selected_location: unsafe { *library.get(b"urnet_connect_view_controller_get_selected_location\0")? },
-            urnet_connect_view_controller_get_snapshot: unsafe { *library.get(b"urnet_connect_view_controller_get_snapshot\0")? },
-            urnet_connect_view_controller_get_system_stop_notice_visible: unsafe { *library.get(b"urnet_connect_view_controller_get_system_stop_notice_visible\0")? },
-            urnet_connect_view_controller_set_vpn_system_stopped: unsafe { *library.get(b"urnet_connect_view_controller_set_vpn_system_stopped\0")? },
-            urnet_connect_view_controller_start: unsafe { *library.get(b"urnet_connect_view_controller_start\0")? },
-            urnet_connect_view_controller_stop: unsafe { *library.get(b"urnet_connect_view_controller_stop\0")? },
-            urnet_contract_details_view_controller_add_contract_rows_listener: unsafe { *library.get(b"urnet_contract_details_view_controller_add_contract_rows_listener\0")? },
-            urnet_contract_details_view_controller_close: unsafe { *library.get(b"urnet_contract_details_view_controller_close\0")? },
-            urnet_contract_details_view_controller_get_client_contract_rows: unsafe { *library.get(b"urnet_contract_details_view_controller_get_client_contract_rows\0")? },
-            urnet_contract_details_view_controller_get_contract_rows: unsafe { *library.get(b"urnet_contract_details_view_controller_get_contract_rows\0")? },
-            urnet_contract_details_view_controller_get_provider_contract_rows: unsafe { *library.get(b"urnet_contract_details_view_controller_get_provider_contract_rows\0")? },
-            urnet_contract_details_view_controller_pending_count: unsafe { *library.get(b"urnet_contract_details_view_controller_pending_count\0")? },
-            urnet_contract_details_view_controller_set_at_top: unsafe { *library.get(b"urnet_contract_details_view_controller_set_at_top\0")? },
-            urnet_contract_details_view_controller_start: unsafe { *library.get(b"urnet_contract_details_view_controller_start\0")? },
-            urnet_contract_details_view_controller_stop: unsafe { *library.get(b"urnet_contract_details_view_controller_stop\0")? },
-            urnet_contract_view_controller_add_throughput_listener: unsafe { *library.get(b"urnet_contract_view_controller_add_throughput_listener\0")? },
-            urnet_contract_view_controller_close: unsafe { *library.get(b"urnet_contract_view_controller_close\0")? },
-            urnet_contract_view_controller_get_extender_stats: unsafe { *library.get(b"urnet_contract_view_controller_get_extender_stats\0")? },
-            urnet_contract_view_controller_get_extender_throughput_points: unsafe { *library.get(b"urnet_contract_view_controller_get_extender_throughput_points\0")? },
-            urnet_contract_view_controller_get_packet_stats: unsafe { *library.get(b"urnet_contract_view_controller_get_packet_stats\0")? },
-            urnet_contract_view_controller_get_provider_packet_stats: unsafe { *library.get(b"urnet_contract_view_controller_get_provider_packet_stats\0")? },
-            urnet_contract_view_controller_get_provider_throughput_points: unsafe { *library.get(b"urnet_contract_view_controller_get_provider_throughput_points\0")? },
-            urnet_contract_view_controller_get_provider_transport_distribution: unsafe { *library.get(b"urnet_contract_view_controller_get_provider_transport_distribution\0")? },
-            urnet_contract_view_controller_get_throughput_points: unsafe { *library.get(b"urnet_contract_view_controller_get_throughput_points\0")? },
-            urnet_contract_view_controller_get_transport_distribution: unsafe { *library.get(b"urnet_contract_view_controller_get_transport_distribution\0")? },
-            urnet_contract_view_controller_get_window_duration_seconds: unsafe { *library.get(b"urnet_contract_view_controller_get_window_duration_seconds\0")? },
-            urnet_contract_view_controller_packet_stats_changed: unsafe { *library.get(b"urnet_contract_view_controller_packet_stats_changed\0")? },
-            urnet_contract_view_controller_set_window_duration_seconds: unsafe { *library.get(b"urnet_contract_view_controller_set_window_duration_seconds\0")? },
-            urnet_contract_view_controller_start: unsafe { *library.get(b"urnet_contract_view_controller_start\0")? },
-            urnet_contract_view_controller_stop: unsafe { *library.get(b"urnet_contract_view_controller_stop\0")? },
-            urnet_crash_report_view_controller_add_crash_report_listener: unsafe { *library.get(b"urnet_crash_report_view_controller_add_crash_report_listener\0")? },
-            urnet_crash_report_view_controller_close: unsafe { *library.get(b"urnet_crash_report_view_controller_close\0")? },
-            urnet_crash_report_view_controller_dont_send: unsafe { *library.get(b"urnet_crash_report_view_controller_dont_send\0")? },
-            urnet_crash_report_view_controller_get_snapshot: unsafe { *library.get(b"urnet_crash_report_view_controller_get_snapshot\0")? },
-            urnet_crash_report_view_controller_send: unsafe { *library.get(b"urnet_crash_report_view_controller_send\0")? },
-            urnet_crash_report_view_controller_start: unsafe { *library.get(b"urnet_crash_report_view_controller_start\0")? },
-            urnet_crash_report_view_controller_stop: unsafe { *library.get(b"urnet_crash_report_view_controller_stop\0")? },
-            urnet_crypto_invoice_view_controller_add_crypto_invoice_listener: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_add_crypto_invoice_listener\0")? },
-            urnet_crypto_invoice_view_controller_close: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_close\0")? },
-            urnet_crypto_invoice_view_controller_dismiss: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_dismiss\0")? },
-            urnet_crypto_invoice_view_controller_get_payment_method: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_get_payment_method\0")? },
-            urnet_crypto_invoice_view_controller_get_state: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_get_state\0")? },
-            urnet_crypto_invoice_view_controller_requote: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_requote\0")? },
-            urnet_crypto_invoice_view_controller_resume: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_resume\0")? },
-            urnet_crypto_invoice_view_controller_set_payment_method: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_set_payment_method\0")? },
-            urnet_crypto_invoice_view_controller_set_shows_refund_code: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_set_shows_refund_code\0")? },
-            urnet_crypto_invoice_view_controller_start: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_start\0")? },
-            urnet_crypto_invoice_view_controller_start_invoice: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_start_invoice\0")? },
-            urnet_crypto_invoice_view_controller_stop: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_stop\0")? },
-            urnet_data_leaderboard_view_controller_add_data_leaderboard_listener: unsafe { *library.get(b"urnet_data_leaderboard_view_controller_add_data_leaderboard_listener\0")? },
-            urnet_data_leaderboard_view_controller_close: unsafe { *library.get(b"urnet_data_leaderboard_view_controller_close\0")? },
-            urnet_data_leaderboard_view_controller_get_earners: unsafe { *library.get(b"urnet_data_leaderboard_view_controller_get_earners\0")? },
-            urnet_data_leaderboard_view_controller_get_load: unsafe { *library.get(b"urnet_data_leaderboard_view_controller_get_load\0")? },
-            urnet_data_leaderboard_view_controller_is_refreshing: unsafe { *library.get(b"urnet_data_leaderboard_view_controller_is_refreshing\0")? },
-            urnet_data_leaderboard_view_controller_refresh: unsafe { *library.get(b"urnet_data_leaderboard_view_controller_refresh\0")? },
-            urnet_data_leaderboard_view_controller_start: unsafe { *library.get(b"urnet_data_leaderboard_view_controller_start\0")? },
-            urnet_data_leaderboard_view_controller_stop: unsafe { *library.get(b"urnet_data_leaderboard_view_controller_stop\0")? },
-            urnet_device_add_allow_foreground_change_listener: unsafe { *library.get(b"urnet_device_add_allow_foreground_change_listener\0")? },
-            urnet_device_add_auth_logout_listener: unsafe { *library.get(b"urnet_device_add_auth_logout_listener\0")? },
-            urnet_device_add_block_action_override: unsafe { *library.get(b"urnet_device_add_block_action_override\0")? },
-            urnet_device_add_block_action_overrides_change_listener: unsafe { *library.get(b"urnet_device_add_block_action_overrides_change_listener\0")? },
-            urnet_device_add_block_action_window_change_listener: unsafe { *library.get(b"urnet_device_add_block_action_window_change_listener\0")? },
-            urnet_device_add_block_stats_change_listener: unsafe { *library.get(b"urnet_device_add_block_stats_change_listener\0")? },
-            urnet_device_add_blocker_enabled_change_listener: unsafe { *library.get(b"urnet_device_add_blocker_enabled_change_listener\0")? },
-            urnet_device_add_can_prompt_intro_funnel_change_listener: unsafe { *library.get(b"urnet_device_add_can_prompt_intro_funnel_change_listener\0")? },
-            urnet_device_add_can_refer_change_listener: unsafe { *library.get(b"urnet_device_add_can_refer_change_listener\0")? },
-            urnet_device_add_can_show_rating_dialog_change_listener: unsafe { *library.get(b"urnet_device_add_can_show_rating_dialog_change_listener\0")? },
-            urnet_device_add_client_limit_status_change_listener: unsafe { *library.get(b"urnet_device_add_client_limit_status_change_listener\0")? },
-            urnet_device_add_connect_change_listener: unsafe { *library.get(b"urnet_device_add_connect_change_listener\0")? },
-            urnet_device_add_connect_location_change_listener: unsafe { *library.get(b"urnet_device_add_connect_location_change_listener\0")? },
-            urnet_device_add_connected_provider_location_change_listener: unsafe { *library.get(b"urnet_device_add_connected_provider_location_change_listener\0")? },
-            urnet_device_add_contract_status_change_listener: unsafe { *library.get(b"urnet_device_add_contract_status_change_listener\0")? },
-            urnet_device_add_default_location_change_listener: unsafe { *library.get(b"urnet_device_add_default_location_change_listener\0")? },
-            urnet_device_add_dns_lookup_window_change_listener: unsafe { *library.get(b"urnet_device_add_dns_lookup_window_change_listener\0")? },
-            urnet_device_add_dns_resolver_settings_change_listener: unsafe { *library.get(b"urnet_device_add_dns_resolver_settings_change_listener\0")? },
-            urnet_device_add_dns_resolver_status_change_listener: unsafe { *library.get(b"urnet_device_add_dns_resolver_status_change_listener\0")? },
-            urnet_device_add_egress_contract_details_change_listener: unsafe { *library.get(b"urnet_device_add_egress_contract_details_change_listener\0")? },
-            urnet_device_add_egress_contract_stats_change_listener: unsafe { *library.get(b"urnet_device_add_egress_contract_stats_change_listener\0")? },
-            urnet_device_add_exit_filter_status_change_listener: unsafe { *library.get(b"urnet_device_add_exit_filter_status_change_listener\0")? },
-            urnet_device_add_extender_provide_status_change_listener: unsafe { *library.get(b"urnet_device_add_extender_provide_status_change_listener\0")? },
-            urnet_device_add_extender_status_change_listener: unsafe { *library.get(b"urnet_device_add_extender_status_change_listener\0")? },
-            urnet_device_add_hotspot_proxy_device_event_listener: unsafe { *library.get(b"urnet_device_add_hotspot_proxy_device_event_listener\0")? },
-            urnet_device_add_hotspot_proxy_devices_change_listener: unsafe { *library.get(b"urnet_device_add_hotspot_proxy_devices_change_listener\0")? },
-            urnet_device_add_hotspot_proxy_status_change_listener: unsafe { *library.get(b"urnet_device_add_hotspot_proxy_status_change_listener\0")? },
-            urnet_device_add_ingress_contract_details_change_listener: unsafe { *library.get(b"urnet_device_add_ingress_contract_details_change_listener\0")? },
-            urnet_device_add_ingress_contract_stats_change_listener: unsafe { *library.get(b"urnet_device_add_ingress_contract_stats_change_listener\0")? },
-            urnet_device_add_jwt_refresh_listener: unsafe { *library.get(b"urnet_device_add_jwt_refresh_listener\0")? },
-            urnet_device_add_network_peers_change_listener: unsafe { *library.get(b"urnet_device_add_network_peers_change_listener\0")? },
-            urnet_device_add_offline_change_listener: unsafe { *library.get(b"urnet_device_add_offline_change_listener\0")? },
-            urnet_device_add_packet_stats_change_listener: unsafe { *library.get(b"urnet_device_add_packet_stats_change_listener\0")? },
-            urnet_device_add_performance_profile_change_listener: unsafe { *library.get(b"urnet_device_add_performance_profile_change_listener\0")? },
-            urnet_device_add_post_quantum_unavailable_change_listener: unsafe { *library.get(b"urnet_device_add_post_quantum_unavailable_change_listener\0")? },
-            urnet_device_add_provide_change_listener: unsafe { *library.get(b"urnet_device_add_provide_change_listener\0")? },
-            urnet_device_add_provide_control_mode_change_listener: unsafe { *library.get(b"urnet_device_add_provide_control_mode_change_listener\0")? },
-            urnet_device_add_provide_mode_change_listener: unsafe { *library.get(b"urnet_device_add_provide_mode_change_listener\0")? },
-            urnet_device_add_provide_network_mode_change_listener: unsafe { *library.get(b"urnet_device_add_provide_network_mode_change_listener\0")? },
-            urnet_device_add_provide_paused_change_listener: unsafe { *library.get(b"urnet_device_add_provide_paused_change_listener\0")? },
-            urnet_device_add_provide_secret_keys_listener: unsafe { *library.get(b"urnet_device_add_provide_secret_keys_listener\0")? },
-            urnet_device_add_provide_share_status_change_listener: unsafe { *library.get(b"urnet_device_add_provide_share_status_change_listener\0")? },
-            urnet_device_add_provider_egress_contract_details_change_listener: unsafe { *library.get(b"urnet_device_add_provider_egress_contract_details_change_listener\0")? },
-            urnet_device_add_provider_egress_contract_stats_change_listener: unsafe { *library.get(b"urnet_device_add_provider_egress_contract_stats_change_listener\0")? },
-            urnet_device_add_provider_identity_change_listener: unsafe { *library.get(b"urnet_device_add_provider_identity_change_listener\0")? },
-            urnet_device_add_provider_ingress_contract_details_change_listener: unsafe { *library.get(b"urnet_device_add_provider_ingress_contract_details_change_listener\0")? },
-            urnet_device_add_provider_ingress_contract_stats_change_listener: unsafe { *library.get(b"urnet_device_add_provider_ingress_contract_stats_change_listener\0")? },
-            urnet_device_add_provider_packet_stats_change_listener: unsafe { *library.get(b"urnet_device_add_provider_packet_stats_change_listener\0")? },
-            urnet_device_add_provider_transport_settings_change_listener: unsafe { *library.get(b"urnet_device_add_provider_transport_settings_change_listener\0")? },
-            urnet_device_add_provider_transport_status_change_listener: unsafe { *library.get(b"urnet_device_add_provider_transport_status_change_listener\0")? },
-            urnet_device_add_route_local_change_listener: unsafe { *library.get(b"urnet_device_add_route_local_change_listener\0")? },
-            urnet_device_add_transport_delay_change_listener: unsafe { *library.get(b"urnet_device_add_transport_delay_change_listener\0")? },
-            urnet_device_add_transport_settings_change_listener: unsafe { *library.get(b"urnet_device_add_transport_settings_change_listener\0")? },
-            urnet_device_add_transport_status_change_listener: unsafe { *library.get(b"urnet_device_add_transport_status_change_listener\0")? },
-            urnet_device_add_tunnel_change_listener: unsafe { *library.get(b"urnet_device_add_tunnel_change_listener\0")? },
-            urnet_device_add_vpn_interface_while_offline_change_listener: unsafe { *library.get(b"urnet_device_add_vpn_interface_while_offline_change_listener\0")? },
-            urnet_device_add_window_status_change_listener: unsafe { *library.get(b"urnet_device_add_window_status_change_listener\0")? },
-            urnet_device_allow_hotspot_proxy_device: unsafe { *library.get(b"urnet_device_allow_hotspot_proxy_device\0")? },
-            urnet_device_cancel: unsafe { *library.get(b"urnet_device_cancel\0")? },
-            urnet_device_close: unsafe { *library.get(b"urnet_device_close\0")? },
-            urnet_device_diagnostic_manifest_json: unsafe { *library.get(b"urnet_device_diagnostic_manifest_json\0")? },
-            urnet_device_disconnect_hotspot_proxy_device: unsafe { *library.get(b"urnet_device_disconnect_hotspot_proxy_device\0")? },
-            urnet_device_flush_glog: unsafe { *library.get(b"urnet_device_flush_glog\0")? },
-            urnet_device_get_allow_foreground: unsafe { *library.get(b"urnet_device_get_allow_foreground\0")? },
-            urnet_device_get_always_use_extenders: unsafe { *library.get(b"urnet_device_get_always_use_extenders\0")? },
-            urnet_device_get_api: unsafe { *library.get(b"urnet_device_get_api\0")? },
-            urnet_device_get_auth_logout_cause: unsafe { *library.get(b"urnet_device_get_auth_logout_cause\0")? },
-            urnet_device_get_block_action_overrides: unsafe { *library.get(b"urnet_device_get_block_action_overrides\0")? },
-            urnet_device_get_block_actions: unsafe { *library.get(b"urnet_device_get_block_actions\0")? },
-            urnet_device_get_block_stats: unsafe { *library.get(b"urnet_device_get_block_stats\0")? },
-            urnet_device_get_blocker_enabled: unsafe { *library.get(b"urnet_device_get_blocker_enabled\0")? },
-            urnet_device_get_can_prompt_intro_funnel: unsafe { *library.get(b"urnet_device_get_can_prompt_intro_funnel\0")? },
-            urnet_device_get_can_refer: unsafe { *library.get(b"urnet_device_get_can_refer\0")? },
-            urnet_device_get_can_show_rating_dialog: unsafe { *library.get(b"urnet_device_get_can_show_rating_dialog\0")? },
-            urnet_device_get_client_id: unsafe { *library.get(b"urnet_device_get_client_id\0")? },
-            urnet_device_get_client_limit_status: unsafe { *library.get(b"urnet_device_get_client_limit_status\0")? },
-            urnet_device_get_connect_enabled: unsafe { *library.get(b"urnet_device_get_connect_enabled\0")? },
-            urnet_device_get_connect_location: unsafe { *library.get(b"urnet_device_get_connect_location\0")? },
-            urnet_device_get_connected_provider_locations: unsafe { *library.get(b"urnet_device_get_connected_provider_locations\0")? },
-            urnet_device_get_contract_status: unsafe { *library.get(b"urnet_device_get_contract_status\0")? },
-            urnet_device_get_control_ip_family_policy: unsafe { *library.get(b"urnet_device_get_control_ip_family_policy\0")? },
-            urnet_device_get_control_ip_family_status: unsafe { *library.get(b"urnet_device_get_control_ip_family_status\0")? },
-            urnet_device_get_default_location: unsafe { *library.get(b"urnet_device_get_default_location\0")? },
-            urnet_device_get_dns_blocked_count: unsafe { *library.get(b"urnet_device_get_dns_blocked_count\0")? },
-            urnet_device_get_dns_lookups: unsafe { *library.get(b"urnet_device_get_dns_lookups\0")? },
-            urnet_device_get_dns_resolver_settings: unsafe { *library.get(b"urnet_device_get_dns_resolver_settings\0")? },
-            urnet_device_get_dns_resolver_status: unsafe { *library.get(b"urnet_device_get_dns_resolver_status\0")? },
-            urnet_device_get_done: unsafe { *library.get(b"urnet_device_get_done\0")? },
-            urnet_device_get_egress_contract_details: unsafe { *library.get(b"urnet_device_get_egress_contract_details\0")? },
-            urnet_device_get_egress_contract_stats: unsafe { *library.get(b"urnet_device_get_egress_contract_stats\0")? },
-            urnet_device_get_exit_filter_status: unsafe { *library.get(b"urnet_device_get_exit_filter_status\0")? },
-            urnet_device_get_extender_provide_status: unsafe { *library.get(b"urnet_device_get_extender_provide_status\0")? },
-            urnet_device_get_extender_stats: unsafe { *library.get(b"urnet_device_get_extender_stats\0")? },
-            urnet_device_get_extender_status: unsafe { *library.get(b"urnet_device_get_extender_status\0")? },
-            urnet_device_get_hotspot_proxy_devices: unsafe { *library.get(b"urnet_device_get_hotspot_proxy_devices\0")? },
-            urnet_device_get_hotspot_proxy_status: unsafe { *library.get(b"urnet_device_get_hotspot_proxy_status\0")? },
-            urnet_device_get_ingress_contract_details: unsafe { *library.get(b"urnet_device_get_ingress_contract_details\0")? },
-            urnet_device_get_ingress_contract_stats: unsafe { *library.get(b"urnet_device_get_ingress_contract_stats\0")? },
-            urnet_device_get_instance_id: unsafe { *library.get(b"urnet_device_get_instance_id\0")? },
-            urnet_device_get_licenses: unsafe { *library.get(b"urnet_device_get_licenses\0")? },
-            urnet_device_get_local_override_app_ids: unsafe { *library.get(b"urnet_device_get_local_override_app_ids\0")? },
-            urnet_device_get_log_verbosity: unsafe { *library.get(b"urnet_device_get_log_verbosity\0")? },
-            urnet_device_get_measurements_enabled: unsafe { *library.get(b"urnet_device_get_measurements_enabled\0")? },
-            urnet_device_get_network_peers: unsafe { *library.get(b"urnet_device_get_network_peers\0")? },
-            urnet_device_get_network_space: unsafe { *library.get(b"urnet_device_get_network_space\0")? },
-            urnet_device_get_offline: unsafe { *library.get(b"urnet_device_get_offline\0")? },
-            urnet_device_get_packet_stats: unsafe { *library.get(b"urnet_device_get_packet_stats\0")? },
-            urnet_device_get_performance_profile: unsafe { *library.get(b"urnet_device_get_performance_profile\0")? },
-            urnet_device_get_post_quantum_unavailable: unsafe { *library.get(b"urnet_device_get_post_quantum_unavailable\0")? },
-            urnet_device_get_provide_control_mode: unsafe { *library.get(b"urnet_device_get_provide_control_mode\0")? },
-            urnet_device_get_provide_enabled: unsafe { *library.get(b"urnet_device_get_provide_enabled\0")? },
-            urnet_device_get_provide_extender: unsafe { *library.get(b"urnet_device_get_provide_extender\0")? },
-            urnet_device_get_provide_extender_port_mapping: unsafe { *library.get(b"urnet_device_get_provide_extender_port_mapping\0")? },
-            urnet_device_get_provide_mode: unsafe { *library.get(b"urnet_device_get_provide_mode\0")? },
-            urnet_device_get_provide_network_mode: unsafe { *library.get(b"urnet_device_get_provide_network_mode\0")? },
-            urnet_device_get_provide_paused: unsafe { *library.get(b"urnet_device_get_provide_paused\0")? },
-            urnet_device_get_provide_share_limits: unsafe { *library.get(b"urnet_device_get_provide_share_limits\0")? },
-            urnet_device_get_provide_share_status: unsafe { *library.get(b"urnet_device_get_provide_share_status\0")? },
-            urnet_device_get_provider_egress_contract_details: unsafe { *library.get(b"urnet_device_get_provider_egress_contract_details\0")? },
-            urnet_device_get_provider_egress_contract_stats: unsafe { *library.get(b"urnet_device_get_provider_egress_contract_stats\0")? },
-            urnet_device_get_provider_family_transport_status: unsafe { *library.get(b"urnet_device_get_provider_family_transport_status\0")? },
-            urnet_device_get_provider_identities: unsafe { *library.get(b"urnet_device_get_provider_identities\0")? },
-            urnet_device_get_provider_ingress_contract_details: unsafe { *library.get(b"urnet_device_get_provider_ingress_contract_details\0")? },
-            urnet_device_get_provider_ingress_contract_stats: unsafe { *library.get(b"urnet_device_get_provider_ingress_contract_stats\0")? },
-            urnet_device_get_provider_packet_stats: unsafe { *library.get(b"urnet_device_get_provider_packet_stats\0")? },
-            urnet_device_get_provider_transport_settings: unsafe { *library.get(b"urnet_device_get_provider_transport_settings\0")? },
-            urnet_device_get_provider_transport_status: unsafe { *library.get(b"urnet_device_get_provider_transport_status\0")? },
-            urnet_device_get_public_identity_key_hash: unsafe { *library.get(b"urnet_device_get_public_identity_key_hash\0")? },
-            urnet_device_get_route_local: unsafe { *library.get(b"urnet_device_get_route_local\0")? },
-            urnet_device_get_should_show_rating_dialog: unsafe { *library.get(b"urnet_device_get_should_show_rating_dialog\0")? },
-            urnet_device_get_stats: unsafe { *library.get(b"urnet_device_get_stats\0")? },
-            urnet_device_get_supports_extender_pin: unsafe { *library.get(b"urnet_device_get_supports_extender_pin\0")? },
-            urnet_device_get_transport_delay: unsafe { *library.get(b"urnet_device_get_transport_delay\0")? },
-            urnet_device_get_transport_settings: unsafe { *library.get(b"urnet_device_get_transport_settings\0")? },
-            urnet_device_get_transport_status: unsafe { *library.get(b"urnet_device_get_transport_status\0")? },
-            urnet_device_get_tunnel_started: unsafe { *library.get(b"urnet_device_get_tunnel_started\0")? },
-            urnet_device_get_vpn_interface_while_offline: unsafe { *library.get(b"urnet_device_get_vpn_interface_while_offline\0")? },
-            urnet_device_get_window_status: unsafe { *library.get(b"urnet_device_get_window_status\0")? },
-            urnet_device_init_provide_secret_keys: unsafe { *library.get(b"urnet_device_init_provide_secret_keys\0")? },
-            urnet_device_load_provide_secret_keys: unsafe { *library.get(b"urnet_device_load_provide_secret_keys\0")? },
-            urnet_device_open_socket: unsafe { *library.get(b"urnet_device_open_socket\0")? },
-            urnet_device_reconnect: unsafe { *library.get(b"urnet_device_reconnect\0")? },
-            urnet_device_refresh_token: unsafe { *library.get(b"urnet_device_refresh_token\0")? },
-            urnet_device_regenerate_hotspot_proxy_credentials: unsafe { *library.get(b"urnet_device_regenerate_hotspot_proxy_credentials\0")? },
-            urnet_device_remove_block_action_override: unsafe { *library.get(b"urnet_device_remove_block_action_override\0")? },
-            urnet_device_remove_connected_provider: unsafe { *library.get(b"urnet_device_remove_connected_provider\0")? },
-            urnet_device_remove_destination: unsafe { *library.get(b"urnet_device_remove_destination\0")? },
-            urnet_device_reset_extenders: unsafe { *library.get(b"urnet_device_reset_extenders\0")? },
-            urnet_device_retry_client_limit: unsafe { *library.get(b"urnet_device_retry_client_limit\0")? },
-            urnet_device_retry_client_limit_after_change: unsafe { *library.get(b"urnet_device_retry_client_limit_after_change\0")? },
-            urnet_device_rotate_unique_ip: unsafe { *library.get(b"urnet_device_rotate_unique_ip\0")? },
-            urnet_device_set_allow_foreground: unsafe { *library.get(b"urnet_device_set_allow_foreground\0")? },
-            urnet_device_set_always_use_extenders: unsafe { *library.get(b"urnet_device_set_always_use_extenders\0")? },
-            urnet_device_set_block_action_overrides: unsafe { *library.get(b"urnet_device_set_block_action_overrides\0")? },
-            urnet_device_set_blocker_enabled: unsafe { *library.get(b"urnet_device_set_blocker_enabled\0")? },
-            urnet_device_set_can_prompt_intro_funnel: unsafe { *library.get(b"urnet_device_set_can_prompt_intro_funnel\0")? },
-            urnet_device_set_can_refer: unsafe { *library.get(b"urnet_device_set_can_refer\0")? },
-            urnet_device_set_can_show_rating_dialog: unsafe { *library.get(b"urnet_device_set_can_show_rating_dialog\0")? },
-            urnet_device_set_connect_location: unsafe { *library.get(b"urnet_device_set_connect_location\0")? },
-            urnet_device_set_control_ip_family_policy: unsafe { *library.get(b"urnet_device_set_control_ip_family_policy\0")? },
-            urnet_device_set_default_location: unsafe { *library.get(b"urnet_device_set_default_location\0")? },
-            urnet_device_set_destination: unsafe { *library.get(b"urnet_device_set_destination\0")? },
-            urnet_device_set_dns_resolver_settings: unsafe { *library.get(b"urnet_device_set_dns_resolver_settings\0")? },
-            urnet_device_set_hotspot_proxy_device_label: unsafe { *library.get(b"urnet_device_set_hotspot_proxy_device_label\0")? },
-            urnet_device_set_hotspot_proxy_enabled: unsafe { *library.get(b"urnet_device_set_hotspot_proxy_enabled\0")? },
-            urnet_device_set_hotspot_proxy_notify_on_join: unsafe { *library.get(b"urnet_device_set_hotspot_proxy_notify_on_join\0")? },
-            urnet_device_set_log_verbosity: unsafe { *library.get(b"urnet_device_set_log_verbosity\0")? },
-            urnet_device_set_measurements_enabled: unsafe { *library.get(b"urnet_device_set_measurements_enabled\0")? },
-            urnet_device_set_offline: unsafe { *library.get(b"urnet_device_set_offline\0")? },
-            urnet_device_set_performance_profile: unsafe { *library.get(b"urnet_device_set_performance_profile\0")? },
-            urnet_device_set_provide_control_mode: unsafe { *library.get(b"urnet_device_set_provide_control_mode\0")? },
-            urnet_device_set_provide_extender: unsafe { *library.get(b"urnet_device_set_provide_extender\0")? },
-            urnet_device_set_provide_extender_port_mapping: unsafe { *library.get(b"urnet_device_set_provide_extender_port_mapping\0")? },
-            urnet_device_set_provide_mode: unsafe { *library.get(b"urnet_device_set_provide_mode\0")? },
-            urnet_device_set_provide_network_mode: unsafe { *library.get(b"urnet_device_set_provide_network_mode\0")? },
-            urnet_device_set_provide_paused: unsafe { *library.get(b"urnet_device_set_provide_paused\0")? },
-            urnet_device_set_provide_share_limits: unsafe { *library.get(b"urnet_device_set_provide_share_limits\0")? },
-            urnet_device_set_provide_share_max_bytes_per_second: unsafe { *library.get(b"urnet_device_set_provide_share_max_bytes_per_second\0")? },
-            urnet_device_set_provide_share_monthly_byte_count: unsafe { *library.get(b"urnet_device_set_provide_share_monthly_byte_count\0")? },
-            urnet_device_set_provider_transport_settings: unsafe { *library.get(b"urnet_device_set_provider_transport_settings\0")? },
-            urnet_device_set_route_local: unsafe { *library.get(b"urnet_device_set_route_local\0")? },
-            urnet_device_set_transport_settings: unsafe { *library.get(b"urnet_device_set_transport_settings\0")? },
-            urnet_device_set_tunnel_started: unsafe { *library.get(b"urnet_device_set_tunnel_started\0")? },
-            urnet_device_set_vpn_interface_while_offline: unsafe { *library.get(b"urnet_device_set_vpn_interface_while_offline\0")? },
-            urnet_device_shuffle: unsafe { *library.get(b"urnet_device_shuffle\0")? },
-            urnet_device_stop_testing_connected_providers: unsafe { *library.get(b"urnet_device_stop_testing_connected_providers\0")? },
-            urnet_device_test_connected_providers: unsafe { *library.get(b"urnet_device_test_connected_providers\0")? },
-            urnet_device_test_connected_providers_run: unsafe { *library.get(b"urnet_device_test_connected_providers_run\0")? },
-            urnet_device_upload_logs: unsafe { *library.get(b"urnet_device_upload_logs\0")? },
-            urnet_device_local_add_local_state_save_listener: unsafe { *library.get(b"urnet_device_local_add_local_state_save_listener\0")? },
-            urnet_device_local_add_receive_packet: unsafe { *library.get(b"urnet_device_local_add_receive_packet\0")? },
-            urnet_device_local_add_receive_packet_batch: unsafe { *library.get(b"urnet_device_local_add_receive_packet_batch\0")? },
-            urnet_device_local_add_receive_packets: unsafe { *library.get(b"urnet_device_local_add_receive_packets\0")? },
-            urnet_device_local_add_sn_wallet_change_listener: unsafe { *library.get(b"urnet_device_local_add_sn_wallet_change_listener\0")? },
-            urnet_device_local_begin_memory_teardown_observation: unsafe { *library.get(b"urnet_device_local_begin_memory_teardown_observation\0")? },
-            urnet_device_local_clear_sn_wallet_cache: unsafe { *library.get(b"urnet_device_local_clear_sn_wallet_cache\0")? },
-            urnet_device_local_close_block_action_view_controller: unsafe { *library.get(b"urnet_device_local_close_block_action_view_controller\0")? },
-            urnet_device_local_close_client_session_view_controller: unsafe { *library.get(b"urnet_device_local_close_client_session_view_controller\0")? },
-            urnet_device_local_close_connect_pill_stack_view_controller: unsafe { *library.get(b"urnet_device_local_close_connect_pill_stack_view_controller\0")? },
-            urnet_device_local_close_connect_view_controller: unsafe { *library.get(b"urnet_device_local_close_connect_view_controller\0")? },
-            urnet_device_local_close_contract_details_view_controller: unsafe { *library.get(b"urnet_device_local_close_contract_details_view_controller\0")? },
-            urnet_device_local_close_contract_view_controller: unsafe { *library.get(b"urnet_device_local_close_contract_view_controller\0")? },
-            urnet_device_local_close_crypto_invoice_view_controller: unsafe { *library.get(b"urnet_device_local_close_crypto_invoice_view_controller\0")? },
-            urnet_device_local_close_data_leaderboard_view_controller: unsafe { *library.get(b"urnet_device_local_close_data_leaderboard_view_controller\0")? },
-            urnet_device_local_close_devices_view_controller: unsafe { *library.get(b"urnet_device_local_close_devices_view_controller\0")? },
-            urnet_device_local_close_dns_lookup_view_controller: unsafe { *library.get(b"urnet_device_local_close_dns_lookup_view_controller\0")? },
-            urnet_device_local_close_locations_view_controller: unsafe { *library.get(b"urnet_device_local_close_locations_view_controller\0")? },
-            urnet_device_local_close_manage_devices_view_controller: unsafe { *library.get(b"urnet_device_local_close_manage_devices_view_controller\0")? },
-            urnet_device_local_close_peer_view_controller: unsafe { *library.get(b"urnet_device_local_close_peer_view_controller\0")? },
-            urnet_device_local_close_plan_change_view_controller: unsafe { *library.get(b"urnet_device_local_close_plan_change_view_controller\0")? },
-            urnet_device_local_close_points_leaderboard_view_controller: unsafe { *library.get(b"urnet_device_local_close_points_leaderboard_view_controller\0")? },
-            urnet_device_local_close_post_quantum_identity_view_controller: unsafe { *library.get(b"urnet_device_local_close_post_quantum_identity_view_controller\0")? },
-            urnet_device_local_close_provider_locations_view_controller: unsafe { *library.get(b"urnet_device_local_close_provider_locations_view_controller\0")? },
-            urnet_device_local_close_provider_status_view_controller: unsafe { *library.get(b"urnet_device_local_close_provider_status_view_controller\0")? },
-            urnet_device_local_close_proxy_view_controller: unsafe { *library.get(b"urnet_device_local_close_proxy_view_controller\0")? },
-            urnet_device_local_close_referral_code_view_controller: unsafe { *library.get(b"urnet_device_local_close_referral_code_view_controller\0")? },
-            urnet_device_local_close_rpc_server: unsafe { *library.get(b"urnet_device_local_close_rpc_server\0")? },
-            urnet_device_local_close_view_controller: unsafe { *library.get(b"urnet_device_local_close_view_controller\0")? },
-            urnet_device_local_connect_sn_wallet: unsafe { *library.get(b"urnet_device_local_connect_sn_wallet\0")? },
-            urnet_device_local_disable_subprotocol: unsafe { *library.get(b"urnet_device_local_disable_subprotocol\0")? },
-            urnet_device_local_drop_exit: unsafe { *library.get(b"urnet_device_local_drop_exit\0")? },
-            urnet_device_local_enable_subprotocol: unsafe { *library.get(b"urnet_device_local_enable_subprotocol\0")? },
-            urnet_device_local_enabled_subprotocols: unsafe { *library.get(b"urnet_device_local_enabled_subprotocols\0")? },
-            urnet_device_local_get_auto_save: unsafe { *library.get(b"urnet_device_local_get_auto_save\0")? },
-            urnet_device_local_get_client_jwt: unsafe { *library.get(b"urnet_device_local_get_client_jwt\0")? },
-            urnet_device_local_get_destination_exits: unsafe { *library.get(b"urnet_device_local_get_destination_exits\0")? },
-            urnet_device_local_get_exits: unsafe { *library.get(b"urnet_device_local_get_exits\0")? },
-            urnet_device_local_get_first_load_timeline_json: unsafe { *library.get(b"urnet_device_local_get_first_load_timeline_json\0")? },
-            urnet_device_local_get_key_material: unsafe { *library.get(b"urnet_device_local_get_key_material\0")? },
-            urnet_device_local_get_last_local_state_save_result: unsafe { *library.get(b"urnet_device_local_get_last_local_state_save_result\0")? },
-            urnet_device_local_get_limited_window_size_fraction: unsafe { *library.get(b"urnet_device_local_get_limited_window_size_fraction\0")? },
-            urnet_device_local_get_memory_stats: unsafe { *library.get(b"urnet_device_local_get_memory_stats\0")? },
-            urnet_device_local_get_pinned_app_ids: unsafe { *library.get(b"urnet_device_local_get_pinned_app_ids\0")? },
-            urnet_device_local_get_probe_results: unsafe { *library.get(b"urnet_device_local_get_probe_results\0")? },
-            urnet_device_local_get_provide_secret_keys: unsafe { *library.get(b"urnet_device_local_get_provide_secret_keys\0")? },
-            urnet_device_local_get_provider_client_key_published: unsafe { *library.get(b"urnet_device_local_get_provider_client_key_published\0")? },
-            urnet_device_local_get_provider_client_key_registered: unsafe { *library.get(b"urnet_device_local_get_provider_client_key_registered\0")? },
-            urnet_device_local_get_provider_connected: unsafe { *library.get(b"urnet_device_local_get_provider_connected\0")? },
-            urnet_device_local_get_provider_ready: unsafe { *library.get(b"urnet_device_local_get_provider_ready\0")? },
-            urnet_device_local_get_reliability_metrics: unsafe { *library.get(b"urnet_device_local_get_reliability_metrics\0")? },
-            urnet_device_local_get_reliability_settings: unsafe { *library.get(b"urnet_device_local_get_reliability_settings\0")? },
-            urnet_device_local_get_sn_chain_settings: unsafe { *library.get(b"urnet_device_local_get_sn_chain_settings\0")? },
-            urnet_device_local_get_sn_client_key: unsafe { *library.get(b"urnet_device_local_get_sn_client_key\0")? },
-            urnet_device_local_get_sn_gas_key: unsafe { *library.get(b"urnet_device_local_get_sn_gas_key\0")? },
-            urnet_device_local_get_sn_wallet: unsafe { *library.get(b"urnet_device_local_get_sn_wallet\0")? },
-            urnet_device_local_get_tunnel_dns_claimed: unsafe { *library.get(b"urnet_device_local_get_tunnel_dns_claimed\0")? },
-            urnet_device_local_get_tunnel_dns_interceptor_active: unsafe { *library.get(b"urnet_device_local_get_tunnel_dns_interceptor_active\0")? },
-            urnet_device_local_load: unsafe { *library.get(b"urnet_device_local_load\0")? },
-            urnet_device_local_memory_used: unsafe { *library.get(b"urnet_device_local_memory_used\0")? },
-            urnet_device_local_migrate_exit: unsafe { *library.get(b"urnet_device_local_migrate_exit\0")? },
-            urnet_device_local_network_changed: unsafe { *library.get(b"urnet_device_local_network_changed\0")? },
-            urnet_device_local_network_quality_changed: unsafe { *library.get(b"urnet_device_local_network_quality_changed\0")? },
-            urnet_device_local_notify_network_change: unsafe { *library.get(b"urnet_device_local_notify_network_change\0")? },
-            urnet_device_local_open_account_preferences_view_controller: unsafe { *library.get(b"urnet_device_local_open_account_preferences_view_controller\0")? },
-            urnet_device_local_open_account_view_controller: unsafe { *library.get(b"urnet_device_local_open_account_view_controller\0")? },
-            urnet_device_local_open_advanced_settings_view_controller: unsafe { *library.get(b"urnet_device_local_open_advanced_settings_view_controller\0")? },
-            urnet_device_local_open_app_split_view_controller: unsafe { *library.get(b"urnet_device_local_open_app_split_view_controller\0")? },
-            urnet_device_local_open_block_action_view_controller: unsafe { *library.get(b"urnet_device_local_open_block_action_view_controller\0")? },
-            urnet_device_local_open_client_contract_details_view_controller: unsafe { *library.get(b"urnet_device_local_open_client_contract_details_view_controller\0")? },
-            urnet_device_local_open_client_session_view_controller: unsafe { *library.get(b"urnet_device_local_open_client_session_view_controller\0")? },
-            urnet_device_local_open_connect_pill_stack_view_controller: unsafe { *library.get(b"urnet_device_local_open_connect_pill_stack_view_controller\0")? },
-            urnet_device_local_open_connect_view_controller: unsafe { *library.get(b"urnet_device_local_open_connect_view_controller\0")? },
-            urnet_device_local_open_contract_details_view_controller: unsafe { *library.get(b"urnet_device_local_open_contract_details_view_controller\0")? },
-            urnet_device_local_open_contract_view_controller: unsafe { *library.get(b"urnet_device_local_open_contract_view_controller\0")? },
-            urnet_device_local_open_crypto_invoice_view_controller: unsafe { *library.get(b"urnet_device_local_open_crypto_invoice_view_controller\0")? },
-            urnet_device_local_open_data_leaderboard_view_controller: unsafe { *library.get(b"urnet_device_local_open_data_leaderboard_view_controller\0")? },
-            urnet_device_local_open_devices_view_controller: unsafe { *library.get(b"urnet_device_local_open_devices_view_controller\0")? },
-            urnet_device_local_open_dns_lookup_view_controller: unsafe { *library.get(b"urnet_device_local_open_dns_lookup_view_controller\0")? },
-            urnet_device_local_open_extender_view_controller: unsafe { *library.get(b"urnet_device_local_open_extender_view_controller\0")? },
-            urnet_device_local_open_feedback_view_controller: unsafe { *library.get(b"urnet_device_local_open_feedback_view_controller\0")? },
-            urnet_device_local_open_locations_view_controller: unsafe { *library.get(b"urnet_device_local_open_locations_view_controller\0")? },
-            urnet_device_local_open_manage_devices_view_controller: unsafe { *library.get(b"urnet_device_local_open_manage_devices_view_controller\0")? },
-            urnet_device_local_open_network_user_view_controller: unsafe { *library.get(b"urnet_device_local_open_network_user_view_controller\0")? },
-            urnet_device_local_open_peer_view_controller: unsafe { *library.get(b"urnet_device_local_open_peer_view_controller\0")? },
-            urnet_device_local_open_plan_change_view_controller: unsafe { *library.get(b"urnet_device_local_open_plan_change_view_controller\0")? },
-            urnet_device_local_open_points_leaderboard_view_controller: unsafe { *library.get(b"urnet_device_local_open_points_leaderboard_view_controller\0")? },
-            urnet_device_local_open_post_quantum_identity_view_controller: unsafe { *library.get(b"urnet_device_local_open_post_quantum_identity_view_controller\0")? },
-            urnet_device_local_open_provide_view_controller: unsafe { *library.get(b"urnet_device_local_open_provide_view_controller\0")? },
-            urnet_device_local_open_provider_contract_details_view_controller: unsafe { *library.get(b"urnet_device_local_open_provider_contract_details_view_controller\0")? },
-            urnet_device_local_open_provider_locations_view_controller: unsafe { *library.get(b"urnet_device_local_open_provider_locations_view_controller\0")? },
-            urnet_device_local_open_provider_speed_check_view_controller: unsafe { *library.get(b"urnet_device_local_open_provider_speed_check_view_controller\0")? },
-            urnet_device_local_open_provider_status_view_controller: unsafe { *library.get(b"urnet_device_local_open_provider_status_view_controller\0")? },
-            urnet_device_local_open_proxy_view_controller: unsafe { *library.get(b"urnet_device_local_open_proxy_view_controller\0")? },
-            urnet_device_local_open_referral_code_view_controller: unsafe { *library.get(b"urnet_device_local_open_referral_code_view_controller\0")? },
-            urnet_device_local_open_split_rules_view_controller: unsafe { *library.get(b"urnet_device_local_open_split_rules_view_controller\0")? },
-            urnet_device_local_open_split_tunnel_enforcement: unsafe { *library.get(b"urnet_device_local_open_split_tunnel_enforcement\0")? },
-            urnet_device_local_open_subscription_balance_view_controller: unsafe { *library.get(b"urnet_device_local_open_subscription_balance_view_controller\0")? },
-            urnet_device_local_open_wallet_view_controller: unsafe { *library.get(b"urnet_device_local_open_wallet_view_controller\0")? },
-            urnet_device_local_probe_all_exits: unsafe { *library.get(b"urnet_device_local_probe_all_exits\0")? },
-            urnet_device_local_probe_suite_running: unsafe { *library.get(b"urnet_device_local_probe_suite_running\0")? },
-            urnet_device_local_query_subprotocols: unsafe { *library.get(b"urnet_device_local_query_subprotocols\0")? },
-            urnet_device_local_reconnect_checked: unsafe { *library.get(b"urnet_device_local_reconnect_checked\0")? },
-            urnet_device_local_reset_limited_window_size_fraction: unsafe { *library.get(b"urnet_device_local_reset_limited_window_size_fraction\0")? },
-            urnet_device_local_reset_reliability_metrics: unsafe { *library.get(b"urnet_device_local_reset_reliability_metrics\0")? },
-            urnet_device_local_reset_reliability_settings: unsafe { *library.get(b"urnet_device_local_reset_reliability_settings\0")? },
-            urnet_device_local_save_key_material: unsafe { *library.get(b"urnet_device_local_save_key_material\0")? },
-            urnet_device_local_save_provide_secret_keys: unsafe { *library.get(b"urnet_device_local_save_provide_secret_keys\0")? },
-            urnet_device_local_send_packet: unsafe { *library.get(b"urnet_device_local_send_packet\0")? },
-            urnet_device_local_send_packet_batch: unsafe { *library.get(b"urnet_device_local_send_packet_batch\0")? },
-            urnet_device_local_send_subprotocol_bytes: unsafe { *library.get(b"urnet_device_local_send_subprotocol_bytes\0")? },
-            urnet_device_local_set_app_backgrounded: unsafe { *library.get(b"urnet_device_local_set_app_backgrounded\0")? },
-            urnet_device_local_set_auto_save: unsafe { *library.get(b"urnet_device_local_set_auto_save\0")? },
-            urnet_device_local_set_by_jwt: unsafe { *library.get(b"urnet_device_local_set_by_jwt\0")? },
-            urnet_device_local_set_connect_location_checked: unsafe { *library.get(b"urnet_device_local_set_connect_location_checked\0")? },
-            urnet_device_local_set_default_location_checked: unsafe { *library.get(b"urnet_device_local_set_default_location_checked\0")? },
-            urnet_device_local_set_flow_owner_lookup: unsafe { *library.get(b"urnet_device_local_set_flow_owner_lookup\0")? },
-            urnet_device_local_set_key_material: unsafe { *library.get(b"urnet_device_local_set_key_material\0")? },
-            urnet_device_local_set_limited_window_size_fraction: unsafe { *library.get(b"urnet_device_local_set_limited_window_size_fraction\0")? },
-            urnet_device_local_set_network_metered: unsafe { *library.get(b"urnet_device_local_set_network_metered\0")? },
-            urnet_device_local_set_performance_degraded: unsafe { *library.get(b"urnet_device_local_set_performance_degraded\0")? },
-            urnet_device_local_set_physical_footprint_source: unsafe { *library.get(b"urnet_device_local_set_physical_footprint_source\0")? },
-            urnet_device_local_set_reliability_settings: unsafe { *library.get(b"urnet_device_local_set_reliability_settings\0")? },
-            urnet_device_local_set_routing_tier: unsafe { *library.get(b"urnet_device_local_set_routing_tier\0")? },
-            urnet_device_local_set_rpc_server: unsafe { *library.get(b"urnet_device_local_set_rpc_server\0")? },
-            urnet_device_local_set_sn_chain_settings: unsafe { *library.get(b"urnet_device_local_set_sn_chain_settings\0")? },
-            urnet_device_local_set_transfer_diag_allow_direct: unsafe { *library.get(b"urnet_device_local_set_transfer_diag_allow_direct\0")? },
-            urnet_device_local_set_transfer_diag_defer_timeout_resend: unsafe { *library.get(b"urnet_device_local_set_transfer_diag_defer_timeout_resend\0")? },
-            urnet_device_local_set_transfer_diag_lane_rule: unsafe { *library.get(b"urnet_device_local_set_transfer_diag_lane_rule\0")? },
-            urnet_device_local_set_tunnel_dns_setting: unsafe { *library.get(b"urnet_device_local_set_tunnel_dns_setting\0")? },
-            urnet_device_local_shuffle_exits: unsafe { *library.get(b"urnet_device_local_shuffle_exits\0")? },
-            urnet_device_local_sign_sn_fleet_binding: unsafe { *library.get(b"urnet_device_local_sign_sn_fleet_binding\0")? },
-            urnet_device_local_sign_sn_fleet_revoke: unsafe { *library.get(b"urnet_device_local_sign_sn_fleet_revoke\0")? },
-            urnet_device_local_simulate_network_change: unsafe { *library.get(b"urnet_device_local_simulate_network_change\0")? },
-            urnet_device_local_sn_claim: unsafe { *library.get(b"urnet_device_local_sn_claim\0")? },
-            urnet_device_local_sn_claim_now: unsafe { *library.get(b"urnet_device_local_sn_claim_now\0")? },
-            urnet_device_local_sn_claim_status: unsafe { *library.get(b"urnet_device_local_sn_claim_status\0")? },
-            urnet_device_local_sn_claim_transactions: unsafe { *library.get(b"urnet_device_local_sn_claim_transactions\0")? },
-            urnet_device_local_sn_claims: unsafe { *library.get(b"urnet_device_local_sn_claims\0")? },
-            urnet_device_local_sn_ctf_client: unsafe { *library.get(b"urnet_device_local_sn_ctf_client\0")? },
-            urnet_device_local_sn_gas_balance: unsafe { *library.get(b"urnet_device_local_sn_gas_balance\0")? },
-            urnet_device_local_sn_ledger_accounts: unsafe { *library.get(b"urnet_device_local_sn_ledger_accounts\0")? },
-            urnet_device_local_sn_ledger_claim: unsafe { *library.get(b"urnet_device_local_sn_ledger_claim\0")? },
-            urnet_device_local_sn_ledger_claim_transactions: unsafe { *library.get(b"urnet_device_local_sn_ledger_claim_transactions\0")? },
-            urnet_device_local_sn_ledger_claim_transactions_for_payer: unsafe { *library.get(b"urnet_device_local_sn_ledger_claim_transactions_for_payer\0")? },
-            urnet_device_local_stall_exit: unsafe { *library.get(b"urnet_device_local_stall_exit\0")? },
-            urnet_device_local_start_probe_suite: unsafe { *library.get(b"urnet_device_local_start_probe_suite\0")? },
-            urnet_device_local_stop_probe_suite: unsafe { *library.get(b"urnet_device_local_stop_probe_suite\0")? },
-            urnet_device_local_subprotocol_received_count: unsafe { *library.get(b"urnet_device_local_subprotocol_received_count\0")? },
-            urnet_device_local_subprotocol_stats: unsafe { *library.get(b"urnet_device_local_subprotocol_stats\0")? },
-            urnet_device_local_sync_sn_chain_settings: unsafe { *library.get(b"urnet_device_local_sync_sn_chain_settings\0")? },
-            urnet_device_local_sync_sn_wallet: unsafe { *library.get(b"urnet_device_local_sync_sn_wallet\0")? },
-            urnet_device_local_take_memory_samples_json: unsafe { *library.get(b"urnet_device_local_take_memory_samples_json\0")? },
-            urnet_device_local_transfer_diag_defer_timeout_resend: unsafe { *library.get(b"urnet_device_local_transfer_diag_defer_timeout_resend\0")? },
-            urnet_device_local_transfer_diag_lane_rule: unsafe { *library.get(b"urnet_device_local_transfer_diag_lane_rule\0")? },
-            urnet_device_local_transfer_diagnostic_snapshot_json: unsafe { *library.get(b"urnet_device_local_transfer_diagnostic_snapshot_json\0")? },
-            urnet_device_local_tunnel_captures_traffic: unsafe { *library.get(b"urnet_device_local_tunnel_captures_traffic\0")? },
-            urnet_device_local_tunnel_dns_addresses_ipv4: unsafe { *library.get(b"urnet_device_local_tunnel_dns_addresses_ipv4\0")? },
-            urnet_device_local_tunnel_dns_addresses_ipv6: unsafe { *library.get(b"urnet_device_local_tunnel_dns_addresses_ipv6\0")? },
-            urnet_device_local_tunnel_dns_setting: unsafe { *library.get(b"urnet_device_local_tunnel_dns_setting\0")? },
-            urnet_device_local_tunnel_local_address: unsafe { *library.get(b"urnet_device_local_tunnel_local_address\0")? },
-            urnet_device_local_tunnel_local_address_ipv6: unsafe { *library.get(b"urnet_device_local_tunnel_local_address_ipv6\0")? },
-            urnet_device_local_upload_logs_with_files: unsafe { *library.get(b"urnet_device_local_upload_logs_with_files\0")? },
-            urnet_device_local_wait_for_close: unsafe { *library.get(b"urnet_device_local_wait_for_close\0")? },
-            urnet_device_local_write_memory_owner_census: unsafe { *library.get(b"urnet_device_local_write_memory_owner_census\0")? },
-            urnet_device_local_key_material_get_extender_measurement_key_file: unsafe { *library.get(b"urnet_device_local_key_material_get_extender_measurement_key_file\0")? },
-            urnet_device_local_key_material_is_empty: unsafe { *library.get(b"urnet_device_local_key_material_is_empty\0")? },
-            urnet_device_local_key_material_set_extender_key_seed: unsafe { *library.get(b"urnet_device_local_key_material_set_extender_key_seed\0")? },
-            urnet_device_local_key_material_set_extender_measurement_key_file: unsafe { *library.get(b"urnet_device_local_key_material_set_extender_measurement_key_file\0")? },
-            urnet_device_local_load_result_get_default_error: unsafe { *library.get(b"urnet_device_local_load_result_get_default_error\0")? },
-            urnet_device_local_load_result_get_has_connect_location: unsafe { *library.get(b"urnet_device_local_load_result_get_has_connect_location\0")? },
-            urnet_device_local_load_result_get_has_default_location: unsafe { *library.get(b"urnet_device_local_load_result_get_has_default_location\0")? },
-            urnet_device_local_load_result_get_has_preference: unsafe { *library.get(b"urnet_device_local_load_result_get_has_preference\0")? },
-            urnet_device_local_load_result_get_loaded: unsafe { *library.get(b"urnet_device_local_load_result_get_loaded\0")? },
-            urnet_device_local_load_result_get_preference_error: unsafe { *library.get(b"urnet_device_local_load_result_get_preference_error\0")? },
-            urnet_device_local_save_result_get_auto_save_enabled: unsafe { *library.get(b"urnet_device_local_save_result_get_auto_save_enabled\0")? },
-            urnet_device_local_save_result_get_error: unsafe { *library.get(b"urnet_device_local_save_result_get_error\0")? },
-            urnet_device_local_save_result_get_preference: unsafe { *library.get(b"urnet_device_local_save_result_get_preference\0")? },
-            urnet_device_local_save_result_get_saved: unsafe { *library.get(b"urnet_device_local_save_result_get_saved\0")? },
-            urnet_device_local_save_result_get_sequence: unsafe { *library.get(b"urnet_device_local_save_result_get_sequence\0")? },
-            urnet_device_remote_add_device_configuration_changed_listener: unsafe { *library.get(b"urnet_device_remote_add_device_configuration_changed_listener\0")? },
-            urnet_device_remote_add_device_recreated_listener: unsafe { *library.get(b"urnet_device_remote_add_device_recreated_listener\0")? },
-            urnet_device_remote_add_remote_change_listener: unsafe { *library.get(b"urnet_device_remote_add_remote_change_listener\0")? },
-            urnet_device_remote_add_sn_wallet_change_listener: unsafe { *library.get(b"urnet_device_remote_add_sn_wallet_change_listener\0")? },
-            urnet_device_remote_clear_sn_wallet_cache: unsafe { *library.get(b"urnet_device_remote_clear_sn_wallet_cache\0")? },
-            urnet_device_remote_close_block_action_view_controller: unsafe { *library.get(b"urnet_device_remote_close_block_action_view_controller\0")? },
-            urnet_device_remote_close_client_session_view_controller: unsafe { *library.get(b"urnet_device_remote_close_client_session_view_controller\0")? },
-            urnet_device_remote_close_connect_pill_stack_view_controller: unsafe { *library.get(b"urnet_device_remote_close_connect_pill_stack_view_controller\0")? },
-            urnet_device_remote_close_connect_view_controller: unsafe { *library.get(b"urnet_device_remote_close_connect_view_controller\0")? },
-            urnet_device_remote_close_contract_details_view_controller: unsafe { *library.get(b"urnet_device_remote_close_contract_details_view_controller\0")? },
-            urnet_device_remote_close_contract_view_controller: unsafe { *library.get(b"urnet_device_remote_close_contract_view_controller\0")? },
-            urnet_device_remote_close_crypto_invoice_view_controller: unsafe { *library.get(b"urnet_device_remote_close_crypto_invoice_view_controller\0")? },
-            urnet_device_remote_close_data_leaderboard_view_controller: unsafe { *library.get(b"urnet_device_remote_close_data_leaderboard_view_controller\0")? },
-            urnet_device_remote_close_devices_view_controller: unsafe { *library.get(b"urnet_device_remote_close_devices_view_controller\0")? },
-            urnet_device_remote_close_dns_lookup_view_controller: unsafe { *library.get(b"urnet_device_remote_close_dns_lookup_view_controller\0")? },
-            urnet_device_remote_close_locations_view_controller: unsafe { *library.get(b"urnet_device_remote_close_locations_view_controller\0")? },
-            urnet_device_remote_close_manage_devices_view_controller: unsafe { *library.get(b"urnet_device_remote_close_manage_devices_view_controller\0")? },
-            urnet_device_remote_close_peer_view_controller: unsafe { *library.get(b"urnet_device_remote_close_peer_view_controller\0")? },
-            urnet_device_remote_close_plan_change_view_controller: unsafe { *library.get(b"urnet_device_remote_close_plan_change_view_controller\0")? },
-            urnet_device_remote_close_points_leaderboard_view_controller: unsafe { *library.get(b"urnet_device_remote_close_points_leaderboard_view_controller\0")? },
-            urnet_device_remote_close_post_quantum_identity_view_controller: unsafe { *library.get(b"urnet_device_remote_close_post_quantum_identity_view_controller\0")? },
-            urnet_device_remote_close_provider_locations_view_controller: unsafe { *library.get(b"urnet_device_remote_close_provider_locations_view_controller\0")? },
-            urnet_device_remote_close_provider_status_view_controller: unsafe { *library.get(b"urnet_device_remote_close_provider_status_view_controller\0")? },
-            urnet_device_remote_close_proxy_view_controller: unsafe { *library.get(b"urnet_device_remote_close_proxy_view_controller\0")? },
-            urnet_device_remote_close_referral_code_view_controller: unsafe { *library.get(b"urnet_device_remote_close_referral_code_view_controller\0")? },
-            urnet_device_remote_close_view_controller: unsafe { *library.get(b"urnet_device_remote_close_view_controller\0")? },
-            urnet_device_remote_connect_sn_wallet: unsafe { *library.get(b"urnet_device_remote_connect_sn_wallet\0")? },
-            urnet_device_remote_drop_exit: unsafe { *library.get(b"urnet_device_remote_drop_exit\0")? },
-            urnet_device_remote_get_client_jwt: unsafe { *library.get(b"urnet_device_remote_get_client_jwt\0")? },
-            urnet_device_remote_get_connect_location_checked: unsafe { *library.get(b"urnet_device_remote_get_connect_location_checked\0")? },
-            urnet_device_remote_get_destination_exits: unsafe { *library.get(b"urnet_device_remote_get_destination_exits\0")? },
-            urnet_device_remote_get_exits: unsafe { *library.get(b"urnet_device_remote_get_exits\0")? },
-            urnet_device_remote_get_probe_results: unsafe { *library.get(b"urnet_device_remote_get_probe_results\0")? },
-            urnet_device_remote_get_provider_connected: unsafe { *library.get(b"urnet_device_remote_get_provider_connected\0")? },
-            urnet_device_remote_get_reliability_metrics: unsafe { *library.get(b"urnet_device_remote_get_reliability_metrics\0")? },
-            urnet_device_remote_get_reliability_settings: unsafe { *library.get(b"urnet_device_remote_get_reliability_settings\0")? },
-            urnet_device_remote_get_remote_connected: unsafe { *library.get(b"urnet_device_remote_get_remote_connected\0")? },
-            urnet_device_remote_get_sn_chain_settings: unsafe { *library.get(b"urnet_device_remote_get_sn_chain_settings\0")? },
-            urnet_device_remote_get_sn_client_key: unsafe { *library.get(b"urnet_device_remote_get_sn_client_key\0")? },
-            urnet_device_remote_get_sn_gas_key: unsafe { *library.get(b"urnet_device_remote_get_sn_gas_key\0")? },
-            urnet_device_remote_get_sn_wallet: unsafe { *library.get(b"urnet_device_remote_get_sn_wallet\0")? },
-            urnet_device_remote_get_sync_error: unsafe { *library.get(b"urnet_device_remote_get_sync_error\0")? },
-            urnet_device_remote_migrate_exit: unsafe { *library.get(b"urnet_device_remote_migrate_exit\0")? },
-            urnet_device_remote_open_account_preferences_view_controller: unsafe { *library.get(b"urnet_device_remote_open_account_preferences_view_controller\0")? },
-            urnet_device_remote_open_account_view_controller: unsafe { *library.get(b"urnet_device_remote_open_account_view_controller\0")? },
-            urnet_device_remote_open_advanced_settings_view_controller: unsafe { *library.get(b"urnet_device_remote_open_advanced_settings_view_controller\0")? },
-            urnet_device_remote_open_app_split_view_controller: unsafe { *library.get(b"urnet_device_remote_open_app_split_view_controller\0")? },
-            urnet_device_remote_open_block_action_view_controller: unsafe { *library.get(b"urnet_device_remote_open_block_action_view_controller\0")? },
-            urnet_device_remote_open_client_contract_details_view_controller: unsafe { *library.get(b"urnet_device_remote_open_client_contract_details_view_controller\0")? },
-            urnet_device_remote_open_client_session_view_controller: unsafe { *library.get(b"urnet_device_remote_open_client_session_view_controller\0")? },
-            urnet_device_remote_open_connect_pill_stack_view_controller: unsafe { *library.get(b"urnet_device_remote_open_connect_pill_stack_view_controller\0")? },
-            urnet_device_remote_open_connect_view_controller: unsafe { *library.get(b"urnet_device_remote_open_connect_view_controller\0")? },
-            urnet_device_remote_open_contract_details_view_controller: unsafe { *library.get(b"urnet_device_remote_open_contract_details_view_controller\0")? },
-            urnet_device_remote_open_contract_view_controller: unsafe { *library.get(b"urnet_device_remote_open_contract_view_controller\0")? },
-            urnet_device_remote_open_crypto_invoice_view_controller: unsafe { *library.get(b"urnet_device_remote_open_crypto_invoice_view_controller\0")? },
-            urnet_device_remote_open_data_leaderboard_view_controller: unsafe { *library.get(b"urnet_device_remote_open_data_leaderboard_view_controller\0")? },
-            urnet_device_remote_open_devices_view_controller: unsafe { *library.get(b"urnet_device_remote_open_devices_view_controller\0")? },
-            urnet_device_remote_open_dns_lookup_view_controller: unsafe { *library.get(b"urnet_device_remote_open_dns_lookup_view_controller\0")? },
-            urnet_device_remote_open_extender_view_controller: unsafe { *library.get(b"urnet_device_remote_open_extender_view_controller\0")? },
-            urnet_device_remote_open_feedback_view_controller: unsafe { *library.get(b"urnet_device_remote_open_feedback_view_controller\0")? },
-            urnet_device_remote_open_locations_view_controller: unsafe { *library.get(b"urnet_device_remote_open_locations_view_controller\0")? },
-            urnet_device_remote_open_manage_devices_view_controller: unsafe { *library.get(b"urnet_device_remote_open_manage_devices_view_controller\0")? },
-            urnet_device_remote_open_network_user_view_controller: unsafe { *library.get(b"urnet_device_remote_open_network_user_view_controller\0")? },
-            urnet_device_remote_open_peer_view_controller: unsafe { *library.get(b"urnet_device_remote_open_peer_view_controller\0")? },
-            urnet_device_remote_open_plan_change_view_controller: unsafe { *library.get(b"urnet_device_remote_open_plan_change_view_controller\0")? },
-            urnet_device_remote_open_points_leaderboard_view_controller: unsafe { *library.get(b"urnet_device_remote_open_points_leaderboard_view_controller\0")? },
-            urnet_device_remote_open_post_quantum_identity_view_controller: unsafe { *library.get(b"urnet_device_remote_open_post_quantum_identity_view_controller\0")? },
-            urnet_device_remote_open_provide_view_controller: unsafe { *library.get(b"urnet_device_remote_open_provide_view_controller\0")? },
-            urnet_device_remote_open_provider_contract_details_view_controller: unsafe { *library.get(b"urnet_device_remote_open_provider_contract_details_view_controller\0")? },
-            urnet_device_remote_open_provider_locations_view_controller: unsafe { *library.get(b"urnet_device_remote_open_provider_locations_view_controller\0")? },
-            urnet_device_remote_open_provider_speed_check_view_controller: unsafe { *library.get(b"urnet_device_remote_open_provider_speed_check_view_controller\0")? },
-            urnet_device_remote_open_provider_status_view_controller: unsafe { *library.get(b"urnet_device_remote_open_provider_status_view_controller\0")? },
-            urnet_device_remote_open_proxy_view_controller: unsafe { *library.get(b"urnet_device_remote_open_proxy_view_controller\0")? },
-            urnet_device_remote_open_referral_code_view_controller: unsafe { *library.get(b"urnet_device_remote_open_referral_code_view_controller\0")? },
-            urnet_device_remote_open_split_rules_view_controller: unsafe { *library.get(b"urnet_device_remote_open_split_rules_view_controller\0")? },
-            urnet_device_remote_open_split_tunnel_enforcement: unsafe { *library.get(b"urnet_device_remote_open_split_tunnel_enforcement\0")? },
-            urnet_device_remote_open_subscription_balance_view_controller: unsafe { *library.get(b"urnet_device_remote_open_subscription_balance_view_controller\0")? },
-            urnet_device_remote_open_wallet_view_controller: unsafe { *library.get(b"urnet_device_remote_open_wallet_view_controller\0")? },
-            urnet_device_remote_probe_all_exits: unsafe { *library.get(b"urnet_device_remote_probe_all_exits\0")? },
-            urnet_device_remote_probe_suite_running: unsafe { *library.get(b"urnet_device_remote_probe_suite_running\0")? },
-            urnet_device_remote_reset_reliability_metrics: unsafe { *library.get(b"urnet_device_remote_reset_reliability_metrics\0")? },
-            urnet_device_remote_reset_reliability_settings: unsafe { *library.get(b"urnet_device_remote_reset_reliability_settings\0")? },
-            urnet_device_remote_set_reliability_settings: unsafe { *library.get(b"urnet_device_remote_set_reliability_settings\0")? },
-            urnet_device_remote_set_rpc_server: unsafe { *library.get(b"urnet_device_remote_set_rpc_server\0")? },
-            urnet_device_remote_set_sn_chain_settings: unsafe { *library.get(b"urnet_device_remote_set_sn_chain_settings\0")? },
-            urnet_device_remote_shuffle_exits: unsafe { *library.get(b"urnet_device_remote_shuffle_exits\0")? },
-            urnet_device_remote_sign_sn_fleet_binding: unsafe { *library.get(b"urnet_device_remote_sign_sn_fleet_binding\0")? },
-            urnet_device_remote_sign_sn_fleet_revoke: unsafe { *library.get(b"urnet_device_remote_sign_sn_fleet_revoke\0")? },
-            urnet_device_remote_simulate_network_change: unsafe { *library.get(b"urnet_device_remote_simulate_network_change\0")? },
-            urnet_device_remote_sn_claim: unsafe { *library.get(b"urnet_device_remote_sn_claim\0")? },
-            urnet_device_remote_sn_claim_now: unsafe { *library.get(b"urnet_device_remote_sn_claim_now\0")? },
-            urnet_device_remote_sn_claim_status: unsafe { *library.get(b"urnet_device_remote_sn_claim_status\0")? },
-            urnet_device_remote_sn_claim_transactions: unsafe { *library.get(b"urnet_device_remote_sn_claim_transactions\0")? },
-            urnet_device_remote_sn_claims: unsafe { *library.get(b"urnet_device_remote_sn_claims\0")? },
-            urnet_device_remote_sn_ctf_client: unsafe { *library.get(b"urnet_device_remote_sn_ctf_client\0")? },
-            urnet_device_remote_sn_gas_balance: unsafe { *library.get(b"urnet_device_remote_sn_gas_balance\0")? },
-            urnet_device_remote_sn_ledger_accounts: unsafe { *library.get(b"urnet_device_remote_sn_ledger_accounts\0")? },
-            urnet_device_remote_sn_ledger_claim: unsafe { *library.get(b"urnet_device_remote_sn_ledger_claim\0")? },
-            urnet_device_remote_sn_ledger_claim_transactions: unsafe { *library.get(b"urnet_device_remote_sn_ledger_claim_transactions\0")? },
-            urnet_device_remote_sn_ledger_claim_transactions_for_payer: unsafe { *library.get(b"urnet_device_remote_sn_ledger_claim_transactions_for_payer\0")? },
-            urnet_device_remote_stall_exit: unsafe { *library.get(b"urnet_device_remote_stall_exit\0")? },
-            urnet_device_remote_start_probe_suite: unsafe { *library.get(b"urnet_device_remote_start_probe_suite\0")? },
-            urnet_device_remote_stop_probe_suite: unsafe { *library.get(b"urnet_device_remote_stop_probe_suite\0")? },
-            urnet_device_remote_sync: unsafe { *library.get(b"urnet_device_remote_sync\0")? },
-            urnet_device_remote_sync_sn_chain_settings: unsafe { *library.get(b"urnet_device_remote_sync_sn_chain_settings\0")? },
-            urnet_device_remote_sync_sn_wallet: unsafe { *library.get(b"urnet_device_remote_sync_sn_wallet\0")? },
-            urnet_device_remote_wait_for_close: unsafe { *library.get(b"urnet_device_remote_wait_for_close\0")? },
-            urnet_device_rpc_key_material_get_client_cert_pem: unsafe { *library.get(b"urnet_device_rpc_key_material_get_client_cert_pem\0")? },
-            urnet_device_rpc_key_material_get_client_pem: unsafe { *library.get(b"urnet_device_rpc_key_material_get_client_pem\0")? },
-            urnet_device_rpc_key_material_get_server_cert_pem: unsafe { *library.get(b"urnet_device_rpc_key_material_get_server_cert_pem\0")? },
-            urnet_device_rpc_key_material_get_server_pem: unsafe { *library.get(b"urnet_device_rpc_key_material_get_server_pem\0")? },
-            urnet_device_stats_get_connect_count: unsafe { *library.get(b"urnet_device_stats_get_connect_count\0")? },
-            urnet_device_stats_get_max_connect_duration_seconds: unsafe { *library.get(b"urnet_device_stats_get_max_connect_duration_seconds\0")? },
-            urnet_device_stats_get_net_connect_duration_seconds: unsafe { *library.get(b"urnet_device_stats_get_net_connect_duration_seconds\0")? },
-            urnet_device_stats_get_net_remote_receive_byte_count: unsafe { *library.get(b"urnet_device_stats_get_net_remote_receive_byte_count\0")? },
-            urnet_device_stats_get_net_remote_send_byte_count: unsafe { *library.get(b"urnet_device_stats_get_net_remote_send_byte_count\0")? },
-            urnet_device_stats_get_user_success: unsafe { *library.get(b"urnet_device_stats_get_user_success\0")? },
-            urnet_device_stats_update_connect: unsafe { *library.get(b"urnet_device_stats_update_connect\0")? },
-            urnet_device_stats_update_remote_receive: unsafe { *library.get(b"urnet_device_stats_update_remote_receive\0")? },
-            urnet_device_stats_update_remote_send: unsafe { *library.get(b"urnet_device_stats_update_remote_send\0")? },
-            urnet_devices_view_controller_add_network_clients_listener: unsafe { *library.get(b"urnet_devices_view_controller_add_network_clients_listener\0")? },
-            urnet_devices_view_controller_client_id: unsafe { *library.get(b"urnet_devices_view_controller_client_id\0")? },
-            urnet_devices_view_controller_close: unsafe { *library.get(b"urnet_devices_view_controller_close\0")? },
-            urnet_devices_view_controller_start: unsafe { *library.get(b"urnet_devices_view_controller_start\0")? },
-            urnet_devices_view_controller_stop: unsafe { *library.get(b"urnet_devices_view_controller_stop\0")? },
-            urnet_dns_lookup_view_controller_add_dns_lookups_listener: unsafe { *library.get(b"urnet_dns_lookup_view_controller_add_dns_lookups_listener\0")? },
-            urnet_dns_lookup_view_controller_close: unsafe { *library.get(b"urnet_dns_lookup_view_controller_close\0")? },
-            urnet_dns_lookup_view_controller_dns_lookup_window_changed: unsafe { *library.get(b"urnet_dns_lookup_view_controller_dns_lookup_window_changed\0")? },
-            urnet_dns_lookup_view_controller_get_dns_lookups: unsafe { *library.get(b"urnet_dns_lookup_view_controller_get_dns_lookups\0")? },
-            urnet_dns_lookup_view_controller_get_max_dns_lookups: unsafe { *library.get(b"urnet_dns_lookup_view_controller_get_max_dns_lookups\0")? },
-            urnet_dns_lookup_view_controller_get_window_duration_seconds: unsafe { *library.get(b"urnet_dns_lookup_view_controller_get_window_duration_seconds\0")? },
-            urnet_dns_lookup_view_controller_pending_count: unsafe { *library.get(b"urnet_dns_lookup_view_controller_pending_count\0")? },
-            urnet_dns_lookup_view_controller_set_at_top: unsafe { *library.get(b"urnet_dns_lookup_view_controller_set_at_top\0")? },
-            urnet_dns_lookup_view_controller_set_max_dns_lookups: unsafe { *library.get(b"urnet_dns_lookup_view_controller_set_max_dns_lookups\0")? },
-            urnet_dns_lookup_view_controller_set_window_duration_seconds: unsafe { *library.get(b"urnet_dns_lookup_view_controller_set_window_duration_seconds\0")? },
-            urnet_dns_lookup_view_controller_start: unsafe { *library.get(b"urnet_dns_lookup_view_controller_start\0")? },
-            urnet_dns_lookup_view_controller_stop: unsafe { *library.get(b"urnet_dns_lookup_view_controller_stop\0")? },
-            urnet_extender_view_controller_add_status_listener: unsafe { *library.get(b"urnet_extender_view_controller_add_status_listener\0")? },
-            urnet_extender_view_controller_build_share: unsafe { *library.get(b"urnet_extender_view_controller_build_share\0")? },
-            urnet_extender_view_controller_close: unsafe { *library.get(b"urnet_extender_view_controller_close\0")? },
-            urnet_extender_view_controller_decode_share: unsafe { *library.get(b"urnet_extender_view_controller_decode_share\0")? },
-            urnet_extender_view_controller_extender_status_changed: unsafe { *library.get(b"urnet_extender_view_controller_extender_status_changed\0")? },
-            urnet_extender_view_controller_get_private_extender: unsafe { *library.get(b"urnet_extender_view_controller_get_private_extender\0")? },
-            urnet_extender_view_controller_get_seed_status: unsafe { *library.get(b"urnet_extender_view_controller_get_seed_status\0")? },
-            urnet_extender_view_controller_get_settings: unsafe { *library.get(b"urnet_extender_view_controller_get_settings\0")? },
-            urnet_extender_view_controller_get_status: unsafe { *library.get(b"urnet_extender_view_controller_get_status\0")? },
-            urnet_extender_view_controller_import_seed: unsafe { *library.get(b"urnet_extender_view_controller_import_seed\0")? },
-            urnet_extender_view_controller_import_seed_data: unsafe { *library.get(b"urnet_extender_view_controller_import_seed_data\0")? },
-            urnet_extender_view_controller_import_seed_file: unsafe { *library.get(b"urnet_extender_view_controller_import_seed_file\0")? },
-            urnet_extender_view_controller_import_share: unsafe { *library.get(b"urnet_extender_view_controller_import_share\0")? },
-            urnet_extender_view_controller_reset_extenders: unsafe { *library.get(b"urnet_extender_view_controller_reset_extenders\0")? },
-            urnet_extender_view_controller_set_private_extender: unsafe { *library.get(b"urnet_extender_view_controller_set_private_extender\0")? },
-            urnet_extender_view_controller_set_settings: unsafe { *library.get(b"urnet_extender_view_controller_set_settings\0")? },
-            urnet_extender_view_controller_start: unsafe { *library.get(b"urnet_extender_view_controller_start\0")? },
-            urnet_extender_view_controller_stop: unsafe { *library.get(b"urnet_extender_view_controller_stop\0")? },
-            urnet_feedback_view_controller_add_feedback_send_error_listener: unsafe { *library.get(b"urnet_feedback_view_controller_add_feedback_send_error_listener\0")? },
-            urnet_feedback_view_controller_add_feedback_send_success_listener: unsafe { *library.get(b"urnet_feedback_view_controller_add_feedback_send_success_listener\0")? },
-            urnet_feedback_view_controller_add_is_sending_feedback_listener: unsafe { *library.get(b"urnet_feedback_view_controller_add_is_sending_feedback_listener\0")? },
-            urnet_feedback_view_controller_close: unsafe { *library.get(b"urnet_feedback_view_controller_close\0")? },
-            urnet_feedback_view_controller_send_feedback: unsafe { *library.get(b"urnet_feedback_view_controller_send_feedback\0")? },
-            urnet_feedback_view_controller_set_email_reason: unsafe { *library.get(b"urnet_feedback_view_controller_set_email_reason\0")? },
-            urnet_feedback_view_controller_start: unsafe { *library.get(b"urnet_feedback_view_controller_start\0")? },
-            urnet_feedback_view_controller_stop: unsafe { *library.get(b"urnet_feedback_view_controller_stop\0")? },
-            urnet_insufficient_balance_notice_quiet_time_post: unsafe { *library.get(b"urnet_insufficient_balance_notice_quiet_time_post\0")? },
-            urnet_insufficient_balance_notice_quiet_time_remove: unsafe { *library.get(b"urnet_insufficient_balance_notice_quiet_time_remove\0")? },
-            urnet_local_auth_state_snapshot_get_account_sign_in_required: unsafe { *library.get(b"urnet_local_auth_state_snapshot_get_account_sign_in_required\0")? },
-            urnet_local_auth_state_snapshot_get_by_client_jwt: unsafe { *library.get(b"urnet_local_auth_state_snapshot_get_by_client_jwt\0")? },
-            urnet_local_auth_state_snapshot_get_by_jwt: unsafe { *library.get(b"urnet_local_auth_state_snapshot_get_by_jwt\0")? },
-            urnet_local_auth_state_snapshot_get_empty: unsafe { *library.get(b"urnet_local_auth_state_snapshot_get_empty\0")? },
-            urnet_local_auth_state_snapshot_get_instance_id: unsafe { *library.get(b"urnet_local_auth_state_snapshot_get_instance_id\0")? },
-            urnet_local_auth_state_snapshot_load_connect_location: unsafe { *library.get(b"urnet_local_auth_state_snapshot_load_connect_location\0")? },
-            urnet_local_auth_state_snapshot_load_default_location: unsafe { *library.get(b"urnet_local_auth_state_snapshot_load_default_location\0")? },
-            urnet_local_auth_state_snapshot_parse_by_jwt: unsafe { *library.get(b"urnet_local_auth_state_snapshot_parse_by_jwt\0")? },
-            urnet_local_auth_state_snapshot_read_connect_location: unsafe { *library.get(b"urnet_local_auth_state_snapshot_read_connect_location\0")? },
-            urnet_local_auth_state_snapshot_read_default_location: unsafe { *library.get(b"urnet_local_auth_state_snapshot_read_default_location\0")? },
-            urnet_local_auth_state_snapshot_set_connect_location: unsafe { *library.get(b"urnet_local_auth_state_snapshot_set_connect_location\0")? },
-            urnet_local_auth_state_snapshot_set_default_location: unsafe { *library.get(b"urnet_local_auth_state_snapshot_set_default_location\0")? },
-            urnet_local_state_add_advanced_provider_settings_change_listener: unsafe { *library.get(b"urnet_local_state_add_advanced_provider_settings_change_listener\0")? },
-            urnet_local_state_add_appearance_change_listener: unsafe { *library.get(b"urnet_local_state_add_appearance_change_listener\0")? },
-            urnet_local_state_add_excluded_exit_location: unsafe { *library.get(b"urnet_local_state_add_excluded_exit_location\0")? },
-            urnet_local_state_add_favorite_location: unsafe { *library.get(b"urnet_local_state_add_favorite_location\0")? },
-            urnet_local_state_build_performance_profile: unsafe { *library.get(b"urnet_local_state_build_performance_profile\0")? },
-            urnet_local_state_close: unsafe { *library.get(b"urnet_local_state_close\0")? },
-            urnet_local_state_get_advanced_summary: unsafe { *library.get(b"urnet_local_state_get_advanced_summary\0")? },
-            urnet_local_state_get_allow_foreground: unsafe { *library.get(b"urnet_local_state_get_allow_foreground\0")? },
-            urnet_local_state_get_always_use_extenders: unsafe { *library.get(b"urnet_local_state_get_always_use_extenders\0")? },
-            urnet_local_state_get_appearance: unsafe { *library.get(b"urnet_local_state_get_appearance\0")? },
-            urnet_local_state_get_auth_state_snapshot: unsafe { *library.get(b"urnet_local_state_get_auth_state_snapshot\0")? },
-            urnet_local_state_get_block_action_overrides: unsafe { *library.get(b"urnet_local_state_get_block_action_overrides\0")? },
-            urnet_local_state_get_blocker_enabled: unsafe { *library.get(b"urnet_local_state_get_blocker_enabled\0")? },
-            urnet_local_state_get_by_client_jwt: unsafe { *library.get(b"urnet_local_state_get_by_client_jwt\0")? },
-            urnet_local_state_get_by_jwt: unsafe { *library.get(b"urnet_local_state_get_by_jwt\0")? },
-            urnet_local_state_get_can_prompt_intro_funnel: unsafe { *library.get(b"urnet_local_state_get_can_prompt_intro_funnel\0")? },
-            urnet_local_state_get_can_refer: unsafe { *library.get(b"urnet_local_state_get_can_refer\0")? },
-            urnet_local_state_get_can_show_rating_dialog: unsafe { *library.get(b"urnet_local_state_get_can_show_rating_dialog\0")? },
-            urnet_local_state_get_carrier_id: unsafe { *library.get(b"urnet_local_state_get_carrier_id\0")? },
-            urnet_local_state_get_carrier_name: unsafe { *library.get(b"urnet_local_state_get_carrier_name\0")? },
-            urnet_local_state_get_connect_location: unsafe { *library.get(b"urnet_local_state_get_connect_location\0")? },
-            urnet_local_state_get_control_ip_family_policy: unsafe { *library.get(b"urnet_local_state_get_control_ip_family_policy\0")? },
-            urnet_local_state_get_default_location: unsafe { *library.get(b"urnet_local_state_get_default_location\0")? },
-            urnet_local_state_get_device_local_key_material: unsafe { *library.get(b"urnet_local_state_get_device_local_key_material\0")? },
-            urnet_local_state_get_dns_resolver_settings: unsafe { *library.get(b"urnet_local_state_get_dns_resolver_settings\0")? },
-            urnet_local_state_get_excluded_exit_locations: unsafe { *library.get(b"urnet_local_state_get_excluded_exit_locations\0")? },
-            urnet_local_state_get_extender_gossip_mode: unsafe { *library.get(b"urnet_local_state_get_extender_gossip_mode\0")? },
-            urnet_local_state_get_favorite_locations: unsafe { *library.get(b"urnet_local_state_get_favorite_locations\0")? },
-            urnet_local_state_get_fixed_ip_backup: unsafe { *library.get(b"urnet_local_state_get_fixed_ip_backup\0")? },
-            urnet_local_state_get_hotspot_proxy_device_preferences: unsafe { *library.get(b"urnet_local_state_get_hotspot_proxy_device_preferences\0")? },
-            urnet_local_state_get_hotspot_proxy_preferences: unsafe { *library.get(b"urnet_local_state_get_hotspot_proxy_preferences\0")? },
-            urnet_local_state_get_instance_id: unsafe { *library.get(b"urnet_local_state_get_instance_id\0")? },
-            urnet_local_state_get_log_verbosity: unsafe { *library.get(b"urnet_local_state_get_log_verbosity\0")? },
-            urnet_local_state_get_max_providers: unsafe { *library.get(b"urnet_local_state_get_max_providers\0")? },
-            urnet_local_state_get_max_providers_lower_bound: unsafe { *library.get(b"urnet_local_state_get_max_providers_lower_bound\0")? },
-            urnet_local_state_get_max_providers_upper_bound: unsafe { *library.get(b"urnet_local_state_get_max_providers_upper_bound\0")? },
-            urnet_local_state_get_measurements_enabled: unsafe { *library.get(b"urnet_local_state_get_measurements_enabled\0")? },
-            urnet_local_state_get_min_providers: unsafe { *library.get(b"urnet_local_state_get_min_providers\0")? },
-            urnet_local_state_get_min_providers_lower_bound: unsafe { *library.get(b"urnet_local_state_get_min_providers_lower_bound\0")? },
-            urnet_local_state_get_min_providers_upper_bound: unsafe { *library.get(b"urnet_local_state_get_min_providers_upper_bound\0")? },
-            urnet_local_state_get_performance_profile: unsafe { *library.get(b"urnet_local_state_get_performance_profile\0")? },
-            urnet_local_state_get_provide_control_mode: unsafe { *library.get(b"urnet_local_state_get_provide_control_mode\0")? },
-            urnet_local_state_get_provide_extender: unsafe { *library.get(b"urnet_local_state_get_provide_extender\0")? },
-            urnet_local_state_get_provide_extender_port_mapping: unsafe { *library.get(b"urnet_local_state_get_provide_extender_port_mapping\0")? },
-            urnet_local_state_get_provide_mode: unsafe { *library.get(b"urnet_local_state_get_provide_mode\0")? },
-            urnet_local_state_get_provide_network_mode: unsafe { *library.get(b"urnet_local_state_get_provide_network_mode\0")? },
-            urnet_local_state_get_provide_secret_keys: unsafe { *library.get(b"urnet_local_state_get_provide_secret_keys\0")? },
-            urnet_local_state_get_provider_transport_settings: unsafe { *library.get(b"urnet_local_state_get_provider_transport_settings\0")? },
-            urnet_local_state_get_residential_only: unsafe { *library.get(b"urnet_local_state_get_residential_only\0")? },
-            urnet_local_state_get_route_local: unsafe { *library.get(b"urnet_local_state_get_route_local\0")? },
-            urnet_local_state_get_routing_tier: unsafe { *library.get(b"urnet_local_state_get_routing_tier\0")? },
-            urnet_local_state_get_sn_chain_settings: unsafe { *library.get(b"urnet_local_state_get_sn_chain_settings\0")? },
-            urnet_local_state_get_sn_wallet: unsafe { *library.get(b"urnet_local_state_get_sn_wallet\0")? },
-            urnet_local_state_get_transport_settings: unsafe { *library.get(b"urnet_local_state_get_transport_settings\0")? },
-            urnet_local_state_get_unique_ip: unsafe { *library.get(b"urnet_local_state_get_unique_ip\0")? },
-            urnet_local_state_get_vpn_interface_while_offline: unsafe { *library.get(b"urnet_local_state_get_vpn_interface_while_offline\0")? },
-            urnet_local_state_is_excluded_exit_location: unsafe { *library.get(b"urnet_local_state_is_excluded_exit_location\0")? },
-            urnet_local_state_is_favorite_location: unsafe { *library.get(b"urnet_local_state_is_favorite_location\0")? },
-            urnet_local_state_load_connect_location: unsafe { *library.get(b"urnet_local_state_load_connect_location\0")? },
-            urnet_local_state_load_default_location: unsafe { *library.get(b"urnet_local_state_load_default_location\0")? },
-            urnet_local_state_load_device_local_key_material: unsafe { *library.get(b"urnet_local_state_load_device_local_key_material\0")? },
-            urnet_local_state_load_provide_secret_keys: unsafe { *library.get(b"urnet_local_state_load_provide_secret_keys\0")? },
-            urnet_local_state_logout: unsafe { *library.get(b"urnet_local_state_logout\0")? },
-            urnet_local_state_migrate_split_tunnel_rules: unsafe { *library.get(b"urnet_local_state_migrate_split_tunnel_rules\0")? },
-            urnet_local_state_open_app_split_view_controller: unsafe { *library.get(b"urnet_local_state_open_app_split_view_controller\0")? },
-            urnet_local_state_open_split_rules_view_controller: unsafe { *library.get(b"urnet_local_state_open_split_rules_view_controller\0")? },
-            urnet_local_state_parse_by_jwt: unsafe { *library.get(b"urnet_local_state_parse_by_jwt\0")? },
-            urnet_local_state_read_connect_location: unsafe { *library.get(b"urnet_local_state_read_connect_location\0")? },
-            urnet_local_state_read_default_location: unsafe { *library.get(b"urnet_local_state_read_default_location\0")? },
-            urnet_local_state_read_device_local_key_material: unsafe { *library.get(b"urnet_local_state_read_device_local_key_material\0")? },
-            urnet_local_state_remove_excluded_exit_location: unsafe { *library.get(b"urnet_local_state_remove_excluded_exit_location\0")? },
-            urnet_local_state_remove_favorite_location: unsafe { *library.get(b"urnet_local_state_remove_favorite_location\0")? },
-            urnet_local_state_reset_advanced_to_defaults: unsafe { *library.get(b"urnet_local_state_reset_advanced_to_defaults\0")? },
-            urnet_local_state_select_client_jwt_for_instance: unsafe { *library.get(b"urnet_local_state_select_client_jwt_for_instance\0")? },
-            urnet_local_state_set_allow_foreground: unsafe { *library.get(b"urnet_local_state_set_allow_foreground\0")? },
-            urnet_local_state_set_always_use_extenders: unsafe { *library.get(b"urnet_local_state_set_always_use_extenders\0")? },
-            urnet_local_state_set_appearance: unsafe { *library.get(b"urnet_local_state_set_appearance\0")? },
-            urnet_local_state_set_block_action_overrides: unsafe { *library.get(b"urnet_local_state_set_block_action_overrides\0")? },
-            urnet_local_state_set_blocker_enabled: unsafe { *library.get(b"urnet_local_state_set_blocker_enabled\0")? },
-            urnet_local_state_set_by_client_jwt: unsafe { *library.get(b"urnet_local_state_set_by_client_jwt\0")? },
-            urnet_local_state_set_by_client_jwt_for_instance: unsafe { *library.get(b"urnet_local_state_set_by_client_jwt_for_instance\0")? },
-            urnet_local_state_set_by_jwt: unsafe { *library.get(b"urnet_local_state_set_by_jwt\0")? },
-            urnet_local_state_set_can_prompt_intro_funnel: unsafe { *library.get(b"urnet_local_state_set_can_prompt_intro_funnel\0")? },
-            urnet_local_state_set_can_refer: unsafe { *library.get(b"urnet_local_state_set_can_refer\0")? },
-            urnet_local_state_set_can_show_rating_dialog: unsafe { *library.get(b"urnet_local_state_set_can_show_rating_dialog\0")? },
-            urnet_local_state_set_carrier: unsafe { *library.get(b"urnet_local_state_set_carrier\0")? },
-            urnet_local_state_set_connect_location: unsafe { *library.get(b"urnet_local_state_set_connect_location\0")? },
-            urnet_local_state_set_control_ip_family_policy: unsafe { *library.get(b"urnet_local_state_set_control_ip_family_policy\0")? },
-            urnet_local_state_set_default_location: unsafe { *library.get(b"urnet_local_state_set_default_location\0")? },
-            urnet_local_state_set_device_local_key_material: unsafe { *library.get(b"urnet_local_state_set_device_local_key_material\0")? },
-            urnet_local_state_set_dns_resolver_settings: unsafe { *library.get(b"urnet_local_state_set_dns_resolver_settings\0")? },
-            urnet_local_state_set_extender_gossip_mode: unsafe { *library.get(b"urnet_local_state_set_extender_gossip_mode\0")? },
-            urnet_local_state_set_fixed_ip_backup: unsafe { *library.get(b"urnet_local_state_set_fixed_ip_backup\0")? },
-            urnet_local_state_set_hotspot_proxy_device_preferences: unsafe { *library.get(b"urnet_local_state_set_hotspot_proxy_device_preferences\0")? },
-            urnet_local_state_set_hotspot_proxy_preferences: unsafe { *library.get(b"urnet_local_state_set_hotspot_proxy_preferences\0")? },
-            urnet_local_state_set_instance_id: unsafe { *library.get(b"urnet_local_state_set_instance_id\0")? },
-            urnet_local_state_set_intro_funnel_last_prompted: unsafe { *library.get(b"urnet_local_state_set_intro_funnel_last_prompted\0")? },
-            urnet_local_state_set_log_verbosity: unsafe { *library.get(b"urnet_local_state_set_log_verbosity\0")? },
-            urnet_local_state_set_max_providers: unsafe { *library.get(b"urnet_local_state_set_max_providers\0")? },
-            urnet_local_state_set_measurements_enabled: unsafe { *library.get(b"urnet_local_state_set_measurements_enabled\0")? },
-            urnet_local_state_set_min_providers: unsafe { *library.get(b"urnet_local_state_set_min_providers\0")? },
-            urnet_local_state_set_performance_profile: unsafe { *library.get(b"urnet_local_state_set_performance_profile\0")? },
-            urnet_local_state_set_provide_control_mode: unsafe { *library.get(b"urnet_local_state_set_provide_control_mode\0")? },
-            urnet_local_state_set_provide_extender: unsafe { *library.get(b"urnet_local_state_set_provide_extender\0")? },
-            urnet_local_state_set_provide_extender_port_mapping: unsafe { *library.get(b"urnet_local_state_set_provide_extender_port_mapping\0")? },
-            urnet_local_state_set_provide_mode: unsafe { *library.get(b"urnet_local_state_set_provide_mode\0")? },
-            urnet_local_state_set_provide_network_mode: unsafe { *library.get(b"urnet_local_state_set_provide_network_mode\0")? },
-            urnet_local_state_set_provide_secret_keys: unsafe { *library.get(b"urnet_local_state_set_provide_secret_keys\0")? },
-            urnet_local_state_set_provider_transport_settings: unsafe { *library.get(b"urnet_local_state_set_provider_transport_settings\0")? },
-            urnet_local_state_set_residential_only: unsafe { *library.get(b"urnet_local_state_set_residential_only\0")? },
-            urnet_local_state_set_route_local: unsafe { *library.get(b"urnet_local_state_set_route_local\0")? },
-            urnet_local_state_set_routing_tier: unsafe { *library.get(b"urnet_local_state_set_routing_tier\0")? },
-            urnet_local_state_set_sn_chain_settings: unsafe { *library.get(b"urnet_local_state_set_sn_chain_settings\0")? },
-            urnet_local_state_set_sn_wallet: unsafe { *library.get(b"urnet_local_state_set_sn_wallet\0")? },
-            urnet_local_state_set_transport_settings: unsafe { *library.get(b"urnet_local_state_set_transport_settings\0")? },
-            urnet_local_state_set_unique_ip: unsafe { *library.get(b"urnet_local_state_set_unique_ip\0")? },
-            urnet_local_state_set_vpn_interface_while_offline: unsafe { *library.get(b"urnet_local_state_set_vpn_interface_while_offline\0")? },
-            urnet_local_state_key_material_read_result_get_key_material: unsafe { *library.get(b"urnet_local_state_key_material_read_result_get_key_material\0")? },
-            urnet_local_state_location_read_result_get_location: unsafe { *library.get(b"urnet_local_state_location_read_result_get_location\0")? },
-            urnet_local_state_reset_result_get_device_local_key_material: unsafe { *library.get(b"urnet_local_state_reset_result_get_device_local_key_material\0")? },
-            urnet_local_state_reset_result_get_reset: unsafe { *library.get(b"urnet_local_state_reset_result_get_reset\0")? },
-            urnet_locations_view_controller_add_filtered_locations_listener: unsafe { *library.get(b"urnet_locations_view_controller_add_filtered_locations_listener\0")? },
-            urnet_locations_view_controller_close: unsafe { *library.get(b"urnet_locations_view_controller_close\0")? },
-            urnet_locations_view_controller_filter_locations: unsafe { *library.get(b"urnet_locations_view_controller_filter_locations\0")? },
-            urnet_locations_view_controller_get_color_hex: unsafe { *library.get(b"urnet_locations_view_controller_get_color_hex\0")? },
-            urnet_locations_view_controller_get_filtered_location_state: unsafe { *library.get(b"urnet_locations_view_controller_get_filtered_location_state\0")? },
-            urnet_locations_view_controller_get_filtered_locations: unsafe { *library.get(b"urnet_locations_view_controller_get_filtered_locations\0")? },
-            urnet_locations_view_controller_get_snapshot: unsafe { *library.get(b"urnet_locations_view_controller_get_snapshot\0")? },
-            urnet_locations_view_controller_set_post_quantum_encryption: unsafe { *library.get(b"urnet_locations_view_controller_set_post_quantum_encryption\0")? },
-            urnet_locations_view_controller_set_query: unsafe { *library.get(b"urnet_locations_view_controller_set_query\0")? },
-            urnet_locations_view_controller_start: unsafe { *library.get(b"urnet_locations_view_controller_start\0")? },
-            urnet_locations_view_controller_stop: unsafe { *library.get(b"urnet_locations_view_controller_stop\0")? },
-            urnet_login_view_controller_close: unsafe { *library.get(b"urnet_login_view_controller_close\0")? },
-            urnet_login_view_controller_start: unsafe { *library.get(b"urnet_login_view_controller_start\0")? },
-            urnet_login_view_controller_stop: unsafe { *library.get(b"urnet_login_view_controller_stop\0")? },
-            urnet_manage_devices_view_controller_add_manage_devices_listener: unsafe { *library.get(b"urnet_manage_devices_view_controller_add_manage_devices_listener\0")? },
-            urnet_manage_devices_view_controller_close: unsafe { *library.get(b"urnet_manage_devices_view_controller_close\0")? },
-            urnet_manage_devices_view_controller_get_can_manage: unsafe { *library.get(b"urnet_manage_devices_view_controller_get_can_manage\0")? },
-            urnet_manage_devices_view_controller_get_snapshot: unsafe { *library.get(b"urnet_manage_devices_view_controller_get_snapshot\0")? },
-            urnet_manage_devices_view_controller_refresh: unsafe { *library.get(b"urnet_manage_devices_view_controller_refresh\0")? },
-            urnet_manage_devices_view_controller_remove_device: unsafe { *library.get(b"urnet_manage_devices_view_controller_remove_device\0")? },
-            urnet_manage_devices_view_controller_start: unsafe { *library.get(b"urnet_manage_devices_view_controller_start\0")? },
-            urnet_manage_devices_view_controller_stop: unsafe { *library.get(b"urnet_manage_devices_view_controller_stop\0")? },
-            urnet_microsoft_sign_in_attempt_encode: unsafe { *library.get(b"urnet_microsoft_sign_in_attempt_encode\0")? },
-            urnet_microsoft_sign_in_attempt_finish: unsafe { *library.get(b"urnet_microsoft_sign_in_attempt_finish\0")? },
-            urnet_microsoft_sign_in_attempt_get_nonce: unsafe { *library.get(b"urnet_microsoft_sign_in_attempt_get_nonce\0")? },
-            urnet_microsoft_sign_in_attempt_get_return_scheme: unsafe { *library.get(b"urnet_microsoft_sign_in_attempt_get_return_scheme\0")? },
-            urnet_microsoft_sign_in_attempt_get_state: unsafe { *library.get(b"urnet_microsoft_sign_in_attempt_get_state\0")? },
-            urnet_microsoft_sign_in_attempt_start_url: unsafe { *library.get(b"urnet_microsoft_sign_in_attempt_start_url\0")? },
-            urnet_network_menu_view_controller_add_network_menu_change_listener: unsafe { *library.get(b"urnet_network_menu_view_controller_add_network_menu_change_listener\0")? },
-            urnet_network_menu_view_controller_close: unsafe { *library.get(b"urnet_network_menu_view_controller_close\0")? },
-            urnet_network_menu_view_controller_get_snapshot: unsafe { *library.get(b"urnet_network_menu_view_controller_get_snapshot\0")? },
-            urnet_network_menu_view_controller_menu_closed: unsafe { *library.get(b"urnet_network_menu_view_controller_menu_closed\0")? },
-            urnet_network_menu_view_controller_menu_opened: unsafe { *library.get(b"urnet_network_menu_view_controller_menu_opened\0")? },
-            urnet_network_name_validation_view_controller_add_network_name_check_listener: unsafe { *library.get(b"urnet_network_name_validation_view_controller_add_network_name_check_listener\0")? },
-            urnet_network_name_validation_view_controller_close: unsafe { *library.get(b"urnet_network_name_validation_view_controller_close\0")? },
-            urnet_network_name_validation_view_controller_get_network_name_check: unsafe { *library.get(b"urnet_network_name_validation_view_controller_get_network_name_check\0")? },
-            urnet_network_name_validation_view_controller_network_check: unsafe { *library.get(b"urnet_network_name_validation_view_controller_network_check\0")? },
-            urnet_network_name_validation_view_controller_set_network_name: unsafe { *library.get(b"urnet_network_name_validation_view_controller_set_network_name\0")? },
-            urnet_network_name_validation_view_controller_start: unsafe { *library.get(b"urnet_network_name_validation_view_controller_start\0")? },
-            urnet_network_name_validation_view_controller_stop: unsafe { *library.get(b"urnet_network_name_validation_view_controller_stop\0")? },
-            urnet_network_session_info_get_accept_until: unsafe { *library.get(b"urnet_network_session_info_get_accept_until\0")? },
-            urnet_network_session_info_get_client_kind: unsafe { *library.get(b"urnet_network_session_info_get_client_kind\0")? },
-            urnet_network_session_info_get_create_time: unsafe { *library.get(b"urnet_network_session_info_get_create_time\0")? },
-            urnet_network_session_info_get_current: unsafe { *library.get(b"urnet_network_session_info_get_current\0")? },
-            urnet_network_session_info_get_kind: unsafe { *library.get(b"urnet_network_session_info_get_kind\0")? },
-            urnet_network_session_info_get_last_mint_time: unsafe { *library.get(b"urnet_network_session_info_get_last_mint_time\0")? },
-            urnet_network_session_info_get_last_used: unsafe { *library.get(b"urnet_network_session_info_get_last_used\0")? },
-            urnet_network_session_info_get_origin_session_id: unsafe { *library.get(b"urnet_network_session_info_get_origin_session_id\0")? },
-            urnet_network_session_info_get_session_id: unsafe { *library.get(b"urnet_network_session_info_get_session_id\0")? },
-            urnet_network_session_info_get_session_kind: unsafe { *library.get(b"urnet_network_session_info_get_session_kind\0")? },
-            urnet_network_session_info_get_token_expire_time: unsafe { *library.get(b"urnet_network_session_info_get_token_expire_time\0")? },
-            urnet_network_session_info_list_add: unsafe { *library.get(b"urnet_network_session_info_list_add\0")? },
-            urnet_network_session_info_list_contains: unsafe { *library.get(b"urnet_network_session_info_list_contains\0")? },
-            urnet_network_session_info_list_get: unsafe { *library.get(b"urnet_network_session_info_list_get\0")? },
-            urnet_network_session_info_list_len: unsafe { *library.get(b"urnet_network_session_info_list_len\0")? },
-            urnet_network_session_info_list_unmarshal_json: unsafe { *library.get(b"urnet_network_session_info_list_unmarshal_json\0")? },
-            urnet_network_sessions_result_get_current_session_id: unsafe { *library.get(b"urnet_network_sessions_result_get_current_session_id\0")? },
-            urnet_network_sessions_result_get_event_id: unsafe { *library.get(b"urnet_network_sessions_result_get_event_id\0")? },
-            urnet_network_sessions_result_get_generation: unsafe { *library.get(b"urnet_network_sessions_result_get_generation\0")? },
-            urnet_network_sessions_result_get_legacy_coverage: unsafe { *library.get(b"urnet_network_sessions_result_get_legacy_coverage\0")? },
-            urnet_network_sessions_result_get_next_cursor: unsafe { *library.get(b"urnet_network_sessions_result_get_next_cursor\0")? },
-            urnet_network_sessions_result_get_sessions: unsafe { *library.get(b"urnet_network_sessions_result_get_sessions\0")? },
-            urnet_network_sessions_revision_get_event_id: unsafe { *library.get(b"urnet_network_sessions_revision_get_event_id\0")? },
-            urnet_network_sessions_revision_get_generation: unsafe { *library.get(b"urnet_network_sessions_revision_get_generation\0")? },
-            urnet_network_space_add_extender_status_change_listener: unsafe { *library.get(b"urnet_network_space_add_extender_status_change_listener\0")? },
-            urnet_network_space_apply_extender_reset: unsafe { *library.get(b"urnet_network_space_apply_extender_reset\0")? },
-            urnet_network_space_close: unsafe { *library.get(b"urnet_network_space_close\0")? },
-            urnet_network_space_connect_link_url: unsafe { *library.get(b"urnet_network_space_connect_link_url\0")? },
-            urnet_network_space_get_alt_url: unsafe { *library.get(b"urnet_network_space_get_alt_url\0")? },
-            urnet_network_space_get_alt_url_v4: unsafe { *library.get(b"urnet_network_space_get_alt_url_v4\0")? },
-            urnet_network_space_get_alt_url_v6: unsafe { *library.get(b"urnet_network_space_get_alt_url_v6\0")? },
-            urnet_network_space_get_api: unsafe { *library.get(b"urnet_network_space_get_api\0")? },
-            urnet_network_space_get_api_alt_enabled: unsafe { *library.get(b"urnet_network_space_get_api_alt_enabled\0")? },
-            urnet_network_space_get_api_url: unsafe { *library.get(b"urnet_network_space_get_api_url\0")? },
-            urnet_network_space_get_api_url_v4: unsafe { *library.get(b"urnet_network_space_get_api_url_v4\0")? },
-            urnet_network_space_get_api_url_v6: unsafe { *library.get(b"urnet_network_space_get_api_url_v6\0")? },
-            urnet_network_space_get_async_local_state: unsafe { *library.get(b"urnet_network_space_get_async_local_state\0")? },
-            urnet_network_space_get_auth_state_snapshot: unsafe { *library.get(b"urnet_network_space_get_auth_state_snapshot\0")? },
-            urnet_network_space_get_bundled: unsafe { *library.get(b"urnet_network_space_get_bundled\0")? },
-            urnet_network_space_get_configured_api_url: unsafe { *library.get(b"urnet_network_space_get_configured_api_url\0")? },
-            urnet_network_space_get_configured_platform_url: unsafe { *library.get(b"urnet_network_space_get_configured_platform_url\0")? },
-            urnet_network_space_get_connect_start_gate: unsafe { *library.get(b"urnet_network_space_get_connect_start_gate\0")? },
-            urnet_network_space_get_control_doh_urls: unsafe { *library.get(b"urnet_network_space_get_control_doh_urls\0")? },
-            urnet_network_space_get_control_doh_urls_ipv4: unsafe { *library.get(b"urnet_network_space_get_control_doh_urls_ipv4\0")? },
-            urnet_network_space_get_control_doh_urls_ipv6: unsafe { *library.get(b"urnet_network_space_get_control_doh_urls_ipv6\0")? },
-            urnet_network_space_get_env_name: unsafe { *library.get(b"urnet_network_space_get_env_name\0")? },
-            urnet_network_space_get_env_secret: unsafe { *library.get(b"urnet_network_space_get_env_secret\0")? },
-            urnet_network_space_get_extender_dns_name: unsafe { *library.get(b"urnet_network_space_get_extender_dns_name\0")? },
-            urnet_network_space_get_extender_gossip_mode: unsafe { *library.get(b"urnet_network_space_get_extender_gossip_mode\0")? },
-            urnet_network_space_get_extender_hosts: unsafe { *library.get(b"urnet_network_space_get_extender_hosts\0")? },
-            urnet_network_space_get_extender_reset_id: unsafe { *library.get(b"urnet_network_space_get_extender_reset_id\0")? },
-            urnet_network_space_get_extender_root_public_keys: unsafe { *library.get(b"urnet_network_space_get_extender_root_public_keys\0")? },
-            urnet_network_space_get_extender_seed_status: unsafe { *library.get(b"urnet_network_space_get_extender_seed_status\0")? },
-            urnet_network_space_get_extender_status: unsafe { *library.get(b"urnet_network_space_get_extender_status\0")? },
-            urnet_network_space_get_gossip_url: unsafe { *library.get(b"urnet_network_space_get_gossip_url\0")? },
-            urnet_network_space_get_host_name: unsafe { *library.get(b"urnet_network_space_get_host_name\0")? },
-            urnet_network_space_get_ingress_country_code: unsafe { *library.get(b"urnet_network_space_get_ingress_country_code\0")? },
-            urnet_network_space_get_key: unsafe { *library.get(b"urnet_network_space_get_key\0")? },
-            urnet_network_space_get_link_host_name: unsafe { *library.get(b"urnet_network_space_get_link_host_name\0")? },
-            urnet_network_space_get_migration_host_name: unsafe { *library.get(b"urnet_network_space_get_migration_host_name\0")? },
-            urnet_network_space_get_net_expose_server_host_names: unsafe { *library.get(b"urnet_network_space_get_net_expose_server_host_names\0")? },
-            urnet_network_space_get_net_expose_server_ips: unsafe { *library.get(b"urnet_network_space_get_net_expose_server_ips\0")? },
-            urnet_network_space_get_net_extender: unsafe { *library.get(b"urnet_network_space_get_net_extender\0")? },
-            urnet_network_space_get_platform_url: unsafe { *library.get(b"urnet_network_space_get_platform_url\0")? },
-            urnet_network_space_get_platform_url_v4: unsafe { *library.get(b"urnet_network_space_get_platform_url_v4\0")? },
-            urnet_network_space_get_platform_url_v6: unsafe { *library.get(b"urnet_network_space_get_platform_url_v6\0")? },
-            urnet_network_space_get_private_extender: unsafe { *library.get(b"urnet_network_space_get_private_extender\0")? },
-            urnet_network_space_get_sso_google: unsafe { *library.get(b"urnet_network_space_get_sso_google\0")? },
-            urnet_network_space_get_store: unsafe { *library.get(b"urnet_network_space_get_store\0")? },
-            urnet_network_space_get_vless_settings: unsafe { *library.get(b"urnet_network_space_get_vless_settings\0")? },
-            urnet_network_space_get_wallet: unsafe { *library.get(b"urnet_network_space_get_wallet\0")? },
-            urnet_network_space_has_platform_family_urls: unsafe { *library.get(b"urnet_network_space_has_platform_family_urls\0")? },
-            urnet_network_space_import_extender_seed: unsafe { *library.get(b"urnet_network_space_import_extender_seed\0")? },
-            urnet_network_space_import_extender_seed_data: unsafe { *library.get(b"urnet_network_space_import_extender_seed_data\0")? },
-            urnet_network_space_import_extender_seed_file: unsafe { *library.get(b"urnet_network_space_import_extender_seed_file\0")? },
-            urnet_network_space_reset_extenders: unsafe { *library.get(b"urnet_network_space_reset_extenders\0")? },
-            urnet_network_space_reset_local_state_if_current: unsafe { *library.get(b"urnet_network_space_reset_local_state_if_current\0")? },
-            urnet_network_space_same: unsafe { *library.get(b"urnet_network_space_same\0")? },
-            urnet_network_space_service_url: unsafe { *library.get(b"urnet_network_space_service_url\0")? },
-            urnet_network_space_set_control_doh_urls: unsafe { *library.get(b"urnet_network_space_set_control_doh_urls\0")? },
-            urnet_network_space_set_control_ip_family_policy: unsafe { *library.get(b"urnet_network_space_set_control_ip_family_policy\0")? },
-            urnet_network_space_set_extender_gossip_mode: unsafe { *library.get(b"urnet_network_space_set_extender_gossip_mode\0")? },
-            urnet_network_space_set_ingress_country_code: unsafe { *library.get(b"urnet_network_space_set_ingress_country_code\0")? },
-            urnet_network_space_set_private_extender: unsafe { *library.get(b"urnet_network_space_set_private_extender\0")? },
-            urnet_network_space_set_vless_settings: unsafe { *library.get(b"urnet_network_space_set_vless_settings\0")? },
-            urnet_network_space_to_json: unsafe { *library.get(b"urnet_network_space_to_json\0")? },
-            urnet_network_space_manager_add_active_network_space_change_listener: unsafe { *library.get(b"urnet_network_space_manager_add_active_network_space_change_listener\0")? },
-            urnet_network_space_manager_add_network_spaces_change_listener: unsafe { *library.get(b"urnet_network_space_manager_add_network_spaces_change_listener\0")? },
-            urnet_network_space_manager_close: unsafe { *library.get(b"urnet_network_space_manager_close\0")? },
-            urnet_network_space_manager_get_active_network_space: unsafe { *library.get(b"urnet_network_space_manager_get_active_network_space\0")? },
-            urnet_network_space_manager_get_network_space: unsafe { *library.get(b"urnet_network_space_manager_get_network_space\0")? },
-            urnet_network_space_manager_get_network_spaces: unsafe { *library.get(b"urnet_network_space_manager_get_network_spaces\0")? },
-            urnet_network_space_manager_import_network_space_from_json: unsafe { *library.get(b"urnet_network_space_manager_import_network_space_from_json\0")? },
-            urnet_network_space_manager_migrate_network_space: unsafe { *library.get(b"urnet_network_space_manager_migrate_network_space\0")? },
-            urnet_network_space_manager_remove_network_space: unsafe { *library.get(b"urnet_network_space_manager_remove_network_space\0")? },
-            urnet_network_space_manager_set_active_network_space: unsafe { *library.get(b"urnet_network_space_manager_set_active_network_space\0")? },
-            urnet_network_space_manager_update_network_space: unsafe { *library.get(b"urnet_network_space_manager_update_network_space\0")? },
-            urnet_network_space_manager_update_network_space_values: unsafe { *library.get(b"urnet_network_space_manager_update_network_space_values\0")? },
-            urnet_network_user_view_controller_add_is_loading_listener: unsafe { *library.get(b"urnet_network_user_view_controller_add_is_loading_listener\0")? },
-            urnet_network_user_view_controller_add_is_updating_listener: unsafe { *library.get(b"urnet_network_user_view_controller_add_is_updating_listener\0")? },
-            urnet_network_user_view_controller_add_network_user_listener: unsafe { *library.get(b"urnet_network_user_view_controller_add_network_user_listener\0")? },
-            urnet_network_user_view_controller_add_network_user_update_error_listener: unsafe { *library.get(b"urnet_network_user_view_controller_add_network_user_update_error_listener\0")? },
-            urnet_network_user_view_controller_add_network_user_update_success_listener: unsafe { *library.get(b"urnet_network_user_view_controller_add_network_user_update_success_listener\0")? },
-            urnet_network_user_view_controller_close: unsafe { *library.get(b"urnet_network_user_view_controller_close\0")? },
-            urnet_network_user_view_controller_fetch_network_user: unsafe { *library.get(b"urnet_network_user_view_controller_fetch_network_user\0")? },
-            urnet_network_user_view_controller_get_network_user: unsafe { *library.get(b"urnet_network_user_view_controller_get_network_user\0")? },
-            urnet_network_user_view_controller_start: unsafe { *library.get(b"urnet_network_user_view_controller_start\0")? },
-            urnet_network_user_view_controller_stop: unsafe { *library.get(b"urnet_network_user_view_controller_stop\0")? },
-            urnet_network_user_view_controller_update_network_user: unsafe { *library.get(b"urnet_network_user_view_controller_update_network_user\0")? },
-            urnet_packet_batch_ip_protocol: unsafe { *library.get(b"urnet_packet_batch_ip_protocol\0")? },
-            urnet_packet_batch_ip_version: unsafe { *library.get(b"urnet_packet_batch_ip_version\0")? },
-            urnet_packet_batch_len: unsafe { *library.get(b"urnet_packet_batch_len\0")? },
-            urnet_peer_view_controller_add_peers_listener: unsafe { *library.get(b"urnet_peer_view_controller_add_peers_listener\0")? },
-            urnet_peer_view_controller_close: unsafe { *library.get(b"urnet_peer_view_controller_close\0")? },
-            urnet_peer_view_controller_get_connected_count: unsafe { *library.get(b"urnet_peer_view_controller_get_connected_count\0")? },
-            urnet_peer_view_controller_get_peer_count: unsafe { *library.get(b"urnet_peer_view_controller_get_peer_count\0")? },
-            urnet_peer_view_controller_get_peers: unsafe { *library.get(b"urnet_peer_view_controller_get_peers\0")? },
-            urnet_peer_view_controller_start: unsafe { *library.get(b"urnet_peer_view_controller_start\0")? },
-            urnet_peer_view_controller_stop: unsafe { *library.get(b"urnet_peer_view_controller_stop\0")? },
-            urnet_plan_change_view_controller_add_plan_change_listener: unsafe { *library.get(b"urnet_plan_change_view_controller_add_plan_change_listener\0")? },
-            urnet_plan_change_view_controller_close: unsafe { *library.get(b"urnet_plan_change_view_controller_close\0")? },
-            urnet_plan_change_view_controller_get_state: unsafe { *library.get(b"urnet_plan_change_view_controller_get_state\0")? },
-            urnet_plan_change_view_controller_open: unsafe { *library.get(b"urnet_plan_change_view_controller_open\0")? },
-            urnet_plan_change_view_controller_pay: unsafe { *library.get(b"urnet_plan_change_view_controller_pay\0")? },
-            urnet_plan_change_view_controller_start: unsafe { *library.get(b"urnet_plan_change_view_controller_start\0")? },
-            urnet_plan_change_view_controller_stop: unsafe { *library.get(b"urnet_plan_change_view_controller_stop\0")? },
-            urnet_points_leaderboard_view_controller_add_points_leaderboard_listener: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_add_points_leaderboard_listener\0")? },
-            urnet_points_leaderboard_view_controller_close: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_close\0")? },
-            urnet_points_leaderboard_view_controller_first_loaded_position: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_first_loaded_position\0")? },
-            urnet_points_leaderboard_view_controller_get_epoch_metrics_available: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_get_epoch_metrics_available\0")? },
-            urnet_points_leaderboard_view_controller_get_error_message: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_get_error_message\0")? },
-            urnet_points_leaderboard_view_controller_get_latest_epoch: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_get_latest_epoch\0")? },
-            urnet_points_leaderboard_view_controller_get_me: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_get_me\0")? },
-            urnet_points_leaderboard_view_controller_get_row_count: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_get_row_count\0")? },
-            urnet_points_leaderboard_view_controller_get_rows: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_get_rows\0")? },
-            urnet_points_leaderboard_view_controller_get_scroll_label: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_get_scroll_label\0")? },
-            urnet_points_leaderboard_view_controller_get_snapshot_time: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_get_snapshot_time\0")? },
-            urnet_points_leaderboard_view_controller_get_sort: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_get_sort\0")? },
-            urnet_points_leaderboard_view_controller_get_total_ranked: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_get_total_ranked\0")? },
-            urnet_points_leaderboard_view_controller_has_more_after: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_has_more_after\0")? },
-            urnet_points_leaderboard_view_controller_has_more_before: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_has_more_before\0")? },
-            urnet_points_leaderboard_view_controller_is_end_reached: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_is_end_reached\0")? },
-            urnet_points_leaderboard_view_controller_is_loading: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_is_loading\0")? },
-            urnet_points_leaderboard_view_controller_is_saving_emoji_tag: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_is_saving_emoji_tag\0")? },
-            urnet_points_leaderboard_view_controller_is_setting_public: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_is_setting_public\0")? },
-            urnet_points_leaderboard_view_controller_last_loaded_position: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_last_loaded_position\0")? },
-            urnet_points_leaderboard_view_controller_load_more: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_load_more\0")? },
-            urnet_points_leaderboard_view_controller_load_more_before: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_load_more_before\0")? },
-            urnet_points_leaderboard_view_controller_refresh: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_refresh\0")? },
-            urnet_points_leaderboard_view_controller_reload_from_top: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_reload_from_top\0")? },
-            urnet_points_leaderboard_view_controller_seek_to_rank: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_seek_to_rank\0")? },
-            urnet_points_leaderboard_view_controller_set_emoji_tag: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_set_emoji_tag\0")? },
-            urnet_points_leaderboard_view_controller_set_public: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_set_public\0")? },
-            urnet_points_leaderboard_view_controller_set_sort: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_set_sort\0")? },
-            urnet_points_leaderboard_view_controller_start: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_start\0")? },
-            urnet_points_leaderboard_view_controller_stop: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_stop\0")? },
-            urnet_points_leaderboard_view_controller_total_ranked: unsafe { *library.get(b"urnet_points_leaderboard_view_controller_total_ranked\0")? },
-            urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener: unsafe { *library.get(b"urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener\0")? },
-            urnet_post_quantum_identity_view_controller_close: unsafe { *library.get(b"urnet_post_quantum_identity_view_controller_close\0")? },
-            urnet_post_quantum_identity_view_controller_get_own_identity: unsafe { *library.get(b"urnet_post_quantum_identity_view_controller_get_own_identity\0")? },
-            urnet_post_quantum_identity_view_controller_get_provider_identities: unsafe { *library.get(b"urnet_post_quantum_identity_view_controller_get_provider_identities\0")? },
-            urnet_post_quantum_identity_view_controller_get_provider_identity_rows: unsafe { *library.get(b"urnet_post_quantum_identity_view_controller_get_provider_identity_rows\0")? },
-            urnet_post_quantum_identity_view_controller_get_public_identity_key_hash: unsafe { *library.get(b"urnet_post_quantum_identity_view_controller_get_public_identity_key_hash\0")? },
-            urnet_post_quantum_identity_view_controller_provider_identities_changed: unsafe { *library.get(b"urnet_post_quantum_identity_view_controller_provider_identities_changed\0")? },
-            urnet_post_quantum_identity_view_controller_start: unsafe { *library.get(b"urnet_post_quantum_identity_view_controller_start\0")? },
-            urnet_post_quantum_identity_view_controller_stop: unsafe { *library.get(b"urnet_post_quantum_identity_view_controller_stop\0")? },
-            urnet_pro_features_notice_tracker_dismiss: unsafe { *library.get(b"urnet_pro_features_notice_tracker_dismiss\0")? },
-            urnet_pro_features_notice_tracker_get_shown_prompt: unsafe { *library.get(b"urnet_pro_features_notice_tracker_get_shown_prompt\0")? },
-            urnet_pro_features_notice_tracker_reset: unsafe { *library.get(b"urnet_pro_features_notice_tracker_reset\0")? },
-            urnet_pro_features_notice_tracker_update: unsafe { *library.get(b"urnet_pro_features_notice_tracker_update\0")? },
-            urnet_pro_features_view_controller_add_pro_features_listener: unsafe { *library.get(b"urnet_pro_features_view_controller_add_pro_features_listener\0")? },
-            urnet_pro_features_view_controller_close: unsafe { *library.get(b"urnet_pro_features_view_controller_close\0")? },
-            urnet_pro_features_view_controller_dismiss_main_notice: unsafe { *library.get(b"urnet_pro_features_view_controller_dismiss_main_notice\0")? },
-            urnet_pro_features_view_controller_get_snapshot: unsafe { *library.get(b"urnet_pro_features_view_controller_get_snapshot\0")? },
-            urnet_pro_features_view_controller_refresh: unsafe { *library.get(b"urnet_pro_features_view_controller_refresh\0")? },
-            urnet_pro_features_view_controller_start: unsafe { *library.get(b"urnet_pro_features_view_controller_start\0")? },
-            urnet_pro_features_view_controller_stop: unsafe { *library.get(b"urnet_pro_features_view_controller_stop\0")? },
-            urnet_provide_view_controller_close: unsafe { *library.get(b"urnet_provide_view_controller_close\0")? },
-            urnet_provide_view_controller_start: unsafe { *library.get(b"urnet_provide_view_controller_start\0")? },
-            urnet_provide_view_controller_stop: unsafe { *library.get(b"urnet_provide_view_controller_stop\0")? },
-            urnet_provider_locations_view_controller_add_selected_provider_location_change_listener: unsafe { *library.get(b"urnet_provider_locations_view_controller_add_selected_provider_location_change_listener\0")? },
-            urnet_provider_locations_view_controller_close: unsafe { *library.get(b"urnet_provider_locations_view_controller_close\0")? },
-            urnet_provider_locations_view_controller_connected_provider_locations_changed: unsafe { *library.get(b"urnet_provider_locations_view_controller_connected_provider_locations_changed\0")? },
-            urnet_provider_locations_view_controller_get_provider_locations: unsafe { *library.get(b"urnet_provider_locations_view_controller_get_provider_locations\0")? },
-            urnet_provider_locations_view_controller_get_selected_client_id: unsafe { *library.get(b"urnet_provider_locations_view_controller_get_selected_client_id\0")? },
-            urnet_provider_locations_view_controller_get_stay_on_exit: unsafe { *library.get(b"urnet_provider_locations_view_controller_get_stay_on_exit\0")? },
-            urnet_provider_locations_view_controller_get_stay_on_exit_location: unsafe { *library.get(b"urnet_provider_locations_view_controller_get_stay_on_exit_location\0")? },
-            urnet_provider_locations_view_controller_get_staying_extender_ip: unsafe { *library.get(b"urnet_provider_locations_view_controller_get_staying_extender_ip\0")? },
-            urnet_provider_locations_view_controller_remove_provider: unsafe { *library.get(b"urnet_provider_locations_view_controller_remove_provider\0")? },
-            urnet_provider_locations_view_controller_set_selected_client_id: unsafe { *library.get(b"urnet_provider_locations_view_controller_set_selected_client_id\0")? },
-            urnet_provider_locations_view_controller_start: unsafe { *library.get(b"urnet_provider_locations_view_controller_start\0")? },
-            urnet_provider_locations_view_controller_step_selection: unsafe { *library.get(b"urnet_provider_locations_view_controller_step_selection\0")? },
-            urnet_provider_locations_view_controller_stop: unsafe { *library.get(b"urnet_provider_locations_view_controller_stop\0")? },
-            urnet_provider_speed_check_view_controller_add_listener: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_add_listener\0")? },
-            urnet_provider_speed_check_view_controller_close: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_close\0")? },
-            urnet_provider_speed_check_view_controller_get_button: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_get_button\0")? },
-            urnet_provider_speed_check_view_controller_get_connected: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_get_connected\0")? },
-            urnet_provider_speed_check_view_controller_get_has_slow_providers: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_get_has_slow_providers\0")? },
-            urnet_provider_speed_check_view_controller_get_results: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_get_results\0")? },
-            urnet_provider_speed_check_view_controller_get_running: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_get_running\0")? },
-            urnet_provider_speed_check_view_controller_get_tested: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_get_tested\0")? },
-            urnet_provider_speed_check_view_controller_remove_provider: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_remove_provider\0")? },
-            urnet_provider_speed_check_view_controller_remove_slow_providers: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_remove_slow_providers\0")? },
-            urnet_provider_speed_check_view_controller_start: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_start\0")? },
-            urnet_provider_speed_check_view_controller_stop: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_stop\0")? },
-            urnet_provider_speed_check_view_controller_stop_test: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_stop_test\0")? },
-            urnet_provider_speed_check_view_controller_test_connected_providers: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_test_connected_providers\0")? },
-            urnet_provider_status_view_controller_add_provider_status_listener: unsafe { *library.get(b"urnet_provider_status_view_controller_add_provider_status_listener\0")? },
-            urnet_provider_status_view_controller_close: unsafe { *library.get(b"urnet_provider_status_view_controller_close\0")? },
-            urnet_provider_status_view_controller_get_admission: unsafe { *library.get(b"urnet_provider_status_view_controller_get_admission\0")? },
-            urnet_provider_status_view_controller_get_appearance_max_count: unsafe { *library.get(b"urnet_provider_status_view_controller_get_appearance_max_count\0")? },
-            urnet_provider_status_view_controller_get_appearance_total: unsafe { *library.get(b"urnet_provider_status_view_controller_get_appearance_total\0")? },
-            urnet_provider_status_view_controller_get_appearances: unsafe { *library.get(b"urnet_provider_status_view_controller_get_appearances\0")? },
-            urnet_provider_status_view_controller_get_appearances_per_minute: unsafe { *library.get(b"urnet_provider_status_view_controller_get_appearances_per_minute\0")? },
-            urnet_provider_status_view_controller_get_demand_view: unsafe { *library.get(b"urnet_provider_status_view_controller_get_demand_view\0")? },
-            urnet_provider_status_view_controller_get_is_loaded: unsafe { *library.get(b"urnet_provider_status_view_controller_get_is_loaded\0")? },
-            urnet_provider_status_view_controller_get_is_loading: unsafe { *library.get(b"urnet_provider_status_view_controller_get_is_loading\0")? },
-            urnet_provider_status_view_controller_get_last_fetch_error: unsafe { *library.get(b"urnet_provider_status_view_controller_get_last_fetch_error\0")? },
-            urnet_provider_status_view_controller_get_network_provided: unsafe { *library.get(b"urnet_provider_status_view_controller_get_network_provided\0")? },
-            urnet_provider_status_view_controller_get_provided_epoch: unsafe { *library.get(b"urnet_provider_status_view_controller_get_provided_epoch\0")? },
-            urnet_provider_status_view_controller_get_provider_status: unsafe { *library.get(b"urnet_provider_status_view_controller_get_provider_status\0")? },
-            urnet_provider_status_view_controller_get_provider_statuses: unsafe { *library.get(b"urnet_provider_status_view_controller_get_provider_statuses\0")? },
-            urnet_provider_status_view_controller_get_ranking_numbers: unsafe { *library.get(b"urnet_provider_status_view_controller_get_ranking_numbers\0")? },
-            urnet_provider_status_view_controller_get_reason: unsafe { *library.get(b"urnet_provider_status_view_controller_get_reason\0")? },
-            urnet_provider_status_view_controller_get_reason_text: unsafe { *library.get(b"urnet_provider_status_view_controller_get_reason_text\0")? },
-            urnet_provider_status_view_controller_get_truncated: unsafe { *library.get(b"urnet_provider_status_view_controller_get_truncated\0")? },
-            urnet_provider_status_view_controller_get_unpaid_byte_count: unsafe { *library.get(b"urnet_provider_status_view_controller_get_unpaid_byte_count\0")? },
-            urnet_provider_status_view_controller_refresh: unsafe { *library.get(b"urnet_provider_status_view_controller_refresh\0")? },
-            urnet_provider_status_view_controller_start: unsafe { *library.get(b"urnet_provider_status_view_controller_start\0")? },
-            urnet_provider_status_view_controller_stop: unsafe { *library.get(b"urnet_provider_status_view_controller_stop\0")? },
-            urnet_proxy_device_cancel: unsafe { *library.get(b"urnet_proxy_device_cancel\0")? },
-            urnet_proxy_device_close: unsafe { *library.get(b"urnet_proxy_device_close\0")? },
-            urnet_proxy_device_get_device: unsafe { *library.get(b"urnet_proxy_device_get_device\0")? },
-            urnet_proxy_device_get_done: unsafe { *library.get(b"urnet_proxy_device_get_done\0")? },
-            urnet_proxy_device_get_proxy_config_result: unsafe { *library.get(b"urnet_proxy_device_get_proxy_config_result\0")? },
-            urnet_proxy_view_controller_add_proxy_device_event_listener: unsafe { *library.get(b"urnet_proxy_view_controller_add_proxy_device_event_listener\0")? },
-            urnet_proxy_view_controller_add_proxy_devices_listener: unsafe { *library.get(b"urnet_proxy_view_controller_add_proxy_devices_listener\0")? },
-            urnet_proxy_view_controller_allow_device: unsafe { *library.get(b"urnet_proxy_view_controller_allow_device\0")? },
-            urnet_proxy_view_controller_close: unsafe { *library.get(b"urnet_proxy_view_controller_close\0")? },
-            urnet_proxy_view_controller_disconnect_device: unsafe { *library.get(b"urnet_proxy_view_controller_disconnect_device\0")? },
-            urnet_proxy_view_controller_get_blocked_devices: unsafe { *library.get(b"urnet_proxy_view_controller_get_blocked_devices\0")? },
-            urnet_proxy_view_controller_get_device_count: unsafe { *library.get(b"urnet_proxy_view_controller_get_device_count\0")? },
-            urnet_proxy_view_controller_get_devices: unsafe { *library.get(b"urnet_proxy_view_controller_get_devices\0")? },
-            urnet_proxy_view_controller_get_focus_device_id: unsafe { *library.get(b"urnet_proxy_view_controller_get_focus_device_id\0")? },
-            urnet_proxy_view_controller_get_max_device_count: unsafe { *library.get(b"urnet_proxy_view_controller_get_max_device_count\0")? },
-            urnet_proxy_view_controller_get_notifications_blocked: unsafe { *library.get(b"urnet_proxy_view_controller_get_notifications_blocked\0")? },
-            urnet_proxy_view_controller_get_notify_on_join: unsafe { *library.get(b"urnet_proxy_view_controller_get_notify_on_join\0")? },
-            urnet_proxy_view_controller_get_status: unsafe { *library.get(b"urnet_proxy_view_controller_get_status\0")? },
-            urnet_proxy_view_controller_get_total_bytes_down: unsafe { *library.get(b"urnet_proxy_view_controller_get_total_bytes_down\0")? },
-            urnet_proxy_view_controller_get_total_bytes_up: unsafe { *library.get(b"urnet_proxy_view_controller_get_total_bytes_up\0")? },
-            urnet_proxy_view_controller_get_total_rate_down: unsafe { *library.get(b"urnet_proxy_view_controller_get_total_rate_down\0")? },
-            urnet_proxy_view_controller_get_total_rate_up: unsafe { *library.get(b"urnet_proxy_view_controller_get_total_rate_up\0")? },
-            urnet_proxy_view_controller_open_link: unsafe { *library.get(b"urnet_proxy_view_controller_open_link\0")? },
-            urnet_proxy_view_controller_regenerate_credentials: unsafe { *library.get(b"urnet_proxy_view_controller_regenerate_credentials\0")? },
-            urnet_proxy_view_controller_set_device_label: unsafe { *library.get(b"urnet_proxy_view_controller_set_device_label\0")? },
-            urnet_proxy_view_controller_set_enabled: unsafe { *library.get(b"urnet_proxy_view_controller_set_enabled\0")? },
-            urnet_proxy_view_controller_set_focus_device_id: unsafe { *library.get(b"urnet_proxy_view_controller_set_focus_device_id\0")? },
-            urnet_proxy_view_controller_set_notify_on_join: unsafe { *library.get(b"urnet_proxy_view_controller_set_notify_on_join\0")? },
-            urnet_proxy_view_controller_set_system_notifications_allowed: unsafe { *library.get(b"urnet_proxy_view_controller_set_system_notifications_allowed\0")? },
-            urnet_proxy_view_controller_start: unsafe { *library.get(b"urnet_proxy_view_controller_start\0")? },
-            urnet_proxy_view_controller_stop: unsafe { *library.get(b"urnet_proxy_view_controller_stop\0")? },
-            urnet_purchase_attempt_abandon: unsafe { *library.get(b"urnet_purchase_attempt_abandon\0")? },
-            urnet_purchase_attempt_cancel: unsafe { *library.get(b"urnet_purchase_attempt_cancel\0")? },
-            urnet_purchase_attempt_complete: unsafe { *library.get(b"urnet_purchase_attempt_complete\0")? },
-            urnet_purchase_attempt_fail: unsafe { *library.get(b"urnet_purchase_attempt_fail\0")? },
-            urnet_purchase_attempt_get_purchase_id: unsafe { *library.get(b"urnet_purchase_attempt_get_purchase_id\0")? },
-            urnet_purchase_attempt_is_open: unsafe { *library.get(b"urnet_purchase_attempt_is_open\0")? },
-            urnet_purchase_attempt_set_terms: unsafe { *library.get(b"urnet_purchase_attempt_set_terms\0")? },
-            urnet_purchase_attempt_start: unsafe { *library.get(b"urnet_purchase_attempt_start\0")? },
-            urnet_reengage_in_app_auto_connect_offer_accepted: unsafe { *library.get(b"urnet_reengage_in_app_auto_connect_offer_accepted\0")? },
-            urnet_reengage_in_app_auto_connect_offer_dismissed: unsafe { *library.get(b"urnet_reengage_in_app_auto_connect_offer_dismissed\0")? },
-            urnet_reengage_in_app_auto_connect_offer_shown: unsafe { *library.get(b"urnet_reengage_in_app_auto_connect_offer_shown\0")? },
-            urnet_reengage_in_app_get_quiet_days: unsafe { *library.get(b"urnet_reengage_in_app_get_quiet_days\0")? },
-            urnet_reengage_in_app_get_reminder_plan: unsafe { *library.get(b"urnet_reengage_in_app_get_reminder_plan\0")? },
-            urnet_reengage_in_app_get_reminders_enabled: unsafe { *library.get(b"urnet_reengage_in_app_get_reminders_enabled\0")? },
-            urnet_reengage_in_app_get_welcome_back: unsafe { *library.get(b"urnet_reengage_in_app_get_welcome_back\0")? },
-            urnet_reengage_in_app_product_updates_prompt_dismissed: unsafe { *library.get(b"urnet_reengage_in_app_product_updates_prompt_dismissed\0")? },
-            urnet_reengage_in_app_product_updates_prompt_due: unsafe { *library.get(b"urnet_reengage_in_app_product_updates_prompt_due\0")? },
-            urnet_reengage_in_app_product_updates_prompt_opened: unsafe { *library.get(b"urnet_reengage_in_app_product_updates_prompt_opened\0")? },
-            urnet_reengage_in_app_product_updates_prompt_shown: unsafe { *library.get(b"urnet_reengage_in_app_product_updates_prompt_shown\0")? },
-            urnet_reengage_in_app_record_connected: unsafe { *library.get(b"urnet_reengage_in_app_record_connected\0")? },
-            urnet_reengage_in_app_record_reminder_opened: unsafe { *library.get(b"urnet_reengage_in_app_record_reminder_opened\0")? },
-            urnet_reengage_in_app_reset: unsafe { *library.get(b"urnet_reengage_in_app_reset\0")? },
-            urnet_reengage_in_app_set_device_region: unsafe { *library.get(b"urnet_reengage_in_app_set_device_region\0")? },
-            urnet_reengage_in_app_set_plan: unsafe { *library.get(b"urnet_reengage_in_app_set_plan\0")? },
-            urnet_reengage_in_app_set_reminders_enabled: unsafe { *library.get(b"urnet_reengage_in_app_set_reminders_enabled\0")? },
-            urnet_reengage_in_app_should_offer_auto_connect: unsafe { *library.get(b"urnet_reengage_in_app_should_offer_auto_connect\0")? },
-            urnet_reengage_in_app_should_show_product_updates_prompt: unsafe { *library.get(b"urnet_reengage_in_app_should_show_product_updates_prompt\0")? },
-            urnet_reengage_in_app_submit_stop_reason: unsafe { *library.get(b"urnet_reengage_in_app_submit_stop_reason\0")? },
-            urnet_reengage_in_app_take_due_reminder: unsafe { *library.get(b"urnet_reengage_in_app_take_due_reminder\0")? },
-            urnet_reengage_in_app_welcome_back_connect: unsafe { *library.get(b"urnet_reengage_in_app_welcome_back_connect\0")? },
-            urnet_reengage_in_app_welcome_back_dismissed: unsafe { *library.get(b"urnet_reengage_in_app_welcome_back_dismissed\0")? },
-            urnet_reengage_in_app_welcome_back_shown: unsafe { *library.get(b"urnet_reengage_in_app_welcome_back_shown\0")? },
-            urnet_referral_code_entry_add_listener: unsafe { *library.get(b"urnet_referral_code_entry_add_listener\0")? },
-            urnet_referral_code_entry_check_now: unsafe { *library.get(b"urnet_referral_code_entry_check_now\0")? },
-            urnet_referral_code_entry_close: unsafe { *library.get(b"urnet_referral_code_entry_close\0")? },
-            urnet_referral_code_entry_get_snapshot: unsafe { *library.get(b"urnet_referral_code_entry_get_snapshot\0")? },
-            urnet_referral_code_entry_set_code: unsafe { *library.get(b"urnet_referral_code_entry_set_code\0")? },
-            urnet_referral_code_view_controller_add_referral_code_fetch_error_listener: unsafe { *library.get(b"urnet_referral_code_view_controller_add_referral_code_fetch_error_listener\0")? },
-            urnet_referral_code_view_controller_add_referral_code_listener: unsafe { *library.get(b"urnet_referral_code_view_controller_add_referral_code_listener\0")? },
-            urnet_referral_code_view_controller_add_snapshot_listener: unsafe { *library.get(b"urnet_referral_code_view_controller_add_snapshot_listener\0")? },
-            urnet_referral_code_view_controller_close: unsafe { *library.get(b"urnet_referral_code_view_controller_close\0")? },
-            urnet_referral_code_view_controller_get_referral_code_result: unsafe { *library.get(b"urnet_referral_code_view_controller_get_referral_code_result\0")? },
-            urnet_referral_code_view_controller_get_snapshot: unsafe { *library.get(b"urnet_referral_code_view_controller_get_snapshot\0")? },
-            urnet_referral_code_view_controller_refresh_referral_network: unsafe { *library.get(b"urnet_referral_code_view_controller_refresh_referral_network\0")? },
-            urnet_referral_code_view_controller_retry: unsafe { *library.get(b"urnet_referral_code_view_controller_retry\0")? },
-            urnet_referral_code_view_controller_start: unsafe { *library.get(b"urnet_referral_code_view_controller_start\0")? },
-            urnet_referral_code_view_controller_stop: unsafe { *library.get(b"urnet_referral_code_view_controller_stop\0")? },
-            urnet_referral_code_view_controller_unlink_referral_network: unsafe { *library.get(b"urnet_referral_code_view_controller_unlink_referral_network\0")? },
-            urnet_referral_code_view_controller_update_referral_network: unsafe { *library.get(b"urnet_referral_code_view_controller_update_referral_network\0")? },
-            urnet_session_last_used_get_app_version: unsafe { *library.get(b"urnet_session_last_used_get_app_version\0")? },
-            urnet_session_last_used_get_city: unsafe { *library.get(b"urnet_session_last_used_get_city\0")? },
-            urnet_session_last_used_get_country: unsafe { *library.get(b"urnet_session_last_used_get_country\0")? },
-            urnet_session_last_used_get_country_code: unsafe { *library.get(b"urnet_session_last_used_get_country_code\0")? },
-            urnet_session_last_used_get_device_kind: unsafe { *library.get(b"urnet_session_last_used_get_device_kind\0")? },
-            urnet_session_last_used_get_device_type: unsafe { *library.get(b"urnet_session_last_used_get_device_type\0")? },
-            urnet_session_last_used_get_distribution: unsafe { *library.get(b"urnet_session_last_used_get_distribution\0")? },
-            urnet_session_last_used_get_region: unsafe { *library.get(b"urnet_session_last_used_get_region\0")? },
-            urnet_session_last_used_get_unix_time: unsafe { *library.get(b"urnet_session_last_used_get_unix_time\0")? },
-            urnet_session_operation_result_get_cleanup_pending: unsafe { *library.get(b"urnet_session_operation_result_get_cleanup_pending\0")? },
-            urnet_session_operation_result_get_event_id: unsafe { *library.get(b"urnet_session_operation_result_get_event_id\0")? },
-            urnet_session_operation_result_get_generation: unsafe { *library.get(b"urnet_session_operation_result_get_generation\0")? },
-            urnet_session_operation_result_get_kept_session_id: unsafe { *library.get(b"urnet_session_operation_result_get_kept_session_id\0")? },
-            urnet_session_operation_result_get_operation_id: unsafe { *library.get(b"urnet_session_operation_result_get_operation_id\0")? },
-            urnet_session_operation_result_get_revoked_count: unsafe { *library.get(b"urnet_session_operation_result_get_revoked_count\0")? },
-            urnet_session_operation_result_get_session_id: unsafe { *library.get(b"urnet_session_operation_result_get_session_id\0")? },
-            urnet_session_operation_result_get_state: unsafe { *library.get(b"urnet_session_operation_result_get_state\0")? },
-            urnet_session_operation_result_get_status: unsafe { *library.get(b"urnet_session_operation_result_get_status\0")? },
-            urnet_session_sign_out_result_get_credential_cleared: unsafe { *library.get(b"urnet_session_sign_out_result_get_credential_cleared\0")? },
-            urnet_session_sign_out_result_get_operation_id: unsafe { *library.get(b"urnet_session_sign_out_result_get_operation_id\0")? },
-            urnet_session_sign_out_result_get_revocation_confirmed: unsafe { *library.get(b"urnet_session_sign_out_result_get_revocation_confirmed\0")? },
-            urnet_sn_fleet_claim_advance: unsafe { *library.get(b"urnet_sn_fleet_claim_advance\0")? },
-            urnet_sn_fleet_claim_leave: unsafe { *library.get(b"urnet_sn_fleet_claim_leave\0")? },
-            urnet_sn_fleet_claim_refresh: unsafe { *library.get(b"urnet_sn_fleet_claim_refresh\0")? },
-            urnet_sn_fleet_claim_submit_wallet_authorization: unsafe { *library.get(b"urnet_sn_fleet_claim_submit_wallet_authorization\0")? },
-            urnet_sn_fleet_claim_tap: unsafe { *library.get(b"urnet_sn_fleet_claim_tap\0")? },
-            urnet_sn_fleet_claim_view_controller_add_listener: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_add_listener\0")? },
-            urnet_sn_fleet_claim_view_controller_check_now: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_check_now\0")? },
-            urnet_sn_fleet_claim_view_controller_clear_device: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_clear_device\0")? },
-            urnet_sn_fleet_claim_view_controller_close: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_close\0")? },
-            urnet_sn_fleet_claim_view_controller_get_snapshot: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_get_snapshot\0")? },
-            urnet_sn_fleet_claim_view_controller_leave: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_leave\0")? },
-            urnet_sn_fleet_claim_view_controller_rejoin: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_rejoin\0")? },
-            urnet_sn_fleet_claim_view_controller_set_device: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_set_device\0")? },
-            urnet_sn_fleet_claim_view_controller_set_screen_visible: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_set_screen_visible\0")? },
-            urnet_sn_fleet_claim_view_controller_start: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_start\0")? },
-            urnet_sn_fleet_claim_view_controller_stop: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_stop\0")? },
-            urnet_sn_fleet_claim_view_controller_submit_wallet_signature: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_submit_wallet_signature\0")? },
-            urnet_sn_fleet_claim_view_controller_tap: unsafe { *library.get(b"urnet_sn_fleet_claim_view_controller_tap\0")? },
-            urnet_sn_fleet_device_check: unsafe { *library.get(b"urnet_sn_fleet_device_check\0")? },
-            urnet_sn_fleet_device_close: unsafe { *library.get(b"urnet_sn_fleet_device_close\0")? },
-            urnet_sn_fleet_device_leave: unsafe { *library.get(b"urnet_sn_fleet_device_leave\0")? },
-            urnet_sn_fleet_device_reset: unsafe { *library.get(b"urnet_sn_fleet_device_reset\0")? },
-            urnet_sn_fleet_device_start: unsafe { *library.get(b"urnet_sn_fleet_device_start\0")? },
-            urnet_socket_close: unsafe { *library.get(b"urnet_socket_close\0")? },
-            urnet_socket_close_read: unsafe { *library.get(b"urnet_socket_close_read\0")? },
-            urnet_socket_close_write: unsafe { *library.get(b"urnet_socket_close_write\0")? },
-            urnet_socket_get_local_addr: unsafe { *library.get(b"urnet_socket_get_local_addr\0")? },
-            urnet_socket_get_remote_addr: unsafe { *library.get(b"urnet_socket_get_remote_addr\0")? },
-            urnet_socket_read: unsafe { *library.get(b"urnet_socket_read\0")? },
-            urnet_socket_set_deadline_millis: unsafe { *library.get(b"urnet_socket_set_deadline_millis\0")? },
-            urnet_socket_set_read_deadline_millis: unsafe { *library.get(b"urnet_socket_set_read_deadline_millis\0")? },
-            urnet_socket_set_write_deadline_millis: unsafe { *library.get(b"urnet_socket_set_write_deadline_millis\0")? },
-            urnet_socket_write: unsafe { *library.get(b"urnet_socket_write\0")? },
-            urnet_split_rules_view_controller_add_listener: unsafe { *library.get(b"urnet_split_rules_view_controller_add_listener\0")? },
-            urnet_split_rules_view_controller_apply_preset: unsafe { *library.get(b"urnet_split_rules_view_controller_apply_preset\0")? },
-            urnet_split_rules_view_controller_block_action_overrides_changed: unsafe { *library.get(b"urnet_split_rules_view_controller_block_action_overrides_changed\0")? },
-            urnet_split_rules_view_controller_check_host: unsafe { *library.get(b"urnet_split_rules_view_controller_check_host\0")? },
-            urnet_split_rules_view_controller_close: unsafe { *library.get(b"urnet_split_rules_view_controller_close\0")? },
-            urnet_split_rules_view_controller_create_host_rule: unsafe { *library.get(b"urnet_split_rules_view_controller_create_host_rule\0")? },
-            urnet_split_rules_view_controller_editor_choices_for: unsafe { *library.get(b"urnet_split_rules_view_controller_editor_choices_for\0")? },
-            urnet_split_rules_view_controller_get_snapshot: unsafe { *library.get(b"urnet_split_rules_view_controller_get_snapshot\0")? },
-            urnet_split_rules_view_controller_quick_actions_for: unsafe { *library.get(b"urnet_split_rules_view_controller_quick_actions_for\0")? },
-            urnet_split_rules_view_controller_remove_rule: unsafe { *library.get(b"urnet_split_rules_view_controller_remove_rule\0")? },
-            urnet_split_rules_view_controller_route_locally: unsafe { *library.get(b"urnet_split_rules_view_controller_route_locally\0")? },
-            urnet_split_rules_view_controller_run_quick_action: unsafe { *library.get(b"urnet_split_rules_view_controller_run_quick_action\0")? },
-            urnet_split_rules_view_controller_set_capabilities: unsafe { *library.get(b"urnet_split_rules_view_controller_set_capabilities\0")? },
-            urnet_split_rules_view_controller_start: unsafe { *library.get(b"urnet_split_rules_view_controller_start\0")? },
-            urnet_split_rules_view_controller_stop: unsafe { *library.get(b"urnet_split_rules_view_controller_stop\0")? },
-            urnet_split_rules_view_controller_update_host_rule: unsafe { *library.get(b"urnet_split_rules_view_controller_update_host_rule\0")? },
-            urnet_split_rules_view_controller_validate_host: unsafe { *library.get(b"urnet_split_rules_view_controller_validate_host\0")? },
-            urnet_split_tunnel_enforcement_block_action_overrides_changed: unsafe { *library.get(b"urnet_split_tunnel_enforcement_block_action_overrides_changed\0")? },
-            urnet_split_tunnel_enforcement_close: unsafe { *library.get(b"urnet_split_tunnel_enforcement_close\0")? },
-            urnet_split_tunnel_enforcement_get_plan: unsafe { *library.get(b"urnet_split_tunnel_enforcement_get_plan\0")? },
-            urnet_split_tunnel_enforcement_set_adapter: unsafe { *library.get(b"urnet_split_tunnel_enforcement_set_adapter\0")? },
-            urnet_split_tunnel_enforcement_set_capabilities: unsafe { *library.get(b"urnet_split_tunnel_enforcement_set_capabilities\0")? },
-            urnet_split_tunnel_enforcement_start: unsafe { *library.get(b"urnet_split_tunnel_enforcement_start\0")? },
-            urnet_split_tunnel_enforcement_stop: unsafe { *library.get(b"urnet_split_tunnel_enforcement_stop\0")? },
-            urnet_sub_close: unsafe { *library.get(b"urnet_sub_close\0")? },
-            urnet_subscription_balance_view_controller_add_purchase_confirmation_listener: unsafe { *library.get(b"urnet_subscription_balance_view_controller_add_purchase_confirmation_listener\0")? },
-            urnet_subscription_balance_view_controller_add_subscription_balance_change_listener: unsafe { *library.get(b"urnet_subscription_balance_view_controller_add_subscription_balance_change_listener\0")? },
-            urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener: unsafe { *library.get(b"urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener\0")? },
-            urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener: unsafe { *library.get(b"urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener\0")? },
-            urnet_subscription_balance_view_controller_cancel_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_cancel_purchase_confirmation\0")? },
-            urnet_subscription_balance_view_controller_clear_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_clear_purchase_confirmation\0")? },
-            urnet_subscription_balance_view_controller_close: unsafe { *library.get(b"urnet_subscription_balance_view_controller_close\0")? },
-            urnet_subscription_balance_view_controller_get_available_byte_count: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_available_byte_count\0")? },
-            urnet_subscription_balance_view_controller_get_background_poll_interval_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_background_poll_interval_millis\0")? },
-            urnet_subscription_balance_view_controller_get_confirmation_budget_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_confirmation_budget_millis\0")? },
-            urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis\0")? },
-            urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis\0")? },
-            urnet_subscription_balance_view_controller_get_current_store: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_current_store\0")? },
-            urnet_subscription_balance_view_controller_get_current_subscription: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_current_subscription\0")? },
-            urnet_subscription_balance_view_controller_get_is_guest: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_is_guest\0")? },
-            urnet_subscription_balance_view_controller_get_is_loaded: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_is_loaded\0")? },
-            urnet_subscription_balance_view_controller_get_is_pro: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_is_pro\0")? },
-            urnet_subscription_balance_view_controller_get_last_fetch_error: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_last_fetch_error\0")? },
-            urnet_subscription_balance_view_controller_get_pending_byte_count: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_pending_byte_count\0")? },
-            urnet_subscription_balance_view_controller_get_purchase_confirmation_give_up_reason: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_purchase_confirmation_give_up_reason\0")? },
-            urnet_subscription_balance_view_controller_get_purchase_confirmation_state: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_purchase_confirmation_state\0")? },
-            urnet_subscription_balance_view_controller_get_shown_plan: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_shown_plan\0")? },
-            urnet_subscription_balance_view_controller_get_start_balance_byte_count: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_start_balance_byte_count\0")? },
-            urnet_subscription_balance_view_controller_get_subscription_balance_result: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_subscription_balance_result\0")? },
-            urnet_subscription_balance_view_controller_get_subscriptions: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_subscriptions\0")? },
-            urnet_subscription_balance_view_controller_get_used_balance_byte_count: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_used_balance_byte_count\0")? },
-            urnet_subscription_balance_view_controller_jwt_refreshed: unsafe { *library.get(b"urnet_subscription_balance_view_controller_jwt_refreshed\0")? },
-            urnet_subscription_balance_view_controller_refresh: unsafe { *library.get(b"urnet_subscription_balance_view_controller_refresh\0")? },
-            urnet_subscription_balance_view_controller_refresh_then: unsafe { *library.get(b"urnet_subscription_balance_view_controller_refresh_then\0")? },
-            urnet_subscription_balance_view_controller_set_background_poll_interval_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_background_poll_interval_millis\0")? },
-            urnet_subscription_balance_view_controller_set_confirmation_budget_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_confirmation_budget_millis\0")? },
-            urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis\0")? },
-            urnet_subscription_balance_view_controller_set_foreground: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_foreground\0")? },
-            urnet_subscription_balance_view_controller_set_storefront_country: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_storefront_country\0")? },
-            urnet_subscription_balance_view_controller_start: unsafe { *library.get(b"urnet_subscription_balance_view_controller_start\0")? },
-            urnet_subscription_balance_view_controller_start_plan_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_start_plan_purchase_confirmation\0")? },
-            urnet_subscription_balance_view_controller_start_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_start_purchase_confirmation\0")? },
-            urnet_subscription_balance_view_controller_stop: unsafe { *library.get(b"urnet_subscription_balance_view_controller_stop\0")? },
-            urnet_subscription_pro_tracker_balance_failed: unsafe { *library.get(b"urnet_subscription_pro_tracker_balance_failed\0")? },
-            urnet_subscription_pro_tracker_balance_loaded: unsafe { *library.get(b"urnet_subscription_pro_tracker_balance_loaded\0")? },
-            urnet_subscription_pro_tracker_get_is_pro: unsafe { *library.get(b"urnet_subscription_pro_tracker_get_is_pro\0")? },
-            urnet_subscription_pro_tracker_get_last_read_failed: unsafe { *library.get(b"urnet_subscription_pro_tracker_get_last_read_failed\0")? },
-            urnet_subscription_pro_tracker_get_shown_plan: unsafe { *library.get(b"urnet_subscription_pro_tracker_get_shown_plan\0")? },
-            urnet_subscription_pro_tracker_reset: unsafe { *library.get(b"urnet_subscription_pro_tracker_reset\0")? },
-            urnet_subscription_pro_tracker_set_jwt: unsafe { *library.get(b"urnet_subscription_pro_tracker_set_jwt\0")? },
-            urnet_subscription_state_tracker_add_subscription_state_listener: unsafe { *library.get(b"urnet_subscription_state_tracker_add_subscription_state_listener\0")? },
-            urnet_subscription_state_tracker_asks_before_sign_out: unsafe { *library.get(b"urnet_subscription_state_tracker_asks_before_sign_out\0")? },
-            urnet_subscription_state_tracker_close: unsafe { *library.get(b"urnet_subscription_state_tracker_close\0")? },
-            urnet_subscription_state_tracker_close_other_plan_notice: unsafe { *library.get(b"urnet_subscription_state_tracker_close_other_plan_notice\0")? },
-            urnet_subscription_state_tracker_get_buy_pro_offer: unsafe { *library.get(b"urnet_subscription_state_tracker_get_buy_pro_offer\0")? },
-            urnet_subscription_state_tracker_get_guest_sign_in: unsafe { *library.get(b"urnet_subscription_state_tracker_get_guest_sign_in\0")? },
-            urnet_subscription_state_tracker_get_guest_sign_in_code_user_auth: unsafe { *library.get(b"urnet_subscription_state_tracker_get_guest_sign_in_code_user_auth\0")? },
-            urnet_subscription_state_tracker_get_other_plan_notice: unsafe { *library.get(b"urnet_subscription_state_tracker_get_other_plan_notice\0")? },
-            urnet_subscription_state_tracker_get_payment_failed_notice: unsafe { *library.get(b"urnet_subscription_state_tracker_get_payment_failed_notice\0")? },
-            urnet_subscription_state_tracker_get_plan_note: unsafe { *library.get(b"urnet_subscription_state_tracker_get_plan_note\0")? },
-            urnet_subscription_state_tracker_get_pro_ending: unsafe { *library.get(b"urnet_subscription_state_tracker_get_pro_ending\0")? },
-            urnet_subscription_state_tracker_get_state: unsafe { *library.get(b"urnet_subscription_state_tracker_get_state\0")? },
-            urnet_subscription_state_tracker_get_trial_status: unsafe { *library.get(b"urnet_subscription_state_tracker_get_trial_status\0")? },
-            urnet_subscription_state_tracker_put_off_guest_sign_in: unsafe { *library.get(b"urnet_subscription_state_tracker_put_off_guest_sign_in\0")? },
-            urnet_subscription_state_tracker_refresh: unsafe { *library.get(b"urnet_subscription_state_tracker_refresh\0")? },
-            urnet_subscription_state_tracker_trial_reminder_plan: unsafe { *library.get(b"urnet_subscription_state_tracker_trial_reminder_plan\0")? },
-            urnet_subscription_state_tracker_update_balance: unsafe { *library.get(b"urnet_subscription_state_tracker_update_balance\0")? },
-            urnet_tunnel_cancel: unsafe { *library.get(b"urnet_tunnel_cancel\0")? },
-            urnet_tunnel_close: unsafe { *library.get(b"urnet_tunnel_close\0")? },
-            urnet_tunnel_get_done: unsafe { *library.get(b"urnet_tunnel_get_done\0")? },
-            urnet_tunnel_start_backoff_connected: unsafe { *library.get(b"urnet_tunnel_start_backoff_connected\0")? },
-            urnet_tunnel_start_backoff_delay_millis_after_failures: unsafe { *library.get(b"urnet_tunnel_start_backoff_delay_millis_after_failures\0")? },
-            urnet_tunnel_start_backoff_failing: unsafe { *library.get(b"urnet_tunnel_start_backoff_failing\0")? },
-            urnet_tunnel_start_backoff_failure_count: unsafe { *library.get(b"urnet_tunnel_start_backoff_failure_count\0")? },
-            urnet_tunnel_start_backoff_next_start_time_unix_milli: unsafe { *library.get(b"urnet_tunnel_start_backoff_next_start_time_unix_milli\0")? },
-            urnet_tunnel_start_backoff_reset: unsafe { *library.get(b"urnet_tunnel_start_backoff_reset\0")? },
-            urnet_tunnel_start_backoff_set_wanted: unsafe { *library.get(b"urnet_tunnel_start_backoff_set_wanted\0")? },
-            urnet_tunnel_start_backoff_start_delay_millis: unsafe { *library.get(b"urnet_tunnel_start_backoff_start_delay_millis\0")? },
-            urnet_tunnel_start_backoff_started: unsafe { *library.get(b"urnet_tunnel_start_backoff_started\0")? },
-            urnet_tunnel_start_backoff_stopped: unsafe { *library.get(b"urnet_tunnel_start_backoff_stopped\0")? },
-            urnet_vpn_system_stop_connect_changed: unsafe { *library.get(b"urnet_vpn_system_stop_connect_changed\0")? },
-            urnet_vpn_system_stop_stop: unsafe { *library.get(b"urnet_vpn_system_stop_stop\0")? },
-            urnet_vpn_system_stop_stopped: unsafe { *library.get(b"urnet_vpn_system_stop_stopped\0")? },
-            urnet_wallet_view_controller_add_account_wallets_listener: unsafe { *library.get(b"urnet_wallet_view_controller_add_account_wallets_listener\0")? },
-            urnet_wallet_view_controller_add_is_removing_wallet_listener: unsafe { *library.get(b"urnet_wallet_view_controller_add_is_removing_wallet_listener\0")? },
-            urnet_wallet_view_controller_add_payments_listener: unsafe { *library.get(b"urnet_wallet_view_controller_add_payments_listener\0")? },
-            urnet_wallet_view_controller_add_unpaid_byte_count_listener: unsafe { *library.get(b"urnet_wallet_view_controller_add_unpaid_byte_count_listener\0")? },
-            urnet_wallet_view_controller_close: unsafe { *library.get(b"urnet_wallet_view_controller_close\0")? },
-            urnet_wallet_view_controller_fetch_account_wallets: unsafe { *library.get(b"urnet_wallet_view_controller_fetch_account_wallets\0")? },
-            urnet_wallet_view_controller_fetch_payments: unsafe { *library.get(b"urnet_wallet_view_controller_fetch_payments\0")? },
-            urnet_wallet_view_controller_fetch_transfer_stats: unsafe { *library.get(b"urnet_wallet_view_controller_fetch_transfer_stats\0")? },
-            urnet_wallet_view_controller_filter_wallets_by_id: unsafe { *library.get(b"urnet_wallet_view_controller_filter_wallets_by_id\0")? },
-            urnet_wallet_view_controller_get_account_payments: unsafe { *library.get(b"urnet_wallet_view_controller_get_account_payments\0")? },
-            urnet_wallet_view_controller_get_unpaid_byte_count: unsafe { *library.get(b"urnet_wallet_view_controller_get_unpaid_byte_count\0")? },
-            urnet_wallet_view_controller_get_wallets: unsafe { *library.get(b"urnet_wallet_view_controller_get_wallets\0")? },
-            urnet_wallet_view_controller_remove_wallet: unsafe { *library.get(b"urnet_wallet_view_controller_remove_wallet\0")? },
-            urnet_wallet_view_controller_set_is_polling_account_wallets: unsafe { *library.get(b"urnet_wallet_view_controller_set_is_polling_account_wallets\0")? },
-            urnet_wallet_view_controller_start: unsafe { *library.get(b"urnet_wallet_view_controller_start\0")? },
-            urnet_wallet_view_controller_stop: unsafe { *library.get(b"urnet_wallet_view_controller_stop\0")? },
-            urnet_wallet_view_controller_validate_address: unsafe { *library.get(b"urnet_wallet_view_controller_validate_address\0")? },
-            urnet_websocket_device_rpc_listener_close: unsafe { *library.get(b"urnet_websocket_device_rpc_listener_close\0")? },
-            urnet_x_sign_in_attempt_encode: unsafe { *library.get(b"urnet_x_sign_in_attempt_encode\0")? },
-            urnet_x_sign_in_attempt_finish: unsafe { *library.get(b"urnet_x_sign_in_attempt_finish\0")? },
-            urnet_x_sign_in_attempt_get_nonce: unsafe { *library.get(b"urnet_x_sign_in_attempt_get_nonce\0")? },
-            urnet_x_sign_in_attempt_get_return_scheme: unsafe { *library.get(b"urnet_x_sign_in_attempt_get_return_scheme\0")? },
-            urnet_x_sign_in_attempt_get_state: unsafe { *library.get(b"urnet_x_sign_in_attempt_get_state\0")? },
-            urnet_x_sign_in_attempt_start_url: unsafe { *library.get(b"urnet_x_sign_in_attempt_start_url\0")? },
-            urnet_account_points_load_after_read: unsafe { *library.get(b"urnet_account_points_load_after_read\0")? },
-            urnet_account_points_payment_sums_of: unsafe { *library.get(b"urnet_account_points_payment_sums_of\0")? },
-            urnet_account_points_sums_of: unsafe { *library.get(b"urnet_account_points_sums_of\0")? },
-            urnet_alpha_from_rao: unsafe { *library.get(b"urnet_alpha_from_rao\0")? },
-            urnet_api_error_kind_for: unsafe { *library.get(b"urnet_api_error_kind_for\0")? },
-            urnet_api_error_retry_after_millis_for: unsafe { *library.get(b"urnet_api_error_retry_after_millis_for\0")? },
-            urnet_auth_email_change_error_ends_request: unsafe { *library.get(b"urnet_auth_email_change_error_ends_request\0")? },
-            urnet_balance_code_redeem_classification_for: unsafe { *library.get(b"urnet_balance_code_redeem_classification_for\0")? },
-            urnet_bittensor_convert_estimate: unsafe { *library.get(b"urnet_bittensor_convert_estimate\0")? },
-            urnet_bittensor_convert_estimate_for_burn: unsafe { *library.get(b"urnet_bittensor_convert_estimate_for_burn\0")? },
-            urnet_bittensor_convert_submit: unsafe { *library.get(b"urnet_bittensor_convert_submit\0")? },
-            urnet_bittensor_convert_wait: unsafe { *library.get(b"urnet_bittensor_convert_wait\0")? },
-            urnet_bittensor_local_key_address: unsafe { *library.get(b"urnet_bittensor_local_key_address\0")? },
-            urnet_bittensor_local_key_generate: unsafe { *library.get(b"urnet_bittensor_local_key_generate\0")? },
-            urnet_bittensor_local_key_sign: unsafe { *library.get(b"urnet_bittensor_local_key_sign\0")? },
-            urnet_bittensor_sign_raw_data: unsafe { *library.get(b"urnet_bittensor_sign_raw_data\0")? },
-            urnet_bittensor_wallet_display_name: unsafe { *library.get(b"urnet_bittensor_wallet_display_name\0")? },
-            urnet_bittensor_wallet_id_list: unsafe { *library.get(b"urnet_bittensor_wallet_id_list\0")? },
-            urnet_bittensor_wallet_injected_name: unsafe { *library.get(b"urnet_bittensor_wallet_injected_name\0")? },
-            urnet_bittensor_wallet_transport_for: unsafe { *library.get(b"urnet_bittensor_wallet_transport_for\0")? },
-            urnet_block_action_override_with_route: unsafe { *library.get(b"urnet_block_action_override_with_route\0")? },
-            urnet_browser_sign_in_error_code_of: unsafe { *library.get(b"urnet_browser_sign_in_error_code_of\0")? },
-            urnet_browser_sign_in_refusal_text: unsafe { *library.get(b"urnet_browser_sign_in_refusal_text\0")? },
-            urnet_build_checkout_bridge_url: unsafe { *library.get(b"urnet_build_checkout_bridge_url\0")? },
-            urnet_build_checkout_bridge_url_with_redirect: unsafe { *library.get(b"urnet_build_checkout_bridge_url_with_redirect\0")? },
-            urnet_build_inline_checkout_bridge_url: unsafe { *library.get(b"urnet_build_inline_checkout_bridge_url\0")? },
-            urnet_build_pay_sheet_url: unsafe { *library.get(b"urnet_build_pay_sheet_url\0")? },
-            urnet_build_solana_payment_url: unsafe { *library.get(b"urnet_build_solana_payment_url\0")? },
-            urnet_buy_pro_offer_for: unsafe { *library.get(b"urnet_buy_pro_offer_for\0")? },
-            urnet_buy_pro_plan_note_for: unsafe { *library.get(b"urnet_buy_pro_plan_note_for\0")? },
-            urnet_can_be_fixed_ip_backup: unsafe { *library.get(b"urnet_can_be_fixed_ip_backup\0")? },
-            urnet_can_exclude_exit_location: unsafe { *library.get(b"urnet_can_exclude_exit_location\0")? },
-            urnet_can_favorite_location: unsafe { *library.get(b"urnet_can_favorite_location\0")? },
-            urnet_can_use_fixed_ip: unsafe { *library.get(b"urnet_can_use_fixed_ip\0")? },
-            urnet_cant_reach_on_stall: unsafe { *library.get(b"urnet_cant_reach_on_stall\0")? },
-            urnet_check_crypto_payment_uri: unsafe { *library.get(b"urnet_check_crypto_payment_uri\0")? },
-            urnet_check_release_signatures: unsafe { *library.get(b"urnet_check_release_signatures\0")? },
-            urnet_classify_balance_code_redeem: unsafe { *library.get(b"urnet_classify_balance_code_redeem\0")? },
-            urnet_classify_subscription_store: unsafe { *library.get(b"urnet_classify_subscription_store\0")? },
-            urnet_classify_user_auth: unsafe { *library.get(b"urnet_classify_user_auth\0")? },
-            urnet_client_event_names: unsafe { *library.get(b"urnet_client_event_names\0")? },
-            urnet_collapse_host_names: unsafe { *library.get(b"urnet_collapse_host_names\0")? },
-            urnet_collapse_host_names_list: unsafe { *library.get(b"urnet_collapse_host_names_list\0")? },
-            urnet_compare_points_leaderboard_keys: unsafe { *library.get(b"urnet_compare_points_leaderboard_keys\0")? },
-            urnet_compare_points_leaderboard_rows: unsafe { *library.get(b"urnet_compare_points_leaderboard_rows\0")? },
-            urnet_compare_points_leaderboard_values: unsafe { *library.get(b"urnet_compare_points_leaderboard_values\0")? },
-            urnet_compute_price_equivalent: unsafe { *library.get(b"urnet_compute_price_equivalent\0")? },
-            urnet_connect_dot_tone_for: unsafe { *library.get(b"urnet_connect_dot_tone_for\0")? },
-            urnet_connect_link_url: unsafe { *library.get(b"urnet_connect_link_url\0")? },
-            urnet_connect_main_control_for: unsafe { *library.get(b"urnet_connect_main_control_for\0")? },
-            urnet_connect_pill_next_window_type: unsafe { *library.get(b"urnet_connect_pill_next_window_type\0")? },
-            urnet_connect_pill_stack_for: unsafe { *library.get(b"urnet_connect_pill_stack_for\0")? },
-            urnet_connect_pill_toast_key_for: unsafe { *library.get(b"urnet_connect_pill_toast_key_for\0")? },
-            urnet_connect_status_notice_for: unsafe { *library.get(b"urnet_connect_status_notice_for\0")? },
-            urnet_connection_region_order: unsafe { *library.get(b"urnet_connection_region_order\0")? },
-            urnet_copy_dns_resolver_settings: unsafe { *library.get(b"urnet_copy_dns_resolver_settings\0")? },
-            urnet_create_payment_reference: unsafe { *library.get(b"urnet_create_payment_reference\0")? },
-            urnet_crypto_asset_decimals: unsafe { *library.get(b"urnet_crypto_asset_decimals\0")? },
-            urnet_crypto_asset_icon_key: unsafe { *library.get(b"urnet_crypto_asset_icon_key\0")? },
-            urnet_crypto_asset_label: unsafe { *library.get(b"urnet_crypto_asset_label\0")? },
-            urnet_crypto_asset_label_key: unsafe { *library.get(b"urnet_crypto_asset_label_key\0")? },
-            urnet_crypto_asset_lines_for: unsafe { *library.get(b"urnet_crypto_asset_lines_for\0")? },
-            urnet_crypto_asset_market: unsafe { *library.get(b"urnet_crypto_asset_market\0")? },
-            urnet_crypto_asset_quote_decimals: unsafe { *library.get(b"urnet_crypto_asset_quote_decimals\0")? },
-            urnet_crypto_asset_sells: unsafe { *library.get(b"urnet_crypto_asset_sells\0")? },
-            urnet_crypto_asset_ticker: unsafe { *library.get(b"urnet_crypto_asset_ticker\0")? },
-            urnet_crypto_checkout_url: unsafe { *library.get(b"urnet_crypto_checkout_url\0")? },
-            urnet_crypto_paid_asset: unsafe { *library.get(b"urnet_crypto_paid_asset\0")? },
-            urnet_crypto_payment_event_product: unsafe { *library.get(b"urnet_crypto_payment_event_product\0")? },
-            urnet_crypto_payment_qr_text: unsafe { *library.get(b"urnet_crypto_payment_qr_text\0")? },
-            urnet_crypto_payment_shows_memo: unsafe { *library.get(b"urnet_crypto_payment_shows_memo\0")? },
-            urnet_crypto_payment_steps: unsafe { *library.get(b"urnet_crypto_payment_steps\0")? },
-            urnet_crypto_payment_tab_coin: unsafe { *library.get(b"urnet_crypto_payment_tab_coin\0")? },
-            urnet_crypto_payment_tab_id: unsafe { *library.get(b"urnet_crypto_payment_tab_id\0")? },
-            urnet_crypto_payment_tabs: unsafe { *library.get(b"urnet_crypto_payment_tabs\0")? },
-            urnet_crypto_payment_uri_scheme: unsafe { *library.get(b"urnet_crypto_payment_uri_scheme\0")? },
-            urnet_crypto_term_notice_due: unsafe { *library.get(b"urnet_crypto_term_notice_due\0")? },
-            urnet_crypto_wallet_suggestions: unsafe { *library.get(b"urnet_crypto_wallet_suggestions\0")? },
-            urnet_decode_microsoft_sign_in_attempt: unsafe { *library.get(b"urnet_decode_microsoft_sign_in_attempt\0")? },
-            urnet_decode_network_acquisition: unsafe { *library.get(b"urnet_decode_network_acquisition\0")? },
-            urnet_decode_x_sign_in_attempt: unsafe { *library.get(b"urnet_decode_x_sign_in_attempt\0")? },
-            urnet_default_device_local_settings: unsafe { *library.get(b"urnet_default_device_local_settings\0")? },
-            urnet_default_low_memory_device_local_settings: unsafe { *library.get(b"urnet_default_low_memory_device_local_settings\0")? },
-            urnet_default_performance_profile: unsafe { *library.get(b"urnet_default_performance_profile\0")? },
-            urnet_default_provider_transport_settings: unsafe { *library.get(b"urnet_default_provider_transport_settings\0")? },
-            urnet_default_proxy_config: unsafe { *library.get(b"urnet_default_proxy_config\0")? },
-            urnet_default_proxy_device_settings: unsafe { *library.get(b"urnet_default_proxy_device_settings\0")? },
-            urnet_default_referral_snapshot: unsafe { *library.get(b"urnet_default_referral_snapshot\0")? },
-            urnet_default_sign_in_methods: unsafe { *library.get(b"urnet_default_sign_in_methods\0")? },
-            urnet_default_sign_up_resume_settings: unsafe { *library.get(b"urnet_default_sign_up_resume_settings\0")? },
-            urnet_default_sn_chain_settings: unsafe { *library.get(b"urnet_default_sn_chain_settings\0")? },
-            urnet_default_transport_mode_priority: unsafe { *library.get(b"urnet_default_transport_mode_priority\0")? },
-            urnet_default_transport_settings: unsafe { *library.get(b"urnet_default_transport_settings\0")? },
-            urnet_default_tunnel_dns_setting: unsafe { *library.get(b"urnet_default_tunnel_dns_setting\0")? },
-            urnet_default_tunnel_start_backoff_settings: unsafe { *library.get(b"urnet_default_tunnel_start_backoff_settings\0")? },
-            urnet_default_verify_resend_settings: unsafe { *library.get(b"urnet_default_verify_resend_settings\0")? },
-            urnet_delete_account_error_kind_for: unsafe { *library.get(b"urnet_delete_account_error_kind_for\0")? },
-            urnet_describe_dns_lookup: unsafe { *library.get(b"urnet_describe_dns_lookup\0")? },
-            urnet_describe_dns_resolver_settings: unsafe { *library.get(b"urnet_describe_dns_resolver_settings\0")? },
-            urnet_describe_dns_resolver_status: unsafe { *library.get(b"urnet_describe_dns_resolver_status\0")? },
-            urnet_device_clock_wrong_on_stall: unsafe { *library.get(b"urnet_device_clock_wrong_on_stall\0")? },
-            urnet_dns_resolver_settings_as_custom: unsafe { *library.get(b"urnet_dns_resolver_settings_as_custom\0")? },
-            urnet_dns_resolver_settings_has_resolver: unsafe { *library.get(b"urnet_dns_resolver_settings_has_resolver\0")? },
-            urnet_dns_resolver_settings_with_fallback: unsafe { *library.get(b"urnet_dns_resolver_settings_with_fallback\0")? },
-            urnet_dns_resolver_settings_with_preset: unsafe { *library.get(b"urnet_dns_resolver_settings_with_preset\0")? },
-            urnet_earnings_email_set_result_error: unsafe { *library.get(b"urnet_earnings_email_set_result_error\0")? },
-            urnet_encode_base58: unsafe { *library.get(b"urnet_encode_base58\0")? },
-            urnet_encrypt_data: unsafe { *library.get(b"urnet_encrypt_data\0")? },
-            urnet_evm_mirror_ss58: unsafe { *library.get(b"urnet_evm_mirror_ss58\0")? },
-            urnet_export_diagnostic_bundle: unsafe { *library.get(b"urnet_export_diagnostic_bundle\0")? },
-            urnet_export_upload_logs: unsafe { *library.get(b"urnet_export_upload_logs\0")? },
-            urnet_extender_dns_name: unsafe { *library.get(b"urnet_extender_dns_name\0")? },
-            urnet_extender_hosts: unsafe { *library.get(b"urnet_extender_hosts\0")? },
-            urnet_extender_root_public_keys: unsafe { *library.get(b"urnet_extender_root_public_keys\0")? },
-            urnet_feedback_email_reason_after_send: unsafe { *library.get(b"urnet_feedback_email_reason_after_send\0")? },
-            urnet_feedback_log_upload_outcome_for: unsafe { *library.get(b"urnet_feedback_log_upload_outcome_for\0")? },
-            urnet_feedback_send_args_for_form: unsafe { *library.get(b"urnet_feedback_send_args_for_form\0")? },
-            urnet_feedback_send_enabled: unsafe { *library.get(b"urnet_feedback_send_enabled\0")? },
-            urnet_feedback_send_error_kind_for: unsafe { *library.get(b"urnet_feedback_send_error_kind_for\0")? },
-            urnet_find_provider_carriers_args_for_location: unsafe { *library.get(b"urnet_find_provider_carriers_args_for_location\0")? },
-            urnet_flush_glog: unsafe { *library.get(b"urnet_flush_glog\0")? },
-            urnet_format_alpha: unsafe { *library.get(b"urnet_format_alpha\0")? },
-            urnet_format_alpha_amount: unsafe { *library.get(b"urnet_format_alpha_amount\0")? },
-            urnet_format_epoch_share: unsafe { *library.get(b"urnet_format_epoch_share\0")? },
-            urnet_format_points: unsafe { *library.get(b"urnet_format_points\0")? },
-            urnet_format_rank: unsafe { *library.get(b"urnet_format_rank\0")? },
-            urnet_format_share_bps: unsafe { *library.get(b"urnet_format_share_bps\0")? },
-            urnet_format_tao: unsafe { *library.get(b"urnet_format_tao\0")? },
-            urnet_format_tao_amount: unsafe { *library.get(b"urnet_format_tao_amount\0")? },
-            urnet_free_memory: unsafe { *library.get(b"urnet_free_memory\0")? },
-            urnet_generate_device_rpc_key_material: unsafe { *library.get(b"urnet_generate_device_rpc_key_material\0")? },
-            urnet_generate_nonce: unsafe { *library.get(b"urnet_generate_nonce\0")? },
-            urnet_generate_wallet_key_pair: unsafe { *library.get(b"urnet_generate_wallet_key_pair\0")? },
-            urnet_get_color_hex: unsafe { *library.get(b"urnet_get_color_hex\0")? },
-            urnet_get_control_ip_family_policy: unsafe { *library.get(b"urnet_get_control_ip_family_policy\0")? },
-            urnet_get_control_ip_family_status: unsafe { *library.get(b"urnet_get_control_ip_family_status\0")? },
-            urnet_get_default_dns_resolver_settings: unsafe { *library.get(b"urnet_get_default_dns_resolver_settings\0")? },
-            urnet_get_default_probe_suite_config: unsafe { *library.get(b"urnet_get_default_probe_suite_config\0")? },
-            urnet_get_default_tunnel_dns_address_ipv4: unsafe { *library.get(b"urnet_get_default_tunnel_dns_address_ipv4\0")? },
-            urnet_get_default_tunnel_dns_address_ipv6: unsafe { *library.get(b"urnet_get_default_tunnel_dns_address_ipv6\0")? },
-            urnet_get_default_tunnel_mtu: unsafe { *library.get(b"urnet_get_default_tunnel_mtu\0")? },
-            urnet_get_dns_picks: unsafe { *library.get(b"urnet_get_dns_picks\0")? },
-            urnet_get_dns_preset: unsafe { *library.get(b"urnet_get_dns_preset\0")? },
-            urnet_get_dns_preset_personal_id_for_edit: unsafe { *library.get(b"urnet_get_dns_preset_personal_id_for_edit\0")? },
-            urnet_get_dns_preset_providers: unsafe { *library.get(b"urnet_get_dns_preset_providers\0")? },
-            urnet_get_dns_resolver_post_quantum_key: unsafe { *library.get(b"urnet_get_dns_resolver_post_quantum_key\0")? },
-            urnet_get_extender_color_hex: unsafe { *library.get(b"urnet_get_extender_color_hex\0")? },
-            urnet_get_extender_store_read_only: unsafe { *library.get(b"urnet_get_extender_store_read_only\0")? },
-            urnet_get_filtered_locations_from_result: unsafe { *library.get(b"urnet_get_filtered_locations_from_result\0")? },
-            urnet_get_fips140_enabled: unsafe { *library.get(b"urnet_get_fips140_enabled\0")? },
-            urnet_get_licenses: unsafe { *library.get(b"urnet_get_licenses\0")? },
-            urnet_get_log_dir: unsafe { *library.get(b"urnet_get_log_dir\0")? },
-            urnet_get_log_root: unsafe { *library.get(b"urnet_get_log_root\0")? },
-            urnet_get_log_verbosity: unsafe { *library.get(b"urnet_get_log_verbosity\0")? },
-            urnet_get_memory_stats: unsafe { *library.get(b"urnet_get_memory_stats\0")? },
-            urnet_get_recommended_dns_resolver_settings: unsafe { *library.get(b"urnet_get_recommended_dns_resolver_settings\0")? },
-            urnet_get_regional_dns_servers: unsafe { *library.get(b"urnet_get_regional_dns_servers\0")? },
-            urnet_get_runtime_memory_stats: unsafe { *library.get(b"urnet_get_runtime_memory_stats\0")? },
-            urnet_get_total_runtime_byte_count: unsafe { *library.get(b"urnet_get_total_runtime_byte_count\0")? },
-            urnet_get_tunnel_capture_routes_ipv4: unsafe { *library.get(b"urnet_get_tunnel_capture_routes_ipv4\0")? },
-            urnet_get_tunnel_capture_routes_ipv6: unsafe { *library.get(b"urnet_get_tunnel_capture_routes_ipv6\0")? },
-            urnet_get_tunnel_excluded_routes_ipv4: unsafe { *library.get(b"urnet_get_tunnel_excluded_routes_ipv4\0")? },
-            urnet_get_tunnel_excluded_routes_ipv6: unsafe { *library.get(b"urnet_get_tunnel_excluded_routes_ipv6\0")? },
-            urnet_get_tunnel_local_prefix_length_ipv6: unsafe { *library.get(b"urnet_get_tunnel_local_prefix_length_ipv6\0")? },
-            urnet_google_sign_in_failure_message: unsafe { *library.get(b"urnet_google_sign_in_failure_message\0")? },
-            urnet_gossip_url: unsafe { *library.get(b"urnet_gossip_url\0")? },
-            urnet_guest_sign_in_code_user_auth: unsafe { *library.get(b"urnet_guest_sign_in_code_user_auth\0")? },
-            urnet_guest_sign_in_for: unsafe { *library.get(b"urnet_guest_sign_in_for\0")? },
-            urnet_has_regional_dns_recommendation: unsafe { *library.get(b"urnet_has_regional_dns_recommendation\0")? },
-            urnet_host_base_name: unsafe { *library.get(b"urnet_host_base_name\0")? },
-            urnet_host_wildcard_choices: unsafe { *library.get(b"urnet_host_wildcard_choices\0")? },
-            urnet_host_wildcard_choices_list: unsafe { *library.get(b"urnet_host_wildcard_choices_list\0")? },
-            urnet_hosted_proxies_status_for: unsafe { *library.get(b"urnet_hosted_proxies_status_for\0")? },
-            urnet_hosted_proxies_status_for_refusal: unsafe { *library.get(b"urnet_hosted_proxies_status_for_refusal\0")? },
-            urnet_hotspot_proxy_device_link: unsafe { *library.get(b"urnet_hotspot_proxy_device_link\0")? },
-            urnet_hotspot_proxy_device_notification_tag: unsafe { *library.get(b"urnet_hotspot_proxy_device_notification_tag\0")? },
-            urnet_id_from_bytes: unsafe { *library.get(b"urnet_id_from_bytes\0")? },
-            urnet_ingress_country_codes: unsafe { *library.get(b"urnet_ingress_country_codes\0")? },
-            urnet_ingress_doh_urls: unsafe { *library.get(b"urnet_ingress_doh_urls\0")? },
-            urnet_ingress_plain_dns_servers: unsafe { *library.get(b"urnet_ingress_plain_dns_servers\0")? },
-            urnet_is_balance_code_format_valid: unsafe { *library.get(b"urnet_is_balance_code_format_valid\0")? },
-            urnet_is_cant_reach_error: unsafe { *library.get(b"urnet_is_cant_reach_error\0")? },
-            urnet_is_checkout_redirect: unsafe { *library.get(b"urnet_is_checkout_redirect\0")? },
-            urnet_is_favorite_exit: unsafe { *library.get(b"urnet_is_favorite_exit\0")? },
-            urnet_is_fixed_ip_performance_profile: unsafe { *library.get(b"urnet_is_fixed_ip_performance_profile\0")? },
-            urnet_is_invalid_user_auth_phone: unsafe { *library.get(b"urnet_is_invalid_user_auth_phone\0")? },
-            urnet_is_microsoft_sign_in_return_url: unsafe { *library.get(b"urnet_is_microsoft_sign_in_return_url\0")? },
-            urnet_is_pay_web_view_message_source: unsafe { *library.get(b"urnet_is_pay_web_view_message_source\0")? },
-            urnet_is_pay_web_view_system_browser_uri: unsafe { *library.get(b"urnet_is_pay_web_view_system_browser_uri\0")? },
-            urnet_is_points_leaderboard_sort: unsafe { *library.get(b"urnet_is_points_leaderboard_sort\0")? },
-            urnet_is_purchase_report_terminal: unsafe { *library.get(b"urnet_is_purchase_report_terminal\0")? },
-            urnet_is_sandbox_purchase_refusal: unsafe { *library.get(b"urnet_is_sandbox_purchase_refusal\0")? },
-            urnet_is_valid_payment_reference: unsafe { *library.get(b"urnet_is_valid_payment_reference\0")? },
-            urnet_is_valid_user_auth_phone: unsafe { *library.get(b"urnet_is_valid_user_auth_phone\0")? },
-            urnet_is_x_sign_in_return_url: unsafe { *library.get(b"urnet_is_x_sign_in_return_url\0")? },
-            urnet_kill_switch_notice_visible: unsafe { *library.get(b"urnet_kill_switch_notice_visible\0")? },
-            urnet_log_app_info: unsafe { *library.get(b"urnet_log_app_info\0")? },
-            urnet_log_google_sign_in_failure: unsafe { *library.get(b"urnet_log_google_sign_in_failure\0")? },
-            urnet_log_inventory: unsafe { *library.get(b"urnet_log_inventory\0")? },
-            urnet_log_tails: unsafe { *library.get(b"urnet_log_tails\0")? },
-            urnet_low_data_warning_ended_for_balance: unsafe { *library.get(b"urnet_low_data_warning_ended_for_balance\0")? },
-            urnet_low_data_warning_for_balance: unsafe { *library.get(b"urnet_low_data_warning_for_balance\0")? },
-            urnet_memory_classes_json_for_diag: unsafe { *library.get(b"urnet_memory_classes_json_for_diag\0")? },
-            urnet_microsoft_sign_in_error_code_of: unsafe { *library.get(b"urnet_microsoft_sign_in_error_code_of\0")? },
-            urnet_monthly_equivalent_amount: unsafe { *library.get(b"urnet_monthly_equivalent_amount\0")? },
-            urnet_nano_cents_to_usd: unsafe { *library.get(b"urnet_nano_cents_to_usd\0")? },
-            urnet_nano_points_to_points: unsafe { *library.get(b"urnet_nano_points_to_points\0")? },
-            urnet_network_changed: unsafe { *library.get(b"urnet_network_changed\0")? },
-            urnet_network_user_email_sign_in: unsafe { *library.get(b"urnet_network_user_email_sign_in\0")? },
-            urnet_new_alert_data_low_shown_event: unsafe { *library.get(b"urnet_new_alert_data_low_shown_event\0")? },
-            urnet_new_alert_pro_ending_shown_event: unsafe { *library.get(b"urnet_new_alert_pro_ending_shown_event\0")? },
-            urnet_new_async_local_state: unsafe { *library.get(b"urnet_new_async_local_state\0")? },
-            urnet_new_bittensor_convert_view_controller: unsafe { *library.get(b"urnet_new_bittensor_convert_view_controller\0")? },
-            urnet_new_bittensor_convert_view_controller_for_network_space: unsafe { *library.get(b"urnet_new_bittensor_convert_view_controller_for_network_space\0")? },
-            urnet_new_bittensor_local_key_flow: unsafe { *library.get(b"urnet_new_bittensor_local_key_flow\0")? },
-            urnet_new_bittensor_wallet_session: unsafe { *library.get(b"urnet_new_bittensor_wallet_session\0")? },
-            urnet_new_client_event_queue: unsafe { *library.get(b"urnet_new_client_event_queue\0")? },
-            urnet_new_client_info: unsafe { *library.get(b"urnet_new_client_info\0")? },
-            urnet_new_client_info_with_distribution: unsafe { *library.get(b"urnet_new_client_info_with_distribution\0")? },
-            urnet_new_client_limit_notice_tracker: unsafe { *library.get(b"urnet_new_client_limit_notice_tracker\0")? },
-            urnet_new_connect_first_event: unsafe { *library.get(b"urnet_new_connect_first_event\0")? },
-            urnet_new_connect_pill_stack_state: unsafe { *library.get(b"urnet_new_connect_pill_stack_state\0")? },
-            urnet_new_crash_report_store: unsafe { *library.get(b"urnet_new_crash_report_store\0")? },
-            urnet_new_crypto_invoice_view_controller: unsafe { *library.get(b"urnet_new_crypto_invoice_view_controller\0")? },
-            urnet_new_device_local: unsafe { *library.get(b"urnet_new_device_local\0")? },
-            urnet_new_device_local_key_material: unsafe { *library.get(b"urnet_new_device_local_key_material\0")? },
-            urnet_new_device_local_with_defaults: unsafe { *library.get(b"urnet_new_device_local_with_defaults\0")? },
-            urnet_new_device_local_with_key_material: unsafe { *library.get(b"urnet_new_device_local_with_key_material\0")? },
-            urnet_new_device_local_with_memory_target: unsafe { *library.get(b"urnet_new_device_local_with_memory_target\0")? },
-            urnet_new_device_local_with_provide_extender: unsafe { *library.get(b"urnet_new_device_local_with_provide_extender\0")? },
-            urnet_new_device_remote_with_defaults: unsafe { *library.get(b"urnet_new_device_remote_with_defaults\0")? },
-            urnet_new_earnings_email_view: unsafe { *library.get(b"urnet_new_earnings_email_view\0")? },
-            urnet_new_export_options: unsafe { *library.get(b"urnet_new_export_options\0")? },
-            urnet_new_feedback_submitted_event: unsafe { *library.get(b"urnet_new_feedback_submitted_event\0")? },
-            urnet_new_hotspot_proxy_device_preferences: unsafe { *library.get(b"urnet_new_hotspot_proxy_device_preferences\0")? },
-            urnet_new_id: unsafe { *library.get(b"urnet_new_id\0")? },
-            urnet_new_insufficient_balance_notice_quiet_time: unsafe { *library.get(b"urnet_new_insufficient_balance_notice_quiet_time\0")? },
-            urnet_new_login_view_controller: unsafe { *library.get(b"urnet_new_login_view_controller\0")? },
-            urnet_new_microsoft_sign_in_attempt: unsafe { *library.get(b"urnet_new_microsoft_sign_in_attempt\0")? },
-            urnet_new_network_name_validation_view_controller: unsafe { *library.get(b"urnet_new_network_name_validation_view_controller\0")? },
-            urnet_new_network_space_key: unsafe { *library.get(b"urnet_new_network_space_key\0")? },
-            urnet_new_network_space_manager: unsafe { *library.get(b"urnet_new_network_space_manager\0")? },
-            urnet_new_network_space_manager_no_storage: unsafe { *library.get(b"urnet_new_network_space_manager_no_storage\0")? },
-            urnet_new_network_space_manager_with_api_alt: unsafe { *library.get(b"urnet_new_network_space_manager_with_api_alt\0")? },
-            urnet_new_offer_card_tapped_event: unsafe { *library.get(b"urnet_new_offer_card_tapped_event\0")? },
-            urnet_new_offer_cta_tapped_event: unsafe { *library.get(b"urnet_new_offer_cta_tapped_event\0")? },
-            urnet_new_offer_declined_event: unsafe { *library.get(b"urnet_new_offer_declined_event\0")? },
-            urnet_new_offer_screen_eligible_event: unsafe { *library.get(b"urnet_new_offer_screen_eligible_event\0")? },
-            urnet_new_offer_screen_shown_event: unsafe { *library.get(b"urnet_new_offer_screen_shown_event\0")? },
-            urnet_new_onboarding_step_completed_event: unsafe { *library.get(b"urnet_new_onboarding_step_completed_event\0")? },
-            urnet_new_onboarding_step_shown_event: unsafe { *library.get(b"urnet_new_onboarding_step_shown_event\0")? },
-            urnet_new_onboarding_step_skipped_event: unsafe { *library.get(b"urnet_new_onboarding_step_skipped_event\0")? },
-            urnet_new_paywall_shown_event: unsafe { *library.get(b"urnet_new_paywall_shown_event\0")? },
-            urnet_new_plan_change_view_controller: unsafe { *library.get(b"urnet_new_plan_change_view_controller\0")? },
-            urnet_new_platform_device_remote: unsafe { *library.get(b"urnet_new_platform_device_remote\0")? },
-            urnet_new_pro_features_notice_tracker: unsafe { *library.get(b"urnet_new_pro_features_notice_tracker\0")? },
-            urnet_new_product_updates_set_args: unsafe { *library.get(b"urnet_new_product_updates_set_args\0")? },
-            urnet_new_product_updates_view: unsafe { *library.get(b"urnet_new_product_updates_view\0")? },
-            urnet_new_provide_share_limits: unsafe { *library.get(b"urnet_new_provide_share_limits\0")? },
-            urnet_new_proxy_device_with_defaults: unsafe { *library.get(b"urnet_new_proxy_device_with_defaults\0")? },
-            urnet_new_purchase_attempt: unsafe { *library.get(b"urnet_new_purchase_attempt\0")? },
-            urnet_new_purchase_cancelled_event: unsafe { *library.get(b"urnet_new_purchase_cancelled_event\0")? },
-            urnet_new_purchase_completed_event: unsafe { *library.get(b"urnet_new_purchase_completed_event\0")? },
-            urnet_new_purchase_failed_event: unsafe { *library.get(b"urnet_new_purchase_failed_event\0")? },
-            urnet_new_purchase_started_event: unsafe { *library.get(b"urnet_new_purchase_started_event\0")? },
-            urnet_new_reengage_in_app: unsafe { *library.get(b"urnet_new_reengage_in_app\0")? },
-            urnet_new_reengage_in_app_in_dir: unsafe { *library.get(b"urnet_new_reengage_in_app_in_dir\0")? },
-            urnet_new_referral_code_entry: unsafe { *library.get(b"urnet_new_referral_code_entry\0")? },
-            urnet_new_route_locally_override: unsafe { *library.get(b"urnet_new_route_locally_override\0")? },
-            urnet_new_sign_in_manage_devices_view_controller: unsafe { *library.get(b"urnet_new_sign_in_manage_devices_view_controller\0")? },
-            urnet_new_signup_optout_changed_event: unsafe { *library.get(b"urnet_new_signup_optout_changed_event\0")? },
-            urnet_new_sn_chain_settings: unsafe { *library.get(b"urnet_new_sn_chain_settings\0")? },
-            urnet_new_sn_fleet_claim: unsafe { *library.get(b"urnet_new_sn_fleet_claim\0")? },
-            urnet_new_sn_fleet_claim_view_controller: unsafe { *library.get(b"urnet_new_sn_fleet_claim_view_controller\0")? },
-            urnet_new_sn_fleet_claim_view_controller_for_network_space: unsafe { *library.get(b"urnet_new_sn_fleet_claim_view_controller_for_network_space\0")? },
-            urnet_new_sn_fleet_device_for_local: unsafe { *library.get(b"urnet_new_sn_fleet_device_for_local\0")? },
-            urnet_new_sn_fleet_device_for_remote: unsafe { *library.get(b"urnet_new_sn_fleet_device_for_remote\0")? },
-            urnet_new_split_app_rule: unsafe { *library.get(b"urnet_new_split_app_rule\0")? },
-            urnet_new_split_host_rule: unsafe { *library.get(b"urnet_new_split_host_rule\0")? },
-            urnet_new_split_tunnel_capabilities: unsafe { *library.get(b"urnet_new_split_tunnel_capabilities\0")? },
-            urnet_new_split_tunnel_plan: unsafe { *library.get(b"urnet_new_split_tunnel_plan\0")? },
-            urnet_new_subscription_balance_view_controller: unsafe { *library.get(b"urnet_new_subscription_balance_view_controller\0")? },
-            urnet_new_subscription_pro_tracker: unsafe { *library.get(b"urnet_new_subscription_pro_tracker\0")? },
-            urnet_new_subscription_state_tracker: unsafe { *library.get(b"urnet_new_subscription_state_tracker\0")? },
-            urnet_new_time_unix_milli: unsafe { *library.get(b"urnet_new_time_unix_milli\0")? },
-            urnet_new_transfer_path: unsafe { *library.get(b"urnet_new_transfer_path\0")? },
-            urnet_new_tunnel: unsafe { *library.get(b"urnet_new_tunnel\0")? },
-            urnet_new_tunnel_start_backoff: unsafe { *library.get(b"urnet_new_tunnel_start_backoff\0")? },
-            urnet_new_tunnel_start_backoff_with_defaults: unsafe { *library.get(b"urnet_new_tunnel_start_backoff_with_defaults\0")? },
-            urnet_new_upsell_out_of_data_shown_event: unsafe { *library.get(b"urnet_new_upsell_out_of_data_shown_event\0")? },
-            urnet_new_upsell_out_of_data_tapped_event: unsafe { *library.get(b"urnet_new_upsell_out_of_data_tapped_event\0")? },
-            urnet_new_urls_network_space: unsafe { *library.get(b"urnet_new_urls_network_space\0")? },
-            urnet_new_vless_settings: unsafe { *library.get(b"urnet_new_vless_settings\0")? },
-            urnet_new_vpn_system_stop: unsafe { *library.get(b"urnet_new_vpn_system_stop\0")? },
-            urnet_new_wallet_circle_transfer_out_args: unsafe { *library.get(b"urnet_new_wallet_circle_transfer_out_args\0")? },
-            urnet_new_widget_added_event: unsafe { *library.get(b"urnet_new_widget_added_event\0")? },
-            urnet_new_x_sign_in_attempt: unsafe { *library.get(b"urnet_new_x_sign_in_attempt\0")? },
-            urnet_normal_env_name: unsafe { *library.get(b"urnet_normal_env_name\0")? },
-            urnet_normal_extender_gossip_mode: unsafe { *library.get(b"urnet_normal_extender_gossip_mode\0")? },
-            urnet_normalize_balance_code_secret: unsafe { *library.get(b"urnet_normalize_balance_code_secret\0")? },
-            urnet_normalize_bittensor_signature: unsafe { *library.get(b"urnet_normalize_bittensor_signature\0")? },
-            urnet_normalize_dns_preset_personal_id: unsafe { *library.get(b"urnet_normalize_dns_preset_personal_id\0")? },
-            urnet_normalize_email_change_code: unsafe { *library.get(b"urnet_normalize_email_change_code\0")? },
-            urnet_normalize_product_updates_email: unsafe { *library.get(b"urnet_normalize_product_updates_email\0")? },
-            urnet_normalize_referral_code: unsafe { *library.get(b"urnet_normalize_referral_code\0")? },
-            urnet_order_connected_provider_locations: unsafe { *library.get(b"urnet_order_connected_provider_locations\0")? },
-            urnet_other_plan_notice_shows: unsafe { *library.get(b"urnet_other_plan_notice_shows\0")? },
-            urnet_parse_bittensor_challenge_message: unsafe { *library.get(b"urnet_parse_bittensor_challenge_message\0")? },
-            urnet_parse_bittensor_wallet_return: unsafe { *library.get(b"urnet_parse_bittensor_wallet_return\0")? },
-            urnet_parse_checkout_redirect: unsafe { *library.get(b"urnet_parse_checkout_redirect\0")? },
-            urnet_parse_client_events_json: unsafe { *library.get(b"urnet_parse_client_events_json\0")? },
-            urnet_parse_hotspot_proxy_devices_link: unsafe { *library.get(b"urnet_parse_hotspot_proxy_devices_link\0")? },
-            urnet_parse_id: unsafe { *library.get(b"urnet_parse_id\0")? },
-            urnet_parse_play_install_referrer: unsafe { *library.get(b"urnet_parse_play_install_referrer\0")? },
-            urnet_parse_vless_link: unsafe { *library.get(b"urnet_parse_vless_link\0")? },
-            urnet_password_long_enough: unsafe { *library.get(b"urnet_password_long_enough\0")? },
-            urnet_pay_sheet_disclosure_for: unsafe { *library.get(b"urnet_pay_sheet_disclosure_for\0")? },
-            urnet_pay_web_view_navigation_for: unsafe { *library.get(b"urnet_pay_web_view_navigation_for\0")? },
-            urnet_payment_method_allows_plan: unsafe { *library.get(b"urnet_payment_method_allows_plan\0")? },
-            urnet_payment_methods: unsafe { *library.get(b"urnet_payment_methods\0")? },
-            urnet_plan_account_name: unsafe { *library.get(b"urnet_plan_account_name\0")? },
-            urnet_play_purchase_report_action: unsafe { *library.get(b"urnet_play_purchase_report_action\0")? },
-            urnet_play_purchase_report_outcome: unsafe { *library.get(b"urnet_play_purchase_report_outcome\0")? },
-            urnet_points_leaderboard_key_of: unsafe { *library.get(b"urnet_points_leaderboard_key_of\0")? },
-            urnet_points_leaderboard_scroll_label: unsafe { *library.get(b"urnet_points_leaderboard_scroll_label\0")? },
-            urnet_points_to_nano_points: unsafe { *library.get(b"urnet_points_to_nano_points\0")? },
-            urnet_pro_ending_banner_shows: unsafe { *library.get(b"urnet_pro_ending_banner_shows\0")? },
-            urnet_pro_ending_notification_due: unsafe { *library.get(b"urnet_pro_ending_notification_due\0")? },
-            urnet_pro_features_status_for: unsafe { *library.get(b"urnet_pro_features_status_for\0")? },
-            urnet_product_updates_email_problem: unsafe { *library.get(b"urnet_product_updates_email_problem\0")? },
-            urnet_product_updates_set_result_error: unsafe { *library.get(b"urnet_product_updates_set_result_error\0")? },
-            urnet_provider_demand_view_for: unsafe { *library.get(b"urnet_provider_demand_view_for\0")? },
-            urnet_public_identity_key_hash: unsafe { *library.get(b"urnet_public_identity_key_hash\0")? },
-            urnet_purchase_report_backoff_millis: unsafe { *library.get(b"urnet_purchase_report_backoff_millis\0")? },
-            urnet_purchase_report_error_code: unsafe { *library.get(b"urnet_purchase_report_error_code\0")? },
-            urnet_purchase_report_store_id: unsafe { *library.get(b"urnet_purchase_report_store_id\0")? },
-            urnet_record_tunnel_recovery_stage: unsafe { *library.get(b"urnet_record_tunnel_recovery_stage\0")? },
-            urnet_redeemed_balance_codes_of: unsafe { *library.get(b"urnet_redeemed_balance_codes_of\0")? },
-            urnet_reengage_reasons: unsafe { *library.get(b"urnet_reengage_reasons\0")? },
-            urnet_reengage_reminder_keys: unsafe { *library.get(b"urnet_reengage_reminder_keys\0")? },
-            urnet_referral_code_complete: unsafe { *library.get(b"urnet_referral_code_complete\0")? },
-            urnet_regional_control_doh_urls: unsafe { *library.get(b"urnet_regional_control_doh_urls\0")? },
-            urnet_reliability_chart_of: unsafe { *library.get(b"urnet_reliability_chart_of\0")? },
-            urnet_reliability_chart_of_last: unsafe { *library.get(b"urnet_reliability_chart_of_last\0")? },
-            urnet_report_memory_trim_level: unsafe { *library.get(b"urnet_report_memory_trim_level\0")? },
-            urnet_saving_percent: unsafe { *library.get(b"urnet_saving_percent\0")? },
-            urnet_selectable_transport_modes: unsafe { *library.get(b"urnet_selectable_transport_modes\0")? },
-            urnet_service_host_name: unsafe { *library.get(b"urnet_service_host_name\0")? },
-            urnet_service_stop_is_system_stop: unsafe { *library.get(b"urnet_service_stop_is_system_stop\0")? },
-            urnet_service_url: unsafe { *library.get(b"urnet_service_url\0")? },
-            urnet_set_control_ip_family_policy: unsafe { *library.get(b"urnet_set_control_ip_family_policy\0")? },
-            urnet_set_country_namer: unsafe { *library.get(b"urnet_set_country_namer\0")? },
-            urnet_set_device_rpc_h1_plus_enabled: unsafe { *library.get(b"urnet_set_device_rpc_h1_plus_enabled\0")? },
-            urnet_set_dns_presets_hide_ad_blocking: unsafe { *library.get(b"urnet_set_dns_presets_hide_ad_blocking\0")? },
-            urnet_set_egress_interface_index: unsafe { *library.get(b"urnet_set_egress_interface_index\0")? },
-            urnet_set_extender_network_client_enabled: unsafe { *library.get(b"urnet_set_extender_network_client_enabled\0")? },
-            urnet_set_extender_store_read_only: unsafe { *library.get(b"urnet_set_extender_store_read_only\0")? },
-            urnet_set_ios_memory_policy_for_testing: unsafe { *library.get(b"urnet_set_ios_memory_policy_for_testing\0")? },
-            urnet_set_log_dir: unsafe { *library.get(b"urnet_set_log_dir\0")? },
-            urnet_set_log_dir_for_process: unsafe { *library.get(b"urnet_set_log_dir_for_process\0")? },
-            urnet_set_log_verbosity: unsafe { *library.get(b"urnet_set_log_verbosity\0")? },
-            urnet_set_memory_limit: unsafe { *library.get(b"urnet_set_memory_limit\0")? },
-            urnet_set_memory_profile_rate: unsafe { *library.get(b"urnet_set_memory_profile_rate\0")? },
-            urnet_set_message_pool_memory_targets: unsafe { *library.get(b"urnet_set_message_pool_memory_targets\0")? },
-            urnet_set_network_country_code: unsafe { *library.get(b"urnet_set_network_country_code\0")? },
-            urnet_set_transfer_diagnostic_snapshots_enabled: unsafe { *library.get(b"urnet_set_transfer_diagnostic_snapshots_enabled\0")? },
-            urnet_short_client_id: unsafe { *library.get(b"urnet_short_client_id\0")? },
-            urnet_short_ss58: unsafe { *library.get(b"urnet_short_ss58\0")? },
-            urnet_sign_in_error_text: unsafe { *library.get(b"urnet_sign_in_error_text\0")? },
-            urnet_sign_in_failure_kind_for_error: unsafe { *library.get(b"urnet_sign_in_failure_kind_for_error\0")? },
-            urnet_sign_in_link_prompt_for: unsafe { *library.get(b"urnet_sign_in_link_prompt_for\0")? },
-            urnet_sign_in_refusal_text: unsafe { *library.get(b"urnet_sign_in_refusal_text\0")? },
-            urnet_sign_in_stack: unsafe { *library.get(b"urnet_sign_in_stack\0")? },
-            urnet_sn_claim_gas_top_up_tao: unsafe { *library.get(b"urnet_sn_claim_gas_top_up_tao\0")? },
-            urnet_sn_claim_needs_gas: unsafe { *library.get(b"urnet_sn_claim_needs_gas\0")? },
-            urnet_sn_claim_transactions_for: unsafe { *library.get(b"urnet_sn_claim_transactions_for\0")? },
-            urnet_sn_claims_for: unsafe { *library.get(b"urnet_sn_claims_for\0")? },
-            urnet_sn_claims_read_error_kind: unsafe { *library.get(b"urnet_sn_claims_read_error_kind\0")? },
-            urnet_sn_claims_total_after_read: unsafe { *library.get(b"urnet_sn_claims_total_after_read\0")? },
-            urnet_sn_claims_total_read_started: unsafe { *library.get(b"urnet_sn_claims_total_read_started\0")? },
-            urnet_sn_ctf_client_of: unsafe { *library.get(b"urnet_sn_ctf_client_of\0")? },
-            urnet_sn_ctf_client_of_response: unsafe { *library.get(b"urnet_sn_ctf_client_of_response\0")? },
-            urnet_sn_fleet_binding_digest: unsafe { *library.get(b"urnet_sn_fleet_binding_digest\0")? },
-            urnet_sn_gas_balance_for: unsafe { *library.get(b"urnet_sn_gas_balance_for\0")? },
-            urnet_sn_ledger_accounts_for: unsafe { *library.get(b"urnet_sn_ledger_accounts_for\0")? },
-            urnet_sn_ledger_claim_outcomes_for: unsafe { *library.get(b"urnet_sn_ledger_claim_outcomes_for\0")? },
-            urnet_sn_ledger_claim_outcomes_of: unsafe { *library.get(b"urnet_sn_ledger_claim_outcomes_of\0")? },
-            urnet_sn_ledger_claim_transactions_for: unsafe { *library.get(b"urnet_sn_ledger_claim_transactions_for\0")? },
-            urnet_sn_ledger_claim_transactions_for_payer: unsafe { *library.get(b"urnet_sn_ledger_claim_transactions_for_payer\0")? },
-            urnet_sn_payout_leaf_hex: unsafe { *library.get(b"urnet_sn_payout_leaf_hex\0")? },
-            urnet_sn_testnet_chain_settings: unsafe { *library.get(b"urnet_sn_testnet_chain_settings\0")? },
-            urnet_sn_top_close_to_line: unsafe { *library.get(b"urnet_sn_top_close_to_line\0")? },
-            urnet_sn_wallet_disconnectable: unsafe { *library.get(b"urnet_sn_wallet_disconnectable\0")? },
-            urnet_sn_wallet_has_wallet: unsafe { *library.get(b"urnet_sn_wallet_has_wallet\0")? },
-            urnet_solana_wallet_failure_for: unsafe { *library.get(b"urnet_solana_wallet_failure_for\0")? },
-            urnet_split_app_id_matches: unsafe { *library.get(b"urnet_split_app_id_matches\0")? },
-            urnet_split_host_decision: unsafe { *library.get(b"urnet_split_host_decision\0")? },
-            urnet_split_host_resolves_natively: unsafe { *library.get(b"urnet_split_host_resolves_natively\0")? },
-            urnet_split_presets: unsafe { *library.get(b"urnet_split_presets\0")? },
-            urnet_split_rule_kind_of: unsafe { *library.get(b"urnet_split_rule_kind_of\0")? },
-            urnet_split_rule_mode_of: unsafe { *library.get(b"urnet_split_rule_mode_of\0")? },
-            urnet_split_rule_origin_preset: unsafe { *library.get(b"urnet_split_rule_origin_preset\0")? },
-            urnet_split_tunnel_app_held_by_kill_switch: unsafe { *library.get(b"urnet_split_tunnel_app_held_by_kill_switch\0")? },
-            urnet_split_tunnel_app_outside: unsafe { *library.get(b"urnet_split_tunnel_app_outside\0")? },
-            urnet_split_tunnel_app_resolves_natively: unsafe { *library.get(b"urnet_split_tunnel_app_resolves_natively\0")? },
-            urnet_split_tunnel_default_bypass_apps: unsafe { *library.get(b"urnet_split_tunnel_default_bypass_apps\0")? },
-            urnet_store_paywall_for: unsafe { *library.get(b"urnet_store_paywall_for\0")? },
-            urnet_stripe_yearly_trial_days: unsafe { *library.get(b"urnet_stripe_yearly_trial_days\0")? },
-            urnet_subscription_state_for: unsafe { *library.get(b"urnet_subscription_state_for\0")? },
-            urnet_suggest_emoji_tag: unsafe { *library.get(b"urnet_suggest_emoji_tag\0")? },
-            urnet_system_stop_notice_visible: unsafe { *library.get(b"urnet_system_stop_notice_visible\0")? },
-            urnet_transport_settings_auto_modes: unsafe { *library.get(b"urnet_transport_settings_auto_modes\0")? },
-            urnet_transport_settings_enabled_transport_types: unsafe { *library.get(b"urnet_transport_settings_enabled_transport_types\0")? },
-            urnet_transport_settings_equal: unsafe { *library.get(b"urnet_transport_settings_equal\0")? },
-            urnet_transport_settings_with_auto_mode_enabled: unsafe { *library.get(b"urnet_transport_settings_with_auto_mode_enabled\0")? },
-            urnet_transport_settings_with_mode: unsafe { *library.get(b"urnet_transport_settings_with_mode\0")? },
-            urnet_trial_reminder_keys: unsafe { *library.get(b"urnet_trial_reminder_keys\0")? },
-            urnet_trial_reminder_notification_plan: unsafe { *library.get(b"urnet_trial_reminder_notification_plan\0")? },
-            urnet_trial_reminder_plan_for: unsafe { *library.get(b"urnet_trial_reminder_plan_for\0")? },
-            urnet_trim_memory: unsafe { *library.get(b"urnet_trim_memory\0")? },
-            urnet_upload_logs_inventory: unsafe { *library.get(b"urnet_upload_logs_inventory\0")? },
-            urnet_usd_to_nano_cents: unsafe { *library.get(b"urnet_usd_to_nano_cents\0")? },
-            urnet_used_balance_byte_count: unsafe { *library.get(b"urnet_used_balance_byte_count\0")? },
-            urnet_validate_control_doh_url: unsafe { *library.get(b"urnet_validate_control_doh_url\0")? },
-            urnet_validate_dns_preset_personal_id: unsafe { *library.get(b"urnet_validate_dns_preset_personal_id\0")? },
-            urnet_validate_email_change_address: unsafe { *library.get(b"urnet_validate_email_change_address\0")? },
-            urnet_validate_emoji_tag: unsafe { *library.get(b"urnet_validate_emoji_tag\0")? },
-            urnet_validate_split_rule_host: unsafe { *library.get(b"urnet_validate_split_rule_host\0")? },
-            urnet_validate_ss58: unsafe { *library.get(b"urnet_validate_ss58\0")? },
-            urnet_validate_vless_settings: unsafe { *library.get(b"urnet_validate_vless_settings\0")? },
-            urnet_verify_payout_proof_hex: unsafe { *library.get(b"urnet_verify_payout_proof_hex\0")? },
-            urnet_verify_refusal_kind_for: unsafe { *library.get(b"urnet_verify_refusal_kind_for\0")? },
-            urnet_verify_refusal_kind_for_error: unsafe { *library.get(b"urnet_verify_refusal_kind_for_error\0")? },
-            urnet_vless_fingerprints: unsafe { *library.get(b"urnet_vless_fingerprints\0")? },
-            urnet_vless_flows: unsafe { *library.get(b"urnet_vless_flows\0")? },
-            urnet_vless_networks: unsafe { *library.get(b"urnet_vless_networks\0")? },
-            urnet_vless_securities: unsafe { *library.get(b"urnet_vless_securities\0")? },
-            urnet_vless_settings_link: unsafe { *library.get(b"urnet_vless_settings_link\0")? },
-            urnet_vpn_service_required: unsafe { *library.get(b"urnet_vpn_service_required\0")? },
-            urnet_welcome_offer_apple_redeem_code: unsafe { *library.get(b"urnet_welcome_offer_apple_redeem_code\0")? },
-            urnet_welcome_offer_shows: unsafe { *library.get(b"urnet_welcome_offer_shows\0")? },
-            urnet_widget_unpaid_data_provided_for_provider_status: unsafe { *library.get(b"urnet_widget_unpaid_data_provided_for_provider_status\0")? },
-            urnet_write_heap_profile: unsafe { *library.get(b"urnet_write_heap_profile\0")? },
-            urnet_write_heap_profile_for_diag: unsafe { *library.get(b"urnet_write_heap_profile_for_diag\0")? },
+        let mut raw = std::mem::MaybeUninit::<Self>::uninit();
+        let p = raw.as_mut_ptr();
+        unsafe {
+            Self::load_0(&library, p)?;
+            Self::load_1(&library, p)?;
+            Self::load_2(&library, p)?;
+            Self::load_3(&library, p)?;
+            Self::load_4(&library, p)?;
+            Self::load_5(&library, p)?;
+            Self::load_6(&library, p)?;
+            Self::load_7(&library, p)?;
+            Self::load_8(&library, p)?;
+            Self::load_9(&library, p)?;
+            Self::load_10(&library, p)?;
+            Self::load_11(&library, p)?;
+            Self::load_12(&library, p)?;
+            Self::load_13(&library, p)?;
+            Self::load_14(&library, p)?;
+            Self::load_15(&library, p)?;
+            Self::load_16(&library, p)?;
+            Self::load_17(&library, p)?;
+            Self::load_18(&library, p)?;
+            Self::load_19(&library, p)?;
+            Self::load_20(&library, p)?;
+            Self::load_21(&library, p)?;
+            Self::load_22(&library, p)?;
+            Self::load_23(&library, p)?;
+            Self::load_24(&library, p)?;
+            Self::load_25(&library, p)?;
+            Self::load_26(&library, p)?;
+            Self::load_27(&library, p)?;
+            Self::load_28(&library, p)?;
+            Self::load_29(&library, p)?;
+            Self::load_30(&library, p)?;
+            Self::load_31(&library, p)?;
+            Self::load_32(&library, p)?;
+            Self::load_33(&library, p)?;
+            Self::load_34(&library, p)?;
+            Self::load_35(&library, p)?;
+            // every other field is set
+            (&raw mut (*p)._library).write(library);
+            Ok(raw.assume_init())
+        }
+    }
+    unsafe fn load_0(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_version).write(*library.get(b"urnet_version\0")?);
+            (&raw mut (*p).urnet_abi_version).write(*library.get(b"urnet_abi_version\0")?);
+            (&raw mut (*p).urnet_free_string).write(*library.get(b"urnet_free_string\0")?);
+            (&raw mut (*p).urnet_copy_string).write(*library.get(b"urnet_copy_string\0")?);
+            (&raw mut (*p).urnet_release).write(*library.get(b"urnet_release\0")?);
+            (&raw mut (*p).urnet_live_handle_count).write(*library.get(b"urnet_live_handle_count\0")?);
+            (&raw mut (*p).urnet_device_dial).write(*library.get(b"urnet_device_dial\0")?);
+            (&raw mut (*p).urnet_device_dial_tls).write(*library.get(b"urnet_device_dial_tls\0")?);
+            (&raw mut (*p).urnet_conn_read).write(*library.get(b"urnet_conn_read\0")?);
+            (&raw mut (*p).urnet_conn_write).write(*library.get(b"urnet_conn_write\0")?);
+            (&raw mut (*p).urnet_conn_set_deadline).write(*library.get(b"urnet_conn_set_deadline\0")?);
+            (&raw mut (*p).urnet_conn_set_read_deadline).write(*library.get(b"urnet_conn_set_read_deadline\0")?);
+            (&raw mut (*p).urnet_conn_set_write_deadline).write(*library.get(b"urnet_conn_set_write_deadline\0")?);
+            (&raw mut (*p).urnet_conn_close).write(*library.get(b"urnet_conn_close\0")?);
+            (&raw mut (*p).urnet_conn_close_read).write(*library.get(b"urnet_conn_close_read\0")?);
+            (&raw mut (*p).urnet_conn_close_write).write(*library.get(b"urnet_conn_close_write\0")?);
+            (&raw mut (*p).urnet_conn_local_addr).write(*library.get(b"urnet_conn_local_addr\0")?);
+            (&raw mut (*p).urnet_conn_remote_addr).write(*library.get(b"urnet_conn_remote_addr\0")?);
+            (&raw mut (*p).urnet_decode_base58).write(*library.get(b"urnet_decode_base58\0")?);
+            (&raw mut (*p).urnet_decrypt_data).write(*library.get(b"urnet_decrypt_data\0")?);
+            (&raw mut (*p).urnet_generate_shared_secret).write(*library.get(b"urnet_generate_shared_secret\0")?);
+            (&raw mut (*p).urnet_device_local_get_client_key_seed).write(*library.get(b"urnet_device_local_get_client_key_seed\0")?);
+            (&raw mut (*p).urnet_device_local_get_provide_tls_certificate_pem).write(*library.get(b"urnet_device_local_get_provide_tls_certificate_pem\0")?);
+            (&raw mut (*p).urnet_device_local_get_provide_tls_private_key_pem).write(*library.get(b"urnet_device_local_get_provide_tls_private_key_pem\0")?);
+            (&raw mut (*p).urnet_device_local_get_extender_key_seed).write(*library.get(b"urnet_device_local_get_extender_key_seed\0")?);
+            (&raw mut (*p).urnet_device_local_key_material_get_client_key_seed).write(*library.get(b"urnet_device_local_key_material_get_client_key_seed\0")?);
+            (&raw mut (*p).urnet_device_local_key_material_get_provide_tls_certificate_pem).write(*library.get(b"urnet_device_local_key_material_get_provide_tls_certificate_pem\0")?);
+            (&raw mut (*p).urnet_device_local_key_material_get_provide_tls_private_key_pem).write(*library.get(b"urnet_device_local_key_material_get_provide_tls_private_key_pem\0")?);
+            (&raw mut (*p).urnet_device_local_key_material_get_extender_key_seed).write(*library.get(b"urnet_device_local_key_material_get_extender_key_seed\0")?);
+            (&raw mut (*p).urnet_render_identicon_png).write(*library.get(b"urnet_render_identicon_png\0")?);
+            (&raw mut (*p).urnet_device_get_public_identity_key).write(*library.get(b"urnet_device_get_public_identity_key\0")?);
+            (&raw mut (*p).urnet_post_quantum_identity_view_controller_get_identicon_png).write(*library.get(b"urnet_post_quantum_identity_view_controller_get_identicon_png\0")?);
+            (&raw mut (*p).urnet_packet_batch_get).write(*library.get(b"urnet_packet_batch_get\0")?);
+            (&raw mut (*p).urnet_device_local_start_hotspot_proxy).write(*library.get(b"urnet_device_local_start_hotspot_proxy\0")?);
+            (&raw mut (*p).urnet_account_deletion_view_controller_add_account_deletion_listener).write(*library.get(b"urnet_account_deletion_view_controller_add_account_deletion_listener\0")?);
+            (&raw mut (*p).urnet_account_deletion_view_controller_cancel_page).write(*library.get(b"urnet_account_deletion_view_controller_cancel_page\0")?);
+            (&raw mut (*p).urnet_account_deletion_view_controller_close).write(*library.get(b"urnet_account_deletion_view_controller_close\0")?);
+            (&raw mut (*p).urnet_account_deletion_view_controller_get_snapshot).write(*library.get(b"urnet_account_deletion_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_account_deletion_view_controller_refresh).write(*library.get(b"urnet_account_deletion_view_controller_refresh\0")?);
+            (&raw mut (*p).urnet_account_deletion_view_controller_start).write(*library.get(b"urnet_account_deletion_view_controller_start\0")?);
+            (&raw mut (*p).urnet_account_deletion_view_controller_stop).write(*library.get(b"urnet_account_deletion_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_account_points_view_controller_add_snapshot_listener).write(*library.get(b"urnet_account_points_view_controller_add_snapshot_listener\0")?);
+            (&raw mut (*p).urnet_account_points_view_controller_close).write(*library.get(b"urnet_account_points_view_controller_close\0")?);
+            (&raw mut (*p).urnet_account_points_view_controller_get_payment_points).write(*library.get(b"urnet_account_points_view_controller_get_payment_points\0")?);
+            (&raw mut (*p).urnet_account_points_view_controller_get_snapshot).write(*library.get(b"urnet_account_points_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_account_points_view_controller_refresh).write(*library.get(b"urnet_account_points_view_controller_refresh\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_add_allow_product_updates_listener).write(*library.get(b"urnet_account_preferences_view_controller_add_allow_product_updates_listener\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_add_earnings_email_view_listener).write(*library.get(b"urnet_account_preferences_view_controller_add_earnings_email_view_listener\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_add_product_updates_view_listener).write(*library.get(b"urnet_account_preferences_view_controller_add_product_updates_view_listener\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_close).write(*library.get(b"urnet_account_preferences_view_controller_close\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_get_allow_product_updates).write(*library.get(b"urnet_account_preferences_view_controller_get_allow_product_updates\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_get_earnings_email_error).write(*library.get(b"urnet_account_preferences_view_controller_get_earnings_email_error\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_get_earnings_email_view).write(*library.get(b"urnet_account_preferences_view_controller_get_earnings_email_view\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_get_product_updates_error).write(*library.get(b"urnet_account_preferences_view_controller_get_product_updates_error\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_get_product_updates_view).write(*library.get(b"urnet_account_preferences_view_controller_get_product_updates_view\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_refresh).write(*library.get(b"urnet_account_preferences_view_controller_refresh\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_set_consent_context).write(*library.get(b"urnet_account_preferences_view_controller_set_consent_context\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_start).write(*library.get(b"urnet_account_preferences_view_controller_start\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_stop).write(*library.get(b"urnet_account_preferences_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_update_allow_product_updates).write(*library.get(b"urnet_account_preferences_view_controller_update_allow_product_updates\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_update_earnings_email).write(*library.get(b"urnet_account_preferences_view_controller_update_earnings_email\0")?);
+            (&raw mut (*p).urnet_account_preferences_view_controller_update_product_updates).write(*library.get(b"urnet_account_preferences_view_controller_update_product_updates\0")?);
+            (&raw mut (*p).urnet_account_view_controller_close).write(*library.get(b"urnet_account_view_controller_close\0")?);
+            (&raw mut (*p).urnet_account_view_controller_start).write(*library.get(b"urnet_account_view_controller_start\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_1(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_account_view_controller_stop).write(*library.get(b"urnet_account_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_account_view_controller_wallet_validate_address).write(*library.get(b"urnet_account_view_controller_wallet_validate_address\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_add_listener).write(*library.get(b"urnet_advanced_settings_view_controller_add_listener\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_close).write(*library.get(b"urnet_advanced_settings_view_controller_close\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_get_snapshot).write(*library.get(b"urnet_advanced_settings_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_reload_carriers).write(*library.get(b"urnet_advanced_settings_view_controller_reload_carriers\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_remove_provider).write(*library.get(b"urnet_advanced_settings_view_controller_remove_provider\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_remove_slow_providers).write(*library.get(b"urnet_advanced_settings_view_controller_remove_slow_providers\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_request_new_address).write(*library.get(b"urnet_advanced_settings_view_controller_request_new_address\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_reset_to_defaults).write(*library.get(b"urnet_advanced_settings_view_controller_reset_to_defaults\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_set_carrier).write(*library.get(b"urnet_advanced_settings_view_controller_set_carrier\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_set_carriers_wanted).write(*library.get(b"urnet_advanced_settings_view_controller_set_carriers_wanted\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_set_fixed_ip_backup).write(*library.get(b"urnet_advanced_settings_view_controller_set_fixed_ip_backup\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_set_max_providers).write(*library.get(b"urnet_advanced_settings_view_controller_set_max_providers\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_set_min_providers).write(*library.get(b"urnet_advanced_settings_view_controller_set_min_providers\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_set_post_quantum_encryption).write(*library.get(b"urnet_advanced_settings_view_controller_set_post_quantum_encryption\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_set_residential_only).write(*library.get(b"urnet_advanced_settings_view_controller_set_residential_only\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_set_unique_ip).write(*library.get(b"urnet_advanced_settings_view_controller_set_unique_ip\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_start).write(*library.get(b"urnet_advanced_settings_view_controller_start\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_step_max_providers).write(*library.get(b"urnet_advanced_settings_view_controller_step_max_providers\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_step_min_providers).write(*library.get(b"urnet_advanced_settings_view_controller_step_min_providers\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_stop).write(*library.get(b"urnet_advanced_settings_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_stop_test).write(*library.get(b"urnet_advanced_settings_view_controller_stop_test\0")?);
+            (&raw mut (*p).urnet_advanced_settings_view_controller_test_connected_providers).write(*library.get(b"urnet_advanced_settings_view_controller_test_connected_providers\0")?);
+            (&raw mut (*p).urnet_api_account_epochs).write(*library.get(b"urnet_api_account_epochs\0")?);
+            (&raw mut (*p).urnet_api_account_preferences_get).write(*library.get(b"urnet_api_account_preferences_get\0")?);
+            (&raw mut (*p).urnet_api_account_preferences_update).write(*library.get(b"urnet_api_account_preferences_update\0")?);
+            (&raw mut (*p).urnet_api_add_account_sign_in_required_listener).write(*library.get(b"urnet_api_add_account_sign_in_required_listener\0")?);
+            (&raw mut (*p).urnet_api_add_auth).write(*library.get(b"urnet_api_add_auth\0")?);
+            (&raw mut (*p).urnet_api_add_auth_logout_event_listener).write(*library.get(b"urnet_api_add_auth_logout_event_listener\0")?);
+            (&raw mut (*p).urnet_api_add_auth_logout_listener).write(*library.get(b"urnet_api_add_auth_logout_listener\0")?);
+            (&raw mut (*p).urnet_api_add_client_refresh_integrity_listener).write(*library.get(b"urnet_api_add_client_refresh_integrity_listener\0")?);
+            (&raw mut (*p).urnet_api_add_jwt_refresh_listener).write(*library.get(b"urnet_api_add_jwt_refresh_listener\0")?);
+            (&raw mut (*p).urnet_api_add_network_sessions_change_listener).write(*library.get(b"urnet_api_add_network_sessions_change_listener\0")?);
+            (&raw mut (*p).urnet_api_auth_code_create).write(*library.get(b"urnet_api_auth_code_create\0")?);
+            (&raw mut (*p).urnet_api_auth_code_login).write(*library.get(b"urnet_api_auth_code_login\0")?);
+            (&raw mut (*p).urnet_api_auth_email_change).write(*library.get(b"urnet_api_auth_email_change\0")?);
+            (&raw mut (*p).urnet_api_auth_email_change_and_recheck).write(*library.get(b"urnet_api_auth_email_change_and_recheck\0")?);
+            (&raw mut (*p).urnet_api_auth_email_change_cancel).write(*library.get(b"urnet_api_auth_email_change_cancel\0")?);
+            (&raw mut (*p).urnet_api_auth_email_change_confirm).write(*library.get(b"urnet_api_auth_email_change_confirm\0")?);
+            (&raw mut (*p).urnet_api_auth_email_change_confirm_and_recheck).write(*library.get(b"urnet_api_auth_email_change_confirm_and_recheck\0")?);
+            (&raw mut (*p).urnet_api_auth_email_change_status).write(*library.get(b"urnet_api_auth_email_change_status\0")?);
+            (&raw mut (*p).urnet_api_auth_login).write(*library.get(b"urnet_api_auth_login\0")?);
+            (&raw mut (*p).urnet_api_auth_login_with_password).write(*library.get(b"urnet_api_auth_login_with_password\0")?);
+            (&raw mut (*p).urnet_api_auth_network_client).write(*library.get(b"urnet_api_auth_network_client\0")?);
+            (&raw mut (*p).urnet_api_auth_network_client_sync).write(*library.get(b"urnet_api_auth_network_client_sync\0")?);
+            (&raw mut (*p).urnet_api_auth_password_reset).write(*library.get(b"urnet_api_auth_password_reset\0")?);
+            (&raw mut (*p).urnet_api_auth_verify).write(*library.get(b"urnet_api_auth_verify\0")?);
+            (&raw mut (*p).urnet_api_auth_verify_send).write(*library.get(b"urnet_api_auth_verify_send\0")?);
+            (&raw mut (*p).urnet_api_auth_wallet_challenge).write(*library.get(b"urnet_api_auth_wallet_challenge\0")?);
+            (&raw mut (*p).urnet_api_auth_wallet_challenge_sync).write(*library.get(b"urnet_api_auth_wallet_challenge_sync\0")?);
+            (&raw mut (*p).urnet_api_change_network_name).write(*library.get(b"urnet_api_change_network_name\0")?);
+            (&raw mut (*p).urnet_api_check_balance_code).write(*library.get(b"urnet_api_check_balance_code\0")?);
+            (&raw mut (*p).urnet_api_claim_network_name).write(*library.get(b"urnet_api_claim_network_name\0")?);
+            (&raw mut (*p).urnet_api_client_events_send).write(*library.get(b"urnet_api_client_events_send\0")?);
+            (&raw mut (*p).urnet_api_close).write(*library.get(b"urnet_api_close\0")?);
+            (&raw mut (*p).urnet_api_create_account_wallet).write(*library.get(b"urnet_api_create_account_wallet\0")?);
+            (&raw mut (*p).urnet_api_create_api_key).write(*library.get(b"urnet_api_create_api_key\0")?);
+            (&raw mut (*p).urnet_api_create_crypto_payment_intent).write(*library.get(b"urnet_api_create_crypto_payment_intent\0")?);
+            (&raw mut (*p).urnet_api_create_data_crypto_payment_intent).write(*library.get(b"urnet_api_create_data_crypto_payment_intent\0")?);
+            (&raw mut (*p).urnet_api_create_proxy_open_vpn_profile).write(*library.get(b"urnet_api_create_proxy_open_vpn_profile\0")?);
+            (&raw mut (*p).urnet_api_create_proxy_open_vpn_profile_sync).write(*library.get(b"urnet_api_create_proxy_open_vpn_profile_sync\0")?);
+            (&raw mut (*p).urnet_api_create_proxy_wg_config).write(*library.get(b"urnet_api_create_proxy_wg_config\0")?);
+            (&raw mut (*p).urnet_api_create_proxy_wg_config_sync).write(*library.get(b"urnet_api_create_proxy_wg_config_sync\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_2(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_api_create_solana_payment_intent).write(*library.get(b"urnet_api_create_solana_payment_intent\0")?);
+            (&raw mut (*p).urnet_api_create_stripe_checkout_session).write(*library.get(b"urnet_api_create_stripe_checkout_session\0")?);
+            (&raw mut (*p).urnet_api_create_stripe_payment_intent).write(*library.get(b"urnet_api_create_stripe_payment_intent\0")?);
+            (&raw mut (*p).urnet_api_delete_api_key).write(*library.get(b"urnet_api_delete_api_key\0")?);
+            (&raw mut (*p).urnet_api_device_set_name).write(*library.get(b"urnet_api_device_set_name\0")?);
+            (&raw mut (*p).urnet_api_dismiss_account_sign_in_notice).write(*library.get(b"urnet_api_dismiss_account_sign_in_notice\0")?);
+            (&raw mut (*p).urnet_api_epoch_earnings_email_get).write(*library.get(b"urnet_api_epoch_earnings_email_get\0")?);
+            (&raw mut (*p).urnet_api_epoch_earnings_email_update).write(*library.get(b"urnet_api_epoch_earnings_email_update\0")?);
+            (&raw mut (*p).urnet_api_find_locations).write(*library.get(b"urnet_api_find_locations\0")?);
+            (&raw mut (*p).urnet_api_find_provider_carriers).write(*library.get(b"urnet_api_find_provider_carriers\0")?);
+            (&raw mut (*p).urnet_api_find_provider_locations).write(*library.get(b"urnet_api_find_provider_locations\0")?);
+            (&raw mut (*p).urnet_api_find_providers).write(*library.get(b"urnet_api_find_providers\0")?);
+            (&raw mut (*p).urnet_api_find_providers2).write(*library.get(b"urnet_api_find_providers2\0")?);
+            (&raw mut (*p).urnet_api_generate_seedphrase).write(*library.get(b"urnet_api_generate_seedphrase\0")?);
+            (&raw mut (*p).urnet_api_get_account_payments).write(*library.get(b"urnet_api_get_account_payments\0")?);
+            (&raw mut (*p).urnet_api_get_account_points).write(*library.get(b"urnet_api_get_account_points\0")?);
+            (&raw mut (*p).urnet_api_get_account_sign_in_required_cause).write(*library.get(b"urnet_api_get_account_sign_in_required_cause\0")?);
+            (&raw mut (*p).urnet_api_get_account_wallets).write(*library.get(b"urnet_api_get_account_wallets\0")?);
+            (&raw mut (*p).urnet_api_get_api_key_usage).write(*library.get(b"urnet_api_get_api_key_usage\0")?);
+            (&raw mut (*p).urnet_api_get_auth_logout_cause).write(*library.get(b"urnet_api_get_auth_logout_cause\0")?);
+            (&raw mut (*p).urnet_api_get_by_jwt).write(*library.get(b"urnet_api_get_by_jwt\0")?);
+            (&raw mut (*p).urnet_api_get_client_info).write(*library.get(b"urnet_api_get_client_info\0")?);
+            (&raw mut (*p).urnet_api_get_credential_persistence_error).write(*library.get(b"urnet_api_get_credential_persistence_error\0")?);
+            (&raw mut (*p).urnet_api_get_crypto_payment_assets).write(*library.get(b"urnet_api_get_crypto_payment_assets\0")?);
+            (&raw mut (*p).urnet_api_get_crypto_payment_status).write(*library.get(b"urnet_api_get_crypto_payment_status\0")?);
+            (&raw mut (*p).urnet_api_get_leaderboard).write(*library.get(b"urnet_api_get_leaderboard\0")?);
+            (&raw mut (*p).urnet_api_get_mail_locale_time_zone).write(*library.get(b"urnet_api_get_mail_locale_time_zone\0")?);
+            (&raw mut (*p).urnet_api_get_mail_locales).write(*library.get(b"urnet_api_get_mail_locales\0")?);
+            (&raw mut (*p).urnet_api_get_network_blocked_locations).write(*library.get(b"urnet_api_get_network_blocked_locations\0")?);
+            (&raw mut (*p).urnet_api_get_network_client).write(*library.get(b"urnet_api_get_network_client\0")?);
+            (&raw mut (*p).urnet_api_get_network_clients).write(*library.get(b"urnet_api_get_network_clients\0")?);
+            (&raw mut (*p).urnet_api_get_network_leaderboard_ranking).write(*library.get(b"urnet_api_get_network_leaderboard_ranking\0")?);
+            (&raw mut (*p).urnet_api_get_network_redeemed_balance_codes).write(*library.get(b"urnet_api_get_network_redeemed_balance_codes\0")?);
+            (&raw mut (*p).urnet_api_get_network_referral_code).write(*library.get(b"urnet_api_get_network_referral_code\0")?);
+            (&raw mut (*p).urnet_api_get_network_reliability).write(*library.get(b"urnet_api_get_network_reliability\0")?);
+            (&raw mut (*p).urnet_api_get_network_session_operation).write(*library.get(b"urnet_api_get_network_session_operation\0")?);
+            (&raw mut (*p).urnet_api_get_network_sessions).write(*library.get(b"urnet_api_get_network_sessions\0")?);
+            (&raw mut (*p).urnet_api_get_network_user).write(*library.get(b"urnet_api_get_network_user\0")?);
+            (&raw mut (*p).urnet_api_get_points_leaderboard).write(*library.get(b"urnet_api_get_points_leaderboard\0")?);
+            (&raw mut (*p).urnet_api_get_provider_locations).write(*library.get(b"urnet_api_get_provider_locations\0")?);
+            (&raw mut (*p).urnet_api_get_provider_status).write(*library.get(b"urnet_api_get_provider_status\0")?);
+            (&raw mut (*p).urnet_api_get_referral_network).write(*library.get(b"urnet_api_get_referral_network\0")?);
+            (&raw mut (*p).urnet_api_get_sign_in_methods).write(*library.get(b"urnet_api_get_sign_in_methods\0")?);
+            (&raw mut (*p).urnet_api_get_transfer_stats).write(*library.get(b"urnet_api_get_transfer_stats\0")?);
+            (&raw mut (*p).urnet_api_has_account_sign_in_notice).write(*library.get(b"urnet_api_has_account_sign_in_notice\0")?);
+            (&raw mut (*p).urnet_api_has_network_credential).write(*library.get(b"urnet_api_has_network_credential\0")?);
+            (&raw mut (*p).urnet_api_is_auth_logout_current).write(*library.get(b"urnet_api_is_auth_logout_current\0")?);
+            (&raw mut (*p).urnet_api_list_api_keys).write(*library.get(b"urnet_api_list_api_keys\0")?);
+            (&raw mut (*p).urnet_api_network_block_location).write(*library.get(b"urnet_api_network_block_location\0")?);
+            (&raw mut (*p).urnet_api_network_check).write(*library.get(b"urnet_api_network_check\0")?);
+            (&raw mut (*p).urnet_api_network_client_registration_endpoint).write(*library.get(b"urnet_api_network_client_registration_endpoint\0")?);
+            (&raw mut (*p).urnet_api_network_create).write(*library.get(b"urnet_api_network_create\0")?);
+            (&raw mut (*p).urnet_api_network_delete).write(*library.get(b"urnet_api_network_delete\0")?);
+            (&raw mut (*p).urnet_api_network_unblock_location).write(*library.get(b"urnet_api_network_unblock_location\0")?);
+            (&raw mut (*p).urnet_api_network_user_update).write(*library.get(b"urnet_api_network_user_update\0")?);
+            (&raw mut (*p).urnet_api_onboarding_click).write(*library.get(b"urnet_api_onboarding_click\0")?);
+            (&raw mut (*p).urnet_api_onboarding_feedback_token).write(*library.get(b"urnet_api_onboarding_feedback_token\0")?);
+            (&raw mut (*p).urnet_api_onboarding_offer_issue).write(*library.get(b"urnet_api_onboarding_offer_issue\0")?);
+            (&raw mut (*p).urnet_api_open_account_deletion_view_controller).write(*library.get(b"urnet_api_open_account_deletion_view_controller\0")?);
+            (&raw mut (*p).urnet_api_open_account_points_view_controller).write(*library.get(b"urnet_api_open_account_points_view_controller\0")?);
+            (&raw mut (*p).urnet_api_open_account_preferences_view_controller).write(*library.get(b"urnet_api_open_account_preferences_view_controller\0")?);
+            (&raw mut (*p).urnet_api_open_advanced_settings_view_controller).write(*library.get(b"urnet_api_open_advanced_settings_view_controller\0")?);
+            (&raw mut (*p).urnet_api_open_blocked_locations_view_controller).write(*library.get(b"urnet_api_open_blocked_locations_view_controller\0")?);
+            (&raw mut (*p).urnet_api_open_client_session_view_controller).write(*library.get(b"urnet_api_open_client_session_view_controller\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_3(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_api_open_crash_report_view_controller).write(*library.get(b"urnet_api_open_crash_report_view_controller\0")?);
+            (&raw mut (*p).urnet_api_open_locations_view_controller).write(*library.get(b"urnet_api_open_locations_view_controller\0")?);
+            (&raw mut (*p).urnet_api_open_manage_devices_view_controller).write(*library.get(b"urnet_api_open_manage_devices_view_controller\0")?);
+            (&raw mut (*p).urnet_api_open_network_menu_view_controller).write(*library.get(b"urnet_api_open_network_menu_view_controller\0")?);
+            (&raw mut (*p).urnet_api_open_points_leaderboard_view_controller).write(*library.get(b"urnet_api_open_points_leaderboard_view_controller\0")?);
+            (&raw mut (*p).urnet_api_open_pro_features_view_controller).write(*library.get(b"urnet_api_open_pro_features_view_controller\0")?);
+            (&raw mut (*p).urnet_api_open_referral_code_view_controller).write(*library.get(b"urnet_api_open_referral_code_view_controller\0")?);
+            (&raw mut (*p).urnet_api_pending_sign_up).write(*library.get(b"urnet_api_pending_sign_up\0")?);
+            (&raw mut (*p).urnet_api_redeem_balance_code).write(*library.get(b"urnet_api_redeem_balance_code\0")?);
+            (&raw mut (*p).urnet_api_redeem_balance_code_and_classify).write(*library.get(b"urnet_api_redeem_balance_code_and_classify\0")?);
+            (&raw mut (*p).urnet_api_refresh_jwt).write(*library.get(b"urnet_api_refresh_jwt\0")?);
+            (&raw mut (*p).urnet_api_refresh_jwt_sync).write(*library.get(b"urnet_api_refresh_jwt_sync\0")?);
+            (&raw mut (*p).urnet_api_regenerate_seedphrase).write(*library.get(b"urnet_api_regenerate_seedphrase\0")?);
+            (&raw mut (*p).urnet_api_remove_auth).write(*library.get(b"urnet_api_remove_auth\0")?);
+            (&raw mut (*p).urnet_api_remove_network_client).write(*library.get(b"urnet_api_remove_network_client\0")?);
+            (&raw mut (*p).urnet_api_remove_network_client_sync).write(*library.get(b"urnet_api_remove_network_client_sync\0")?);
+            (&raw mut (*p).urnet_api_remove_wallet).write(*library.get(b"urnet_api_remove_wallet\0")?);
+            (&raw mut (*p).urnet_api_report_stripe_purchase).write(*library.get(b"urnet_api_report_stripe_purchase\0")?);
+            (&raw mut (*p).urnet_api_request_jwt_refresh).write(*library.get(b"urnet_api_request_jwt_refresh\0")?);
+            (&raw mut (*p).urnet_api_requote_crypto_payment).write(*library.get(b"urnet_api_requote_crypto_payment\0")?);
+            (&raw mut (*p).urnet_api_revoke_api_key).write(*library.get(b"urnet_api_revoke_api_key\0")?);
+            (&raw mut (*p).urnet_api_revoke_network_session).write(*library.get(b"urnet_api_revoke_network_session\0")?);
+            (&raw mut (*p).urnet_api_revoke_other_network_sessions).write(*library.get(b"urnet_api_revoke_other_network_sessions\0")?);
+            (&raw mut (*p).urnet_api_revoke_proxy_open_vpn_profiles).write(*library.get(b"urnet_api_revoke_proxy_open_vpn_profiles\0")?);
+            (&raw mut (*p).urnet_api_revoke_proxy_open_vpn_profiles_sync).write(*library.get(b"urnet_api_revoke_proxy_open_vpn_profiles_sync\0")?);
+            (&raw mut (*p).urnet_api_rotate_proxy_exit).write(*library.get(b"urnet_api_rotate_proxy_exit\0")?);
+            (&raw mut (*p).urnet_api_rotate_proxy_exit_sync).write(*library.get(b"urnet_api_rotate_proxy_exit_sync\0")?);
+            (&raw mut (*p).urnet_api_send_feedback).write(*library.get(b"urnet_api_send_feedback\0")?);
+            (&raw mut (*p).urnet_api_set_api_key_policy).write(*library.get(b"urnet_api_set_api_key_policy\0")?);
+            (&raw mut (*p).urnet_api_set_by_jwt).write(*library.get(b"urnet_api_set_by_jwt\0")?);
+            (&raw mut (*p).urnet_api_set_client_info).write(*library.get(b"urnet_api_set_client_info\0")?);
+            (&raw mut (*p).urnet_api_set_emoji_tag).write(*library.get(b"urnet_api_set_emoji_tag\0")?);
+            (&raw mut (*p).urnet_api_set_mail_locale).write(*library.get(b"urnet_api_set_mail_locale\0")?);
+            (&raw mut (*p).urnet_api_set_network_credential_store).write(*library.get(b"urnet_api_set_network_credential_store\0")?);
+            (&raw mut (*p).urnet_api_set_network_leaderboard_public).write(*library.get(b"urnet_api_set_network_leaderboard_public\0")?);
+            (&raw mut (*p).urnet_api_set_network_referral).write(*library.get(b"urnet_api_set_network_referral\0")?);
+            (&raw mut (*p).urnet_api_set_points_leaderboard_public).write(*library.get(b"urnet_api_set_points_leaderboard_public\0")?);
+            (&raw mut (*p).urnet_api_sign_out).write(*library.get(b"urnet_api_sign_out\0")?);
+            (&raw mut (*p).urnet_api_sn_claim_relay).write(*library.get(b"urnet_api_sn_claim_relay\0")?);
+            (&raw mut (*p).urnet_api_sn_claim_relay_claim_now).write(*library.get(b"urnet_api_sn_claim_relay_claim_now\0")?);
+            (&raw mut (*p).urnet_api_sn_epoch).write(*library.get(b"urnet_api_sn_epoch\0")?);
+            (&raw mut (*p).urnet_api_sn_epoch_sync).write(*library.get(b"urnet_api_sn_epoch_sync\0")?);
+            (&raw mut (*p).urnet_api_sn_get_wallet).write(*library.get(b"urnet_api_sn_get_wallet\0")?);
+            (&raw mut (*p).urnet_api_sn_head).write(*library.get(b"urnet_api_sn_head\0")?);
+            (&raw mut (*p).urnet_api_sn_network_consent_challenge).write(*library.get(b"urnet_api_sn_network_consent_challenge\0")?);
+            (&raw mut (*p).urnet_api_sn_network_consent_challenge_sync).write(*library.get(b"urnet_api_sn_network_consent_challenge_sync\0")?);
+            (&raw mut (*p).urnet_api_sn_network_consent_status).write(*library.get(b"urnet_api_sn_network_consent_status\0")?);
+            (&raw mut (*p).urnet_api_sn_network_consent_status_sync).write(*library.get(b"urnet_api_sn_network_consent_status_sync\0")?);
+            (&raw mut (*p).urnet_api_sn_network_consent_submit).write(*library.get(b"urnet_api_sn_network_consent_submit\0")?);
+            (&raw mut (*p).urnet_api_sn_network_consent_submit_sync).write(*library.get(b"urnet_api_sn_network_consent_submit_sync\0")?);
+            (&raw mut (*p).urnet_api_sn_network_wallet_mapping_challenge_sync).write(*library.get(b"urnet_api_sn_network_wallet_mapping_challenge_sync\0")?);
+            (&raw mut (*p).urnet_api_sn_pool_claim_sync).write(*library.get(b"urnet_api_sn_pool_claim_sync\0")?);
+            (&raw mut (*p).urnet_api_sn_set_wallet).write(*library.get(b"urnet_api_sn_set_wallet\0")?);
+            (&raw mut (*p).urnet_api_sn_set_wallet_sync).write(*library.get(b"urnet_api_sn_set_wallet_sync\0")?);
+            (&raw mut (*p).urnet_api_sn_top).write(*library.get(b"urnet_api_sn_top\0")?);
+            (&raw mut (*p).urnet_api_sn_top_me).write(*library.get(b"urnet_api_sn_top_me\0")?);
+            (&raw mut (*p).urnet_api_sn_validate_wallet).write(*library.get(b"urnet_api_sn_validate_wallet\0")?);
+            (&raw mut (*p).urnet_api_sn_wallet_disconnect).write(*library.get(b"urnet_api_sn_wallet_disconnect\0")?);
+            (&raw mut (*p).urnet_api_sn_wallet_disconnect_and_recheck).write(*library.get(b"urnet_api_sn_wallet_disconnect_and_recheck\0")?);
+            (&raw mut (*p).urnet_api_sn_wallet_disconnect_code).write(*library.get(b"urnet_api_sn_wallet_disconnect_code\0")?);
+            (&raw mut (*p).urnet_api_sn_wallet_mapping_challenge_sync).write(*library.get(b"urnet_api_sn_wallet_mapping_challenge_sync\0")?);
+            (&raw mut (*p).urnet_api_start_jwt_refresh).write(*library.get(b"urnet_api_start_jwt_refresh\0")?);
+            (&raw mut (*p).urnet_api_stripe_create_customer_portal).write(*library.get(b"urnet_api_stripe_create_customer_portal\0")?);
+            (&raw mut (*p).urnet_api_stripe_payment_sheet).write(*library.get(b"urnet_api_stripe_payment_sheet\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_4(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_api_stripe_prices).write(*library.get(b"urnet_api_stripe_prices\0")?);
+            (&raw mut (*p).urnet_api_stripe_trial_answer).write(*library.get(b"urnet_api_stripe_trial_answer\0")?);
+            (&raw mut (*p).urnet_api_subscription_balance).write(*library.get(b"urnet_api_subscription_balance\0")?);
+            (&raw mut (*p).urnet_api_subscription_balance_for_storefront).write(*library.get(b"urnet_api_subscription_balance_for_storefront\0")?);
+            (&raw mut (*p).urnet_api_subscription_create_payment_id).write(*library.get(b"urnet_api_subscription_create_payment_id\0")?);
+            (&raw mut (*p).urnet_api_subscription_details).write(*library.get(b"urnet_api_subscription_details\0")?);
+            (&raw mut (*p).urnet_api_subscription_plan_change).write(*library.get(b"urnet_api_subscription_plan_change\0")?);
+            (&raw mut (*p).urnet_api_subscription_plan_change_preview).write(*library.get(b"urnet_api_subscription_plan_change_preview\0")?);
+            (&raw mut (*p).urnet_api_unlink_referral_network).write(*library.get(b"urnet_api_unlink_referral_network\0")?);
+            (&raw mut (*p).urnet_api_upgrade_guest).write(*library.get(b"urnet_api_upgrade_guest\0")?);
+            (&raw mut (*p).urnet_api_upgrade_guest_existing).write(*library.get(b"urnet_api_upgrade_guest_existing\0")?);
+            (&raw mut (*p).urnet_api_upload_logs).write(*library.get(b"urnet_api_upload_logs\0")?);
+            (&raw mut (*p).urnet_api_validate_referral_code).write(*library.get(b"urnet_api_validate_referral_code\0")?);
+            (&raw mut (*p).urnet_api_verify_apple_transaction).write(*library.get(b"urnet_api_verify_apple_transaction\0")?);
+            (&raw mut (*p).urnet_api_verify_apple_transaction_sync).write(*library.get(b"urnet_api_verify_apple_transaction_sync\0")?);
+            (&raw mut (*p).urnet_api_verify_keys_sync).write(*library.get(b"urnet_api_verify_keys_sync\0")?);
+            (&raw mut (*p).urnet_api_verify_play_purchase).write(*library.get(b"urnet_api_verify_play_purchase\0")?);
+            (&raw mut (*p).urnet_api_verify_play_purchase_sync).write(*library.get(b"urnet_api_verify_play_purchase_sync\0")?);
+            (&raw mut (*p).urnet_api_verify_seeker_holder).write(*library.get(b"urnet_api_verify_seeker_holder\0")?);
+            (&raw mut (*p).urnet_api_verify_stripe_checkout).write(*library.get(b"urnet_api_verify_stripe_checkout\0")?);
+            (&raw mut (*p).urnet_api_wallet_balance).write(*library.get(b"urnet_api_wallet_balance\0")?);
+            (&raw mut (*p).urnet_api_wallet_circle_init).write(*library.get(b"urnet_api_wallet_circle_init\0")?);
+            (&raw mut (*p).urnet_api_wallet_circle_transfer_out).write(*library.get(b"urnet_api_wallet_circle_transfer_out\0")?);
+            (&raw mut (*p).urnet_api_wallet_validate_address).write(*library.get(b"urnet_api_wallet_validate_address\0")?);
+            (&raw mut (*p).urnet_app_split_view_controller_add_listener).write(*library.get(b"urnet_app_split_view_controller_add_listener\0")?);
+            (&raw mut (*p).urnet_app_split_view_controller_block_action_overrides_changed).write(*library.get(b"urnet_app_split_view_controller_block_action_overrides_changed\0")?);
+            (&raw mut (*p).urnet_app_split_view_controller_close).write(*library.get(b"urnet_app_split_view_controller_close\0")?);
+            (&raw mut (*p).urnet_app_split_view_controller_get_snapshot).write(*library.get(b"urnet_app_split_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_app_split_view_controller_set_app_mode).write(*library.get(b"urnet_app_split_view_controller_set_app_mode\0")?);
+            (&raw mut (*p).urnet_app_split_view_controller_set_capabilities).write(*library.get(b"urnet_app_split_view_controller_set_capabilities\0")?);
+            (&raw mut (*p).urnet_app_split_view_controller_set_installed_apps).write(*library.get(b"urnet_app_split_view_controller_set_installed_apps\0")?);
+            (&raw mut (*p).urnet_app_split_view_controller_start).write(*library.get(b"urnet_app_split_view_controller_start\0")?);
+            (&raw mut (*p).urnet_app_split_view_controller_stop).write(*library.get(b"urnet_app_split_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_async_local_state_close).write(*library.get(b"urnet_async_local_state_close\0")?);
+            (&raw mut (*p).urnet_async_local_state_get_by_client_jwt).write(*library.get(b"urnet_async_local_state_get_by_client_jwt\0")?);
+            (&raw mut (*p).urnet_async_local_state_get_by_jwt).write(*library.get(b"urnet_async_local_state_get_by_jwt\0")?);
+            (&raw mut (*p).urnet_async_local_state_get_instance_id).write(*library.get(b"urnet_async_local_state_get_instance_id\0")?);
+            (&raw mut (*p).urnet_async_local_state_get_local_state).write(*library.get(b"urnet_async_local_state_get_local_state\0")?);
+            (&raw mut (*p).urnet_async_local_state_logout).write(*library.get(b"urnet_async_local_state_logout\0")?);
+            (&raw mut (*p).urnet_async_local_state_parse_by_jwt).write(*library.get(b"urnet_async_local_state_parse_by_jwt\0")?);
+            (&raw mut (*p).urnet_async_local_state_set_by_client_jwt).write(*library.get(b"urnet_async_local_state_set_by_client_jwt\0")?);
+            (&raw mut (*p).urnet_async_local_state_set_by_jwt).write(*library.get(b"urnet_async_local_state_set_by_jwt\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_view_controller_add_listener).write(*library.get(b"urnet_bittensor_convert_view_controller_add_listener\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_view_controller_check_now).write(*library.get(b"urnet_bittensor_convert_view_controller_check_now\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_view_controller_close).write(*library.get(b"urnet_bittensor_convert_view_controller_close\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_view_controller_confirm).write(*library.get(b"urnet_bittensor_convert_view_controller_confirm\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_view_controller_get_snapshot).write(*library.get(b"urnet_bittensor_convert_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_view_controller_set_amount).write(*library.get(b"urnet_bittensor_convert_view_controller_set_amount\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_view_controller_start).write(*library.get(b"urnet_bittensor_convert_view_controller_start\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_view_controller_start_over).write(*library.get(b"urnet_bittensor_convert_view_controller_start_over\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_view_controller_stop).write(*library.get(b"urnet_bittensor_convert_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_view_controller_use_max).write(*library.get(b"urnet_bittensor_convert_view_controller_use_max\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_add_bittensor_local_key_flow_listener).write(*library.get(b"urnet_bittensor_local_key_flow_add_bittensor_local_key_flow_listener\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_cancel_confirmation).write(*library.get(b"urnet_bittensor_local_key_flow_cancel_confirmation\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_check_words).write(*library.get(b"urnet_bittensor_local_key_flow_check_words\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_close).write(*library.get(b"urnet_bittensor_local_key_flow_close\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_close_screen).write(*library.get(b"urnet_bittensor_local_key_flow_close_screen\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_confirm_delete).write(*library.get(b"urnet_bittensor_local_key_flow_confirm_delete\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_confirm_keep).write(*library.get(b"urnet_bittensor_local_key_flow_confirm_keep\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_finish_setup).write(*library.get(b"urnet_bittensor_local_key_flow_finish_setup\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_forget_network).write(*library.get(b"urnet_bittensor_local_key_flow_forget_network\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_funds_disclaimer_at).write(*library.get(b"urnet_bittensor_local_key_flow_funds_disclaimer_at\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_get_card).write(*library.get(b"urnet_bittensor_local_key_flow_get_card\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_get_screen).write(*library.get(b"urnet_bittensor_local_key_flow_get_screen\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_5(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_bittensor_local_key_flow_go_string).write(*library.get(b"urnet_bittensor_local_key_flow_go_string\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_hide).write(*library.get(b"urnet_bittensor_local_key_flow_hide\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_needs_backup).write(*library.get(b"urnet_bittensor_local_key_flow_needs_backup\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_open_screen).write(*library.get(b"urnet_bittensor_local_key_flow_open_screen\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_phrase_to_copy).write(*library.get(b"urnet_bittensor_local_key_flow_phrase_to_copy\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_reload).write(*library.get(b"urnet_bittensor_local_key_flow_reload\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_reminder).write(*library.get(b"urnet_bittensor_local_key_flow_reminder\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_reminder_delivered).write(*library.get(b"urnet_bittensor_local_key_flow_reminder_delivered\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_reminder_scheduled).write(*library.get(b"urnet_bittensor_local_key_flow_reminder_scheduled\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_retry_save_now).write(*library.get(b"urnet_bittensor_local_key_flow_retry_save_now\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_reveal).write(*library.get(b"urnet_bittensor_local_key_flow_reveal\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_revealed_words).write(*library.get(b"urnet_bittensor_local_key_flow_revealed_words\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_save_first).write(*library.get(b"urnet_bittensor_local_key_flow_save_first\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_set_capture_active).write(*library.get(b"urnet_bittensor_local_key_flow_set_capture_active\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_set_consent).write(*library.get(b"urnet_bittensor_local_key_flow_set_consent\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_set_consent_unavailable).write(*library.get(b"urnet_bittensor_local_key_flow_set_consent_unavailable\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_set_current_epoch).write(*library.get(b"urnet_bittensor_local_key_flow_set_current_epoch\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_set_guest).write(*library.get(b"urnet_bittensor_local_key_flow_set_guest\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_set_top200_registered).write(*library.get(b"urnet_bittensor_local_key_flow_set_top200_registered\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_set_up_payouts).write(*library.get(b"urnet_bittensor_local_key_flow_set_up_payouts\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_string).write(*library.get(b"urnet_bittensor_local_key_flow_string\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_flow_submit_words).write(*library.get(b"urnet_bittensor_local_key_flow_submit_words\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_bridge_url).write(*library.get(b"urnet_bittensor_wallet_session_bridge_url\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_cancel).write(*library.get(b"urnet_bittensor_wallet_session_cancel\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_challenge_args).write(*library.get(b"urnet_bittensor_wallet_session_challenge_args\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_error_code).write(*library.get(b"urnet_bittensor_wallet_session_error_code\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_expires_at_millis).write(*library.get(b"urnet_bittensor_wallet_session_expires_at_millis\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_handle_bridge_return).write(*library.get(b"urnet_bittensor_wallet_session_handle_bridge_return\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_handle_signature).write(*library.get(b"urnet_bittensor_wallet_session_handle_signature\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_is_return).write(*library.get(b"urnet_bittensor_wallet_session_is_return\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_message).write(*library.get(b"urnet_bittensor_wallet_session_message\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_platform).write(*library.get(b"urnet_bittensor_wallet_session_platform\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_proof).write(*library.get(b"urnet_bittensor_wallet_session_proof\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_purpose).write(*library.get(b"urnet_bittensor_wallet_session_purpose\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_set_challenge).write(*library.get(b"urnet_bittensor_wallet_session_set_challenge\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_set_fleet_authorization).write(*library.get(b"urnet_bittensor_wallet_session_set_fleet_authorization\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_set_network_consent_challenge).write(*library.get(b"urnet_bittensor_wallet_session_set_network_consent_challenge\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_set_wallet_connect_project_id).write(*library.get(b"urnet_bittensor_wallet_session_set_wallet_connect_project_id\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_sign_request).write(*library.get(b"urnet_bittensor_wallet_session_sign_request\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_state).write(*library.get(b"urnet_bittensor_wallet_session_state\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_transport).write(*library.get(b"urnet_bittensor_wallet_session_transport\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_session_wallet_id).write(*library.get(b"urnet_bittensor_wallet_session_wallet_id\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_add_block_action_stats_listener).write(*library.get(b"urnet_block_action_view_controller_add_block_action_stats_listener\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_add_block_actions_listener).write(*library.get(b"urnet_block_action_view_controller_add_block_actions_listener\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_add_local_override_app_ids_listener).write(*library.get(b"urnet_block_action_view_controller_add_local_override_app_ids_listener\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_block_action_overrides_changed).write(*library.get(b"urnet_block_action_view_controller_block_action_overrides_changed\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_block_action_window_changed).write(*library.get(b"urnet_block_action_view_controller_block_action_window_changed\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_block_stats_changed).write(*library.get(b"urnet_block_action_view_controller_block_stats_changed\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_close).write(*library.get(b"urnet_block_action_view_controller_close\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_get_block_actions).write(*library.get(b"urnet_block_action_view_controller_get_block_actions\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_get_block_stats).write(*library.get(b"urnet_block_action_view_controller_get_block_stats\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_get_local_override_app_ids).write(*library.get(b"urnet_block_action_view_controller_get_local_override_app_ids\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_get_max_block_actions).write(*library.get(b"urnet_block_action_view_controller_get_max_block_actions\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_get_window_duration_seconds).write(*library.get(b"urnet_block_action_view_controller_get_window_duration_seconds\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_set_max_block_actions).write(*library.get(b"urnet_block_action_view_controller_set_max_block_actions\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_set_window_duration_seconds).write(*library.get(b"urnet_block_action_view_controller_set_window_duration_seconds\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_start).write(*library.get(b"urnet_block_action_view_controller_start\0")?);
+            (&raw mut (*p).urnet_block_action_view_controller_stop).write(*library.get(b"urnet_block_action_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_blocked_locations_view_controller_add_blocked_locations_listener).write(*library.get(b"urnet_blocked_locations_view_controller_add_blocked_locations_listener\0")?);
+            (&raw mut (*p).urnet_blocked_locations_view_controller_block).write(*library.get(b"urnet_blocked_locations_view_controller_block\0")?);
+            (&raw mut (*p).urnet_blocked_locations_view_controller_clear_error).write(*library.get(b"urnet_blocked_locations_view_controller_clear_error\0")?);
+            (&raw mut (*p).urnet_blocked_locations_view_controller_close).write(*library.get(b"urnet_blocked_locations_view_controller_close\0")?);
+            (&raw mut (*p).urnet_blocked_locations_view_controller_get_snapshot).write(*library.get(b"urnet_blocked_locations_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_blocked_locations_view_controller_refresh).write(*library.get(b"urnet_blocked_locations_view_controller_refresh\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_6(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_blocked_locations_view_controller_set_candidate_query).write(*library.get(b"urnet_blocked_locations_view_controller_set_candidate_query\0")?);
+            (&raw mut (*p).urnet_blocked_locations_view_controller_start).write(*library.get(b"urnet_blocked_locations_view_controller_start\0")?);
+            (&raw mut (*p).urnet_blocked_locations_view_controller_stop).write(*library.get(b"urnet_blocked_locations_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_blocked_locations_view_controller_unblock).write(*library.get(b"urnet_blocked_locations_view_controller_unblock\0")?);
+            (&raw mut (*p).urnet_client_event_queue_add).write(*library.get(b"urnet_client_event_queue_add\0")?);
+            (&raw mut (*p).urnet_client_event_queue_add_all).write(*library.get(b"urnet_client_event_queue_add_all\0")?);
+            (&raw mut (*p).urnet_client_event_queue_close).write(*library.get(b"urnet_client_event_queue_close\0")?);
+            (&raw mut (*p).urnet_client_event_queue_flush).write(*library.get(b"urnet_client_event_queue_flush\0")?);
+            (&raw mut (*p).urnet_client_event_queue_flush_and_wait).write(*library.get(b"urnet_client_event_queue_flush_and_wait\0")?);
+            (&raw mut (*p).urnet_client_event_queue_get_session).write(*library.get(b"urnet_client_event_queue_get_session\0")?);
+            (&raw mut (*p).urnet_client_event_queue_new_session).write(*library.get(b"urnet_client_event_queue_new_session\0")?);
+            (&raw mut (*p).urnet_client_event_queue_pending_count).write(*library.get(b"urnet_client_event_queue_pending_count\0")?);
+            (&raw mut (*p).urnet_client_event_queue_set_app_version).write(*library.get(b"urnet_client_event_queue_set_app_version\0")?);
+            (&raw mut (*p).urnet_client_event_queue_set_locale).write(*library.get(b"urnet_client_event_queue_set_locale\0")?);
+            (&raw mut (*p).urnet_client_limit_notice_tracker_reset).write(*library.get(b"urnet_client_limit_notice_tracker_reset\0")?);
+            (&raw mut (*p).urnet_client_limit_notice_tracker_update).write(*library.get(b"urnet_client_limit_notice_tracker_update\0")?);
+            (&raw mut (*p).urnet_client_refresh_integrity_notice_close_api_if_current).write(*library.get(b"urnet_client_refresh_integrity_notice_close_api_if_current\0")?);
+            (&raw mut (*p).urnet_client_session_action_get_error).write(*library.get(b"urnet_client_session_action_get_error\0")?);
+            (&raw mut (*p).urnet_client_session_action_get_loading).write(*library.get(b"urnet_client_session_action_get_loading\0")?);
+            (&raw mut (*p).urnet_client_session_action_get_operation_id).write(*library.get(b"urnet_client_session_action_get_operation_id\0")?);
+            (&raw mut (*p).urnet_client_session_action_get_pending).write(*library.get(b"urnet_client_session_action_get_pending\0")?);
+            (&raw mut (*p).urnet_client_session_action_get_session_id).write(*library.get(b"urnet_client_session_action_get_session_id\0")?);
+            (&raw mut (*p).urnet_client_session_action_get_state).write(*library.get(b"urnet_client_session_action_get_state\0")?);
+            (&raw mut (*p).urnet_client_session_action_get_status).write(*library.get(b"urnet_client_session_action_get_status\0")?);
+            (&raw mut (*p).urnet_client_session_action_list_add).write(*library.get(b"urnet_client_session_action_list_add\0")?);
+            (&raw mut (*p).urnet_client_session_action_list_contains).write(*library.get(b"urnet_client_session_action_list_contains\0")?);
+            (&raw mut (*p).urnet_client_session_action_list_get).write(*library.get(b"urnet_client_session_action_list_get\0")?);
+            (&raw mut (*p).urnet_client_session_action_list_len).write(*library.get(b"urnet_client_session_action_list_len\0")?);
+            (&raw mut (*p).urnet_client_session_action_list_unmarshal_json).write(*library.get(b"urnet_client_session_action_list_unmarshal_json\0")?);
+            (&raw mut (*p).urnet_client_session_error_get_message).write(*library.get(b"urnet_client_session_error_get_message\0")?);
+            (&raw mut (*p).urnet_client_session_error_get_retryable).write(*library.get(b"urnet_client_session_error_get_retryable\0")?);
+            (&raw mut (*p).urnet_client_session_error_get_session_revoked).write(*library.get(b"urnet_client_session_error_get_session_revoked\0")?);
+            (&raw mut (*p).urnet_client_session_error_get_sign_in_required).write(*library.get(b"urnet_client_session_error_get_sign_in_required\0")?);
+            (&raw mut (*p).urnet_client_session_error_get_unsupported).write(*library.get(b"urnet_client_session_error_get_unsupported\0")?);
+            (&raw mut (*p).urnet_client_session_group_get_count).write(*library.get(b"urnet_client_session_group_get_count\0")?);
+            (&raw mut (*p).urnet_client_session_group_get_expanded).write(*library.get(b"urnet_client_session_group_get_expanded\0")?);
+            (&raw mut (*p).urnet_client_session_group_get_has_more).write(*library.get(b"urnet_client_session_group_get_has_more\0")?);
+            (&raw mut (*p).urnet_client_session_group_get_kind).write(*library.get(b"urnet_client_session_group_get_kind\0")?);
+            (&raw mut (*p).urnet_client_session_group_get_sessions).write(*library.get(b"urnet_client_session_group_get_sessions\0")?);
+            (&raw mut (*p).urnet_client_session_group_list_add).write(*library.get(b"urnet_client_session_group_list_add\0")?);
+            (&raw mut (*p).urnet_client_session_group_list_contains).write(*library.get(b"urnet_client_session_group_list_contains\0")?);
+            (&raw mut (*p).urnet_client_session_group_list_get).write(*library.get(b"urnet_client_session_group_list_get\0")?);
+            (&raw mut (*p).urnet_client_session_group_list_len).write(*library.get(b"urnet_client_session_group_list_len\0")?);
+            (&raw mut (*p).urnet_client_session_group_list_unmarshal_json).write(*library.get(b"urnet_client_session_group_list_unmarshal_json\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_actions).write(*library.get(b"urnet_client_session_snapshot_get_actions\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_bulk_action).write(*library.get(b"urnet_client_session_snapshot_get_bulk_action\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_current_session_id).write(*library.get(b"urnet_client_session_snapshot_get_current_session_id\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_error).write(*library.get(b"urnet_client_session_snapshot_get_error\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_event_id).write(*library.get(b"urnet_client_session_snapshot_get_event_id\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_generation).write(*library.get(b"urnet_client_session_snapshot_get_generation\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_groups).write(*library.get(b"urnet_client_session_snapshot_get_groups\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_legacy_coverage).write(*library.get(b"urnet_client_session_snapshot_get_legacy_coverage\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_loaded).write(*library.get(b"urnet_client_session_snapshot_get_loaded\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_loading).write(*library.get(b"urnet_client_session_snapshot_get_loading\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_other_session_count).write(*library.get(b"urnet_client_session_snapshot_get_other_session_count\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_refreshing).write(*library.get(b"urnet_client_session_snapshot_get_refreshing\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_session_count).write(*library.get(b"urnet_client_session_snapshot_get_session_count\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_sessions).write(*library.get(b"urnet_client_session_snapshot_get_sessions\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_sessions_has_more).write(*library.get(b"urnet_client_session_snapshot_get_sessions_has_more\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_supported).write(*library.get(b"urnet_client_session_snapshot_get_supported\0")?);
+            (&raw mut (*p).urnet_client_session_snapshot_get_truncated).write(*library.get(b"urnet_client_session_snapshot_get_truncated\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_add_client_session_listener).write(*library.get(b"urnet_client_session_view_controller_add_client_session_listener\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_close).write(*library.get(b"urnet_client_session_view_controller_close\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_get_snapshot).write(*library.get(b"urnet_client_session_view_controller_get_snapshot\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_7(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_client_session_view_controller_network_sessions_changed).write(*library.get(b"urnet_client_session_view_controller_network_sessions_changed\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_refresh).write(*library.get(b"urnet_client_session_view_controller_refresh\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_revoke_other_sessions).write(*library.get(b"urnet_client_session_view_controller_revoke_other_sessions\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_revoke_session).write(*library.get(b"urnet_client_session_view_controller_revoke_session\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_set_foreground).write(*library.get(b"urnet_client_session_view_controller_set_foreground\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_set_group_expanded).write(*library.get(b"urnet_client_session_view_controller_set_group_expanded\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_set_visible).write(*library.get(b"urnet_client_session_view_controller_set_visible\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_show_more_sessions).write(*library.get(b"urnet_client_session_view_controller_show_more_sessions\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_start).write(*library.get(b"urnet_client_session_view_controller_start\0")?);
+            (&raw mut (*p).urnet_client_session_view_controller_stop).write(*library.get(b"urnet_client_session_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_connect_grid_get_height).write(*library.get(b"urnet_connect_grid_get_height\0")?);
+            (&raw mut (*p).urnet_connect_grid_get_provider_grid_point_by_client_id).write(*library.get(b"urnet_connect_grid_get_provider_grid_point_by_client_id\0")?);
+            (&raw mut (*p).urnet_connect_grid_get_provider_grid_point_list).write(*library.get(b"urnet_connect_grid_get_provider_grid_point_list\0")?);
+            (&raw mut (*p).urnet_connect_grid_get_width).write(*library.get(b"urnet_connect_grid_get_width\0")?);
+            (&raw mut (*p).urnet_connect_grid_get_window_current_size).write(*library.get(b"urnet_connect_grid_get_window_current_size\0")?);
+            (&raw mut (*p).urnet_connect_grid_get_window_target_size).write(*library.get(b"urnet_connect_grid_get_window_target_size\0")?);
+            (&raw mut (*p).urnet_connect_pill_stack_view_controller_add_listener).write(*library.get(b"urnet_connect_pill_stack_view_controller_add_listener\0")?);
+            (&raw mut (*p).urnet_connect_pill_stack_view_controller_close).write(*library.get(b"urnet_connect_pill_stack_view_controller_close\0")?);
+            (&raw mut (*p).urnet_connect_pill_stack_view_controller_get_snapshot).write(*library.get(b"urnet_connect_pill_stack_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_connect_pill_stack_view_controller_set_account_pro).write(*library.get(b"urnet_connect_pill_stack_view_controller_set_account_pro\0")?);
+            (&raw mut (*p).urnet_connect_pill_stack_view_controller_set_platform).write(*library.get(b"urnet_connect_pill_stack_view_controller_set_platform\0")?);
+            (&raw mut (*p).urnet_connect_pill_stack_view_controller_start).write(*library.get(b"urnet_connect_pill_stack_view_controller_start\0")?);
+            (&raw mut (*p).urnet_connect_pill_stack_view_controller_stop).write(*library.get(b"urnet_connect_pill_stack_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_connect_pill_stack_view_controller_toggle_mode).write(*library.get(b"urnet_connect_pill_stack_view_controller_toggle_mode\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_add_change_listener).write(*library.get(b"urnet_connect_start_gate_add_change_listener\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_admit_connect).write(*library.get(b"urnet_connect_start_gate_admit_connect\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_cancel_start_wait).write(*library.get(b"urnet_connect_start_gate_cancel_start_wait\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_get_balance_exhausted).write(*library.get(b"urnet_connect_start_gate_get_balance_exhausted\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_get_insufficient_balance).write(*library.get(b"urnet_connect_start_gate_get_insufficient_balance\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_get_out_of_balance).write(*library.get(b"urnet_connect_start_gate_get_out_of_balance\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_get_start_waiting).write(*library.get(b"urnet_connect_start_gate_get_start_waiting\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_refresh_balance_if_stale).write(*library.get(b"urnet_connect_start_gate_refresh_balance_if_stale\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_set_account_balance).write(*library.get(b"urnet_connect_start_gate_set_account_balance\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_set_account_pro).write(*library.get(b"urnet_connect_start_gate_set_account_pro\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_set_confirming_purchase).write(*library.get(b"urnet_connect_start_gate_set_confirming_purchase\0")?);
+            (&raw mut (*p).urnet_connect_start_gate_set_contract_insufficient_balance).write(*library.get(b"urnet_connect_start_gate_set_contract_insufficient_balance\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_add_connection_status_listener).write(*library.get(b"urnet_connect_view_controller_add_connection_status_listener\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_add_grid_listener).write(*library.get(b"urnet_connect_view_controller_add_grid_listener\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_add_kill_switch_notice_listener).write(*library.get(b"urnet_connect_view_controller_add_kill_switch_notice_listener\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_add_location_match_listener).write(*library.get(b"urnet_connect_view_controller_add_location_match_listener\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_add_post_quantum_unavailable_listener).write(*library.get(b"urnet_connect_view_controller_add_post_quantum_unavailable_listener\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_add_selected_location_listener).write(*library.get(b"urnet_connect_view_controller_add_selected_location_listener\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_add_snapshot_listener).write(*library.get(b"urnet_connect_view_controller_add_snapshot_listener\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_add_system_stop_notice_listener).write(*library.get(b"urnet_connect_view_controller_add_system_stop_notice_listener\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_admit_connect).write(*library.get(b"urnet_connect_view_controller_admit_connect\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_close).write(*library.get(b"urnet_connect_view_controller_close\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_connect).write(*library.get(b"urnet_connect_view_controller_connect\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_connect_best_available).write(*library.get(b"urnet_connect_view_controller_connect_best_available\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_connect_location_changed).write(*library.get(b"urnet_connect_view_controller_connect_location_changed\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_disconnect).write(*library.get(b"urnet_connect_view_controller_disconnect\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_excluded_exit_locations_changed).write(*library.get(b"urnet_connect_view_controller_excluded_exit_locations_changed\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_get_connected).write(*library.get(b"urnet_connect_view_controller_get_connected\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_get_connection_status).write(*library.get(b"urnet_connect_view_controller_get_connection_status\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_get_grid).write(*library.get(b"urnet_connect_view_controller_get_grid\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_get_kill_switch_notice_visible).write(*library.get(b"urnet_connect_view_controller_get_kill_switch_notice_visible\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_get_location_match).write(*library.get(b"urnet_connect_view_controller_get_location_match\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_get_post_quantum_unavailable).write(*library.get(b"urnet_connect_view_controller_get_post_quantum_unavailable\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_get_selected_location).write(*library.get(b"urnet_connect_view_controller_get_selected_location\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_get_snapshot).write(*library.get(b"urnet_connect_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_get_system_stop_notice_visible).write(*library.get(b"urnet_connect_view_controller_get_system_stop_notice_visible\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_set_vpn_system_stopped).write(*library.get(b"urnet_connect_view_controller_set_vpn_system_stopped\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_start).write(*library.get(b"urnet_connect_view_controller_start\0")?);
+            (&raw mut (*p).urnet_connect_view_controller_stop).write(*library.get(b"urnet_connect_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_contract_details_view_controller_add_contract_rows_listener).write(*library.get(b"urnet_contract_details_view_controller_add_contract_rows_listener\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_8(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_contract_details_view_controller_close).write(*library.get(b"urnet_contract_details_view_controller_close\0")?);
+            (&raw mut (*p).urnet_contract_details_view_controller_get_client_contract_rows).write(*library.get(b"urnet_contract_details_view_controller_get_client_contract_rows\0")?);
+            (&raw mut (*p).urnet_contract_details_view_controller_get_contract_rows).write(*library.get(b"urnet_contract_details_view_controller_get_contract_rows\0")?);
+            (&raw mut (*p).urnet_contract_details_view_controller_get_provider_contract_rows).write(*library.get(b"urnet_contract_details_view_controller_get_provider_contract_rows\0")?);
+            (&raw mut (*p).urnet_contract_details_view_controller_pending_count).write(*library.get(b"urnet_contract_details_view_controller_pending_count\0")?);
+            (&raw mut (*p).urnet_contract_details_view_controller_set_at_top).write(*library.get(b"urnet_contract_details_view_controller_set_at_top\0")?);
+            (&raw mut (*p).urnet_contract_details_view_controller_start).write(*library.get(b"urnet_contract_details_view_controller_start\0")?);
+            (&raw mut (*p).urnet_contract_details_view_controller_stop).write(*library.get(b"urnet_contract_details_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_add_throughput_listener).write(*library.get(b"urnet_contract_view_controller_add_throughput_listener\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_close).write(*library.get(b"urnet_contract_view_controller_close\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_get_extender_stats).write(*library.get(b"urnet_contract_view_controller_get_extender_stats\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_get_extender_throughput_points).write(*library.get(b"urnet_contract_view_controller_get_extender_throughput_points\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_get_packet_stats).write(*library.get(b"urnet_contract_view_controller_get_packet_stats\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_get_provider_packet_stats).write(*library.get(b"urnet_contract_view_controller_get_provider_packet_stats\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_get_provider_throughput_points).write(*library.get(b"urnet_contract_view_controller_get_provider_throughput_points\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_get_provider_transport_distribution).write(*library.get(b"urnet_contract_view_controller_get_provider_transport_distribution\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_get_throughput_points).write(*library.get(b"urnet_contract_view_controller_get_throughput_points\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_get_transport_distribution).write(*library.get(b"urnet_contract_view_controller_get_transport_distribution\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_get_window_duration_seconds).write(*library.get(b"urnet_contract_view_controller_get_window_duration_seconds\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_packet_stats_changed).write(*library.get(b"urnet_contract_view_controller_packet_stats_changed\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_set_window_duration_seconds).write(*library.get(b"urnet_contract_view_controller_set_window_duration_seconds\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_start).write(*library.get(b"urnet_contract_view_controller_start\0")?);
+            (&raw mut (*p).urnet_contract_view_controller_stop).write(*library.get(b"urnet_contract_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_crash_report_store_add_native_crash).write(*library.get(b"urnet_crash_report_store_add_native_crash\0")?);
+            (&raw mut (*p).urnet_crash_report_store_take_crash_files).write(*library.get(b"urnet_crash_report_store_take_crash_files\0")?);
+            (&raw mut (*p).urnet_crash_report_view_controller_add_crash_report_listener).write(*library.get(b"urnet_crash_report_view_controller_add_crash_report_listener\0")?);
+            (&raw mut (*p).urnet_crash_report_view_controller_close).write(*library.get(b"urnet_crash_report_view_controller_close\0")?);
+            (&raw mut (*p).urnet_crash_report_view_controller_dont_send).write(*library.get(b"urnet_crash_report_view_controller_dont_send\0")?);
+            (&raw mut (*p).urnet_crash_report_view_controller_get_snapshot).write(*library.get(b"urnet_crash_report_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_crash_report_view_controller_send).write(*library.get(b"urnet_crash_report_view_controller_send\0")?);
+            (&raw mut (*p).urnet_crash_report_view_controller_start).write(*library.get(b"urnet_crash_report_view_controller_start\0")?);
+            (&raw mut (*p).urnet_crash_report_view_controller_stop).write(*library.get(b"urnet_crash_report_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_add_crypto_invoice_listener).write(*library.get(b"urnet_crypto_invoice_view_controller_add_crypto_invoice_listener\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_close).write(*library.get(b"urnet_crypto_invoice_view_controller_close\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_dismiss).write(*library.get(b"urnet_crypto_invoice_view_controller_dismiss\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_get_payment_method).write(*library.get(b"urnet_crypto_invoice_view_controller_get_payment_method\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_get_state).write(*library.get(b"urnet_crypto_invoice_view_controller_get_state\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_requote).write(*library.get(b"urnet_crypto_invoice_view_controller_requote\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_resume).write(*library.get(b"urnet_crypto_invoice_view_controller_resume\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_set_payment_method).write(*library.get(b"urnet_crypto_invoice_view_controller_set_payment_method\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_set_shows_refund_code).write(*library.get(b"urnet_crypto_invoice_view_controller_set_shows_refund_code\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_start).write(*library.get(b"urnet_crypto_invoice_view_controller_start\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_start_invoice).write(*library.get(b"urnet_crypto_invoice_view_controller_start_invoice\0")?);
+            (&raw mut (*p).urnet_crypto_invoice_view_controller_stop).write(*library.get(b"urnet_crypto_invoice_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_data_leaderboard_view_controller_add_data_leaderboard_listener).write(*library.get(b"urnet_data_leaderboard_view_controller_add_data_leaderboard_listener\0")?);
+            (&raw mut (*p).urnet_data_leaderboard_view_controller_close).write(*library.get(b"urnet_data_leaderboard_view_controller_close\0")?);
+            (&raw mut (*p).urnet_data_leaderboard_view_controller_get_earners).write(*library.get(b"urnet_data_leaderboard_view_controller_get_earners\0")?);
+            (&raw mut (*p).urnet_data_leaderboard_view_controller_get_load).write(*library.get(b"urnet_data_leaderboard_view_controller_get_load\0")?);
+            (&raw mut (*p).urnet_data_leaderboard_view_controller_is_refreshing).write(*library.get(b"urnet_data_leaderboard_view_controller_is_refreshing\0")?);
+            (&raw mut (*p).urnet_data_leaderboard_view_controller_refresh).write(*library.get(b"urnet_data_leaderboard_view_controller_refresh\0")?);
+            (&raw mut (*p).urnet_data_leaderboard_view_controller_start).write(*library.get(b"urnet_data_leaderboard_view_controller_start\0")?);
+            (&raw mut (*p).urnet_data_leaderboard_view_controller_stop).write(*library.get(b"urnet_data_leaderboard_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_device_add_allow_foreground_change_listener).write(*library.get(b"urnet_device_add_allow_foreground_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_auth_logout_listener).write(*library.get(b"urnet_device_add_auth_logout_listener\0")?);
+            (&raw mut (*p).urnet_device_add_block_action_override).write(*library.get(b"urnet_device_add_block_action_override\0")?);
+            (&raw mut (*p).urnet_device_add_block_action_overrides_change_listener).write(*library.get(b"urnet_device_add_block_action_overrides_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_block_action_window_change_listener).write(*library.get(b"urnet_device_add_block_action_window_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_block_stats_change_listener).write(*library.get(b"urnet_device_add_block_stats_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_blocker_enabled_change_listener).write(*library.get(b"urnet_device_add_blocker_enabled_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_can_prompt_intro_funnel_change_listener).write(*library.get(b"urnet_device_add_can_prompt_intro_funnel_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_can_refer_change_listener).write(*library.get(b"urnet_device_add_can_refer_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_can_show_rating_dialog_change_listener).write(*library.get(b"urnet_device_add_can_show_rating_dialog_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_client_limit_status_change_listener).write(*library.get(b"urnet_device_add_client_limit_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_connect_change_listener).write(*library.get(b"urnet_device_add_connect_change_listener\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_9(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_device_add_connect_location_change_listener).write(*library.get(b"urnet_device_add_connect_location_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_connected_provider_location_change_listener).write(*library.get(b"urnet_device_add_connected_provider_location_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_contract_status_change_listener).write(*library.get(b"urnet_device_add_contract_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_default_location_change_listener).write(*library.get(b"urnet_device_add_default_location_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_dns_lookup_window_change_listener).write(*library.get(b"urnet_device_add_dns_lookup_window_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_dns_resolver_settings_change_listener).write(*library.get(b"urnet_device_add_dns_resolver_settings_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_dns_resolver_status_change_listener).write(*library.get(b"urnet_device_add_dns_resolver_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_egress_contract_details_change_listener).write(*library.get(b"urnet_device_add_egress_contract_details_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_egress_contract_stats_change_listener).write(*library.get(b"urnet_device_add_egress_contract_stats_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_exit_filter_status_change_listener).write(*library.get(b"urnet_device_add_exit_filter_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_extender_provide_status_change_listener).write(*library.get(b"urnet_device_add_extender_provide_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_extender_status_change_listener).write(*library.get(b"urnet_device_add_extender_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_hotspot_proxy_device_event_listener).write(*library.get(b"urnet_device_add_hotspot_proxy_device_event_listener\0")?);
+            (&raw mut (*p).urnet_device_add_hotspot_proxy_devices_change_listener).write(*library.get(b"urnet_device_add_hotspot_proxy_devices_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_hotspot_proxy_status_change_listener).write(*library.get(b"urnet_device_add_hotspot_proxy_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_ingress_contract_details_change_listener).write(*library.get(b"urnet_device_add_ingress_contract_details_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_ingress_contract_stats_change_listener).write(*library.get(b"urnet_device_add_ingress_contract_stats_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_jwt_refresh_listener).write(*library.get(b"urnet_device_add_jwt_refresh_listener\0")?);
+            (&raw mut (*p).urnet_device_add_network_peers_change_listener).write(*library.get(b"urnet_device_add_network_peers_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_offline_change_listener).write(*library.get(b"urnet_device_add_offline_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_optimize_status_change_listener).write(*library.get(b"urnet_device_add_optimize_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_packet_stats_change_listener).write(*library.get(b"urnet_device_add_packet_stats_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_performance_profile_change_listener).write(*library.get(b"urnet_device_add_performance_profile_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_post_quantum_unavailable_change_listener).write(*library.get(b"urnet_device_add_post_quantum_unavailable_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provide_change_listener).write(*library.get(b"urnet_device_add_provide_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provide_control_mode_change_listener).write(*library.get(b"urnet_device_add_provide_control_mode_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provide_mode_change_listener).write(*library.get(b"urnet_device_add_provide_mode_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provide_network_mode_change_listener).write(*library.get(b"urnet_device_add_provide_network_mode_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provide_paused_change_listener).write(*library.get(b"urnet_device_add_provide_paused_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provide_secret_keys_listener).write(*library.get(b"urnet_device_add_provide_secret_keys_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provide_share_status_change_listener).write(*library.get(b"urnet_device_add_provide_share_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provider_egress_contract_details_change_listener).write(*library.get(b"urnet_device_add_provider_egress_contract_details_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provider_egress_contract_stats_change_listener).write(*library.get(b"urnet_device_add_provider_egress_contract_stats_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provider_identity_change_listener).write(*library.get(b"urnet_device_add_provider_identity_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provider_ingress_contract_details_change_listener).write(*library.get(b"urnet_device_add_provider_ingress_contract_details_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provider_ingress_contract_stats_change_listener).write(*library.get(b"urnet_device_add_provider_ingress_contract_stats_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provider_packet_stats_change_listener).write(*library.get(b"urnet_device_add_provider_packet_stats_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provider_transport_settings_change_listener).write(*library.get(b"urnet_device_add_provider_transport_settings_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_provider_transport_status_change_listener).write(*library.get(b"urnet_device_add_provider_transport_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_route_local_change_listener).write(*library.get(b"urnet_device_add_route_local_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_transport_delay_change_listener).write(*library.get(b"urnet_device_add_transport_delay_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_transport_settings_change_listener).write(*library.get(b"urnet_device_add_transport_settings_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_transport_status_change_listener).write(*library.get(b"urnet_device_add_transport_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_tunnel_change_listener).write(*library.get(b"urnet_device_add_tunnel_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_unique_ip_rotation_state_change_listener).write(*library.get(b"urnet_device_add_unique_ip_rotation_state_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_vpn_interface_while_offline_change_listener).write(*library.get(b"urnet_device_add_vpn_interface_while_offline_change_listener\0")?);
+            (&raw mut (*p).urnet_device_add_window_status_change_listener).write(*library.get(b"urnet_device_add_window_status_change_listener\0")?);
+            (&raw mut (*p).urnet_device_allow_hotspot_proxy_device).write(*library.get(b"urnet_device_allow_hotspot_proxy_device\0")?);
+            (&raw mut (*p).urnet_device_cancel).write(*library.get(b"urnet_device_cancel\0")?);
+            (&raw mut (*p).urnet_device_close).write(*library.get(b"urnet_device_close\0")?);
+            (&raw mut (*p).urnet_device_diagnostic_manifest_json).write(*library.get(b"urnet_device_diagnostic_manifest_json\0")?);
+            (&raw mut (*p).urnet_device_disconnect_hotspot_proxy_device).write(*library.get(b"urnet_device_disconnect_hotspot_proxy_device\0")?);
+            (&raw mut (*p).urnet_device_flush_glog).write(*library.get(b"urnet_device_flush_glog\0")?);
+            (&raw mut (*p).urnet_device_get_allow_foreground).write(*library.get(b"urnet_device_get_allow_foreground\0")?);
+            (&raw mut (*p).urnet_device_get_always_use_extenders).write(*library.get(b"urnet_device_get_always_use_extenders\0")?);
+            (&raw mut (*p).urnet_device_get_api).write(*library.get(b"urnet_device_get_api\0")?);
+            (&raw mut (*p).urnet_device_get_auth_logout_cause).write(*library.get(b"urnet_device_get_auth_logout_cause\0")?);
+            (&raw mut (*p).urnet_device_get_automatic_optimize).write(*library.get(b"urnet_device_get_automatic_optimize\0")?);
+            (&raw mut (*p).urnet_device_get_block_action_overrides).write(*library.get(b"urnet_device_get_block_action_overrides\0")?);
+            (&raw mut (*p).urnet_device_get_block_actions).write(*library.get(b"urnet_device_get_block_actions\0")?);
+            (&raw mut (*p).urnet_device_get_block_stats).write(*library.get(b"urnet_device_get_block_stats\0")?);
+            (&raw mut (*p).urnet_device_get_blocker_enabled).write(*library.get(b"urnet_device_get_blocker_enabled\0")?);
+            (&raw mut (*p).urnet_device_get_can_prompt_intro_funnel).write(*library.get(b"urnet_device_get_can_prompt_intro_funnel\0")?);
+            (&raw mut (*p).urnet_device_get_can_refer).write(*library.get(b"urnet_device_get_can_refer\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_10(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_device_get_can_show_rating_dialog).write(*library.get(b"urnet_device_get_can_show_rating_dialog\0")?);
+            (&raw mut (*p).urnet_device_get_client_id).write(*library.get(b"urnet_device_get_client_id\0")?);
+            (&raw mut (*p).urnet_device_get_client_limit_status).write(*library.get(b"urnet_device_get_client_limit_status\0")?);
+            (&raw mut (*p).urnet_device_get_connect_enabled).write(*library.get(b"urnet_device_get_connect_enabled\0")?);
+            (&raw mut (*p).urnet_device_get_connect_location).write(*library.get(b"urnet_device_get_connect_location\0")?);
+            (&raw mut (*p).urnet_device_get_connected_provider_locations).write(*library.get(b"urnet_device_get_connected_provider_locations\0")?);
+            (&raw mut (*p).urnet_device_get_contract_status).write(*library.get(b"urnet_device_get_contract_status\0")?);
+            (&raw mut (*p).urnet_device_get_control_ip_family_policy).write(*library.get(b"urnet_device_get_control_ip_family_policy\0")?);
+            (&raw mut (*p).urnet_device_get_control_ip_family_status).write(*library.get(b"urnet_device_get_control_ip_family_status\0")?);
+            (&raw mut (*p).urnet_device_get_default_location).write(*library.get(b"urnet_device_get_default_location\0")?);
+            (&raw mut (*p).urnet_device_get_dns_blocked_count).write(*library.get(b"urnet_device_get_dns_blocked_count\0")?);
+            (&raw mut (*p).urnet_device_get_dns_lookups).write(*library.get(b"urnet_device_get_dns_lookups\0")?);
+            (&raw mut (*p).urnet_device_get_dns_resolver_settings).write(*library.get(b"urnet_device_get_dns_resolver_settings\0")?);
+            (&raw mut (*p).urnet_device_get_dns_resolver_status).write(*library.get(b"urnet_device_get_dns_resolver_status\0")?);
+            (&raw mut (*p).urnet_device_get_done).write(*library.get(b"urnet_device_get_done\0")?);
+            (&raw mut (*p).urnet_device_get_egress_contract_details).write(*library.get(b"urnet_device_get_egress_contract_details\0")?);
+            (&raw mut (*p).urnet_device_get_egress_contract_stats).write(*library.get(b"urnet_device_get_egress_contract_stats\0")?);
+            (&raw mut (*p).urnet_device_get_exit_filter_status).write(*library.get(b"urnet_device_get_exit_filter_status\0")?);
+            (&raw mut (*p).urnet_device_get_extender_provide_status).write(*library.get(b"urnet_device_get_extender_provide_status\0")?);
+            (&raw mut (*p).urnet_device_get_extender_stats).write(*library.get(b"urnet_device_get_extender_stats\0")?);
+            (&raw mut (*p).urnet_device_get_extender_status).write(*library.get(b"urnet_device_get_extender_status\0")?);
+            (&raw mut (*p).urnet_device_get_hotspot_proxy_devices).write(*library.get(b"urnet_device_get_hotspot_proxy_devices\0")?);
+            (&raw mut (*p).urnet_device_get_hotspot_proxy_status).write(*library.get(b"urnet_device_get_hotspot_proxy_status\0")?);
+            (&raw mut (*p).urnet_device_get_ingress_contract_details).write(*library.get(b"urnet_device_get_ingress_contract_details\0")?);
+            (&raw mut (*p).urnet_device_get_ingress_contract_stats).write(*library.get(b"urnet_device_get_ingress_contract_stats\0")?);
+            (&raw mut (*p).urnet_device_get_instance_id).write(*library.get(b"urnet_device_get_instance_id\0")?);
+            (&raw mut (*p).urnet_device_get_licenses).write(*library.get(b"urnet_device_get_licenses\0")?);
+            (&raw mut (*p).urnet_device_get_local_override_app_ids).write(*library.get(b"urnet_device_get_local_override_app_ids\0")?);
+            (&raw mut (*p).urnet_device_get_log_verbosity).write(*library.get(b"urnet_device_get_log_verbosity\0")?);
+            (&raw mut (*p).urnet_device_get_measurements_enabled).write(*library.get(b"urnet_device_get_measurements_enabled\0")?);
+            (&raw mut (*p).urnet_device_get_network_peers).write(*library.get(b"urnet_device_get_network_peers\0")?);
+            (&raw mut (*p).urnet_device_get_network_space).write(*library.get(b"urnet_device_get_network_space\0")?);
+            (&raw mut (*p).urnet_device_get_offline).write(*library.get(b"urnet_device_get_offline\0")?);
+            (&raw mut (*p).urnet_device_get_optimize_status).write(*library.get(b"urnet_device_get_optimize_status\0")?);
+            (&raw mut (*p).urnet_device_get_packet_stats).write(*library.get(b"urnet_device_get_packet_stats\0")?);
+            (&raw mut (*p).urnet_device_get_performance_profile).write(*library.get(b"urnet_device_get_performance_profile\0")?);
+            (&raw mut (*p).urnet_device_get_post_quantum_unavailable).write(*library.get(b"urnet_device_get_post_quantum_unavailable\0")?);
+            (&raw mut (*p).urnet_device_get_provide_control_mode).write(*library.get(b"urnet_device_get_provide_control_mode\0")?);
+            (&raw mut (*p).urnet_device_get_provide_enabled).write(*library.get(b"urnet_device_get_provide_enabled\0")?);
+            (&raw mut (*p).urnet_device_get_provide_extender).write(*library.get(b"urnet_device_get_provide_extender\0")?);
+            (&raw mut (*p).urnet_device_get_provide_extender_port_mapping).write(*library.get(b"urnet_device_get_provide_extender_port_mapping\0")?);
+            (&raw mut (*p).urnet_device_get_provide_mode).write(*library.get(b"urnet_device_get_provide_mode\0")?);
+            (&raw mut (*p).urnet_device_get_provide_network_mode).write(*library.get(b"urnet_device_get_provide_network_mode\0")?);
+            (&raw mut (*p).urnet_device_get_provide_paused).write(*library.get(b"urnet_device_get_provide_paused\0")?);
+            (&raw mut (*p).urnet_device_get_provide_share_limits).write(*library.get(b"urnet_device_get_provide_share_limits\0")?);
+            (&raw mut (*p).urnet_device_get_provide_share_status).write(*library.get(b"urnet_device_get_provide_share_status\0")?);
+            (&raw mut (*p).urnet_device_get_provider_egress_contract_details).write(*library.get(b"urnet_device_get_provider_egress_contract_details\0")?);
+            (&raw mut (*p).urnet_device_get_provider_egress_contract_stats).write(*library.get(b"urnet_device_get_provider_egress_contract_stats\0")?);
+            (&raw mut (*p).urnet_device_get_provider_family_transport_status).write(*library.get(b"urnet_device_get_provider_family_transport_status\0")?);
+            (&raw mut (*p).urnet_device_get_provider_identities).write(*library.get(b"urnet_device_get_provider_identities\0")?);
+            (&raw mut (*p).urnet_device_get_provider_ingress_contract_details).write(*library.get(b"urnet_device_get_provider_ingress_contract_details\0")?);
+            (&raw mut (*p).urnet_device_get_provider_ingress_contract_stats).write(*library.get(b"urnet_device_get_provider_ingress_contract_stats\0")?);
+            (&raw mut (*p).urnet_device_get_provider_packet_stats).write(*library.get(b"urnet_device_get_provider_packet_stats\0")?);
+            (&raw mut (*p).urnet_device_get_provider_transport_settings).write(*library.get(b"urnet_device_get_provider_transport_settings\0")?);
+            (&raw mut (*p).urnet_device_get_provider_transport_status).write(*library.get(b"urnet_device_get_provider_transport_status\0")?);
+            (&raw mut (*p).urnet_device_get_public_identity_key_hash).write(*library.get(b"urnet_device_get_public_identity_key_hash\0")?);
+            (&raw mut (*p).urnet_device_get_route_local).write(*library.get(b"urnet_device_get_route_local\0")?);
+            (&raw mut (*p).urnet_device_get_should_show_rating_dialog).write(*library.get(b"urnet_device_get_should_show_rating_dialog\0")?);
+            (&raw mut (*p).urnet_device_get_stats).write(*library.get(b"urnet_device_get_stats\0")?);
+            (&raw mut (*p).urnet_device_get_supports_extender_pin).write(*library.get(b"urnet_device_get_supports_extender_pin\0")?);
+            (&raw mut (*p).urnet_device_get_transport_delay).write(*library.get(b"urnet_device_get_transport_delay\0")?);
+            (&raw mut (*p).urnet_device_get_transport_settings).write(*library.get(b"urnet_device_get_transport_settings\0")?);
+            (&raw mut (*p).urnet_device_get_transport_status).write(*library.get(b"urnet_device_get_transport_status\0")?);
+            (&raw mut (*p).urnet_device_get_tunnel_started).write(*library.get(b"urnet_device_get_tunnel_started\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_11(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_device_get_unique_ip_rotation_state).write(*library.get(b"urnet_device_get_unique_ip_rotation_state\0")?);
+            (&raw mut (*p).urnet_device_get_vpn_interface_while_offline).write(*library.get(b"urnet_device_get_vpn_interface_while_offline\0")?);
+            (&raw mut (*p).urnet_device_get_window_status).write(*library.get(b"urnet_device_get_window_status\0")?);
+            (&raw mut (*p).urnet_device_init_provide_secret_keys).write(*library.get(b"urnet_device_init_provide_secret_keys\0")?);
+            (&raw mut (*p).urnet_device_load_provide_secret_keys).write(*library.get(b"urnet_device_load_provide_secret_keys\0")?);
+            (&raw mut (*p).urnet_device_open_socket).write(*library.get(b"urnet_device_open_socket\0")?);
+            (&raw mut (*p).urnet_device_optimize).write(*library.get(b"urnet_device_optimize\0")?);
+            (&raw mut (*p).urnet_device_reconnect).write(*library.get(b"urnet_device_reconnect\0")?);
+            (&raw mut (*p).urnet_device_refresh_token).write(*library.get(b"urnet_device_refresh_token\0")?);
+            (&raw mut (*p).urnet_device_regenerate_hotspot_proxy_credentials).write(*library.get(b"urnet_device_regenerate_hotspot_proxy_credentials\0")?);
+            (&raw mut (*p).urnet_device_remove_block_action_override).write(*library.get(b"urnet_device_remove_block_action_override\0")?);
+            (&raw mut (*p).urnet_device_remove_connected_provider).write(*library.get(b"urnet_device_remove_connected_provider\0")?);
+            (&raw mut (*p).urnet_device_remove_destination).write(*library.get(b"urnet_device_remove_destination\0")?);
+            (&raw mut (*p).urnet_device_reset_extenders).write(*library.get(b"urnet_device_reset_extenders\0")?);
+            (&raw mut (*p).urnet_device_retry_client_limit).write(*library.get(b"urnet_device_retry_client_limit\0")?);
+            (&raw mut (*p).urnet_device_retry_client_limit_after_change).write(*library.get(b"urnet_device_retry_client_limit_after_change\0")?);
+            (&raw mut (*p).urnet_device_rotate_unique_ip).write(*library.get(b"urnet_device_rotate_unique_ip\0")?);
+            (&raw mut (*p).urnet_device_set_allow_foreground).write(*library.get(b"urnet_device_set_allow_foreground\0")?);
+            (&raw mut (*p).urnet_device_set_always_use_extenders).write(*library.get(b"urnet_device_set_always_use_extenders\0")?);
+            (&raw mut (*p).urnet_device_set_automatic_optimize).write(*library.get(b"urnet_device_set_automatic_optimize\0")?);
+            (&raw mut (*p).urnet_device_set_block_action_overrides).write(*library.get(b"urnet_device_set_block_action_overrides\0")?);
+            (&raw mut (*p).urnet_device_set_blocker_enabled).write(*library.get(b"urnet_device_set_blocker_enabled\0")?);
+            (&raw mut (*p).urnet_device_set_can_prompt_intro_funnel).write(*library.get(b"urnet_device_set_can_prompt_intro_funnel\0")?);
+            (&raw mut (*p).urnet_device_set_can_refer).write(*library.get(b"urnet_device_set_can_refer\0")?);
+            (&raw mut (*p).urnet_device_set_can_show_rating_dialog).write(*library.get(b"urnet_device_set_can_show_rating_dialog\0")?);
+            (&raw mut (*p).urnet_device_set_connect_location).write(*library.get(b"urnet_device_set_connect_location\0")?);
+            (&raw mut (*p).urnet_device_set_control_ip_family_policy).write(*library.get(b"urnet_device_set_control_ip_family_policy\0")?);
+            (&raw mut (*p).urnet_device_set_default_location).write(*library.get(b"urnet_device_set_default_location\0")?);
+            (&raw mut (*p).urnet_device_set_destination).write(*library.get(b"urnet_device_set_destination\0")?);
+            (&raw mut (*p).urnet_device_set_dns_resolver_settings).write(*library.get(b"urnet_device_set_dns_resolver_settings\0")?);
+            (&raw mut (*p).urnet_device_set_hotspot_proxy_device_label).write(*library.get(b"urnet_device_set_hotspot_proxy_device_label\0")?);
+            (&raw mut (*p).urnet_device_set_hotspot_proxy_enabled).write(*library.get(b"urnet_device_set_hotspot_proxy_enabled\0")?);
+            (&raw mut (*p).urnet_device_set_hotspot_proxy_notify_on_join).write(*library.get(b"urnet_device_set_hotspot_proxy_notify_on_join\0")?);
+            (&raw mut (*p).urnet_device_set_log_verbosity).write(*library.get(b"urnet_device_set_log_verbosity\0")?);
+            (&raw mut (*p).urnet_device_set_measurements_enabled).write(*library.get(b"urnet_device_set_measurements_enabled\0")?);
+            (&raw mut (*p).urnet_device_set_offline).write(*library.get(b"urnet_device_set_offline\0")?);
+            (&raw mut (*p).urnet_device_set_performance_profile).write(*library.get(b"urnet_device_set_performance_profile\0")?);
+            (&raw mut (*p).urnet_device_set_provide_control_mode).write(*library.get(b"urnet_device_set_provide_control_mode\0")?);
+            (&raw mut (*p).urnet_device_set_provide_extender).write(*library.get(b"urnet_device_set_provide_extender\0")?);
+            (&raw mut (*p).urnet_device_set_provide_extender_port_mapping).write(*library.get(b"urnet_device_set_provide_extender_port_mapping\0")?);
+            (&raw mut (*p).urnet_device_set_provide_mode).write(*library.get(b"urnet_device_set_provide_mode\0")?);
+            (&raw mut (*p).urnet_device_set_provide_network_mode).write(*library.get(b"urnet_device_set_provide_network_mode\0")?);
+            (&raw mut (*p).urnet_device_set_provide_paused).write(*library.get(b"urnet_device_set_provide_paused\0")?);
+            (&raw mut (*p).urnet_device_set_provide_share_limits).write(*library.get(b"urnet_device_set_provide_share_limits\0")?);
+            (&raw mut (*p).urnet_device_set_provide_share_max_bytes_per_second).write(*library.get(b"urnet_device_set_provide_share_max_bytes_per_second\0")?);
+            (&raw mut (*p).urnet_device_set_provide_share_monthly_byte_count).write(*library.get(b"urnet_device_set_provide_share_monthly_byte_count\0")?);
+            (&raw mut (*p).urnet_device_set_provider_transport_settings).write(*library.get(b"urnet_device_set_provider_transport_settings\0")?);
+            (&raw mut (*p).urnet_device_set_route_local).write(*library.get(b"urnet_device_set_route_local\0")?);
+            (&raw mut (*p).urnet_device_set_transport_settings).write(*library.get(b"urnet_device_set_transport_settings\0")?);
+            (&raw mut (*p).urnet_device_set_tunnel_started).write(*library.get(b"urnet_device_set_tunnel_started\0")?);
+            (&raw mut (*p).urnet_device_set_vpn_interface_while_offline).write(*library.get(b"urnet_device_set_vpn_interface_while_offline\0")?);
+            (&raw mut (*p).urnet_device_shuffle).write(*library.get(b"urnet_device_shuffle\0")?);
+            (&raw mut (*p).urnet_device_stop_testing_connected_providers).write(*library.get(b"urnet_device_stop_testing_connected_providers\0")?);
+            (&raw mut (*p).urnet_device_test_connected_providers).write(*library.get(b"urnet_device_test_connected_providers\0")?);
+            (&raw mut (*p).urnet_device_test_connected_providers_run).write(*library.get(b"urnet_device_test_connected_providers_run\0")?);
+            (&raw mut (*p).urnet_device_upload_logs).write(*library.get(b"urnet_device_upload_logs\0")?);
+            (&raw mut (*p).urnet_device_local_add_local_state_save_listener).write(*library.get(b"urnet_device_local_add_local_state_save_listener\0")?);
+            (&raw mut (*p).urnet_device_local_add_receive_packet).write(*library.get(b"urnet_device_local_add_receive_packet\0")?);
+            (&raw mut (*p).urnet_device_local_add_receive_packet_batch).write(*library.get(b"urnet_device_local_add_receive_packet_batch\0")?);
+            (&raw mut (*p).urnet_device_local_add_receive_packets).write(*library.get(b"urnet_device_local_add_receive_packets\0")?);
+            (&raw mut (*p).urnet_device_local_add_sn_wallet_change_listener).write(*library.get(b"urnet_device_local_add_sn_wallet_change_listener\0")?);
+            (&raw mut (*p).urnet_device_local_begin_memory_teardown_observation).write(*library.get(b"urnet_device_local_begin_memory_teardown_observation\0")?);
+            (&raw mut (*p).urnet_device_local_clear_sn_wallet_cache).write(*library.get(b"urnet_device_local_clear_sn_wallet_cache\0")?);
+            (&raw mut (*p).urnet_device_local_close_block_action_view_controller).write(*library.get(b"urnet_device_local_close_block_action_view_controller\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_12(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_device_local_close_client_session_view_controller).write(*library.get(b"urnet_device_local_close_client_session_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_connect_pill_stack_view_controller).write(*library.get(b"urnet_device_local_close_connect_pill_stack_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_connect_view_controller).write(*library.get(b"urnet_device_local_close_connect_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_contract_details_view_controller).write(*library.get(b"urnet_device_local_close_contract_details_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_contract_view_controller).write(*library.get(b"urnet_device_local_close_contract_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_crypto_invoice_view_controller).write(*library.get(b"urnet_device_local_close_crypto_invoice_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_data_leaderboard_view_controller).write(*library.get(b"urnet_device_local_close_data_leaderboard_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_devices_view_controller).write(*library.get(b"urnet_device_local_close_devices_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_dns_lookup_view_controller).write(*library.get(b"urnet_device_local_close_dns_lookup_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_locations_view_controller).write(*library.get(b"urnet_device_local_close_locations_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_manage_devices_view_controller).write(*library.get(b"urnet_device_local_close_manage_devices_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_peer_view_controller).write(*library.get(b"urnet_device_local_close_peer_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_plan_change_view_controller).write(*library.get(b"urnet_device_local_close_plan_change_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_points_leaderboard_view_controller).write(*library.get(b"urnet_device_local_close_points_leaderboard_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_post_quantum_identity_view_controller).write(*library.get(b"urnet_device_local_close_post_quantum_identity_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_provider_locations_view_controller).write(*library.get(b"urnet_device_local_close_provider_locations_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_provider_status_view_controller).write(*library.get(b"urnet_device_local_close_provider_status_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_proxy_view_controller).write(*library.get(b"urnet_device_local_close_proxy_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_referral_code_view_controller).write(*library.get(b"urnet_device_local_close_referral_code_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_rpc_server).write(*library.get(b"urnet_device_local_close_rpc_server\0")?);
+            (&raw mut (*p).urnet_device_local_close_trial_question_view_controller).write(*library.get(b"urnet_device_local_close_trial_question_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_close_view_controller).write(*library.get(b"urnet_device_local_close_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_connect_sn_wallet).write(*library.get(b"urnet_device_local_connect_sn_wallet\0")?);
+            (&raw mut (*p).urnet_device_local_disable_subprotocol).write(*library.get(b"urnet_device_local_disable_subprotocol\0")?);
+            (&raw mut (*p).urnet_device_local_drop_exit).write(*library.get(b"urnet_device_local_drop_exit\0")?);
+            (&raw mut (*p).urnet_device_local_enable_subprotocol).write(*library.get(b"urnet_device_local_enable_subprotocol\0")?);
+            (&raw mut (*p).urnet_device_local_enabled_subprotocols).write(*library.get(b"urnet_device_local_enabled_subprotocols\0")?);
+            (&raw mut (*p).urnet_device_local_get_auto_save).write(*library.get(b"urnet_device_local_get_auto_save\0")?);
+            (&raw mut (*p).urnet_device_local_get_client_jwt).write(*library.get(b"urnet_device_local_get_client_jwt\0")?);
+            (&raw mut (*p).urnet_device_local_get_destination_exits).write(*library.get(b"urnet_device_local_get_destination_exits\0")?);
+            (&raw mut (*p).urnet_device_local_get_exits).write(*library.get(b"urnet_device_local_get_exits\0")?);
+            (&raw mut (*p).urnet_device_local_get_first_load_timeline_json).write(*library.get(b"urnet_device_local_get_first_load_timeline_json\0")?);
+            (&raw mut (*p).urnet_device_local_get_key_material).write(*library.get(b"urnet_device_local_get_key_material\0")?);
+            (&raw mut (*p).urnet_device_local_get_last_local_state_save_result).write(*library.get(b"urnet_device_local_get_last_local_state_save_result\0")?);
+            (&raw mut (*p).urnet_device_local_get_limited_window_size_fraction).write(*library.get(b"urnet_device_local_get_limited_window_size_fraction\0")?);
+            (&raw mut (*p).urnet_device_local_get_memory_stats).write(*library.get(b"urnet_device_local_get_memory_stats\0")?);
+            (&raw mut (*p).urnet_device_local_get_pinned_app_ids).write(*library.get(b"urnet_device_local_get_pinned_app_ids\0")?);
+            (&raw mut (*p).urnet_device_local_get_probe_results).write(*library.get(b"urnet_device_local_get_probe_results\0")?);
+            (&raw mut (*p).urnet_device_local_get_provide_secret_keys).write(*library.get(b"urnet_device_local_get_provide_secret_keys\0")?);
+            (&raw mut (*p).urnet_device_local_get_provider_client_key_published).write(*library.get(b"urnet_device_local_get_provider_client_key_published\0")?);
+            (&raw mut (*p).urnet_device_local_get_provider_client_key_registered).write(*library.get(b"urnet_device_local_get_provider_client_key_registered\0")?);
+            (&raw mut (*p).urnet_device_local_get_provider_connected).write(*library.get(b"urnet_device_local_get_provider_connected\0")?);
+            (&raw mut (*p).urnet_device_local_get_provider_ready).write(*library.get(b"urnet_device_local_get_provider_ready\0")?);
+            (&raw mut (*p).urnet_device_local_get_reliability_metrics).write(*library.get(b"urnet_device_local_get_reliability_metrics\0")?);
+            (&raw mut (*p).urnet_device_local_get_reliability_settings).write(*library.get(b"urnet_device_local_get_reliability_settings\0")?);
+            (&raw mut (*p).urnet_device_local_get_sn_chain_settings).write(*library.get(b"urnet_device_local_get_sn_chain_settings\0")?);
+            (&raw mut (*p).urnet_device_local_get_sn_client_key).write(*library.get(b"urnet_device_local_get_sn_client_key\0")?);
+            (&raw mut (*p).urnet_device_local_get_sn_gas_key).write(*library.get(b"urnet_device_local_get_sn_gas_key\0")?);
+            (&raw mut (*p).urnet_device_local_get_sn_wallet).write(*library.get(b"urnet_device_local_get_sn_wallet\0")?);
+            (&raw mut (*p).urnet_device_local_get_tunnel_dns_claimed).write(*library.get(b"urnet_device_local_get_tunnel_dns_claimed\0")?);
+            (&raw mut (*p).urnet_device_local_get_tunnel_dns_interceptor_active).write(*library.get(b"urnet_device_local_get_tunnel_dns_interceptor_active\0")?);
+            (&raw mut (*p).urnet_device_local_load).write(*library.get(b"urnet_device_local_load\0")?);
+            (&raw mut (*p).urnet_device_local_load_performance_profile).write(*library.get(b"urnet_device_local_load_performance_profile\0")?);
+            (&raw mut (*p).urnet_device_local_memory_used).write(*library.get(b"urnet_device_local_memory_used\0")?);
+            (&raw mut (*p).urnet_device_local_migrate_exit).write(*library.get(b"urnet_device_local_migrate_exit\0")?);
+            (&raw mut (*p).urnet_device_local_network_changed).write(*library.get(b"urnet_device_local_network_changed\0")?);
+            (&raw mut (*p).urnet_device_local_network_quality_changed).write(*library.get(b"urnet_device_local_network_quality_changed\0")?);
+            (&raw mut (*p).urnet_device_local_notify_network_change).write(*library.get(b"urnet_device_local_notify_network_change\0")?);
+            (&raw mut (*p).urnet_device_local_open_account_preferences_view_controller).write(*library.get(b"urnet_device_local_open_account_preferences_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_account_view_controller).write(*library.get(b"urnet_device_local_open_account_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_advanced_settings_view_controller).write(*library.get(b"urnet_device_local_open_advanced_settings_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_app_split_view_controller).write(*library.get(b"urnet_device_local_open_app_split_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_block_action_view_controller).write(*library.get(b"urnet_device_local_open_block_action_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_client_contract_details_view_controller).write(*library.get(b"urnet_device_local_open_client_contract_details_view_controller\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_13(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_device_local_open_client_session_view_controller).write(*library.get(b"urnet_device_local_open_client_session_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_connect_pill_stack_view_controller).write(*library.get(b"urnet_device_local_open_connect_pill_stack_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_connect_view_controller).write(*library.get(b"urnet_device_local_open_connect_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_contract_details_view_controller).write(*library.get(b"urnet_device_local_open_contract_details_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_contract_view_controller).write(*library.get(b"urnet_device_local_open_contract_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_crypto_invoice_view_controller).write(*library.get(b"urnet_device_local_open_crypto_invoice_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_data_leaderboard_view_controller).write(*library.get(b"urnet_device_local_open_data_leaderboard_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_devices_view_controller).write(*library.get(b"urnet_device_local_open_devices_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_dns_lookup_view_controller).write(*library.get(b"urnet_device_local_open_dns_lookup_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_extender_view_controller).write(*library.get(b"urnet_device_local_open_extender_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_feedback_view_controller).write(*library.get(b"urnet_device_local_open_feedback_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_locations_view_controller).write(*library.get(b"urnet_device_local_open_locations_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_manage_devices_view_controller).write(*library.get(b"urnet_device_local_open_manage_devices_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_network_user_view_controller).write(*library.get(b"urnet_device_local_open_network_user_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_optimize_view_controller).write(*library.get(b"urnet_device_local_open_optimize_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_peer_view_controller).write(*library.get(b"urnet_device_local_open_peer_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_plan_change_view_controller).write(*library.get(b"urnet_device_local_open_plan_change_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_points_leaderboard_view_controller).write(*library.get(b"urnet_device_local_open_points_leaderboard_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_post_quantum_identity_view_controller).write(*library.get(b"urnet_device_local_open_post_quantum_identity_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_provide_view_controller).write(*library.get(b"urnet_device_local_open_provide_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_provider_contract_details_view_controller).write(*library.get(b"urnet_device_local_open_provider_contract_details_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_provider_locations_view_controller).write(*library.get(b"urnet_device_local_open_provider_locations_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_provider_speed_check_view_controller).write(*library.get(b"urnet_device_local_open_provider_speed_check_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_provider_status_view_controller).write(*library.get(b"urnet_device_local_open_provider_status_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_proxy_view_controller).write(*library.get(b"urnet_device_local_open_proxy_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_referral_code_view_controller).write(*library.get(b"urnet_device_local_open_referral_code_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_split_rules_view_controller).write(*library.get(b"urnet_device_local_open_split_rules_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_split_tunnel_enforcement).write(*library.get(b"urnet_device_local_open_split_tunnel_enforcement\0")?);
+            (&raw mut (*p).urnet_device_local_open_subscription_balance_view_controller).write(*library.get(b"urnet_device_local_open_subscription_balance_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_trial_question_view_controller).write(*library.get(b"urnet_device_local_open_trial_question_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_open_wallet_view_controller).write(*library.get(b"urnet_device_local_open_wallet_view_controller\0")?);
+            (&raw mut (*p).urnet_device_local_probe_all_exits).write(*library.get(b"urnet_device_local_probe_all_exits\0")?);
+            (&raw mut (*p).urnet_device_local_probe_suite_running).write(*library.get(b"urnet_device_local_probe_suite_running\0")?);
+            (&raw mut (*p).urnet_device_local_query_subprotocols).write(*library.get(b"urnet_device_local_query_subprotocols\0")?);
+            (&raw mut (*p).urnet_device_local_reconnect_checked).write(*library.get(b"urnet_device_local_reconnect_checked\0")?);
+            (&raw mut (*p).urnet_device_local_reset_limited_window_size_fraction).write(*library.get(b"urnet_device_local_reset_limited_window_size_fraction\0")?);
+            (&raw mut (*p).urnet_device_local_reset_reliability_metrics).write(*library.get(b"urnet_device_local_reset_reliability_metrics\0")?);
+            (&raw mut (*p).urnet_device_local_reset_reliability_settings).write(*library.get(b"urnet_device_local_reset_reliability_settings\0")?);
+            (&raw mut (*p).urnet_device_local_save_key_material).write(*library.get(b"urnet_device_local_save_key_material\0")?);
+            (&raw mut (*p).urnet_device_local_save_provide_secret_keys).write(*library.get(b"urnet_device_local_save_provide_secret_keys\0")?);
+            (&raw mut (*p).urnet_device_local_send_packet).write(*library.get(b"urnet_device_local_send_packet\0")?);
+            (&raw mut (*p).urnet_device_local_send_packet_batch).write(*library.get(b"urnet_device_local_send_packet_batch\0")?);
+            (&raw mut (*p).urnet_device_local_send_subprotocol_bytes).write(*library.get(b"urnet_device_local_send_subprotocol_bytes\0")?);
+            (&raw mut (*p).urnet_device_local_set_app_backgrounded).write(*library.get(b"urnet_device_local_set_app_backgrounded\0")?);
+            (&raw mut (*p).urnet_device_local_set_auto_save).write(*library.get(b"urnet_device_local_set_auto_save\0")?);
+            (&raw mut (*p).urnet_device_local_set_by_jwt).write(*library.get(b"urnet_device_local_set_by_jwt\0")?);
+            (&raw mut (*p).urnet_device_local_set_connect_location_checked).write(*library.get(b"urnet_device_local_set_connect_location_checked\0")?);
+            (&raw mut (*p).urnet_device_local_set_default_location_checked).write(*library.get(b"urnet_device_local_set_default_location_checked\0")?);
+            (&raw mut (*p).urnet_device_local_set_flow_owner_lookup).write(*library.get(b"urnet_device_local_set_flow_owner_lookup\0")?);
+            (&raw mut (*p).urnet_device_local_set_key_material).write(*library.get(b"urnet_device_local_set_key_material\0")?);
+            (&raw mut (*p).urnet_device_local_set_limited_window_size_fraction).write(*library.get(b"urnet_device_local_set_limited_window_size_fraction\0")?);
+            (&raw mut (*p).urnet_device_local_set_network_metered).write(*library.get(b"urnet_device_local_set_network_metered\0")?);
+            (&raw mut (*p).urnet_device_local_set_performance_degraded).write(*library.get(b"urnet_device_local_set_performance_degraded\0")?);
+            (&raw mut (*p).urnet_device_local_set_physical_footprint_source).write(*library.get(b"urnet_device_local_set_physical_footprint_source\0")?);
+            (&raw mut (*p).urnet_device_local_set_reliability_settings).write(*library.get(b"urnet_device_local_set_reliability_settings\0")?);
+            (&raw mut (*p).urnet_device_local_set_routing_tier).write(*library.get(b"urnet_device_local_set_routing_tier\0")?);
+            (&raw mut (*p).urnet_device_local_set_rpc_server).write(*library.get(b"urnet_device_local_set_rpc_server\0")?);
+            (&raw mut (*p).urnet_device_local_set_sn_chain_settings).write(*library.get(b"urnet_device_local_set_sn_chain_settings\0")?);
+            (&raw mut (*p).urnet_device_local_set_transfer_diag_allow_direct).write(*library.get(b"urnet_device_local_set_transfer_diag_allow_direct\0")?);
+            (&raw mut (*p).urnet_device_local_set_transfer_diag_defer_timeout_resend).write(*library.get(b"urnet_device_local_set_transfer_diag_defer_timeout_resend\0")?);
+            (&raw mut (*p).urnet_device_local_set_transfer_diag_lane_rule).write(*library.get(b"urnet_device_local_set_transfer_diag_lane_rule\0")?);
+            (&raw mut (*p).urnet_device_local_set_tunnel_dns_setting).write(*library.get(b"urnet_device_local_set_tunnel_dns_setting\0")?);
+            (&raw mut (*p).urnet_device_local_shuffle_exits).write(*library.get(b"urnet_device_local_shuffle_exits\0")?);
+            (&raw mut (*p).urnet_device_local_sign_sn_fleet_binding).write(*library.get(b"urnet_device_local_sign_sn_fleet_binding\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_14(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_device_local_sign_sn_fleet_revoke).write(*library.get(b"urnet_device_local_sign_sn_fleet_revoke\0")?);
+            (&raw mut (*p).urnet_device_local_simulate_network_change).write(*library.get(b"urnet_device_local_simulate_network_change\0")?);
+            (&raw mut (*p).urnet_device_local_sn_claim).write(*library.get(b"urnet_device_local_sn_claim\0")?);
+            (&raw mut (*p).urnet_device_local_sn_claim_now).write(*library.get(b"urnet_device_local_sn_claim_now\0")?);
+            (&raw mut (*p).urnet_device_local_sn_claim_status).write(*library.get(b"urnet_device_local_sn_claim_status\0")?);
+            (&raw mut (*p).urnet_device_local_sn_claim_transactions).write(*library.get(b"urnet_device_local_sn_claim_transactions\0")?);
+            (&raw mut (*p).urnet_device_local_sn_claims).write(*library.get(b"urnet_device_local_sn_claims\0")?);
+            (&raw mut (*p).urnet_device_local_sn_ctf_client).write(*library.get(b"urnet_device_local_sn_ctf_client\0")?);
+            (&raw mut (*p).urnet_device_local_sn_gas_balance).write(*library.get(b"urnet_device_local_sn_gas_balance\0")?);
+            (&raw mut (*p).urnet_device_local_sn_ledger_accounts).write(*library.get(b"urnet_device_local_sn_ledger_accounts\0")?);
+            (&raw mut (*p).urnet_device_local_sn_ledger_claim).write(*library.get(b"urnet_device_local_sn_ledger_claim\0")?);
+            (&raw mut (*p).urnet_device_local_sn_ledger_claim_transactions).write(*library.get(b"urnet_device_local_sn_ledger_claim_transactions\0")?);
+            (&raw mut (*p).urnet_device_local_sn_ledger_claim_transactions_for_payer).write(*library.get(b"urnet_device_local_sn_ledger_claim_transactions_for_payer\0")?);
+            (&raw mut (*p).urnet_device_local_stall_exit).write(*library.get(b"urnet_device_local_stall_exit\0")?);
+            (&raw mut (*p).urnet_device_local_start_probe_suite).write(*library.get(b"urnet_device_local_start_probe_suite\0")?);
+            (&raw mut (*p).urnet_device_local_stop_probe_suite).write(*library.get(b"urnet_device_local_stop_probe_suite\0")?);
+            (&raw mut (*p).urnet_device_local_subprotocol_received_count).write(*library.get(b"urnet_device_local_subprotocol_received_count\0")?);
+            (&raw mut (*p).urnet_device_local_subprotocol_stats).write(*library.get(b"urnet_device_local_subprotocol_stats\0")?);
+            (&raw mut (*p).urnet_device_local_sync_sn_chain_settings).write(*library.get(b"urnet_device_local_sync_sn_chain_settings\0")?);
+            (&raw mut (*p).urnet_device_local_sync_sn_wallet).write(*library.get(b"urnet_device_local_sync_sn_wallet\0")?);
+            (&raw mut (*p).urnet_device_local_take_memory_samples_json).write(*library.get(b"urnet_device_local_take_memory_samples_json\0")?);
+            (&raw mut (*p).urnet_device_local_transfer_diag_defer_timeout_resend).write(*library.get(b"urnet_device_local_transfer_diag_defer_timeout_resend\0")?);
+            (&raw mut (*p).urnet_device_local_transfer_diag_lane_rule).write(*library.get(b"urnet_device_local_transfer_diag_lane_rule\0")?);
+            (&raw mut (*p).urnet_device_local_transfer_diagnostic_snapshot_json).write(*library.get(b"urnet_device_local_transfer_diagnostic_snapshot_json\0")?);
+            (&raw mut (*p).urnet_device_local_tunnel_captures_traffic).write(*library.get(b"urnet_device_local_tunnel_captures_traffic\0")?);
+            (&raw mut (*p).urnet_device_local_tunnel_dns_addresses_ipv4).write(*library.get(b"urnet_device_local_tunnel_dns_addresses_ipv4\0")?);
+            (&raw mut (*p).urnet_device_local_tunnel_dns_addresses_ipv6).write(*library.get(b"urnet_device_local_tunnel_dns_addresses_ipv6\0")?);
+            (&raw mut (*p).urnet_device_local_tunnel_dns_setting).write(*library.get(b"urnet_device_local_tunnel_dns_setting\0")?);
+            (&raw mut (*p).urnet_device_local_tunnel_local_address).write(*library.get(b"urnet_device_local_tunnel_local_address\0")?);
+            (&raw mut (*p).urnet_device_local_tunnel_local_address_ipv6).write(*library.get(b"urnet_device_local_tunnel_local_address_ipv6\0")?);
+            (&raw mut (*p).urnet_device_local_upload_logs_with_files).write(*library.get(b"urnet_device_local_upload_logs_with_files\0")?);
+            (&raw mut (*p).urnet_device_local_wait_for_close).write(*library.get(b"urnet_device_local_wait_for_close\0")?);
+            (&raw mut (*p).urnet_device_local_write_memory_owner_census).write(*library.get(b"urnet_device_local_write_memory_owner_census\0")?);
+            (&raw mut (*p).urnet_device_local_key_material_get_extender_measurement_key_file).write(*library.get(b"urnet_device_local_key_material_get_extender_measurement_key_file\0")?);
+            (&raw mut (*p).urnet_device_local_key_material_is_empty).write(*library.get(b"urnet_device_local_key_material_is_empty\0")?);
+            (&raw mut (*p).urnet_device_local_key_material_set_extender_key_seed).write(*library.get(b"urnet_device_local_key_material_set_extender_key_seed\0")?);
+            (&raw mut (*p).urnet_device_local_key_material_set_extender_measurement_key_file).write(*library.get(b"urnet_device_local_key_material_set_extender_measurement_key_file\0")?);
+            (&raw mut (*p).urnet_device_local_load_result_get_default_error).write(*library.get(b"urnet_device_local_load_result_get_default_error\0")?);
+            (&raw mut (*p).urnet_device_local_load_result_get_has_connect_location).write(*library.get(b"urnet_device_local_load_result_get_has_connect_location\0")?);
+            (&raw mut (*p).urnet_device_local_load_result_get_has_default_location).write(*library.get(b"urnet_device_local_load_result_get_has_default_location\0")?);
+            (&raw mut (*p).urnet_device_local_load_result_get_has_preference).write(*library.get(b"urnet_device_local_load_result_get_has_preference\0")?);
+            (&raw mut (*p).urnet_device_local_load_result_get_loaded).write(*library.get(b"urnet_device_local_load_result_get_loaded\0")?);
+            (&raw mut (*p).urnet_device_local_load_result_get_preference_error).write(*library.get(b"urnet_device_local_load_result_get_preference_error\0")?);
+            (&raw mut (*p).urnet_device_local_save_result_get_auto_save_enabled).write(*library.get(b"urnet_device_local_save_result_get_auto_save_enabled\0")?);
+            (&raw mut (*p).urnet_device_local_save_result_get_error).write(*library.get(b"urnet_device_local_save_result_get_error\0")?);
+            (&raw mut (*p).urnet_device_local_save_result_get_preference).write(*library.get(b"urnet_device_local_save_result_get_preference\0")?);
+            (&raw mut (*p).urnet_device_local_save_result_get_saved).write(*library.get(b"urnet_device_local_save_result_get_saved\0")?);
+            (&raw mut (*p).urnet_device_local_save_result_get_sequence).write(*library.get(b"urnet_device_local_save_result_get_sequence\0")?);
+            (&raw mut (*p).urnet_device_remote_add_device_configuration_changed_listener).write(*library.get(b"urnet_device_remote_add_device_configuration_changed_listener\0")?);
+            (&raw mut (*p).urnet_device_remote_add_device_recreated_listener).write(*library.get(b"urnet_device_remote_add_device_recreated_listener\0")?);
+            (&raw mut (*p).urnet_device_remote_add_remote_change_listener).write(*library.get(b"urnet_device_remote_add_remote_change_listener\0")?);
+            (&raw mut (*p).urnet_device_remote_add_sn_wallet_change_listener).write(*library.get(b"urnet_device_remote_add_sn_wallet_change_listener\0")?);
+            (&raw mut (*p).urnet_device_remote_clear_sn_wallet_cache).write(*library.get(b"urnet_device_remote_clear_sn_wallet_cache\0")?);
+            (&raw mut (*p).urnet_device_remote_close_block_action_view_controller).write(*library.get(b"urnet_device_remote_close_block_action_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_client_session_view_controller).write(*library.get(b"urnet_device_remote_close_client_session_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_connect_pill_stack_view_controller).write(*library.get(b"urnet_device_remote_close_connect_pill_stack_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_connect_view_controller).write(*library.get(b"urnet_device_remote_close_connect_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_contract_details_view_controller).write(*library.get(b"urnet_device_remote_close_contract_details_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_contract_view_controller).write(*library.get(b"urnet_device_remote_close_contract_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_crypto_invoice_view_controller).write(*library.get(b"urnet_device_remote_close_crypto_invoice_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_data_leaderboard_view_controller).write(*library.get(b"urnet_device_remote_close_data_leaderboard_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_devices_view_controller).write(*library.get(b"urnet_device_remote_close_devices_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_dns_lookup_view_controller).write(*library.get(b"urnet_device_remote_close_dns_lookup_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_locations_view_controller).write(*library.get(b"urnet_device_remote_close_locations_view_controller\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_15(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_device_remote_close_manage_devices_view_controller).write(*library.get(b"urnet_device_remote_close_manage_devices_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_peer_view_controller).write(*library.get(b"urnet_device_remote_close_peer_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_plan_change_view_controller).write(*library.get(b"urnet_device_remote_close_plan_change_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_points_leaderboard_view_controller).write(*library.get(b"urnet_device_remote_close_points_leaderboard_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_post_quantum_identity_view_controller).write(*library.get(b"urnet_device_remote_close_post_quantum_identity_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_provider_locations_view_controller).write(*library.get(b"urnet_device_remote_close_provider_locations_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_provider_status_view_controller).write(*library.get(b"urnet_device_remote_close_provider_status_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_proxy_view_controller).write(*library.get(b"urnet_device_remote_close_proxy_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_referral_code_view_controller).write(*library.get(b"urnet_device_remote_close_referral_code_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_trial_question_view_controller).write(*library.get(b"urnet_device_remote_close_trial_question_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_close_view_controller).write(*library.get(b"urnet_device_remote_close_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_connect_sn_wallet).write(*library.get(b"urnet_device_remote_connect_sn_wallet\0")?);
+            (&raw mut (*p).urnet_device_remote_drop_exit).write(*library.get(b"urnet_device_remote_drop_exit\0")?);
+            (&raw mut (*p).urnet_device_remote_get_client_jwt).write(*library.get(b"urnet_device_remote_get_client_jwt\0")?);
+            (&raw mut (*p).urnet_device_remote_get_connect_location_checked).write(*library.get(b"urnet_device_remote_get_connect_location_checked\0")?);
+            (&raw mut (*p).urnet_device_remote_get_destination_exits).write(*library.get(b"urnet_device_remote_get_destination_exits\0")?);
+            (&raw mut (*p).urnet_device_remote_get_exits).write(*library.get(b"urnet_device_remote_get_exits\0")?);
+            (&raw mut (*p).urnet_device_remote_get_probe_results).write(*library.get(b"urnet_device_remote_get_probe_results\0")?);
+            (&raw mut (*p).urnet_device_remote_get_provider_connected).write(*library.get(b"urnet_device_remote_get_provider_connected\0")?);
+            (&raw mut (*p).urnet_device_remote_get_reliability_metrics).write(*library.get(b"urnet_device_remote_get_reliability_metrics\0")?);
+            (&raw mut (*p).urnet_device_remote_get_reliability_settings).write(*library.get(b"urnet_device_remote_get_reliability_settings\0")?);
+            (&raw mut (*p).urnet_device_remote_get_remote_connected).write(*library.get(b"urnet_device_remote_get_remote_connected\0")?);
+            (&raw mut (*p).urnet_device_remote_get_sn_chain_settings).write(*library.get(b"urnet_device_remote_get_sn_chain_settings\0")?);
+            (&raw mut (*p).urnet_device_remote_get_sn_client_key).write(*library.get(b"urnet_device_remote_get_sn_client_key\0")?);
+            (&raw mut (*p).urnet_device_remote_get_sn_gas_key).write(*library.get(b"urnet_device_remote_get_sn_gas_key\0")?);
+            (&raw mut (*p).urnet_device_remote_get_sn_wallet).write(*library.get(b"urnet_device_remote_get_sn_wallet\0")?);
+            (&raw mut (*p).urnet_device_remote_get_sync_error).write(*library.get(b"urnet_device_remote_get_sync_error\0")?);
+            (&raw mut (*p).urnet_device_remote_migrate_exit).write(*library.get(b"urnet_device_remote_migrate_exit\0")?);
+            (&raw mut (*p).urnet_device_remote_open_account_preferences_view_controller).write(*library.get(b"urnet_device_remote_open_account_preferences_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_account_view_controller).write(*library.get(b"urnet_device_remote_open_account_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_advanced_settings_view_controller).write(*library.get(b"urnet_device_remote_open_advanced_settings_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_app_split_view_controller).write(*library.get(b"urnet_device_remote_open_app_split_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_block_action_view_controller).write(*library.get(b"urnet_device_remote_open_block_action_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_client_contract_details_view_controller).write(*library.get(b"urnet_device_remote_open_client_contract_details_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_client_session_view_controller).write(*library.get(b"urnet_device_remote_open_client_session_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_connect_pill_stack_view_controller).write(*library.get(b"urnet_device_remote_open_connect_pill_stack_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_connect_view_controller).write(*library.get(b"urnet_device_remote_open_connect_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_contract_details_view_controller).write(*library.get(b"urnet_device_remote_open_contract_details_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_contract_view_controller).write(*library.get(b"urnet_device_remote_open_contract_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_crypto_invoice_view_controller).write(*library.get(b"urnet_device_remote_open_crypto_invoice_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_data_leaderboard_view_controller).write(*library.get(b"urnet_device_remote_open_data_leaderboard_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_devices_view_controller).write(*library.get(b"urnet_device_remote_open_devices_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_dns_lookup_view_controller).write(*library.get(b"urnet_device_remote_open_dns_lookup_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_extender_view_controller).write(*library.get(b"urnet_device_remote_open_extender_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_feedback_view_controller).write(*library.get(b"urnet_device_remote_open_feedback_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_locations_view_controller).write(*library.get(b"urnet_device_remote_open_locations_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_manage_devices_view_controller).write(*library.get(b"urnet_device_remote_open_manage_devices_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_network_user_view_controller).write(*library.get(b"urnet_device_remote_open_network_user_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_optimize_view_controller).write(*library.get(b"urnet_device_remote_open_optimize_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_peer_view_controller).write(*library.get(b"urnet_device_remote_open_peer_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_plan_change_view_controller).write(*library.get(b"urnet_device_remote_open_plan_change_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_points_leaderboard_view_controller).write(*library.get(b"urnet_device_remote_open_points_leaderboard_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_post_quantum_identity_view_controller).write(*library.get(b"urnet_device_remote_open_post_quantum_identity_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_provide_view_controller).write(*library.get(b"urnet_device_remote_open_provide_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_provider_contract_details_view_controller).write(*library.get(b"urnet_device_remote_open_provider_contract_details_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_provider_locations_view_controller).write(*library.get(b"urnet_device_remote_open_provider_locations_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_provider_speed_check_view_controller).write(*library.get(b"urnet_device_remote_open_provider_speed_check_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_provider_status_view_controller).write(*library.get(b"urnet_device_remote_open_provider_status_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_proxy_view_controller).write(*library.get(b"urnet_device_remote_open_proxy_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_referral_code_view_controller).write(*library.get(b"urnet_device_remote_open_referral_code_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_split_rules_view_controller).write(*library.get(b"urnet_device_remote_open_split_rules_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_split_tunnel_enforcement).write(*library.get(b"urnet_device_remote_open_split_tunnel_enforcement\0")?);
+            (&raw mut (*p).urnet_device_remote_open_subscription_balance_view_controller).write(*library.get(b"urnet_device_remote_open_subscription_balance_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_open_trial_question_view_controller).write(*library.get(b"urnet_device_remote_open_trial_question_view_controller\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_16(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_device_remote_open_wallet_view_controller).write(*library.get(b"urnet_device_remote_open_wallet_view_controller\0")?);
+            (&raw mut (*p).urnet_device_remote_probe_all_exits).write(*library.get(b"urnet_device_remote_probe_all_exits\0")?);
+            (&raw mut (*p).urnet_device_remote_probe_suite_running).write(*library.get(b"urnet_device_remote_probe_suite_running\0")?);
+            (&raw mut (*p).urnet_device_remote_reset_reliability_metrics).write(*library.get(b"urnet_device_remote_reset_reliability_metrics\0")?);
+            (&raw mut (*p).urnet_device_remote_reset_reliability_settings).write(*library.get(b"urnet_device_remote_reset_reliability_settings\0")?);
+            (&raw mut (*p).urnet_device_remote_set_reliability_settings).write(*library.get(b"urnet_device_remote_set_reliability_settings\0")?);
+            (&raw mut (*p).urnet_device_remote_set_rpc_server).write(*library.get(b"urnet_device_remote_set_rpc_server\0")?);
+            (&raw mut (*p).urnet_device_remote_set_sn_chain_settings).write(*library.get(b"urnet_device_remote_set_sn_chain_settings\0")?);
+            (&raw mut (*p).urnet_device_remote_shuffle_exits).write(*library.get(b"urnet_device_remote_shuffle_exits\0")?);
+            (&raw mut (*p).urnet_device_remote_sign_sn_fleet_binding).write(*library.get(b"urnet_device_remote_sign_sn_fleet_binding\0")?);
+            (&raw mut (*p).urnet_device_remote_sign_sn_fleet_revoke).write(*library.get(b"urnet_device_remote_sign_sn_fleet_revoke\0")?);
+            (&raw mut (*p).urnet_device_remote_simulate_network_change).write(*library.get(b"urnet_device_remote_simulate_network_change\0")?);
+            (&raw mut (*p).urnet_device_remote_sn_claim).write(*library.get(b"urnet_device_remote_sn_claim\0")?);
+            (&raw mut (*p).urnet_device_remote_sn_claim_now).write(*library.get(b"urnet_device_remote_sn_claim_now\0")?);
+            (&raw mut (*p).urnet_device_remote_sn_claim_status).write(*library.get(b"urnet_device_remote_sn_claim_status\0")?);
+            (&raw mut (*p).urnet_device_remote_sn_claim_transactions).write(*library.get(b"urnet_device_remote_sn_claim_transactions\0")?);
+            (&raw mut (*p).urnet_device_remote_sn_claims).write(*library.get(b"urnet_device_remote_sn_claims\0")?);
+            (&raw mut (*p).urnet_device_remote_sn_ctf_client).write(*library.get(b"urnet_device_remote_sn_ctf_client\0")?);
+            (&raw mut (*p).urnet_device_remote_sn_gas_balance).write(*library.get(b"urnet_device_remote_sn_gas_balance\0")?);
+            (&raw mut (*p).urnet_device_remote_sn_ledger_accounts).write(*library.get(b"urnet_device_remote_sn_ledger_accounts\0")?);
+            (&raw mut (*p).urnet_device_remote_sn_ledger_claim).write(*library.get(b"urnet_device_remote_sn_ledger_claim\0")?);
+            (&raw mut (*p).urnet_device_remote_sn_ledger_claim_transactions).write(*library.get(b"urnet_device_remote_sn_ledger_claim_transactions\0")?);
+            (&raw mut (*p).urnet_device_remote_sn_ledger_claim_transactions_for_payer).write(*library.get(b"urnet_device_remote_sn_ledger_claim_transactions_for_payer\0")?);
+            (&raw mut (*p).urnet_device_remote_stall_exit).write(*library.get(b"urnet_device_remote_stall_exit\0")?);
+            (&raw mut (*p).urnet_device_remote_start_probe_suite).write(*library.get(b"urnet_device_remote_start_probe_suite\0")?);
+            (&raw mut (*p).urnet_device_remote_stop_probe_suite).write(*library.get(b"urnet_device_remote_stop_probe_suite\0")?);
+            (&raw mut (*p).urnet_device_remote_sync).write(*library.get(b"urnet_device_remote_sync\0")?);
+            (&raw mut (*p).urnet_device_remote_sync_sn_chain_settings).write(*library.get(b"urnet_device_remote_sync_sn_chain_settings\0")?);
+            (&raw mut (*p).urnet_device_remote_sync_sn_wallet).write(*library.get(b"urnet_device_remote_sync_sn_wallet\0")?);
+            (&raw mut (*p).urnet_device_remote_wait_for_close).write(*library.get(b"urnet_device_remote_wait_for_close\0")?);
+            (&raw mut (*p).urnet_device_rpc_key_material_get_client_cert_pem).write(*library.get(b"urnet_device_rpc_key_material_get_client_cert_pem\0")?);
+            (&raw mut (*p).urnet_device_rpc_key_material_get_client_pem).write(*library.get(b"urnet_device_rpc_key_material_get_client_pem\0")?);
+            (&raw mut (*p).urnet_device_rpc_key_material_get_server_cert_pem).write(*library.get(b"urnet_device_rpc_key_material_get_server_cert_pem\0")?);
+            (&raw mut (*p).urnet_device_rpc_key_material_get_server_pem).write(*library.get(b"urnet_device_rpc_key_material_get_server_pem\0")?);
+            (&raw mut (*p).urnet_device_stats_get_connect_count).write(*library.get(b"urnet_device_stats_get_connect_count\0")?);
+            (&raw mut (*p).urnet_device_stats_get_max_connect_duration_seconds).write(*library.get(b"urnet_device_stats_get_max_connect_duration_seconds\0")?);
+            (&raw mut (*p).urnet_device_stats_get_net_connect_duration_seconds).write(*library.get(b"urnet_device_stats_get_net_connect_duration_seconds\0")?);
+            (&raw mut (*p).urnet_device_stats_get_net_remote_receive_byte_count).write(*library.get(b"urnet_device_stats_get_net_remote_receive_byte_count\0")?);
+            (&raw mut (*p).urnet_device_stats_get_net_remote_send_byte_count).write(*library.get(b"urnet_device_stats_get_net_remote_send_byte_count\0")?);
+            (&raw mut (*p).urnet_device_stats_get_user_success).write(*library.get(b"urnet_device_stats_get_user_success\0")?);
+            (&raw mut (*p).urnet_device_stats_update_connect).write(*library.get(b"urnet_device_stats_update_connect\0")?);
+            (&raw mut (*p).urnet_device_stats_update_remote_receive).write(*library.get(b"urnet_device_stats_update_remote_receive\0")?);
+            (&raw mut (*p).urnet_device_stats_update_remote_send).write(*library.get(b"urnet_device_stats_update_remote_send\0")?);
+            (&raw mut (*p).urnet_devices_view_controller_add_network_clients_listener).write(*library.get(b"urnet_devices_view_controller_add_network_clients_listener\0")?);
+            (&raw mut (*p).urnet_devices_view_controller_client_id).write(*library.get(b"urnet_devices_view_controller_client_id\0")?);
+            (&raw mut (*p).urnet_devices_view_controller_close).write(*library.get(b"urnet_devices_view_controller_close\0")?);
+            (&raw mut (*p).urnet_devices_view_controller_start).write(*library.get(b"urnet_devices_view_controller_start\0")?);
+            (&raw mut (*p).urnet_devices_view_controller_stop).write(*library.get(b"urnet_devices_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_add_dns_lookups_listener).write(*library.get(b"urnet_dns_lookup_view_controller_add_dns_lookups_listener\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_close).write(*library.get(b"urnet_dns_lookup_view_controller_close\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_dns_lookup_window_changed).write(*library.get(b"urnet_dns_lookup_view_controller_dns_lookup_window_changed\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_get_dns_lookups).write(*library.get(b"urnet_dns_lookup_view_controller_get_dns_lookups\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_get_max_dns_lookups).write(*library.get(b"urnet_dns_lookup_view_controller_get_max_dns_lookups\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_get_window_duration_seconds).write(*library.get(b"urnet_dns_lookup_view_controller_get_window_duration_seconds\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_pending_count).write(*library.get(b"urnet_dns_lookup_view_controller_pending_count\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_set_at_top).write(*library.get(b"urnet_dns_lookup_view_controller_set_at_top\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_set_max_dns_lookups).write(*library.get(b"urnet_dns_lookup_view_controller_set_max_dns_lookups\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_set_window_duration_seconds).write(*library.get(b"urnet_dns_lookup_view_controller_set_window_duration_seconds\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_start).write(*library.get(b"urnet_dns_lookup_view_controller_start\0")?);
+            (&raw mut (*p).urnet_dns_lookup_view_controller_stop).write(*library.get(b"urnet_dns_lookup_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_add_status_listener).write(*library.get(b"urnet_extender_view_controller_add_status_listener\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_build_share).write(*library.get(b"urnet_extender_view_controller_build_share\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_close).write(*library.get(b"urnet_extender_view_controller_close\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_decode_share).write(*library.get(b"urnet_extender_view_controller_decode_share\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_17(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_extender_view_controller_extender_status_changed).write(*library.get(b"urnet_extender_view_controller_extender_status_changed\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_get_private_extender).write(*library.get(b"urnet_extender_view_controller_get_private_extender\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_get_seed_status).write(*library.get(b"urnet_extender_view_controller_get_seed_status\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_get_settings).write(*library.get(b"urnet_extender_view_controller_get_settings\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_get_status).write(*library.get(b"urnet_extender_view_controller_get_status\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_import_seed).write(*library.get(b"urnet_extender_view_controller_import_seed\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_import_seed_data).write(*library.get(b"urnet_extender_view_controller_import_seed_data\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_import_seed_file).write(*library.get(b"urnet_extender_view_controller_import_seed_file\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_import_share).write(*library.get(b"urnet_extender_view_controller_import_share\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_reset_extenders).write(*library.get(b"urnet_extender_view_controller_reset_extenders\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_set_private_extender).write(*library.get(b"urnet_extender_view_controller_set_private_extender\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_set_settings).write(*library.get(b"urnet_extender_view_controller_set_settings\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_start).write(*library.get(b"urnet_extender_view_controller_start\0")?);
+            (&raw mut (*p).urnet_extender_view_controller_stop).write(*library.get(b"urnet_extender_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_feedback_view_controller_add_feedback_send_error_listener).write(*library.get(b"urnet_feedback_view_controller_add_feedback_send_error_listener\0")?);
+            (&raw mut (*p).urnet_feedback_view_controller_add_feedback_send_success_listener).write(*library.get(b"urnet_feedback_view_controller_add_feedback_send_success_listener\0")?);
+            (&raw mut (*p).urnet_feedback_view_controller_add_is_sending_feedback_listener).write(*library.get(b"urnet_feedback_view_controller_add_is_sending_feedback_listener\0")?);
+            (&raw mut (*p).urnet_feedback_view_controller_close).write(*library.get(b"urnet_feedback_view_controller_close\0")?);
+            (&raw mut (*p).urnet_feedback_view_controller_send_feedback).write(*library.get(b"urnet_feedback_view_controller_send_feedback\0")?);
+            (&raw mut (*p).urnet_feedback_view_controller_set_email_reason).write(*library.get(b"urnet_feedback_view_controller_set_email_reason\0")?);
+            (&raw mut (*p).urnet_feedback_view_controller_start).write(*library.get(b"urnet_feedback_view_controller_start\0")?);
+            (&raw mut (*p).urnet_feedback_view_controller_stop).write(*library.get(b"urnet_feedback_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_insufficient_balance_notice_quiet_time_post).write(*library.get(b"urnet_insufficient_balance_notice_quiet_time_post\0")?);
+            (&raw mut (*p).urnet_insufficient_balance_notice_quiet_time_remove).write(*library.get(b"urnet_insufficient_balance_notice_quiet_time_remove\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_get_account_sign_in_required).write(*library.get(b"urnet_local_auth_state_snapshot_get_account_sign_in_required\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_get_by_client_jwt).write(*library.get(b"urnet_local_auth_state_snapshot_get_by_client_jwt\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_get_by_jwt).write(*library.get(b"urnet_local_auth_state_snapshot_get_by_jwt\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_get_empty).write(*library.get(b"urnet_local_auth_state_snapshot_get_empty\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_get_instance_id).write(*library.get(b"urnet_local_auth_state_snapshot_get_instance_id\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_load_connect_location).write(*library.get(b"urnet_local_auth_state_snapshot_load_connect_location\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_load_default_location).write(*library.get(b"urnet_local_auth_state_snapshot_load_default_location\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_parse_by_jwt).write(*library.get(b"urnet_local_auth_state_snapshot_parse_by_jwt\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_read_connect_location).write(*library.get(b"urnet_local_auth_state_snapshot_read_connect_location\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_read_default_location).write(*library.get(b"urnet_local_auth_state_snapshot_read_default_location\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_set_connect_location).write(*library.get(b"urnet_local_auth_state_snapshot_set_connect_location\0")?);
+            (&raw mut (*p).urnet_local_auth_state_snapshot_set_default_location).write(*library.get(b"urnet_local_auth_state_snapshot_set_default_location\0")?);
+            (&raw mut (*p).urnet_local_state_add_advanced_provider_settings_change_listener).write(*library.get(b"urnet_local_state_add_advanced_provider_settings_change_listener\0")?);
+            (&raw mut (*p).urnet_local_state_add_appearance_change_listener).write(*library.get(b"urnet_local_state_add_appearance_change_listener\0")?);
+            (&raw mut (*p).urnet_local_state_add_excluded_exit_location).write(*library.get(b"urnet_local_state_add_excluded_exit_location\0")?);
+            (&raw mut (*p).urnet_local_state_add_favorite_location).write(*library.get(b"urnet_local_state_add_favorite_location\0")?);
+            (&raw mut (*p).urnet_local_state_build_performance_profile).write(*library.get(b"urnet_local_state_build_performance_profile\0")?);
+            (&raw mut (*p).urnet_local_state_close).write(*library.get(b"urnet_local_state_close\0")?);
+            (&raw mut (*p).urnet_local_state_get_advanced_summary).write(*library.get(b"urnet_local_state_get_advanced_summary\0")?);
+            (&raw mut (*p).urnet_local_state_get_allow_foreground).write(*library.get(b"urnet_local_state_get_allow_foreground\0")?);
+            (&raw mut (*p).urnet_local_state_get_always_use_extenders).write(*library.get(b"urnet_local_state_get_always_use_extenders\0")?);
+            (&raw mut (*p).urnet_local_state_get_appearance).write(*library.get(b"urnet_local_state_get_appearance\0")?);
+            (&raw mut (*p).urnet_local_state_get_auth_state_snapshot).write(*library.get(b"urnet_local_state_get_auth_state_snapshot\0")?);
+            (&raw mut (*p).urnet_local_state_get_block_action_overrides).write(*library.get(b"urnet_local_state_get_block_action_overrides\0")?);
+            (&raw mut (*p).urnet_local_state_get_blocker_enabled).write(*library.get(b"urnet_local_state_get_blocker_enabled\0")?);
+            (&raw mut (*p).urnet_local_state_get_by_client_jwt).write(*library.get(b"urnet_local_state_get_by_client_jwt\0")?);
+            (&raw mut (*p).urnet_local_state_get_by_jwt).write(*library.get(b"urnet_local_state_get_by_jwt\0")?);
+            (&raw mut (*p).urnet_local_state_get_can_prompt_intro_funnel).write(*library.get(b"urnet_local_state_get_can_prompt_intro_funnel\0")?);
+            (&raw mut (*p).urnet_local_state_get_can_refer).write(*library.get(b"urnet_local_state_get_can_refer\0")?);
+            (&raw mut (*p).urnet_local_state_get_can_show_rating_dialog).write(*library.get(b"urnet_local_state_get_can_show_rating_dialog\0")?);
+            (&raw mut (*p).urnet_local_state_get_carrier_id).write(*library.get(b"urnet_local_state_get_carrier_id\0")?);
+            (&raw mut (*p).urnet_local_state_get_carrier_name).write(*library.get(b"urnet_local_state_get_carrier_name\0")?);
+            (&raw mut (*p).urnet_local_state_get_connect_location).write(*library.get(b"urnet_local_state_get_connect_location\0")?);
+            (&raw mut (*p).urnet_local_state_get_control_ip_family_policy).write(*library.get(b"urnet_local_state_get_control_ip_family_policy\0")?);
+            (&raw mut (*p).urnet_local_state_get_default_location).write(*library.get(b"urnet_local_state_get_default_location\0")?);
+            (&raw mut (*p).urnet_local_state_get_device_local_key_material).write(*library.get(b"urnet_local_state_get_device_local_key_material\0")?);
+            (&raw mut (*p).urnet_local_state_get_dns_resolver_settings).write(*library.get(b"urnet_local_state_get_dns_resolver_settings\0")?);
+            (&raw mut (*p).urnet_local_state_get_excluded_exit_locations).write(*library.get(b"urnet_local_state_get_excluded_exit_locations\0")?);
+            (&raw mut (*p).urnet_local_state_get_extender_gossip_mode).write(*library.get(b"urnet_local_state_get_extender_gossip_mode\0")?);
+            (&raw mut (*p).urnet_local_state_get_favorite_locations).write(*library.get(b"urnet_local_state_get_favorite_locations\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_18(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_local_state_get_fixed_ip_backup).write(*library.get(b"urnet_local_state_get_fixed_ip_backup\0")?);
+            (&raw mut (*p).urnet_local_state_get_hotspot_proxy_device_preferences).write(*library.get(b"urnet_local_state_get_hotspot_proxy_device_preferences\0")?);
+            (&raw mut (*p).urnet_local_state_get_hotspot_proxy_preferences).write(*library.get(b"urnet_local_state_get_hotspot_proxy_preferences\0")?);
+            (&raw mut (*p).urnet_local_state_get_instance_id).write(*library.get(b"urnet_local_state_get_instance_id\0")?);
+            (&raw mut (*p).urnet_local_state_get_log_verbosity).write(*library.get(b"urnet_local_state_get_log_verbosity\0")?);
+            (&raw mut (*p).urnet_local_state_get_max_providers).write(*library.get(b"urnet_local_state_get_max_providers\0")?);
+            (&raw mut (*p).urnet_local_state_get_max_providers_lower_bound).write(*library.get(b"urnet_local_state_get_max_providers_lower_bound\0")?);
+            (&raw mut (*p).urnet_local_state_get_max_providers_upper_bound).write(*library.get(b"urnet_local_state_get_max_providers_upper_bound\0")?);
+            (&raw mut (*p).urnet_local_state_get_measurements_enabled).write(*library.get(b"urnet_local_state_get_measurements_enabled\0")?);
+            (&raw mut (*p).urnet_local_state_get_min_providers).write(*library.get(b"urnet_local_state_get_min_providers\0")?);
+            (&raw mut (*p).urnet_local_state_get_min_providers_lower_bound).write(*library.get(b"urnet_local_state_get_min_providers_lower_bound\0")?);
+            (&raw mut (*p).urnet_local_state_get_min_providers_upper_bound).write(*library.get(b"urnet_local_state_get_min_providers_upper_bound\0")?);
+            (&raw mut (*p).urnet_local_state_get_performance_profile).write(*library.get(b"urnet_local_state_get_performance_profile\0")?);
+            (&raw mut (*p).urnet_local_state_get_post_quantum_encryption).write(*library.get(b"urnet_local_state_get_post_quantum_encryption\0")?);
+            (&raw mut (*p).urnet_local_state_get_provide_control_mode).write(*library.get(b"urnet_local_state_get_provide_control_mode\0")?);
+            (&raw mut (*p).urnet_local_state_get_provide_extender).write(*library.get(b"urnet_local_state_get_provide_extender\0")?);
+            (&raw mut (*p).urnet_local_state_get_provide_extender_port_mapping).write(*library.get(b"urnet_local_state_get_provide_extender_port_mapping\0")?);
+            (&raw mut (*p).urnet_local_state_get_provide_mode).write(*library.get(b"urnet_local_state_get_provide_mode\0")?);
+            (&raw mut (*p).urnet_local_state_get_provide_network_mode).write(*library.get(b"urnet_local_state_get_provide_network_mode\0")?);
+            (&raw mut (*p).urnet_local_state_get_provide_secret_keys).write(*library.get(b"urnet_local_state_get_provide_secret_keys\0")?);
+            (&raw mut (*p).urnet_local_state_get_provider_transport_settings).write(*library.get(b"urnet_local_state_get_provider_transport_settings\0")?);
+            (&raw mut (*p).urnet_local_state_get_residential_only).write(*library.get(b"urnet_local_state_get_residential_only\0")?);
+            (&raw mut (*p).urnet_local_state_get_route_local).write(*library.get(b"urnet_local_state_get_route_local\0")?);
+            (&raw mut (*p).urnet_local_state_get_routing_tier).write(*library.get(b"urnet_local_state_get_routing_tier\0")?);
+            (&raw mut (*p).urnet_local_state_get_sn_chain_settings).write(*library.get(b"urnet_local_state_get_sn_chain_settings\0")?);
+            (&raw mut (*p).urnet_local_state_get_sn_wallet).write(*library.get(b"urnet_local_state_get_sn_wallet\0")?);
+            (&raw mut (*p).urnet_local_state_get_transport_settings).write(*library.get(b"urnet_local_state_get_transport_settings\0")?);
+            (&raw mut (*p).urnet_local_state_get_unique_ip).write(*library.get(b"urnet_local_state_get_unique_ip\0")?);
+            (&raw mut (*p).urnet_local_state_get_vpn_interface_while_offline).write(*library.get(b"urnet_local_state_get_vpn_interface_while_offline\0")?);
+            (&raw mut (*p).urnet_local_state_is_excluded_exit_location).write(*library.get(b"urnet_local_state_is_excluded_exit_location\0")?);
+            (&raw mut (*p).urnet_local_state_is_favorite_location).write(*library.get(b"urnet_local_state_is_favorite_location\0")?);
+            (&raw mut (*p).urnet_local_state_load_connect_location).write(*library.get(b"urnet_local_state_load_connect_location\0")?);
+            (&raw mut (*p).urnet_local_state_load_default_location).write(*library.get(b"urnet_local_state_load_default_location\0")?);
+            (&raw mut (*p).urnet_local_state_load_device_local_key_material).write(*library.get(b"urnet_local_state_load_device_local_key_material\0")?);
+            (&raw mut (*p).urnet_local_state_load_provide_secret_keys).write(*library.get(b"urnet_local_state_load_provide_secret_keys\0")?);
+            (&raw mut (*p).urnet_local_state_logout).write(*library.get(b"urnet_local_state_logout\0")?);
+            (&raw mut (*p).urnet_local_state_migrate_split_tunnel_rules).write(*library.get(b"urnet_local_state_migrate_split_tunnel_rules\0")?);
+            (&raw mut (*p).urnet_local_state_open_app_split_view_controller).write(*library.get(b"urnet_local_state_open_app_split_view_controller\0")?);
+            (&raw mut (*p).urnet_local_state_open_split_rules_view_controller).write(*library.get(b"urnet_local_state_open_split_rules_view_controller\0")?);
+            (&raw mut (*p).urnet_local_state_parse_by_jwt).write(*library.get(b"urnet_local_state_parse_by_jwt\0")?);
+            (&raw mut (*p).urnet_local_state_read_connect_location).write(*library.get(b"urnet_local_state_read_connect_location\0")?);
+            (&raw mut (*p).urnet_local_state_read_default_location).write(*library.get(b"urnet_local_state_read_default_location\0")?);
+            (&raw mut (*p).urnet_local_state_read_device_local_key_material).write(*library.get(b"urnet_local_state_read_device_local_key_material\0")?);
+            (&raw mut (*p).urnet_local_state_remove_excluded_exit_location).write(*library.get(b"urnet_local_state_remove_excluded_exit_location\0")?);
+            (&raw mut (*p).urnet_local_state_remove_favorite_location).write(*library.get(b"urnet_local_state_remove_favorite_location\0")?);
+            (&raw mut (*p).urnet_local_state_reset_advanced_to_defaults).write(*library.get(b"urnet_local_state_reset_advanced_to_defaults\0")?);
+            (&raw mut (*p).urnet_local_state_save_connect_options_performance_profile).write(*library.get(b"urnet_local_state_save_connect_options_performance_profile\0")?);
+            (&raw mut (*p).urnet_local_state_select_client_jwt_for_instance).write(*library.get(b"urnet_local_state_select_client_jwt_for_instance\0")?);
+            (&raw mut (*p).urnet_local_state_set_allow_foreground).write(*library.get(b"urnet_local_state_set_allow_foreground\0")?);
+            (&raw mut (*p).urnet_local_state_set_always_use_extenders).write(*library.get(b"urnet_local_state_set_always_use_extenders\0")?);
+            (&raw mut (*p).urnet_local_state_set_appearance).write(*library.get(b"urnet_local_state_set_appearance\0")?);
+            (&raw mut (*p).urnet_local_state_set_block_action_overrides).write(*library.get(b"urnet_local_state_set_block_action_overrides\0")?);
+            (&raw mut (*p).urnet_local_state_set_blocker_enabled).write(*library.get(b"urnet_local_state_set_blocker_enabled\0")?);
+            (&raw mut (*p).urnet_local_state_set_by_client_jwt).write(*library.get(b"urnet_local_state_set_by_client_jwt\0")?);
+            (&raw mut (*p).urnet_local_state_set_by_client_jwt_for_instance).write(*library.get(b"urnet_local_state_set_by_client_jwt_for_instance\0")?);
+            (&raw mut (*p).urnet_local_state_set_by_jwt).write(*library.get(b"urnet_local_state_set_by_jwt\0")?);
+            (&raw mut (*p).urnet_local_state_set_can_prompt_intro_funnel).write(*library.get(b"urnet_local_state_set_can_prompt_intro_funnel\0")?);
+            (&raw mut (*p).urnet_local_state_set_can_refer).write(*library.get(b"urnet_local_state_set_can_refer\0")?);
+            (&raw mut (*p).urnet_local_state_set_can_show_rating_dialog).write(*library.get(b"urnet_local_state_set_can_show_rating_dialog\0")?);
+            (&raw mut (*p).urnet_local_state_set_carrier).write(*library.get(b"urnet_local_state_set_carrier\0")?);
+            (&raw mut (*p).urnet_local_state_set_connect_location).write(*library.get(b"urnet_local_state_set_connect_location\0")?);
+            (&raw mut (*p).urnet_local_state_set_control_ip_family_policy).write(*library.get(b"urnet_local_state_set_control_ip_family_policy\0")?);
+            (&raw mut (*p).urnet_local_state_set_default_location).write(*library.get(b"urnet_local_state_set_default_location\0")?);
+            (&raw mut (*p).urnet_local_state_set_device_local_key_material).write(*library.get(b"urnet_local_state_set_device_local_key_material\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_19(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_local_state_set_dns_resolver_settings).write(*library.get(b"urnet_local_state_set_dns_resolver_settings\0")?);
+            (&raw mut (*p).urnet_local_state_set_extender_gossip_mode).write(*library.get(b"urnet_local_state_set_extender_gossip_mode\0")?);
+            (&raw mut (*p).urnet_local_state_set_fixed_ip_backup).write(*library.get(b"urnet_local_state_set_fixed_ip_backup\0")?);
+            (&raw mut (*p).urnet_local_state_set_hotspot_proxy_device_preferences).write(*library.get(b"urnet_local_state_set_hotspot_proxy_device_preferences\0")?);
+            (&raw mut (*p).urnet_local_state_set_hotspot_proxy_preferences).write(*library.get(b"urnet_local_state_set_hotspot_proxy_preferences\0")?);
+            (&raw mut (*p).urnet_local_state_set_instance_id).write(*library.get(b"urnet_local_state_set_instance_id\0")?);
+            (&raw mut (*p).urnet_local_state_set_intro_funnel_last_prompted).write(*library.get(b"urnet_local_state_set_intro_funnel_last_prompted\0")?);
+            (&raw mut (*p).urnet_local_state_set_log_verbosity).write(*library.get(b"urnet_local_state_set_log_verbosity\0")?);
+            (&raw mut (*p).urnet_local_state_set_max_providers).write(*library.get(b"urnet_local_state_set_max_providers\0")?);
+            (&raw mut (*p).urnet_local_state_set_measurements_enabled).write(*library.get(b"urnet_local_state_set_measurements_enabled\0")?);
+            (&raw mut (*p).urnet_local_state_set_min_providers).write(*library.get(b"urnet_local_state_set_min_providers\0")?);
+            (&raw mut (*p).urnet_local_state_set_performance_profile).write(*library.get(b"urnet_local_state_set_performance_profile\0")?);
+            (&raw mut (*p).urnet_local_state_set_post_quantum_encryption).write(*library.get(b"urnet_local_state_set_post_quantum_encryption\0")?);
+            (&raw mut (*p).urnet_local_state_set_provide_control_mode).write(*library.get(b"urnet_local_state_set_provide_control_mode\0")?);
+            (&raw mut (*p).urnet_local_state_set_provide_extender).write(*library.get(b"urnet_local_state_set_provide_extender\0")?);
+            (&raw mut (*p).urnet_local_state_set_provide_extender_port_mapping).write(*library.get(b"urnet_local_state_set_provide_extender_port_mapping\0")?);
+            (&raw mut (*p).urnet_local_state_set_provide_mode).write(*library.get(b"urnet_local_state_set_provide_mode\0")?);
+            (&raw mut (*p).urnet_local_state_set_provide_network_mode).write(*library.get(b"urnet_local_state_set_provide_network_mode\0")?);
+            (&raw mut (*p).urnet_local_state_set_provide_secret_keys).write(*library.get(b"urnet_local_state_set_provide_secret_keys\0")?);
+            (&raw mut (*p).urnet_local_state_set_provider_transport_settings).write(*library.get(b"urnet_local_state_set_provider_transport_settings\0")?);
+            (&raw mut (*p).urnet_local_state_set_residential_only).write(*library.get(b"urnet_local_state_set_residential_only\0")?);
+            (&raw mut (*p).urnet_local_state_set_route_local).write(*library.get(b"urnet_local_state_set_route_local\0")?);
+            (&raw mut (*p).urnet_local_state_set_routing_tier).write(*library.get(b"urnet_local_state_set_routing_tier\0")?);
+            (&raw mut (*p).urnet_local_state_set_sn_chain_settings).write(*library.get(b"urnet_local_state_set_sn_chain_settings\0")?);
+            (&raw mut (*p).urnet_local_state_set_sn_wallet).write(*library.get(b"urnet_local_state_set_sn_wallet\0")?);
+            (&raw mut (*p).urnet_local_state_set_transport_settings).write(*library.get(b"urnet_local_state_set_transport_settings\0")?);
+            (&raw mut (*p).urnet_local_state_set_unique_ip).write(*library.get(b"urnet_local_state_set_unique_ip\0")?);
+            (&raw mut (*p).urnet_local_state_set_vpn_interface_while_offline).write(*library.get(b"urnet_local_state_set_vpn_interface_while_offline\0")?);
+            (&raw mut (*p).urnet_local_state_key_material_read_result_get_key_material).write(*library.get(b"urnet_local_state_key_material_read_result_get_key_material\0")?);
+            (&raw mut (*p).urnet_local_state_location_read_result_get_location).write(*library.get(b"urnet_local_state_location_read_result_get_location\0")?);
+            (&raw mut (*p).urnet_local_state_reset_result_get_device_local_key_material).write(*library.get(b"urnet_local_state_reset_result_get_device_local_key_material\0")?);
+            (&raw mut (*p).urnet_local_state_reset_result_get_reset).write(*library.get(b"urnet_local_state_reset_result_get_reset\0")?);
+            (&raw mut (*p).urnet_locations_view_controller_add_filtered_locations_listener).write(*library.get(b"urnet_locations_view_controller_add_filtered_locations_listener\0")?);
+            (&raw mut (*p).urnet_locations_view_controller_close).write(*library.get(b"urnet_locations_view_controller_close\0")?);
+            (&raw mut (*p).urnet_locations_view_controller_filter_locations).write(*library.get(b"urnet_locations_view_controller_filter_locations\0")?);
+            (&raw mut (*p).urnet_locations_view_controller_get_color_hex).write(*library.get(b"urnet_locations_view_controller_get_color_hex\0")?);
+            (&raw mut (*p).urnet_locations_view_controller_get_filtered_location_state).write(*library.get(b"urnet_locations_view_controller_get_filtered_location_state\0")?);
+            (&raw mut (*p).urnet_locations_view_controller_get_filtered_locations).write(*library.get(b"urnet_locations_view_controller_get_filtered_locations\0")?);
+            (&raw mut (*p).urnet_locations_view_controller_get_snapshot).write(*library.get(b"urnet_locations_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_locations_view_controller_set_post_quantum_encryption).write(*library.get(b"urnet_locations_view_controller_set_post_quantum_encryption\0")?);
+            (&raw mut (*p).urnet_locations_view_controller_set_query).write(*library.get(b"urnet_locations_view_controller_set_query\0")?);
+            (&raw mut (*p).urnet_locations_view_controller_start).write(*library.get(b"urnet_locations_view_controller_start\0")?);
+            (&raw mut (*p).urnet_locations_view_controller_stop).write(*library.get(b"urnet_locations_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_login_view_controller_close).write(*library.get(b"urnet_login_view_controller_close\0")?);
+            (&raw mut (*p).urnet_login_view_controller_start).write(*library.get(b"urnet_login_view_controller_start\0")?);
+            (&raw mut (*p).urnet_login_view_controller_stop).write(*library.get(b"urnet_login_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_manage_devices_view_controller_add_manage_devices_listener).write(*library.get(b"urnet_manage_devices_view_controller_add_manage_devices_listener\0")?);
+            (&raw mut (*p).urnet_manage_devices_view_controller_close).write(*library.get(b"urnet_manage_devices_view_controller_close\0")?);
+            (&raw mut (*p).urnet_manage_devices_view_controller_get_can_manage).write(*library.get(b"urnet_manage_devices_view_controller_get_can_manage\0")?);
+            (&raw mut (*p).urnet_manage_devices_view_controller_get_snapshot).write(*library.get(b"urnet_manage_devices_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_manage_devices_view_controller_refresh).write(*library.get(b"urnet_manage_devices_view_controller_refresh\0")?);
+            (&raw mut (*p).urnet_manage_devices_view_controller_remove_device).write(*library.get(b"urnet_manage_devices_view_controller_remove_device\0")?);
+            (&raw mut (*p).urnet_manage_devices_view_controller_start).write(*library.get(b"urnet_manage_devices_view_controller_start\0")?);
+            (&raw mut (*p).urnet_manage_devices_view_controller_stop).write(*library.get(b"urnet_manage_devices_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_microsoft_sign_in_attempt_encode).write(*library.get(b"urnet_microsoft_sign_in_attempt_encode\0")?);
+            (&raw mut (*p).urnet_microsoft_sign_in_attempt_finish).write(*library.get(b"urnet_microsoft_sign_in_attempt_finish\0")?);
+            (&raw mut (*p).urnet_microsoft_sign_in_attempt_get_nonce).write(*library.get(b"urnet_microsoft_sign_in_attempt_get_nonce\0")?);
+            (&raw mut (*p).urnet_microsoft_sign_in_attempt_get_return_scheme).write(*library.get(b"urnet_microsoft_sign_in_attempt_get_return_scheme\0")?);
+            (&raw mut (*p).urnet_microsoft_sign_in_attempt_get_state).write(*library.get(b"urnet_microsoft_sign_in_attempt_get_state\0")?);
+            (&raw mut (*p).urnet_microsoft_sign_in_attempt_start_url).write(*library.get(b"urnet_microsoft_sign_in_attempt_start_url\0")?);
+            (&raw mut (*p).urnet_network_menu_view_controller_add_network_menu_change_listener).write(*library.get(b"urnet_network_menu_view_controller_add_network_menu_change_listener\0")?);
+            (&raw mut (*p).urnet_network_menu_view_controller_close).write(*library.get(b"urnet_network_menu_view_controller_close\0")?);
+            (&raw mut (*p).urnet_network_menu_view_controller_get_snapshot).write(*library.get(b"urnet_network_menu_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_network_menu_view_controller_menu_closed).write(*library.get(b"urnet_network_menu_view_controller_menu_closed\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_20(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_network_menu_view_controller_menu_opened).write(*library.get(b"urnet_network_menu_view_controller_menu_opened\0")?);
+            (&raw mut (*p).urnet_network_name_validation_view_controller_add_network_name_check_listener).write(*library.get(b"urnet_network_name_validation_view_controller_add_network_name_check_listener\0")?);
+            (&raw mut (*p).urnet_network_name_validation_view_controller_close).write(*library.get(b"urnet_network_name_validation_view_controller_close\0")?);
+            (&raw mut (*p).urnet_network_name_validation_view_controller_get_network_name_check).write(*library.get(b"urnet_network_name_validation_view_controller_get_network_name_check\0")?);
+            (&raw mut (*p).urnet_network_name_validation_view_controller_network_check).write(*library.get(b"urnet_network_name_validation_view_controller_network_check\0")?);
+            (&raw mut (*p).urnet_network_name_validation_view_controller_set_network_name).write(*library.get(b"urnet_network_name_validation_view_controller_set_network_name\0")?);
+            (&raw mut (*p).urnet_network_name_validation_view_controller_start).write(*library.get(b"urnet_network_name_validation_view_controller_start\0")?);
+            (&raw mut (*p).urnet_network_name_validation_view_controller_stop).write(*library.get(b"urnet_network_name_validation_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_network_session_info_get_accept_until).write(*library.get(b"urnet_network_session_info_get_accept_until\0")?);
+            (&raw mut (*p).urnet_network_session_info_get_client_kind).write(*library.get(b"urnet_network_session_info_get_client_kind\0")?);
+            (&raw mut (*p).urnet_network_session_info_get_create_time).write(*library.get(b"urnet_network_session_info_get_create_time\0")?);
+            (&raw mut (*p).urnet_network_session_info_get_current).write(*library.get(b"urnet_network_session_info_get_current\0")?);
+            (&raw mut (*p).urnet_network_session_info_get_kind).write(*library.get(b"urnet_network_session_info_get_kind\0")?);
+            (&raw mut (*p).urnet_network_session_info_get_last_mint_time).write(*library.get(b"urnet_network_session_info_get_last_mint_time\0")?);
+            (&raw mut (*p).urnet_network_session_info_get_last_used).write(*library.get(b"urnet_network_session_info_get_last_used\0")?);
+            (&raw mut (*p).urnet_network_session_info_get_origin_session_id).write(*library.get(b"urnet_network_session_info_get_origin_session_id\0")?);
+            (&raw mut (*p).urnet_network_session_info_get_session_id).write(*library.get(b"urnet_network_session_info_get_session_id\0")?);
+            (&raw mut (*p).urnet_network_session_info_get_session_kind).write(*library.get(b"urnet_network_session_info_get_session_kind\0")?);
+            (&raw mut (*p).urnet_network_session_info_get_token_expire_time).write(*library.get(b"urnet_network_session_info_get_token_expire_time\0")?);
+            (&raw mut (*p).urnet_network_session_info_list_add).write(*library.get(b"urnet_network_session_info_list_add\0")?);
+            (&raw mut (*p).urnet_network_session_info_list_contains).write(*library.get(b"urnet_network_session_info_list_contains\0")?);
+            (&raw mut (*p).urnet_network_session_info_list_get).write(*library.get(b"urnet_network_session_info_list_get\0")?);
+            (&raw mut (*p).urnet_network_session_info_list_len).write(*library.get(b"urnet_network_session_info_list_len\0")?);
+            (&raw mut (*p).urnet_network_session_info_list_unmarshal_json).write(*library.get(b"urnet_network_session_info_list_unmarshal_json\0")?);
+            (&raw mut (*p).urnet_network_sessions_result_get_current_session_id).write(*library.get(b"urnet_network_sessions_result_get_current_session_id\0")?);
+            (&raw mut (*p).urnet_network_sessions_result_get_event_id).write(*library.get(b"urnet_network_sessions_result_get_event_id\0")?);
+            (&raw mut (*p).urnet_network_sessions_result_get_generation).write(*library.get(b"urnet_network_sessions_result_get_generation\0")?);
+            (&raw mut (*p).urnet_network_sessions_result_get_legacy_coverage).write(*library.get(b"urnet_network_sessions_result_get_legacy_coverage\0")?);
+            (&raw mut (*p).urnet_network_sessions_result_get_next_cursor).write(*library.get(b"urnet_network_sessions_result_get_next_cursor\0")?);
+            (&raw mut (*p).urnet_network_sessions_result_get_sessions).write(*library.get(b"urnet_network_sessions_result_get_sessions\0")?);
+            (&raw mut (*p).urnet_network_sessions_revision_get_event_id).write(*library.get(b"urnet_network_sessions_revision_get_event_id\0")?);
+            (&raw mut (*p).urnet_network_sessions_revision_get_generation).write(*library.get(b"urnet_network_sessions_revision_get_generation\0")?);
+            (&raw mut (*p).urnet_network_space_add_extender_status_change_listener).write(*library.get(b"urnet_network_space_add_extender_status_change_listener\0")?);
+            (&raw mut (*p).urnet_network_space_apply_extender_reset).write(*library.get(b"urnet_network_space_apply_extender_reset\0")?);
+            (&raw mut (*p).urnet_network_space_close).write(*library.get(b"urnet_network_space_close\0")?);
+            (&raw mut (*p).urnet_network_space_connect_link_url).write(*library.get(b"urnet_network_space_connect_link_url\0")?);
+            (&raw mut (*p).urnet_network_space_get_alt_url).write(*library.get(b"urnet_network_space_get_alt_url\0")?);
+            (&raw mut (*p).urnet_network_space_get_alt_url_v4).write(*library.get(b"urnet_network_space_get_alt_url_v4\0")?);
+            (&raw mut (*p).urnet_network_space_get_alt_url_v6).write(*library.get(b"urnet_network_space_get_alt_url_v6\0")?);
+            (&raw mut (*p).urnet_network_space_get_api).write(*library.get(b"urnet_network_space_get_api\0")?);
+            (&raw mut (*p).urnet_network_space_get_api_alt_enabled).write(*library.get(b"urnet_network_space_get_api_alt_enabled\0")?);
+            (&raw mut (*p).urnet_network_space_get_api_url).write(*library.get(b"urnet_network_space_get_api_url\0")?);
+            (&raw mut (*p).urnet_network_space_get_api_url_v4).write(*library.get(b"urnet_network_space_get_api_url_v4\0")?);
+            (&raw mut (*p).urnet_network_space_get_api_url_v6).write(*library.get(b"urnet_network_space_get_api_url_v6\0")?);
+            (&raw mut (*p).urnet_network_space_get_async_local_state).write(*library.get(b"urnet_network_space_get_async_local_state\0")?);
+            (&raw mut (*p).urnet_network_space_get_auth_state_snapshot).write(*library.get(b"urnet_network_space_get_auth_state_snapshot\0")?);
+            (&raw mut (*p).urnet_network_space_get_bundled).write(*library.get(b"urnet_network_space_get_bundled\0")?);
+            (&raw mut (*p).urnet_network_space_get_configured_api_url).write(*library.get(b"urnet_network_space_get_configured_api_url\0")?);
+            (&raw mut (*p).urnet_network_space_get_configured_platform_url).write(*library.get(b"urnet_network_space_get_configured_platform_url\0")?);
+            (&raw mut (*p).urnet_network_space_get_connect_start_gate).write(*library.get(b"urnet_network_space_get_connect_start_gate\0")?);
+            (&raw mut (*p).urnet_network_space_get_control_doh_urls).write(*library.get(b"urnet_network_space_get_control_doh_urls\0")?);
+            (&raw mut (*p).urnet_network_space_get_control_doh_urls_ipv4).write(*library.get(b"urnet_network_space_get_control_doh_urls_ipv4\0")?);
+            (&raw mut (*p).urnet_network_space_get_control_doh_urls_ipv6).write(*library.get(b"urnet_network_space_get_control_doh_urls_ipv6\0")?);
+            (&raw mut (*p).urnet_network_space_get_env_name).write(*library.get(b"urnet_network_space_get_env_name\0")?);
+            (&raw mut (*p).urnet_network_space_get_env_secret).write(*library.get(b"urnet_network_space_get_env_secret\0")?);
+            (&raw mut (*p).urnet_network_space_get_extender_dns_name).write(*library.get(b"urnet_network_space_get_extender_dns_name\0")?);
+            (&raw mut (*p).urnet_network_space_get_extender_gossip_mode).write(*library.get(b"urnet_network_space_get_extender_gossip_mode\0")?);
+            (&raw mut (*p).urnet_network_space_get_extender_hosts).write(*library.get(b"urnet_network_space_get_extender_hosts\0")?);
+            (&raw mut (*p).urnet_network_space_get_extender_reset_id).write(*library.get(b"urnet_network_space_get_extender_reset_id\0")?);
+            (&raw mut (*p).urnet_network_space_get_extender_root_public_keys).write(*library.get(b"urnet_network_space_get_extender_root_public_keys\0")?);
+            (&raw mut (*p).urnet_network_space_get_extender_seed_status).write(*library.get(b"urnet_network_space_get_extender_seed_status\0")?);
+            (&raw mut (*p).urnet_network_space_get_extender_status).write(*library.get(b"urnet_network_space_get_extender_status\0")?);
+            (&raw mut (*p).urnet_network_space_get_gossip_url).write(*library.get(b"urnet_network_space_get_gossip_url\0")?);
+            (&raw mut (*p).urnet_network_space_get_host_name).write(*library.get(b"urnet_network_space_get_host_name\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_21(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_network_space_get_ingress_country_code).write(*library.get(b"urnet_network_space_get_ingress_country_code\0")?);
+            (&raw mut (*p).urnet_network_space_get_key).write(*library.get(b"urnet_network_space_get_key\0")?);
+            (&raw mut (*p).urnet_network_space_get_link_host_name).write(*library.get(b"urnet_network_space_get_link_host_name\0")?);
+            (&raw mut (*p).urnet_network_space_get_migration_host_name).write(*library.get(b"urnet_network_space_get_migration_host_name\0")?);
+            (&raw mut (*p).urnet_network_space_get_net_expose_server_host_names).write(*library.get(b"urnet_network_space_get_net_expose_server_host_names\0")?);
+            (&raw mut (*p).urnet_network_space_get_net_expose_server_ips).write(*library.get(b"urnet_network_space_get_net_expose_server_ips\0")?);
+            (&raw mut (*p).urnet_network_space_get_net_extender).write(*library.get(b"urnet_network_space_get_net_extender\0")?);
+            (&raw mut (*p).urnet_network_space_get_platform_url).write(*library.get(b"urnet_network_space_get_platform_url\0")?);
+            (&raw mut (*p).urnet_network_space_get_platform_url_v4).write(*library.get(b"urnet_network_space_get_platform_url_v4\0")?);
+            (&raw mut (*p).urnet_network_space_get_platform_url_v6).write(*library.get(b"urnet_network_space_get_platform_url_v6\0")?);
+            (&raw mut (*p).urnet_network_space_get_private_extender).write(*library.get(b"urnet_network_space_get_private_extender\0")?);
+            (&raw mut (*p).urnet_network_space_get_sso_google).write(*library.get(b"urnet_network_space_get_sso_google\0")?);
+            (&raw mut (*p).urnet_network_space_get_store).write(*library.get(b"urnet_network_space_get_store\0")?);
+            (&raw mut (*p).urnet_network_space_get_vless_settings).write(*library.get(b"urnet_network_space_get_vless_settings\0")?);
+            (&raw mut (*p).urnet_network_space_get_wallet).write(*library.get(b"urnet_network_space_get_wallet\0")?);
+            (&raw mut (*p).urnet_network_space_has_platform_family_urls).write(*library.get(b"urnet_network_space_has_platform_family_urls\0")?);
+            (&raw mut (*p).urnet_network_space_import_extender_seed).write(*library.get(b"urnet_network_space_import_extender_seed\0")?);
+            (&raw mut (*p).urnet_network_space_import_extender_seed_data).write(*library.get(b"urnet_network_space_import_extender_seed_data\0")?);
+            (&raw mut (*p).urnet_network_space_import_extender_seed_file).write(*library.get(b"urnet_network_space_import_extender_seed_file\0")?);
+            (&raw mut (*p).urnet_network_space_open_sign_in_methods_view_controller).write(*library.get(b"urnet_network_space_open_sign_in_methods_view_controller\0")?);
+            (&raw mut (*p).urnet_network_space_reset_extenders).write(*library.get(b"urnet_network_space_reset_extenders\0")?);
+            (&raw mut (*p).urnet_network_space_reset_local_state_if_current).write(*library.get(b"urnet_network_space_reset_local_state_if_current\0")?);
+            (&raw mut (*p).urnet_network_space_same).write(*library.get(b"urnet_network_space_same\0")?);
+            (&raw mut (*p).urnet_network_space_service_url).write(*library.get(b"urnet_network_space_service_url\0")?);
+            (&raw mut (*p).urnet_network_space_set_control_doh_urls).write(*library.get(b"urnet_network_space_set_control_doh_urls\0")?);
+            (&raw mut (*p).urnet_network_space_set_control_ip_family_policy).write(*library.get(b"urnet_network_space_set_control_ip_family_policy\0")?);
+            (&raw mut (*p).urnet_network_space_set_extender_gossip_mode).write(*library.get(b"urnet_network_space_set_extender_gossip_mode\0")?);
+            (&raw mut (*p).urnet_network_space_set_ingress_country_code).write(*library.get(b"urnet_network_space_set_ingress_country_code\0")?);
+            (&raw mut (*p).urnet_network_space_set_private_extender).write(*library.get(b"urnet_network_space_set_private_extender\0")?);
+            (&raw mut (*p).urnet_network_space_set_vless_settings).write(*library.get(b"urnet_network_space_set_vless_settings\0")?);
+            (&raw mut (*p).urnet_network_space_to_json).write(*library.get(b"urnet_network_space_to_json\0")?);
+            (&raw mut (*p).urnet_network_space_manager_add_active_network_space_change_listener).write(*library.get(b"urnet_network_space_manager_add_active_network_space_change_listener\0")?);
+            (&raw mut (*p).urnet_network_space_manager_add_network_spaces_change_listener).write(*library.get(b"urnet_network_space_manager_add_network_spaces_change_listener\0")?);
+            (&raw mut (*p).urnet_network_space_manager_close).write(*library.get(b"urnet_network_space_manager_close\0")?);
+            (&raw mut (*p).urnet_network_space_manager_get_active_network_space).write(*library.get(b"urnet_network_space_manager_get_active_network_space\0")?);
+            (&raw mut (*p).urnet_network_space_manager_get_network_space).write(*library.get(b"urnet_network_space_manager_get_network_space\0")?);
+            (&raw mut (*p).urnet_network_space_manager_get_network_spaces).write(*library.get(b"urnet_network_space_manager_get_network_spaces\0")?);
+            (&raw mut (*p).urnet_network_space_manager_import_network_space_from_json).write(*library.get(b"urnet_network_space_manager_import_network_space_from_json\0")?);
+            (&raw mut (*p).urnet_network_space_manager_migrate_network_space).write(*library.get(b"urnet_network_space_manager_migrate_network_space\0")?);
+            (&raw mut (*p).urnet_network_space_manager_remove_network_space).write(*library.get(b"urnet_network_space_manager_remove_network_space\0")?);
+            (&raw mut (*p).urnet_network_space_manager_set_active_network_space).write(*library.get(b"urnet_network_space_manager_set_active_network_space\0")?);
+            (&raw mut (*p).urnet_network_space_manager_update_network_space).write(*library.get(b"urnet_network_space_manager_update_network_space\0")?);
+            (&raw mut (*p).urnet_network_space_manager_update_network_space_values).write(*library.get(b"urnet_network_space_manager_update_network_space_values\0")?);
+            (&raw mut (*p).urnet_network_user_view_controller_add_is_loading_listener).write(*library.get(b"urnet_network_user_view_controller_add_is_loading_listener\0")?);
+            (&raw mut (*p).urnet_network_user_view_controller_add_is_updating_listener).write(*library.get(b"urnet_network_user_view_controller_add_is_updating_listener\0")?);
+            (&raw mut (*p).urnet_network_user_view_controller_add_network_user_listener).write(*library.get(b"urnet_network_user_view_controller_add_network_user_listener\0")?);
+            (&raw mut (*p).urnet_network_user_view_controller_add_network_user_update_error_listener).write(*library.get(b"urnet_network_user_view_controller_add_network_user_update_error_listener\0")?);
+            (&raw mut (*p).urnet_network_user_view_controller_add_network_user_update_success_listener).write(*library.get(b"urnet_network_user_view_controller_add_network_user_update_success_listener\0")?);
+            (&raw mut (*p).urnet_network_user_view_controller_close).write(*library.get(b"urnet_network_user_view_controller_close\0")?);
+            (&raw mut (*p).urnet_network_user_view_controller_fetch_network_user).write(*library.get(b"urnet_network_user_view_controller_fetch_network_user\0")?);
+            (&raw mut (*p).urnet_network_user_view_controller_get_network_user).write(*library.get(b"urnet_network_user_view_controller_get_network_user\0")?);
+            (&raw mut (*p).urnet_network_user_view_controller_start).write(*library.get(b"urnet_network_user_view_controller_start\0")?);
+            (&raw mut (*p).urnet_network_user_view_controller_stop).write(*library.get(b"urnet_network_user_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_network_user_view_controller_update_network_user).write(*library.get(b"urnet_network_user_view_controller_update_network_user\0")?);
+            (&raw mut (*p).urnet_optimize_view_controller_add_listener).write(*library.get(b"urnet_optimize_view_controller_add_listener\0")?);
+            (&raw mut (*p).urnet_optimize_view_controller_close).write(*library.get(b"urnet_optimize_view_controller_close\0")?);
+            (&raw mut (*p).urnet_optimize_view_controller_get_snapshot).write(*library.get(b"urnet_optimize_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_optimize_view_controller_optimize).write(*library.get(b"urnet_optimize_view_controller_optimize\0")?);
+            (&raw mut (*p).urnet_optimize_view_controller_start).write(*library.get(b"urnet_optimize_view_controller_start\0")?);
+            (&raw mut (*p).urnet_optimize_view_controller_stop).write(*library.get(b"urnet_optimize_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_packet_batch_ip_protocol).write(*library.get(b"urnet_packet_batch_ip_protocol\0")?);
+            (&raw mut (*p).urnet_packet_batch_ip_version).write(*library.get(b"urnet_packet_batch_ip_version\0")?);
+            (&raw mut (*p).urnet_packet_batch_len).write(*library.get(b"urnet_packet_batch_len\0")?);
+            (&raw mut (*p).urnet_peer_view_controller_add_peers_listener).write(*library.get(b"urnet_peer_view_controller_add_peers_listener\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_22(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_peer_view_controller_close).write(*library.get(b"urnet_peer_view_controller_close\0")?);
+            (&raw mut (*p).urnet_peer_view_controller_get_connected_count).write(*library.get(b"urnet_peer_view_controller_get_connected_count\0")?);
+            (&raw mut (*p).urnet_peer_view_controller_get_peer_count).write(*library.get(b"urnet_peer_view_controller_get_peer_count\0")?);
+            (&raw mut (*p).urnet_peer_view_controller_get_peers).write(*library.get(b"urnet_peer_view_controller_get_peers\0")?);
+            (&raw mut (*p).urnet_peer_view_controller_start).write(*library.get(b"urnet_peer_view_controller_start\0")?);
+            (&raw mut (*p).urnet_peer_view_controller_stop).write(*library.get(b"urnet_peer_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_plan_change_view_controller_add_plan_change_listener).write(*library.get(b"urnet_plan_change_view_controller_add_plan_change_listener\0")?);
+            (&raw mut (*p).urnet_plan_change_view_controller_close).write(*library.get(b"urnet_plan_change_view_controller_close\0")?);
+            (&raw mut (*p).urnet_plan_change_view_controller_get_state).write(*library.get(b"urnet_plan_change_view_controller_get_state\0")?);
+            (&raw mut (*p).urnet_plan_change_view_controller_open).write(*library.get(b"urnet_plan_change_view_controller_open\0")?);
+            (&raw mut (*p).urnet_plan_change_view_controller_pay).write(*library.get(b"urnet_plan_change_view_controller_pay\0")?);
+            (&raw mut (*p).urnet_plan_change_view_controller_start).write(*library.get(b"urnet_plan_change_view_controller_start\0")?);
+            (&raw mut (*p).urnet_plan_change_view_controller_stop).write(*library.get(b"urnet_plan_change_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_add_points_leaderboard_listener).write(*library.get(b"urnet_points_leaderboard_view_controller_add_points_leaderboard_listener\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_close).write(*library.get(b"urnet_points_leaderboard_view_controller_close\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_first_loaded_position).write(*library.get(b"urnet_points_leaderboard_view_controller_first_loaded_position\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_get_epoch_metrics_available).write(*library.get(b"urnet_points_leaderboard_view_controller_get_epoch_metrics_available\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_get_error_message).write(*library.get(b"urnet_points_leaderboard_view_controller_get_error_message\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_get_latest_epoch).write(*library.get(b"urnet_points_leaderboard_view_controller_get_latest_epoch\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_get_me).write(*library.get(b"urnet_points_leaderboard_view_controller_get_me\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_get_row_count).write(*library.get(b"urnet_points_leaderboard_view_controller_get_row_count\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_get_rows).write(*library.get(b"urnet_points_leaderboard_view_controller_get_rows\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_get_scroll_label).write(*library.get(b"urnet_points_leaderboard_view_controller_get_scroll_label\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_get_snapshot_time).write(*library.get(b"urnet_points_leaderboard_view_controller_get_snapshot_time\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_get_sort).write(*library.get(b"urnet_points_leaderboard_view_controller_get_sort\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_get_total_ranked).write(*library.get(b"urnet_points_leaderboard_view_controller_get_total_ranked\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_has_more_after).write(*library.get(b"urnet_points_leaderboard_view_controller_has_more_after\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_has_more_before).write(*library.get(b"urnet_points_leaderboard_view_controller_has_more_before\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_is_end_reached).write(*library.get(b"urnet_points_leaderboard_view_controller_is_end_reached\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_is_loading).write(*library.get(b"urnet_points_leaderboard_view_controller_is_loading\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_is_saving_emoji_tag).write(*library.get(b"urnet_points_leaderboard_view_controller_is_saving_emoji_tag\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_is_setting_public).write(*library.get(b"urnet_points_leaderboard_view_controller_is_setting_public\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_last_loaded_position).write(*library.get(b"urnet_points_leaderboard_view_controller_last_loaded_position\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_load_more).write(*library.get(b"urnet_points_leaderboard_view_controller_load_more\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_load_more_before).write(*library.get(b"urnet_points_leaderboard_view_controller_load_more_before\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_refresh).write(*library.get(b"urnet_points_leaderboard_view_controller_refresh\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_reload_from_top).write(*library.get(b"urnet_points_leaderboard_view_controller_reload_from_top\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_seek_to_rank).write(*library.get(b"urnet_points_leaderboard_view_controller_seek_to_rank\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_set_emoji_tag).write(*library.get(b"urnet_points_leaderboard_view_controller_set_emoji_tag\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_set_public).write(*library.get(b"urnet_points_leaderboard_view_controller_set_public\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_set_sort).write(*library.get(b"urnet_points_leaderboard_view_controller_set_sort\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_start).write(*library.get(b"urnet_points_leaderboard_view_controller_start\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_stop).write(*library.get(b"urnet_points_leaderboard_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_total_ranked).write(*library.get(b"urnet_points_leaderboard_view_controller_total_ranked\0")?);
+            (&raw mut (*p).urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener).write(*library.get(b"urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener\0")?);
+            (&raw mut (*p).urnet_post_quantum_identity_view_controller_close).write(*library.get(b"urnet_post_quantum_identity_view_controller_close\0")?);
+            (&raw mut (*p).urnet_post_quantum_identity_view_controller_get_own_identity).write(*library.get(b"urnet_post_quantum_identity_view_controller_get_own_identity\0")?);
+            (&raw mut (*p).urnet_post_quantum_identity_view_controller_get_provider_identities).write(*library.get(b"urnet_post_quantum_identity_view_controller_get_provider_identities\0")?);
+            (&raw mut (*p).urnet_post_quantum_identity_view_controller_get_provider_identity_rows).write(*library.get(b"urnet_post_quantum_identity_view_controller_get_provider_identity_rows\0")?);
+            (&raw mut (*p).urnet_post_quantum_identity_view_controller_get_public_identity_key_hash).write(*library.get(b"urnet_post_quantum_identity_view_controller_get_public_identity_key_hash\0")?);
+            (&raw mut (*p).urnet_post_quantum_identity_view_controller_provider_identities_changed).write(*library.get(b"urnet_post_quantum_identity_view_controller_provider_identities_changed\0")?);
+            (&raw mut (*p).urnet_post_quantum_identity_view_controller_start).write(*library.get(b"urnet_post_quantum_identity_view_controller_start\0")?);
+            (&raw mut (*p).urnet_post_quantum_identity_view_controller_stop).write(*library.get(b"urnet_post_quantum_identity_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_pro_features_notice_tracker_dismiss).write(*library.get(b"urnet_pro_features_notice_tracker_dismiss\0")?);
+            (&raw mut (*p).urnet_pro_features_notice_tracker_get_shown_prompt).write(*library.get(b"urnet_pro_features_notice_tracker_get_shown_prompt\0")?);
+            (&raw mut (*p).urnet_pro_features_notice_tracker_reset).write(*library.get(b"urnet_pro_features_notice_tracker_reset\0")?);
+            (&raw mut (*p).urnet_pro_features_notice_tracker_update).write(*library.get(b"urnet_pro_features_notice_tracker_update\0")?);
+            (&raw mut (*p).urnet_pro_features_view_controller_add_pro_features_listener).write(*library.get(b"urnet_pro_features_view_controller_add_pro_features_listener\0")?);
+            (&raw mut (*p).urnet_pro_features_view_controller_close).write(*library.get(b"urnet_pro_features_view_controller_close\0")?);
+            (&raw mut (*p).urnet_pro_features_view_controller_dismiss_main_notice).write(*library.get(b"urnet_pro_features_view_controller_dismiss_main_notice\0")?);
+            (&raw mut (*p).urnet_pro_features_view_controller_get_snapshot).write(*library.get(b"urnet_pro_features_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_pro_features_view_controller_refresh).write(*library.get(b"urnet_pro_features_view_controller_refresh\0")?);
+            (&raw mut (*p).urnet_pro_features_view_controller_start).write(*library.get(b"urnet_pro_features_view_controller_start\0")?);
+            (&raw mut (*p).urnet_pro_features_view_controller_stop).write(*library.get(b"urnet_pro_features_view_controller_stop\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_23(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_provide_view_controller_close).write(*library.get(b"urnet_provide_view_controller_close\0")?);
+            (&raw mut (*p).urnet_provide_view_controller_start).write(*library.get(b"urnet_provide_view_controller_start\0")?);
+            (&raw mut (*p).urnet_provide_view_controller_stop).write(*library.get(b"urnet_provide_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_add_selected_provider_location_change_listener).write(*library.get(b"urnet_provider_locations_view_controller_add_selected_provider_location_change_listener\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_close).write(*library.get(b"urnet_provider_locations_view_controller_close\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_connected_provider_locations_changed).write(*library.get(b"urnet_provider_locations_view_controller_connected_provider_locations_changed\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_get_provider_locations).write(*library.get(b"urnet_provider_locations_view_controller_get_provider_locations\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_get_selected_client_id).write(*library.get(b"urnet_provider_locations_view_controller_get_selected_client_id\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_get_stay_on_exit).write(*library.get(b"urnet_provider_locations_view_controller_get_stay_on_exit\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_get_stay_on_exit_location).write(*library.get(b"urnet_provider_locations_view_controller_get_stay_on_exit_location\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_get_staying_extender_ip).write(*library.get(b"urnet_provider_locations_view_controller_get_staying_extender_ip\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_remove_provider).write(*library.get(b"urnet_provider_locations_view_controller_remove_provider\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_set_selected_client_id).write(*library.get(b"urnet_provider_locations_view_controller_set_selected_client_id\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_start).write(*library.get(b"urnet_provider_locations_view_controller_start\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_step_selection).write(*library.get(b"urnet_provider_locations_view_controller_step_selection\0")?);
+            (&raw mut (*p).urnet_provider_locations_view_controller_stop).write(*library.get(b"urnet_provider_locations_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_add_listener).write(*library.get(b"urnet_provider_speed_check_view_controller_add_listener\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_close).write(*library.get(b"urnet_provider_speed_check_view_controller_close\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_get_button).write(*library.get(b"urnet_provider_speed_check_view_controller_get_button\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_get_connected).write(*library.get(b"urnet_provider_speed_check_view_controller_get_connected\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_get_has_slow_providers).write(*library.get(b"urnet_provider_speed_check_view_controller_get_has_slow_providers\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_get_results).write(*library.get(b"urnet_provider_speed_check_view_controller_get_results\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_get_running).write(*library.get(b"urnet_provider_speed_check_view_controller_get_running\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_get_tested).write(*library.get(b"urnet_provider_speed_check_view_controller_get_tested\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_remove_provider).write(*library.get(b"urnet_provider_speed_check_view_controller_remove_provider\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_remove_slow_providers).write(*library.get(b"urnet_provider_speed_check_view_controller_remove_slow_providers\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_start).write(*library.get(b"urnet_provider_speed_check_view_controller_start\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_stop).write(*library.get(b"urnet_provider_speed_check_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_stop_test).write(*library.get(b"urnet_provider_speed_check_view_controller_stop_test\0")?);
+            (&raw mut (*p).urnet_provider_speed_check_view_controller_test_connected_providers).write(*library.get(b"urnet_provider_speed_check_view_controller_test_connected_providers\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_add_provider_status_listener).write(*library.get(b"urnet_provider_status_view_controller_add_provider_status_listener\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_close).write(*library.get(b"urnet_provider_status_view_controller_close\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_admission).write(*library.get(b"urnet_provider_status_view_controller_get_admission\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_appearance_max_count).write(*library.get(b"urnet_provider_status_view_controller_get_appearance_max_count\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_appearance_total).write(*library.get(b"urnet_provider_status_view_controller_get_appearance_total\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_appearances).write(*library.get(b"urnet_provider_status_view_controller_get_appearances\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_appearances_per_minute).write(*library.get(b"urnet_provider_status_view_controller_get_appearances_per_minute\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_demand_view).write(*library.get(b"urnet_provider_status_view_controller_get_demand_view\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_is_loaded).write(*library.get(b"urnet_provider_status_view_controller_get_is_loaded\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_is_loading).write(*library.get(b"urnet_provider_status_view_controller_get_is_loading\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_last_fetch_error).write(*library.get(b"urnet_provider_status_view_controller_get_last_fetch_error\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_network_provided).write(*library.get(b"urnet_provider_status_view_controller_get_network_provided\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_provided_epoch).write(*library.get(b"urnet_provider_status_view_controller_get_provided_epoch\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_provider_status).write(*library.get(b"urnet_provider_status_view_controller_get_provider_status\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_provider_statuses).write(*library.get(b"urnet_provider_status_view_controller_get_provider_statuses\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_ranking_numbers).write(*library.get(b"urnet_provider_status_view_controller_get_ranking_numbers\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_reason).write(*library.get(b"urnet_provider_status_view_controller_get_reason\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_reason_text).write(*library.get(b"urnet_provider_status_view_controller_get_reason_text\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_truncated).write(*library.get(b"urnet_provider_status_view_controller_get_truncated\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_get_unpaid_byte_count).write(*library.get(b"urnet_provider_status_view_controller_get_unpaid_byte_count\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_refresh).write(*library.get(b"urnet_provider_status_view_controller_refresh\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_start).write(*library.get(b"urnet_provider_status_view_controller_start\0")?);
+            (&raw mut (*p).urnet_provider_status_view_controller_stop).write(*library.get(b"urnet_provider_status_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_proxy_device_cancel).write(*library.get(b"urnet_proxy_device_cancel\0")?);
+            (&raw mut (*p).urnet_proxy_device_close).write(*library.get(b"urnet_proxy_device_close\0")?);
+            (&raw mut (*p).urnet_proxy_device_get_device).write(*library.get(b"urnet_proxy_device_get_device\0")?);
+            (&raw mut (*p).urnet_proxy_device_get_done).write(*library.get(b"urnet_proxy_device_get_done\0")?);
+            (&raw mut (*p).urnet_proxy_device_get_proxy_config_result).write(*library.get(b"urnet_proxy_device_get_proxy_config_result\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_add_proxy_device_event_listener).write(*library.get(b"urnet_proxy_view_controller_add_proxy_device_event_listener\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_add_proxy_devices_listener).write(*library.get(b"urnet_proxy_view_controller_add_proxy_devices_listener\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_allow_device).write(*library.get(b"urnet_proxy_view_controller_allow_device\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_close).write(*library.get(b"urnet_proxy_view_controller_close\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_disconnect_device).write(*library.get(b"urnet_proxy_view_controller_disconnect_device\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_get_blocked_devices).write(*library.get(b"urnet_proxy_view_controller_get_blocked_devices\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_24(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_proxy_view_controller_get_device_count).write(*library.get(b"urnet_proxy_view_controller_get_device_count\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_get_devices).write(*library.get(b"urnet_proxy_view_controller_get_devices\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_get_focus_device_id).write(*library.get(b"urnet_proxy_view_controller_get_focus_device_id\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_get_max_device_count).write(*library.get(b"urnet_proxy_view_controller_get_max_device_count\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_get_notifications_blocked).write(*library.get(b"urnet_proxy_view_controller_get_notifications_blocked\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_get_notify_on_join).write(*library.get(b"urnet_proxy_view_controller_get_notify_on_join\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_get_status).write(*library.get(b"urnet_proxy_view_controller_get_status\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_get_total_bytes_down).write(*library.get(b"urnet_proxy_view_controller_get_total_bytes_down\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_get_total_bytes_up).write(*library.get(b"urnet_proxy_view_controller_get_total_bytes_up\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_get_total_rate_down).write(*library.get(b"urnet_proxy_view_controller_get_total_rate_down\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_get_total_rate_up).write(*library.get(b"urnet_proxy_view_controller_get_total_rate_up\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_open_link).write(*library.get(b"urnet_proxy_view_controller_open_link\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_regenerate_credentials).write(*library.get(b"urnet_proxy_view_controller_regenerate_credentials\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_set_device_label).write(*library.get(b"urnet_proxy_view_controller_set_device_label\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_set_enabled).write(*library.get(b"urnet_proxy_view_controller_set_enabled\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_set_focus_device_id).write(*library.get(b"urnet_proxy_view_controller_set_focus_device_id\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_set_notify_on_join).write(*library.get(b"urnet_proxy_view_controller_set_notify_on_join\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_set_system_notifications_allowed).write(*library.get(b"urnet_proxy_view_controller_set_system_notifications_allowed\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_start).write(*library.get(b"urnet_proxy_view_controller_start\0")?);
+            (&raw mut (*p).urnet_proxy_view_controller_stop).write(*library.get(b"urnet_proxy_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_purchase_attempt_abandon).write(*library.get(b"urnet_purchase_attempt_abandon\0")?);
+            (&raw mut (*p).urnet_purchase_attempt_cancel).write(*library.get(b"urnet_purchase_attempt_cancel\0")?);
+            (&raw mut (*p).urnet_purchase_attempt_complete).write(*library.get(b"urnet_purchase_attempt_complete\0")?);
+            (&raw mut (*p).urnet_purchase_attempt_fail).write(*library.get(b"urnet_purchase_attempt_fail\0")?);
+            (&raw mut (*p).urnet_purchase_attempt_get_purchase_id).write(*library.get(b"urnet_purchase_attempt_get_purchase_id\0")?);
+            (&raw mut (*p).urnet_purchase_attempt_is_open).write(*library.get(b"urnet_purchase_attempt_is_open\0")?);
+            (&raw mut (*p).urnet_purchase_attempt_set_terms).write(*library.get(b"urnet_purchase_attempt_set_terms\0")?);
+            (&raw mut (*p).urnet_purchase_attempt_start).write(*library.get(b"urnet_purchase_attempt_start\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_auto_connect_offer_accepted).write(*library.get(b"urnet_reengage_in_app_auto_connect_offer_accepted\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_auto_connect_offer_dismissed).write(*library.get(b"urnet_reengage_in_app_auto_connect_offer_dismissed\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_auto_connect_offer_shown).write(*library.get(b"urnet_reengage_in_app_auto_connect_offer_shown\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_get_quiet_days).write(*library.get(b"urnet_reengage_in_app_get_quiet_days\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_get_reminder_plan).write(*library.get(b"urnet_reengage_in_app_get_reminder_plan\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_get_reminders_enabled).write(*library.get(b"urnet_reengage_in_app_get_reminders_enabled\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_get_welcome_back).write(*library.get(b"urnet_reengage_in_app_get_welcome_back\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_product_updates_prompt_dismissed).write(*library.get(b"urnet_reengage_in_app_product_updates_prompt_dismissed\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_product_updates_prompt_due).write(*library.get(b"urnet_reengage_in_app_product_updates_prompt_due\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_product_updates_prompt_opened).write(*library.get(b"urnet_reengage_in_app_product_updates_prompt_opened\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_product_updates_prompt_shown).write(*library.get(b"urnet_reengage_in_app_product_updates_prompt_shown\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_record_connected).write(*library.get(b"urnet_reengage_in_app_record_connected\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_record_reminder_opened).write(*library.get(b"urnet_reengage_in_app_record_reminder_opened\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_reset).write(*library.get(b"urnet_reengage_in_app_reset\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_set_device_region).write(*library.get(b"urnet_reengage_in_app_set_device_region\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_set_plan).write(*library.get(b"urnet_reengage_in_app_set_plan\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_set_reminders_enabled).write(*library.get(b"urnet_reengage_in_app_set_reminders_enabled\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_should_offer_auto_connect).write(*library.get(b"urnet_reengage_in_app_should_offer_auto_connect\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_should_show_product_updates_prompt).write(*library.get(b"urnet_reengage_in_app_should_show_product_updates_prompt\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_submit_stop_reason).write(*library.get(b"urnet_reengage_in_app_submit_stop_reason\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_take_due_reminder).write(*library.get(b"urnet_reengage_in_app_take_due_reminder\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_welcome_back_connect).write(*library.get(b"urnet_reengage_in_app_welcome_back_connect\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_welcome_back_dismissed).write(*library.get(b"urnet_reengage_in_app_welcome_back_dismissed\0")?);
+            (&raw mut (*p).urnet_reengage_in_app_welcome_back_shown).write(*library.get(b"urnet_reengage_in_app_welcome_back_shown\0")?);
+            (&raw mut (*p).urnet_referral_code_entry_add_listener).write(*library.get(b"urnet_referral_code_entry_add_listener\0")?);
+            (&raw mut (*p).urnet_referral_code_entry_check_now).write(*library.get(b"urnet_referral_code_entry_check_now\0")?);
+            (&raw mut (*p).urnet_referral_code_entry_close).write(*library.get(b"urnet_referral_code_entry_close\0")?);
+            (&raw mut (*p).urnet_referral_code_entry_get_snapshot).write(*library.get(b"urnet_referral_code_entry_get_snapshot\0")?);
+            (&raw mut (*p).urnet_referral_code_entry_set_code).write(*library.get(b"urnet_referral_code_entry_set_code\0")?);
+            (&raw mut (*p).urnet_referral_code_view_controller_add_referral_code_fetch_error_listener).write(*library.get(b"urnet_referral_code_view_controller_add_referral_code_fetch_error_listener\0")?);
+            (&raw mut (*p).urnet_referral_code_view_controller_add_referral_code_listener).write(*library.get(b"urnet_referral_code_view_controller_add_referral_code_listener\0")?);
+            (&raw mut (*p).urnet_referral_code_view_controller_add_snapshot_listener).write(*library.get(b"urnet_referral_code_view_controller_add_snapshot_listener\0")?);
+            (&raw mut (*p).urnet_referral_code_view_controller_close).write(*library.get(b"urnet_referral_code_view_controller_close\0")?);
+            (&raw mut (*p).urnet_referral_code_view_controller_get_referral_code_result).write(*library.get(b"urnet_referral_code_view_controller_get_referral_code_result\0")?);
+            (&raw mut (*p).urnet_referral_code_view_controller_get_snapshot).write(*library.get(b"urnet_referral_code_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_referral_code_view_controller_refresh_referral_network).write(*library.get(b"urnet_referral_code_view_controller_refresh_referral_network\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_25(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_referral_code_view_controller_retry).write(*library.get(b"urnet_referral_code_view_controller_retry\0")?);
+            (&raw mut (*p).urnet_referral_code_view_controller_start).write(*library.get(b"urnet_referral_code_view_controller_start\0")?);
+            (&raw mut (*p).urnet_referral_code_view_controller_stop).write(*library.get(b"urnet_referral_code_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_referral_code_view_controller_unlink_referral_network).write(*library.get(b"urnet_referral_code_view_controller_unlink_referral_network\0")?);
+            (&raw mut (*p).urnet_referral_code_view_controller_update_referral_network).write(*library.get(b"urnet_referral_code_view_controller_update_referral_network\0")?);
+            (&raw mut (*p).urnet_session_last_used_get_app_version).write(*library.get(b"urnet_session_last_used_get_app_version\0")?);
+            (&raw mut (*p).urnet_session_last_used_get_city).write(*library.get(b"urnet_session_last_used_get_city\0")?);
+            (&raw mut (*p).urnet_session_last_used_get_country).write(*library.get(b"urnet_session_last_used_get_country\0")?);
+            (&raw mut (*p).urnet_session_last_used_get_country_code).write(*library.get(b"urnet_session_last_used_get_country_code\0")?);
+            (&raw mut (*p).urnet_session_last_used_get_device_kind).write(*library.get(b"urnet_session_last_used_get_device_kind\0")?);
+            (&raw mut (*p).urnet_session_last_used_get_device_type).write(*library.get(b"urnet_session_last_used_get_device_type\0")?);
+            (&raw mut (*p).urnet_session_last_used_get_distribution).write(*library.get(b"urnet_session_last_used_get_distribution\0")?);
+            (&raw mut (*p).urnet_session_last_used_get_region).write(*library.get(b"urnet_session_last_used_get_region\0")?);
+            (&raw mut (*p).urnet_session_last_used_get_unix_time).write(*library.get(b"urnet_session_last_used_get_unix_time\0")?);
+            (&raw mut (*p).urnet_session_operation_result_get_cleanup_pending).write(*library.get(b"urnet_session_operation_result_get_cleanup_pending\0")?);
+            (&raw mut (*p).urnet_session_operation_result_get_event_id).write(*library.get(b"urnet_session_operation_result_get_event_id\0")?);
+            (&raw mut (*p).urnet_session_operation_result_get_generation).write(*library.get(b"urnet_session_operation_result_get_generation\0")?);
+            (&raw mut (*p).urnet_session_operation_result_get_kept_session_id).write(*library.get(b"urnet_session_operation_result_get_kept_session_id\0")?);
+            (&raw mut (*p).urnet_session_operation_result_get_operation_id).write(*library.get(b"urnet_session_operation_result_get_operation_id\0")?);
+            (&raw mut (*p).urnet_session_operation_result_get_revoked_count).write(*library.get(b"urnet_session_operation_result_get_revoked_count\0")?);
+            (&raw mut (*p).urnet_session_operation_result_get_session_id).write(*library.get(b"urnet_session_operation_result_get_session_id\0")?);
+            (&raw mut (*p).urnet_session_operation_result_get_state).write(*library.get(b"urnet_session_operation_result_get_state\0")?);
+            (&raw mut (*p).urnet_session_operation_result_get_status).write(*library.get(b"urnet_session_operation_result_get_status\0")?);
+            (&raw mut (*p).urnet_session_sign_out_result_get_credential_cleared).write(*library.get(b"urnet_session_sign_out_result_get_credential_cleared\0")?);
+            (&raw mut (*p).urnet_session_sign_out_result_get_operation_id).write(*library.get(b"urnet_session_sign_out_result_get_operation_id\0")?);
+            (&raw mut (*p).urnet_session_sign_out_result_get_revocation_confirmed).write(*library.get(b"urnet_session_sign_out_result_get_revocation_confirmed\0")?);
+            (&raw mut (*p).urnet_sign_in_methods_view_controller_add_sign_in_methods_listener).write(*library.get(b"urnet_sign_in_methods_view_controller_add_sign_in_methods_listener\0")?);
+            (&raw mut (*p).urnet_sign_in_methods_view_controller_close).write(*library.get(b"urnet_sign_in_methods_view_controller_close\0")?);
+            (&raw mut (*p).urnet_sign_in_methods_view_controller_get_snapshot).write(*library.get(b"urnet_sign_in_methods_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_sign_in_methods_view_controller_start).write(*library.get(b"urnet_sign_in_methods_view_controller_start\0")?);
+            (&raw mut (*p).urnet_sign_in_methods_view_controller_stop).write(*library.get(b"urnet_sign_in_methods_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_advance).write(*library.get(b"urnet_sn_fleet_claim_advance\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_leave).write(*library.get(b"urnet_sn_fleet_claim_leave\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_refresh).write(*library.get(b"urnet_sn_fleet_claim_refresh\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_submit_wallet_authorization).write(*library.get(b"urnet_sn_fleet_claim_submit_wallet_authorization\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_tap).write(*library.get(b"urnet_sn_fleet_claim_tap\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_add_listener).write(*library.get(b"urnet_sn_fleet_claim_view_controller_add_listener\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_check_now).write(*library.get(b"urnet_sn_fleet_claim_view_controller_check_now\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_clear_device).write(*library.get(b"urnet_sn_fleet_claim_view_controller_clear_device\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_close).write(*library.get(b"urnet_sn_fleet_claim_view_controller_close\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_get_snapshot).write(*library.get(b"urnet_sn_fleet_claim_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_leave).write(*library.get(b"urnet_sn_fleet_claim_view_controller_leave\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_rejoin).write(*library.get(b"urnet_sn_fleet_claim_view_controller_rejoin\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_set_device).write(*library.get(b"urnet_sn_fleet_claim_view_controller_set_device\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_set_screen_visible).write(*library.get(b"urnet_sn_fleet_claim_view_controller_set_screen_visible\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_start).write(*library.get(b"urnet_sn_fleet_claim_view_controller_start\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_stop).write(*library.get(b"urnet_sn_fleet_claim_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_submit_wallet_signature).write(*library.get(b"urnet_sn_fleet_claim_view_controller_submit_wallet_signature\0")?);
+            (&raw mut (*p).urnet_sn_fleet_claim_view_controller_tap).write(*library.get(b"urnet_sn_fleet_claim_view_controller_tap\0")?);
+            (&raw mut (*p).urnet_sn_fleet_device_check).write(*library.get(b"urnet_sn_fleet_device_check\0")?);
+            (&raw mut (*p).urnet_sn_fleet_device_close).write(*library.get(b"urnet_sn_fleet_device_close\0")?);
+            (&raw mut (*p).urnet_sn_fleet_device_leave).write(*library.get(b"urnet_sn_fleet_device_leave\0")?);
+            (&raw mut (*p).urnet_sn_fleet_device_reset).write(*library.get(b"urnet_sn_fleet_device_reset\0")?);
+            (&raw mut (*p).urnet_sn_fleet_device_start).write(*library.get(b"urnet_sn_fleet_device_start\0")?);
+            (&raw mut (*p).urnet_socket_close).write(*library.get(b"urnet_socket_close\0")?);
+            (&raw mut (*p).urnet_socket_close_read).write(*library.get(b"urnet_socket_close_read\0")?);
+            (&raw mut (*p).urnet_socket_close_write).write(*library.get(b"urnet_socket_close_write\0")?);
+            (&raw mut (*p).urnet_socket_get_local_addr).write(*library.get(b"urnet_socket_get_local_addr\0")?);
+            (&raw mut (*p).urnet_socket_get_remote_addr).write(*library.get(b"urnet_socket_get_remote_addr\0")?);
+            (&raw mut (*p).urnet_socket_read).write(*library.get(b"urnet_socket_read\0")?);
+            (&raw mut (*p).urnet_socket_set_deadline_millis).write(*library.get(b"urnet_socket_set_deadline_millis\0")?);
+            (&raw mut (*p).urnet_socket_set_read_deadline_millis).write(*library.get(b"urnet_socket_set_read_deadline_millis\0")?);
+            (&raw mut (*p).urnet_socket_set_write_deadline_millis).write(*library.get(b"urnet_socket_set_write_deadline_millis\0")?);
+            (&raw mut (*p).urnet_socket_write).write(*library.get(b"urnet_socket_write\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_26(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_split_rules_view_controller_add_listener).write(*library.get(b"urnet_split_rules_view_controller_add_listener\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_apply_preset).write(*library.get(b"urnet_split_rules_view_controller_apply_preset\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_block_action_overrides_changed).write(*library.get(b"urnet_split_rules_view_controller_block_action_overrides_changed\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_check_host).write(*library.get(b"urnet_split_rules_view_controller_check_host\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_close).write(*library.get(b"urnet_split_rules_view_controller_close\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_create_host_rule).write(*library.get(b"urnet_split_rules_view_controller_create_host_rule\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_editor_choices_for).write(*library.get(b"urnet_split_rules_view_controller_editor_choices_for\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_get_snapshot).write(*library.get(b"urnet_split_rules_view_controller_get_snapshot\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_quick_actions_for).write(*library.get(b"urnet_split_rules_view_controller_quick_actions_for\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_remove_rule).write(*library.get(b"urnet_split_rules_view_controller_remove_rule\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_route_locally).write(*library.get(b"urnet_split_rules_view_controller_route_locally\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_run_quick_action).write(*library.get(b"urnet_split_rules_view_controller_run_quick_action\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_set_capabilities).write(*library.get(b"urnet_split_rules_view_controller_set_capabilities\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_start).write(*library.get(b"urnet_split_rules_view_controller_start\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_stop).write(*library.get(b"urnet_split_rules_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_update_host_rule).write(*library.get(b"urnet_split_rules_view_controller_update_host_rule\0")?);
+            (&raw mut (*p).urnet_split_rules_view_controller_validate_host).write(*library.get(b"urnet_split_rules_view_controller_validate_host\0")?);
+            (&raw mut (*p).urnet_split_tunnel_enforcement_block_action_overrides_changed).write(*library.get(b"urnet_split_tunnel_enforcement_block_action_overrides_changed\0")?);
+            (&raw mut (*p).urnet_split_tunnel_enforcement_close).write(*library.get(b"urnet_split_tunnel_enforcement_close\0")?);
+            (&raw mut (*p).urnet_split_tunnel_enforcement_get_plan).write(*library.get(b"urnet_split_tunnel_enforcement_get_plan\0")?);
+            (&raw mut (*p).urnet_split_tunnel_enforcement_set_adapter).write(*library.get(b"urnet_split_tunnel_enforcement_set_adapter\0")?);
+            (&raw mut (*p).urnet_split_tunnel_enforcement_set_capabilities).write(*library.get(b"urnet_split_tunnel_enforcement_set_capabilities\0")?);
+            (&raw mut (*p).urnet_split_tunnel_enforcement_start).write(*library.get(b"urnet_split_tunnel_enforcement_start\0")?);
+            (&raw mut (*p).urnet_split_tunnel_enforcement_stop).write(*library.get(b"urnet_split_tunnel_enforcement_stop\0")?);
+            (&raw mut (*p).urnet_sub_close).write(*library.get(b"urnet_sub_close\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_add_purchase_confirmation_listener).write(*library.get(b"urnet_subscription_balance_view_controller_add_purchase_confirmation_listener\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_add_subscription_balance_change_listener).write(*library.get(b"urnet_subscription_balance_view_controller_add_subscription_balance_change_listener\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener).write(*library.get(b"urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener).write(*library.get(b"urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_cancel_purchase_confirmation).write(*library.get(b"urnet_subscription_balance_view_controller_cancel_purchase_confirmation\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_clear_purchase_confirmation).write(*library.get(b"urnet_subscription_balance_view_controller_clear_purchase_confirmation\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_close).write(*library.get(b"urnet_subscription_balance_view_controller_close\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_available_byte_count).write(*library.get(b"urnet_subscription_balance_view_controller_get_available_byte_count\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_background_poll_interval_millis).write(*library.get(b"urnet_subscription_balance_view_controller_get_background_poll_interval_millis\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_confirmation_budget_millis).write(*library.get(b"urnet_subscription_balance_view_controller_get_confirmation_budget_millis\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis).write(*library.get(b"urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis).write(*library.get(b"urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_current_store).write(*library.get(b"urnet_subscription_balance_view_controller_get_current_store\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_current_subscription).write(*library.get(b"urnet_subscription_balance_view_controller_get_current_subscription\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_is_guest).write(*library.get(b"urnet_subscription_balance_view_controller_get_is_guest\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_is_loaded).write(*library.get(b"urnet_subscription_balance_view_controller_get_is_loaded\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_is_pro).write(*library.get(b"urnet_subscription_balance_view_controller_get_is_pro\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_last_fetch_error).write(*library.get(b"urnet_subscription_balance_view_controller_get_last_fetch_error\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_pending_byte_count).write(*library.get(b"urnet_subscription_balance_view_controller_get_pending_byte_count\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_purchase_confirmation_give_up_reason).write(*library.get(b"urnet_subscription_balance_view_controller_get_purchase_confirmation_give_up_reason\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_purchase_confirmation_state).write(*library.get(b"urnet_subscription_balance_view_controller_get_purchase_confirmation_state\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_shown_plan).write(*library.get(b"urnet_subscription_balance_view_controller_get_shown_plan\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_start_balance_byte_count).write(*library.get(b"urnet_subscription_balance_view_controller_get_start_balance_byte_count\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_subscription_balance_result).write(*library.get(b"urnet_subscription_balance_view_controller_get_subscription_balance_result\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_subscriptions).write(*library.get(b"urnet_subscription_balance_view_controller_get_subscriptions\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_used_balance_byte_count).write(*library.get(b"urnet_subscription_balance_view_controller_get_used_balance_byte_count\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_jwt_refreshed).write(*library.get(b"urnet_subscription_balance_view_controller_jwt_refreshed\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_refresh).write(*library.get(b"urnet_subscription_balance_view_controller_refresh\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_refresh_then).write(*library.get(b"urnet_subscription_balance_view_controller_refresh_then\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_set_background_poll_interval_millis).write(*library.get(b"urnet_subscription_balance_view_controller_set_background_poll_interval_millis\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_set_confirmation_budget_millis).write(*library.get(b"urnet_subscription_balance_view_controller_set_confirmation_budget_millis\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis).write(*library.get(b"urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_set_foreground).write(*library.get(b"urnet_subscription_balance_view_controller_set_foreground\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_set_storefront_country).write(*library.get(b"urnet_subscription_balance_view_controller_set_storefront_country\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_start).write(*library.get(b"urnet_subscription_balance_view_controller_start\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_start_plan_purchase_confirmation).write(*library.get(b"urnet_subscription_balance_view_controller_start_plan_purchase_confirmation\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_start_purchase_confirmation).write(*library.get(b"urnet_subscription_balance_view_controller_start_purchase_confirmation\0")?);
+            (&raw mut (*p).urnet_subscription_balance_view_controller_stop).write(*library.get(b"urnet_subscription_balance_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_subscription_pro_tracker_balance_failed).write(*library.get(b"urnet_subscription_pro_tracker_balance_failed\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_27(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_subscription_pro_tracker_balance_loaded).write(*library.get(b"urnet_subscription_pro_tracker_balance_loaded\0")?);
+            (&raw mut (*p).urnet_subscription_pro_tracker_get_is_pro).write(*library.get(b"urnet_subscription_pro_tracker_get_is_pro\0")?);
+            (&raw mut (*p).urnet_subscription_pro_tracker_get_last_read_failed).write(*library.get(b"urnet_subscription_pro_tracker_get_last_read_failed\0")?);
+            (&raw mut (*p).urnet_subscription_pro_tracker_get_shown_plan).write(*library.get(b"urnet_subscription_pro_tracker_get_shown_plan\0")?);
+            (&raw mut (*p).urnet_subscription_pro_tracker_reset).write(*library.get(b"urnet_subscription_pro_tracker_reset\0")?);
+            (&raw mut (*p).urnet_subscription_pro_tracker_set_jwt).write(*library.get(b"urnet_subscription_pro_tracker_set_jwt\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_add_subscription_state_listener).write(*library.get(b"urnet_subscription_state_tracker_add_subscription_state_listener\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_asks_before_sign_out).write(*library.get(b"urnet_subscription_state_tracker_asks_before_sign_out\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_close).write(*library.get(b"urnet_subscription_state_tracker_close\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_close_other_plan_notice).write(*library.get(b"urnet_subscription_state_tracker_close_other_plan_notice\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_get_buy_pro_offer).write(*library.get(b"urnet_subscription_state_tracker_get_buy_pro_offer\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_get_guest_sign_in).write(*library.get(b"urnet_subscription_state_tracker_get_guest_sign_in\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_get_guest_sign_in_code_user_auth).write(*library.get(b"urnet_subscription_state_tracker_get_guest_sign_in_code_user_auth\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_get_other_plan_notice).write(*library.get(b"urnet_subscription_state_tracker_get_other_plan_notice\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_get_payment_failed_notice).write(*library.get(b"urnet_subscription_state_tracker_get_payment_failed_notice\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_get_plan_note).write(*library.get(b"urnet_subscription_state_tracker_get_plan_note\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_get_pro_ending).write(*library.get(b"urnet_subscription_state_tracker_get_pro_ending\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_get_state).write(*library.get(b"urnet_subscription_state_tracker_get_state\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_get_trial_status).write(*library.get(b"urnet_subscription_state_tracker_get_trial_status\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_put_off_guest_sign_in).write(*library.get(b"urnet_subscription_state_tracker_put_off_guest_sign_in\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_refresh).write(*library.get(b"urnet_subscription_state_tracker_refresh\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_trial_reminder_plan).write(*library.get(b"urnet_subscription_state_tracker_trial_reminder_plan\0")?);
+            (&raw mut (*p).urnet_subscription_state_tracker_update_balance).write(*library.get(b"urnet_subscription_state_tracker_update_balance\0")?);
+            (&raw mut (*p).urnet_trial_question_view_controller_add_trial_question_listener).write(*library.get(b"urnet_trial_question_view_controller_add_trial_question_listener\0")?);
+            (&raw mut (*p).urnet_trial_question_view_controller_close).write(*library.get(b"urnet_trial_question_view_controller_close\0")?);
+            (&raw mut (*p).urnet_trial_question_view_controller_get_state).write(*library.get(b"urnet_trial_question_view_controller_get_state\0")?);
+            (&raw mut (*p).urnet_trial_question_view_controller_not_now).write(*library.get(b"urnet_trial_question_view_controller_not_now\0")?);
+            (&raw mut (*p).urnet_trial_question_view_controller_open).write(*library.get(b"urnet_trial_question_view_controller_open\0")?);
+            (&raw mut (*p).urnet_trial_question_view_controller_start).write(*library.get(b"urnet_trial_question_view_controller_start\0")?);
+            (&raw mut (*p).urnet_trial_question_view_controller_stop).write(*library.get(b"urnet_trial_question_view_controller_stop\0")?);
+            (&raw mut (*p).urnet_trial_question_view_controller_subscribe).write(*library.get(b"urnet_trial_question_view_controller_subscribe\0")?);
+            (&raw mut (*p).urnet_trial_question_view_controller_take_other_way).write(*library.get(b"urnet_trial_question_view_controller_take_other_way\0")?);
+            (&raw mut (*p).urnet_tunnel_cancel).write(*library.get(b"urnet_tunnel_cancel\0")?);
+            (&raw mut (*p).urnet_tunnel_close).write(*library.get(b"urnet_tunnel_close\0")?);
+            (&raw mut (*p).urnet_tunnel_get_done).write(*library.get(b"urnet_tunnel_get_done\0")?);
+            (&raw mut (*p).urnet_tunnel_start_backoff_connected).write(*library.get(b"urnet_tunnel_start_backoff_connected\0")?);
+            (&raw mut (*p).urnet_tunnel_start_backoff_delay_millis_after_failures).write(*library.get(b"urnet_tunnel_start_backoff_delay_millis_after_failures\0")?);
+            (&raw mut (*p).urnet_tunnel_start_backoff_failing).write(*library.get(b"urnet_tunnel_start_backoff_failing\0")?);
+            (&raw mut (*p).urnet_tunnel_start_backoff_failure_count).write(*library.get(b"urnet_tunnel_start_backoff_failure_count\0")?);
+            (&raw mut (*p).urnet_tunnel_start_backoff_next_start_time_unix_milli).write(*library.get(b"urnet_tunnel_start_backoff_next_start_time_unix_milli\0")?);
+            (&raw mut (*p).urnet_tunnel_start_backoff_reset).write(*library.get(b"urnet_tunnel_start_backoff_reset\0")?);
+            (&raw mut (*p).urnet_tunnel_start_backoff_set_wanted).write(*library.get(b"urnet_tunnel_start_backoff_set_wanted\0")?);
+            (&raw mut (*p).urnet_tunnel_start_backoff_start_delay_millis).write(*library.get(b"urnet_tunnel_start_backoff_start_delay_millis\0")?);
+            (&raw mut (*p).urnet_tunnel_start_backoff_started).write(*library.get(b"urnet_tunnel_start_backoff_started\0")?);
+            (&raw mut (*p).urnet_tunnel_start_backoff_stopped).write(*library.get(b"urnet_tunnel_start_backoff_stopped\0")?);
+            (&raw mut (*p).urnet_vpn_system_stop_connect_changed).write(*library.get(b"urnet_vpn_system_stop_connect_changed\0")?);
+            (&raw mut (*p).urnet_vpn_system_stop_stop).write(*library.get(b"urnet_vpn_system_stop_stop\0")?);
+            (&raw mut (*p).urnet_vpn_system_stop_stopped).write(*library.get(b"urnet_vpn_system_stop_stopped\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_add_account_wallets_listener).write(*library.get(b"urnet_wallet_view_controller_add_account_wallets_listener\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_add_is_removing_wallet_listener).write(*library.get(b"urnet_wallet_view_controller_add_is_removing_wallet_listener\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_add_payments_listener).write(*library.get(b"urnet_wallet_view_controller_add_payments_listener\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_add_unpaid_byte_count_listener).write(*library.get(b"urnet_wallet_view_controller_add_unpaid_byte_count_listener\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_close).write(*library.get(b"urnet_wallet_view_controller_close\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_fetch_account_wallets).write(*library.get(b"urnet_wallet_view_controller_fetch_account_wallets\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_fetch_payments).write(*library.get(b"urnet_wallet_view_controller_fetch_payments\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_fetch_transfer_stats).write(*library.get(b"urnet_wallet_view_controller_fetch_transfer_stats\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_filter_wallets_by_id).write(*library.get(b"urnet_wallet_view_controller_filter_wallets_by_id\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_get_account_payments).write(*library.get(b"urnet_wallet_view_controller_get_account_payments\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_get_unpaid_byte_count).write(*library.get(b"urnet_wallet_view_controller_get_unpaid_byte_count\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_get_wallets).write(*library.get(b"urnet_wallet_view_controller_get_wallets\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_remove_wallet).write(*library.get(b"urnet_wallet_view_controller_remove_wallet\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_set_is_polling_account_wallets).write(*library.get(b"urnet_wallet_view_controller_set_is_polling_account_wallets\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_start).write(*library.get(b"urnet_wallet_view_controller_start\0")?);
+            (&raw mut (*p).urnet_wallet_view_controller_stop).write(*library.get(b"urnet_wallet_view_controller_stop\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_28(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_wallet_view_controller_validate_address).write(*library.get(b"urnet_wallet_view_controller_validate_address\0")?);
+            (&raw mut (*p).urnet_websocket_device_rpc_listener_close).write(*library.get(b"urnet_websocket_device_rpc_listener_close\0")?);
+            (&raw mut (*p).urnet_x_sign_in_attempt_encode).write(*library.get(b"urnet_x_sign_in_attempt_encode\0")?);
+            (&raw mut (*p).urnet_x_sign_in_attempt_finish).write(*library.get(b"urnet_x_sign_in_attempt_finish\0")?);
+            (&raw mut (*p).urnet_x_sign_in_attempt_get_nonce).write(*library.get(b"urnet_x_sign_in_attempt_get_nonce\0")?);
+            (&raw mut (*p).urnet_x_sign_in_attempt_get_return_scheme).write(*library.get(b"urnet_x_sign_in_attempt_get_return_scheme\0")?);
+            (&raw mut (*p).urnet_x_sign_in_attempt_get_state).write(*library.get(b"urnet_x_sign_in_attempt_get_state\0")?);
+            (&raw mut (*p).urnet_x_sign_in_attempt_start_url).write(*library.get(b"urnet_x_sign_in_attempt_start_url\0")?);
+            (&raw mut (*p).urnet_account_points_load_after_read).write(*library.get(b"urnet_account_points_load_after_read\0")?);
+            (&raw mut (*p).urnet_account_points_payment_sums_of).write(*library.get(b"urnet_account_points_payment_sums_of\0")?);
+            (&raw mut (*p).urnet_account_points_sums_of).write(*library.get(b"urnet_account_points_sums_of\0")?);
+            (&raw mut (*p).urnet_alpha_from_rao).write(*library.get(b"urnet_alpha_from_rao\0")?);
+            (&raw mut (*p).urnet_api_error_kind_for).write(*library.get(b"urnet_api_error_kind_for\0")?);
+            (&raw mut (*p).urnet_api_error_retry_after_millis_for).write(*library.get(b"urnet_api_error_retry_after_millis_for\0")?);
+            (&raw mut (*p).urnet_auth_email_change_error_ends_request).write(*library.get(b"urnet_auth_email_change_error_ends_request\0")?);
+            (&raw mut (*p).urnet_balance_code_redeem_classification_for).write(*library.get(b"urnet_balance_code_redeem_classification_for\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_estimate).write(*library.get(b"urnet_bittensor_convert_estimate\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_estimate_for_burn).write(*library.get(b"urnet_bittensor_convert_estimate_for_burn\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_submit).write(*library.get(b"urnet_bittensor_convert_submit\0")?);
+            (&raw mut (*p).urnet_bittensor_convert_wait).write(*library.get(b"urnet_bittensor_convert_wait\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_address).write(*library.get(b"urnet_bittensor_local_key_address\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_generate).write(*library.get(b"urnet_bittensor_local_key_generate\0")?);
+            (&raw mut (*p).urnet_bittensor_local_key_sign).write(*library.get(b"urnet_bittensor_local_key_sign\0")?);
+            (&raw mut (*p).urnet_bittensor_sign_raw_data).write(*library.get(b"urnet_bittensor_sign_raw_data\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_display_name).write(*library.get(b"urnet_bittensor_wallet_display_name\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_id_list).write(*library.get(b"urnet_bittensor_wallet_id_list\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_injected_name).write(*library.get(b"urnet_bittensor_wallet_injected_name\0")?);
+            (&raw mut (*p).urnet_bittensor_wallet_transport_for).write(*library.get(b"urnet_bittensor_wallet_transport_for\0")?);
+            (&raw mut (*p).urnet_block_action_override_with_route).write(*library.get(b"urnet_block_action_override_with_route\0")?);
+            (&raw mut (*p).urnet_browser_sign_in_error_code_of).write(*library.get(b"urnet_browser_sign_in_error_code_of\0")?);
+            (&raw mut (*p).urnet_browser_sign_in_refusal_text).write(*library.get(b"urnet_browser_sign_in_refusal_text\0")?);
+            (&raw mut (*p).urnet_build_checkout_bridge_url).write(*library.get(b"urnet_build_checkout_bridge_url\0")?);
+            (&raw mut (*p).urnet_build_checkout_bridge_url_with_redirect).write(*library.get(b"urnet_build_checkout_bridge_url_with_redirect\0")?);
+            (&raw mut (*p).urnet_build_inline_checkout_bridge_url).write(*library.get(b"urnet_build_inline_checkout_bridge_url\0")?);
+            (&raw mut (*p).urnet_build_pay_sheet_url).write(*library.get(b"urnet_build_pay_sheet_url\0")?);
+            (&raw mut (*p).urnet_build_solana_payment_url).write(*library.get(b"urnet_build_solana_payment_url\0")?);
+            (&raw mut (*p).urnet_buy_pro_offer_for).write(*library.get(b"urnet_buy_pro_offer_for\0")?);
+            (&raw mut (*p).urnet_buy_pro_plan_note_for).write(*library.get(b"urnet_buy_pro_plan_note_for\0")?);
+            (&raw mut (*p).urnet_can_be_fixed_ip_backup).write(*library.get(b"urnet_can_be_fixed_ip_backup\0")?);
+            (&raw mut (*p).urnet_can_exclude_exit_location).write(*library.get(b"urnet_can_exclude_exit_location\0")?);
+            (&raw mut (*p).urnet_can_favorite_location).write(*library.get(b"urnet_can_favorite_location\0")?);
+            (&raw mut (*p).urnet_can_use_fixed_ip).write(*library.get(b"urnet_can_use_fixed_ip\0")?);
+            (&raw mut (*p).urnet_cant_reach_on_stall).write(*library.get(b"urnet_cant_reach_on_stall\0")?);
+            (&raw mut (*p).urnet_check_crypto_payment_uri).write(*library.get(b"urnet_check_crypto_payment_uri\0")?);
+            (&raw mut (*p).urnet_check_release_signatures).write(*library.get(b"urnet_check_release_signatures\0")?);
+            (&raw mut (*p).urnet_classify_balance_code_redeem).write(*library.get(b"urnet_classify_balance_code_redeem\0")?);
+            (&raw mut (*p).urnet_classify_subscription_store).write(*library.get(b"urnet_classify_subscription_store\0")?);
+            (&raw mut (*p).urnet_classify_user_auth).write(*library.get(b"urnet_classify_user_auth\0")?);
+            (&raw mut (*p).urnet_client_event_names).write(*library.get(b"urnet_client_event_names\0")?);
+            (&raw mut (*p).urnet_collapse_host_names).write(*library.get(b"urnet_collapse_host_names\0")?);
+            (&raw mut (*p).urnet_collapse_host_names_list).write(*library.get(b"urnet_collapse_host_names_list\0")?);
+            (&raw mut (*p).urnet_compare_points_leaderboard_keys).write(*library.get(b"urnet_compare_points_leaderboard_keys\0")?);
+            (&raw mut (*p).urnet_compare_points_leaderboard_rows).write(*library.get(b"urnet_compare_points_leaderboard_rows\0")?);
+            (&raw mut (*p).urnet_compare_points_leaderboard_values).write(*library.get(b"urnet_compare_points_leaderboard_values\0")?);
+            (&raw mut (*p).urnet_compute_price_equivalent).write(*library.get(b"urnet_compute_price_equivalent\0")?);
+            (&raw mut (*p).urnet_connect_dot_tone_for).write(*library.get(b"urnet_connect_dot_tone_for\0")?);
+            (&raw mut (*p).urnet_connect_link_url).write(*library.get(b"urnet_connect_link_url\0")?);
+            (&raw mut (*p).urnet_connect_main_control_for).write(*library.get(b"urnet_connect_main_control_for\0")?);
+            (&raw mut (*p).urnet_connect_pill_next_window_type).write(*library.get(b"urnet_connect_pill_next_window_type\0")?);
+            (&raw mut (*p).urnet_connect_pill_stack_for).write(*library.get(b"urnet_connect_pill_stack_for\0")?);
+            (&raw mut (*p).urnet_connect_pill_toast_key_for).write(*library.get(b"urnet_connect_pill_toast_key_for\0")?);
+            (&raw mut (*p).urnet_connect_status_notice_for).write(*library.get(b"urnet_connect_status_notice_for\0")?);
+            (&raw mut (*p).urnet_connection_region_order).write(*library.get(b"urnet_connection_region_order\0")?);
+            (&raw mut (*p).urnet_copy_dns_resolver_settings).write(*library.get(b"urnet_copy_dns_resolver_settings\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_29(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_create_payment_reference).write(*library.get(b"urnet_create_payment_reference\0")?);
+            (&raw mut (*p).urnet_crypto_asset_decimals).write(*library.get(b"urnet_crypto_asset_decimals\0")?);
+            (&raw mut (*p).urnet_crypto_asset_icon_key).write(*library.get(b"urnet_crypto_asset_icon_key\0")?);
+            (&raw mut (*p).urnet_crypto_asset_label).write(*library.get(b"urnet_crypto_asset_label\0")?);
+            (&raw mut (*p).urnet_crypto_asset_label_key).write(*library.get(b"urnet_crypto_asset_label_key\0")?);
+            (&raw mut (*p).urnet_crypto_asset_lines_for).write(*library.get(b"urnet_crypto_asset_lines_for\0")?);
+            (&raw mut (*p).urnet_crypto_asset_market).write(*library.get(b"urnet_crypto_asset_market\0")?);
+            (&raw mut (*p).urnet_crypto_asset_quote_decimals).write(*library.get(b"urnet_crypto_asset_quote_decimals\0")?);
+            (&raw mut (*p).urnet_crypto_asset_sells).write(*library.get(b"urnet_crypto_asset_sells\0")?);
+            (&raw mut (*p).urnet_crypto_asset_ticker).write(*library.get(b"urnet_crypto_asset_ticker\0")?);
+            (&raw mut (*p).urnet_crypto_checkout_url).write(*library.get(b"urnet_crypto_checkout_url\0")?);
+            (&raw mut (*p).urnet_crypto_paid_asset).write(*library.get(b"urnet_crypto_paid_asset\0")?);
+            (&raw mut (*p).urnet_crypto_payment_event_product).write(*library.get(b"urnet_crypto_payment_event_product\0")?);
+            (&raw mut (*p).urnet_crypto_payment_qr_text).write(*library.get(b"urnet_crypto_payment_qr_text\0")?);
+            (&raw mut (*p).urnet_crypto_payment_shows_memo).write(*library.get(b"urnet_crypto_payment_shows_memo\0")?);
+            (&raw mut (*p).urnet_crypto_payment_steps).write(*library.get(b"urnet_crypto_payment_steps\0")?);
+            (&raw mut (*p).urnet_crypto_payment_tab_coin).write(*library.get(b"urnet_crypto_payment_tab_coin\0")?);
+            (&raw mut (*p).urnet_crypto_payment_tab_id).write(*library.get(b"urnet_crypto_payment_tab_id\0")?);
+            (&raw mut (*p).urnet_crypto_payment_tabs).write(*library.get(b"urnet_crypto_payment_tabs\0")?);
+            (&raw mut (*p).urnet_crypto_payment_uri_scheme).write(*library.get(b"urnet_crypto_payment_uri_scheme\0")?);
+            (&raw mut (*p).urnet_crypto_term_notice_due).write(*library.get(b"urnet_crypto_term_notice_due\0")?);
+            (&raw mut (*p).urnet_crypto_wallet_suggestions).write(*library.get(b"urnet_crypto_wallet_suggestions\0")?);
+            (&raw mut (*p).urnet_decode_microsoft_sign_in_attempt).write(*library.get(b"urnet_decode_microsoft_sign_in_attempt\0")?);
+            (&raw mut (*p).urnet_decode_network_acquisition).write(*library.get(b"urnet_decode_network_acquisition\0")?);
+            (&raw mut (*p).urnet_decode_x_sign_in_attempt).write(*library.get(b"urnet_decode_x_sign_in_attempt\0")?);
+            (&raw mut (*p).urnet_default_device_local_settings).write(*library.get(b"urnet_default_device_local_settings\0")?);
+            (&raw mut (*p).urnet_default_low_memory_device_local_settings).write(*library.get(b"urnet_default_low_memory_device_local_settings\0")?);
+            (&raw mut (*p).urnet_default_performance_profile).write(*library.get(b"urnet_default_performance_profile\0")?);
+            (&raw mut (*p).urnet_default_provider_transport_settings).write(*library.get(b"urnet_default_provider_transport_settings\0")?);
+            (&raw mut (*p).urnet_default_proxy_config).write(*library.get(b"urnet_default_proxy_config\0")?);
+            (&raw mut (*p).urnet_default_proxy_device_settings).write(*library.get(b"urnet_default_proxy_device_settings\0")?);
+            (&raw mut (*p).urnet_default_referral_snapshot).write(*library.get(b"urnet_default_referral_snapshot\0")?);
+            (&raw mut (*p).urnet_default_sign_in_methods).write(*library.get(b"urnet_default_sign_in_methods\0")?);
+            (&raw mut (*p).urnet_default_sign_up_resume_settings).write(*library.get(b"urnet_default_sign_up_resume_settings\0")?);
+            (&raw mut (*p).urnet_default_sn_chain_settings).write(*library.get(b"urnet_default_sn_chain_settings\0")?);
+            (&raw mut (*p).urnet_default_transport_mode_priority).write(*library.get(b"urnet_default_transport_mode_priority\0")?);
+            (&raw mut (*p).urnet_default_transport_settings).write(*library.get(b"urnet_default_transport_settings\0")?);
+            (&raw mut (*p).urnet_default_tunnel_dns_setting).write(*library.get(b"urnet_default_tunnel_dns_setting\0")?);
+            (&raw mut (*p).urnet_default_tunnel_start_backoff_settings).write(*library.get(b"urnet_default_tunnel_start_backoff_settings\0")?);
+            (&raw mut (*p).urnet_default_verify_resend_settings).write(*library.get(b"urnet_default_verify_resend_settings\0")?);
+            (&raw mut (*p).urnet_delete_account_error_kind_for).write(*library.get(b"urnet_delete_account_error_kind_for\0")?);
+            (&raw mut (*p).urnet_describe_dns_lookup).write(*library.get(b"urnet_describe_dns_lookup\0")?);
+            (&raw mut (*p).urnet_describe_dns_resolver_settings).write(*library.get(b"urnet_describe_dns_resolver_settings\0")?);
+            (&raw mut (*p).urnet_describe_dns_resolver_status).write(*library.get(b"urnet_describe_dns_resolver_status\0")?);
+            (&raw mut (*p).urnet_device_clock_wrong_on_stall).write(*library.get(b"urnet_device_clock_wrong_on_stall\0")?);
+            (&raw mut (*p).urnet_dns_resolver_settings_as_custom).write(*library.get(b"urnet_dns_resolver_settings_as_custom\0")?);
+            (&raw mut (*p).urnet_dns_resolver_settings_has_resolver).write(*library.get(b"urnet_dns_resolver_settings_has_resolver\0")?);
+            (&raw mut (*p).urnet_dns_resolver_settings_with_fallback).write(*library.get(b"urnet_dns_resolver_settings_with_fallback\0")?);
+            (&raw mut (*p).urnet_dns_resolver_settings_with_preset).write(*library.get(b"urnet_dns_resolver_settings_with_preset\0")?);
+            (&raw mut (*p).urnet_earnings_email_set_result_error).write(*library.get(b"urnet_earnings_email_set_result_error\0")?);
+            (&raw mut (*p).urnet_encode_base58).write(*library.get(b"urnet_encode_base58\0")?);
+            (&raw mut (*p).urnet_encrypt_data).write(*library.get(b"urnet_encrypt_data\0")?);
+            (&raw mut (*p).urnet_evm_mirror_ss58).write(*library.get(b"urnet_evm_mirror_ss58\0")?);
+            (&raw mut (*p).urnet_export_diagnostic_bundle).write(*library.get(b"urnet_export_diagnostic_bundle\0")?);
+            (&raw mut (*p).urnet_export_upload_logs).write(*library.get(b"urnet_export_upload_logs\0")?);
+            (&raw mut (*p).urnet_extender_dns_name).write(*library.get(b"urnet_extender_dns_name\0")?);
+            (&raw mut (*p).urnet_extender_hosts).write(*library.get(b"urnet_extender_hosts\0")?);
+            (&raw mut (*p).urnet_extender_root_public_keys).write(*library.get(b"urnet_extender_root_public_keys\0")?);
+            (&raw mut (*p).urnet_feedback_email_reason_after_send).write(*library.get(b"urnet_feedback_email_reason_after_send\0")?);
+            (&raw mut (*p).urnet_feedback_log_upload_outcome_for).write(*library.get(b"urnet_feedback_log_upload_outcome_for\0")?);
+            (&raw mut (*p).urnet_feedback_send_args_for_form).write(*library.get(b"urnet_feedback_send_args_for_form\0")?);
+            (&raw mut (*p).urnet_feedback_send_enabled).write(*library.get(b"urnet_feedback_send_enabled\0")?);
+            (&raw mut (*p).urnet_feedback_send_error_kind_for).write(*library.get(b"urnet_feedback_send_error_kind_for\0")?);
+            (&raw mut (*p).urnet_find_provider_carriers_args_for_location).write(*library.get(b"urnet_find_provider_carriers_args_for_location\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_30(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_flush_glog).write(*library.get(b"urnet_flush_glog\0")?);
+            (&raw mut (*p).urnet_format_alpha).write(*library.get(b"urnet_format_alpha\0")?);
+            (&raw mut (*p).urnet_format_alpha_amount).write(*library.get(b"urnet_format_alpha_amount\0")?);
+            (&raw mut (*p).urnet_format_epoch_share).write(*library.get(b"urnet_format_epoch_share\0")?);
+            (&raw mut (*p).urnet_format_points).write(*library.get(b"urnet_format_points\0")?);
+            (&raw mut (*p).urnet_format_rank).write(*library.get(b"urnet_format_rank\0")?);
+            (&raw mut (*p).urnet_format_share_bps).write(*library.get(b"urnet_format_share_bps\0")?);
+            (&raw mut (*p).urnet_format_tao).write(*library.get(b"urnet_format_tao\0")?);
+            (&raw mut (*p).urnet_format_tao_amount).write(*library.get(b"urnet_format_tao_amount\0")?);
+            (&raw mut (*p).urnet_free_memory).write(*library.get(b"urnet_free_memory\0")?);
+            (&raw mut (*p).urnet_generate_device_rpc_key_material).write(*library.get(b"urnet_generate_device_rpc_key_material\0")?);
+            (&raw mut (*p).urnet_generate_nonce).write(*library.get(b"urnet_generate_nonce\0")?);
+            (&raw mut (*p).urnet_generate_wallet_key_pair).write(*library.get(b"urnet_generate_wallet_key_pair\0")?);
+            (&raw mut (*p).urnet_get_color_hex).write(*library.get(b"urnet_get_color_hex\0")?);
+            (&raw mut (*p).urnet_get_control_ip_family_policy).write(*library.get(b"urnet_get_control_ip_family_policy\0")?);
+            (&raw mut (*p).urnet_get_control_ip_family_status).write(*library.get(b"urnet_get_control_ip_family_status\0")?);
+            (&raw mut (*p).urnet_get_default_dns_resolver_settings).write(*library.get(b"urnet_get_default_dns_resolver_settings\0")?);
+            (&raw mut (*p).urnet_get_default_probe_suite_config).write(*library.get(b"urnet_get_default_probe_suite_config\0")?);
+            (&raw mut (*p).urnet_get_default_tunnel_dns_address_ipv4).write(*library.get(b"urnet_get_default_tunnel_dns_address_ipv4\0")?);
+            (&raw mut (*p).urnet_get_default_tunnel_dns_address_ipv6).write(*library.get(b"urnet_get_default_tunnel_dns_address_ipv6\0")?);
+            (&raw mut (*p).urnet_get_default_tunnel_mtu).write(*library.get(b"urnet_get_default_tunnel_mtu\0")?);
+            (&raw mut (*p).urnet_get_dns_picks).write(*library.get(b"urnet_get_dns_picks\0")?);
+            (&raw mut (*p).urnet_get_dns_preset).write(*library.get(b"urnet_get_dns_preset\0")?);
+            (&raw mut (*p).urnet_get_dns_preset_personal_id_for_edit).write(*library.get(b"urnet_get_dns_preset_personal_id_for_edit\0")?);
+            (&raw mut (*p).urnet_get_dns_preset_providers).write(*library.get(b"urnet_get_dns_preset_providers\0")?);
+            (&raw mut (*p).urnet_get_dns_resolver_post_quantum_key).write(*library.get(b"urnet_get_dns_resolver_post_quantum_key\0")?);
+            (&raw mut (*p).urnet_get_extender_color_hex).write(*library.get(b"urnet_get_extender_color_hex\0")?);
+            (&raw mut (*p).urnet_get_extender_store_read_only).write(*library.get(b"urnet_get_extender_store_read_only\0")?);
+            (&raw mut (*p).urnet_get_filtered_locations_from_result).write(*library.get(b"urnet_get_filtered_locations_from_result\0")?);
+            (&raw mut (*p).urnet_get_fips140_enabled).write(*library.get(b"urnet_get_fips140_enabled\0")?);
+            (&raw mut (*p).urnet_get_licenses).write(*library.get(b"urnet_get_licenses\0")?);
+            (&raw mut (*p).urnet_get_log_dir).write(*library.get(b"urnet_get_log_dir\0")?);
+            (&raw mut (*p).urnet_get_log_root).write(*library.get(b"urnet_get_log_root\0")?);
+            (&raw mut (*p).urnet_get_log_verbosity).write(*library.get(b"urnet_get_log_verbosity\0")?);
+            (&raw mut (*p).urnet_get_memory_stats).write(*library.get(b"urnet_get_memory_stats\0")?);
+            (&raw mut (*p).urnet_get_recommended_dns_resolver_settings).write(*library.get(b"urnet_get_recommended_dns_resolver_settings\0")?);
+            (&raw mut (*p).urnet_get_regional_dns_servers).write(*library.get(b"urnet_get_regional_dns_servers\0")?);
+            (&raw mut (*p).urnet_get_runtime_memory_stats).write(*library.get(b"urnet_get_runtime_memory_stats\0")?);
+            (&raw mut (*p).urnet_get_total_runtime_byte_count).write(*library.get(b"urnet_get_total_runtime_byte_count\0")?);
+            (&raw mut (*p).urnet_get_tunnel_capture_routes_ipv4).write(*library.get(b"urnet_get_tunnel_capture_routes_ipv4\0")?);
+            (&raw mut (*p).urnet_get_tunnel_capture_routes_ipv6).write(*library.get(b"urnet_get_tunnel_capture_routes_ipv6\0")?);
+            (&raw mut (*p).urnet_get_tunnel_excluded_routes_ipv4).write(*library.get(b"urnet_get_tunnel_excluded_routes_ipv4\0")?);
+            (&raw mut (*p).urnet_get_tunnel_excluded_routes_ipv6).write(*library.get(b"urnet_get_tunnel_excluded_routes_ipv6\0")?);
+            (&raw mut (*p).urnet_get_tunnel_local_prefix_length_ipv6).write(*library.get(b"urnet_get_tunnel_local_prefix_length_ipv6\0")?);
+            (&raw mut (*p).urnet_google_sign_in_failure_message).write(*library.get(b"urnet_google_sign_in_failure_message\0")?);
+            (&raw mut (*p).urnet_gossip_url).write(*library.get(b"urnet_gossip_url\0")?);
+            (&raw mut (*p).urnet_guest_sign_in_code_user_auth).write(*library.get(b"urnet_guest_sign_in_code_user_auth\0")?);
+            (&raw mut (*p).urnet_guest_sign_in_for).write(*library.get(b"urnet_guest_sign_in_for\0")?);
+            (&raw mut (*p).urnet_has_regional_dns_recommendation).write(*library.get(b"urnet_has_regional_dns_recommendation\0")?);
+            (&raw mut (*p).urnet_host_base_name).write(*library.get(b"urnet_host_base_name\0")?);
+            (&raw mut (*p).urnet_host_wildcard_choices).write(*library.get(b"urnet_host_wildcard_choices\0")?);
+            (&raw mut (*p).urnet_host_wildcard_choices_list).write(*library.get(b"urnet_host_wildcard_choices_list\0")?);
+            (&raw mut (*p).urnet_hosted_proxies_status_for).write(*library.get(b"urnet_hosted_proxies_status_for\0")?);
+            (&raw mut (*p).urnet_hosted_proxies_status_for_refusal).write(*library.get(b"urnet_hosted_proxies_status_for_refusal\0")?);
+            (&raw mut (*p).urnet_hotspot_proxy_device_link).write(*library.get(b"urnet_hotspot_proxy_device_link\0")?);
+            (&raw mut (*p).urnet_hotspot_proxy_device_notification_tag).write(*library.get(b"urnet_hotspot_proxy_device_notification_tag\0")?);
+            (&raw mut (*p).urnet_id_from_bytes).write(*library.get(b"urnet_id_from_bytes\0")?);
+            (&raw mut (*p).urnet_ingress_country_codes).write(*library.get(b"urnet_ingress_country_codes\0")?);
+            (&raw mut (*p).urnet_ingress_doh_urls).write(*library.get(b"urnet_ingress_doh_urls\0")?);
+            (&raw mut (*p).urnet_ingress_plain_dns_servers).write(*library.get(b"urnet_ingress_plain_dns_servers\0")?);
+            (&raw mut (*p).urnet_is_balance_code_format_valid).write(*library.get(b"urnet_is_balance_code_format_valid\0")?);
+            (&raw mut (*p).urnet_is_cant_reach_error).write(*library.get(b"urnet_is_cant_reach_error\0")?);
+            (&raw mut (*p).urnet_is_checkout_redirect).write(*library.get(b"urnet_is_checkout_redirect\0")?);
+            (&raw mut (*p).urnet_is_favorite_exit).write(*library.get(b"urnet_is_favorite_exit\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_31(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_is_fixed_ip_performance_profile).write(*library.get(b"urnet_is_fixed_ip_performance_profile\0")?);
+            (&raw mut (*p).urnet_is_invalid_user_auth_phone).write(*library.get(b"urnet_is_invalid_user_auth_phone\0")?);
+            (&raw mut (*p).urnet_is_microsoft_sign_in_return_url).write(*library.get(b"urnet_is_microsoft_sign_in_return_url\0")?);
+            (&raw mut (*p).urnet_is_pay_web_view_message_source).write(*library.get(b"urnet_is_pay_web_view_message_source\0")?);
+            (&raw mut (*p).urnet_is_pay_web_view_system_browser_uri).write(*library.get(b"urnet_is_pay_web_view_system_browser_uri\0")?);
+            (&raw mut (*p).urnet_is_points_leaderboard_sort).write(*library.get(b"urnet_is_points_leaderboard_sort\0")?);
+            (&raw mut (*p).urnet_is_purchase_report_terminal).write(*library.get(b"urnet_is_purchase_report_terminal\0")?);
+            (&raw mut (*p).urnet_is_sandbox_purchase_refusal).write(*library.get(b"urnet_is_sandbox_purchase_refusal\0")?);
+            (&raw mut (*p).urnet_is_valid_payment_reference).write(*library.get(b"urnet_is_valid_payment_reference\0")?);
+            (&raw mut (*p).urnet_is_valid_user_auth_phone).write(*library.get(b"urnet_is_valid_user_auth_phone\0")?);
+            (&raw mut (*p).urnet_is_x_sign_in_return_url).write(*library.get(b"urnet_is_x_sign_in_return_url\0")?);
+            (&raw mut (*p).urnet_kill_switch_notice_visible).write(*library.get(b"urnet_kill_switch_notice_visible\0")?);
+            (&raw mut (*p).urnet_log_app_info).write(*library.get(b"urnet_log_app_info\0")?);
+            (&raw mut (*p).urnet_log_google_sign_in_failure).write(*library.get(b"urnet_log_google_sign_in_failure\0")?);
+            (&raw mut (*p).urnet_log_inventory).write(*library.get(b"urnet_log_inventory\0")?);
+            (&raw mut (*p).urnet_log_tails).write(*library.get(b"urnet_log_tails\0")?);
+            (&raw mut (*p).urnet_low_data_warning_ended_for_balance).write(*library.get(b"urnet_low_data_warning_ended_for_balance\0")?);
+            (&raw mut (*p).urnet_low_data_warning_for_balance).write(*library.get(b"urnet_low_data_warning_for_balance\0")?);
+            (&raw mut (*p).urnet_memory_classes_json_for_diag).write(*library.get(b"urnet_memory_classes_json_for_diag\0")?);
+            (&raw mut (*p).urnet_microsoft_sign_in_error_code_of).write(*library.get(b"urnet_microsoft_sign_in_error_code_of\0")?);
+            (&raw mut (*p).urnet_monthly_equivalent_amount).write(*library.get(b"urnet_monthly_equivalent_amount\0")?);
+            (&raw mut (*p).urnet_nano_cents_to_usd).write(*library.get(b"urnet_nano_cents_to_usd\0")?);
+            (&raw mut (*p).urnet_nano_points_to_points).write(*library.get(b"urnet_nano_points_to_points\0")?);
+            (&raw mut (*p).urnet_network_changed).write(*library.get(b"urnet_network_changed\0")?);
+            (&raw mut (*p).urnet_network_user_email_sign_in).write(*library.get(b"urnet_network_user_email_sign_in\0")?);
+            (&raw mut (*p).urnet_new_alert_data_low_shown_event).write(*library.get(b"urnet_new_alert_data_low_shown_event\0")?);
+            (&raw mut (*p).urnet_new_alert_pro_ending_shown_event).write(*library.get(b"urnet_new_alert_pro_ending_shown_event\0")?);
+            (&raw mut (*p).urnet_new_async_local_state).write(*library.get(b"urnet_new_async_local_state\0")?);
+            (&raw mut (*p).urnet_new_bittensor_convert_view_controller).write(*library.get(b"urnet_new_bittensor_convert_view_controller\0")?);
+            (&raw mut (*p).urnet_new_bittensor_convert_view_controller_for_network_space).write(*library.get(b"urnet_new_bittensor_convert_view_controller_for_network_space\0")?);
+            (&raw mut (*p).urnet_new_bittensor_local_key_flow).write(*library.get(b"urnet_new_bittensor_local_key_flow\0")?);
+            (&raw mut (*p).urnet_new_bittensor_wallet_session).write(*library.get(b"urnet_new_bittensor_wallet_session\0")?);
+            (&raw mut (*p).urnet_new_client_event_queue).write(*library.get(b"urnet_new_client_event_queue\0")?);
+            (&raw mut (*p).urnet_new_client_info).write(*library.get(b"urnet_new_client_info\0")?);
+            (&raw mut (*p).urnet_new_client_info_with_distribution).write(*library.get(b"urnet_new_client_info_with_distribution\0")?);
+            (&raw mut (*p).urnet_new_client_limit_notice_tracker).write(*library.get(b"urnet_new_client_limit_notice_tracker\0")?);
+            (&raw mut (*p).urnet_new_connect_first_event).write(*library.get(b"urnet_new_connect_first_event\0")?);
+            (&raw mut (*p).urnet_new_connect_pill_stack_state).write(*library.get(b"urnet_new_connect_pill_stack_state\0")?);
+            (&raw mut (*p).urnet_new_crash_report_store).write(*library.get(b"urnet_new_crash_report_store\0")?);
+            (&raw mut (*p).urnet_new_crypto_invoice_view_controller).write(*library.get(b"urnet_new_crypto_invoice_view_controller\0")?);
+            (&raw mut (*p).urnet_new_device_local).write(*library.get(b"urnet_new_device_local\0")?);
+            (&raw mut (*p).urnet_new_device_local_key_material).write(*library.get(b"urnet_new_device_local_key_material\0")?);
+            (&raw mut (*p).urnet_new_device_local_with_defaults).write(*library.get(b"urnet_new_device_local_with_defaults\0")?);
+            (&raw mut (*p).urnet_new_device_local_with_key_material).write(*library.get(b"urnet_new_device_local_with_key_material\0")?);
+            (&raw mut (*p).urnet_new_device_local_with_memory_target).write(*library.get(b"urnet_new_device_local_with_memory_target\0")?);
+            (&raw mut (*p).urnet_new_device_local_with_provide_extender).write(*library.get(b"urnet_new_device_local_with_provide_extender\0")?);
+            (&raw mut (*p).urnet_new_device_remote_with_defaults).write(*library.get(b"urnet_new_device_remote_with_defaults\0")?);
+            (&raw mut (*p).urnet_new_earnings_email_view).write(*library.get(b"urnet_new_earnings_email_view\0")?);
+            (&raw mut (*p).urnet_new_export_options).write(*library.get(b"urnet_new_export_options\0")?);
+            (&raw mut (*p).urnet_new_feedback_submitted_event).write(*library.get(b"urnet_new_feedback_submitted_event\0")?);
+            (&raw mut (*p).urnet_new_hotspot_proxy_device_preferences).write(*library.get(b"urnet_new_hotspot_proxy_device_preferences\0")?);
+            (&raw mut (*p).urnet_new_id).write(*library.get(b"urnet_new_id\0")?);
+            (&raw mut (*p).urnet_new_insufficient_balance_notice_quiet_time).write(*library.get(b"urnet_new_insufficient_balance_notice_quiet_time\0")?);
+            (&raw mut (*p).urnet_new_login_view_controller).write(*library.get(b"urnet_new_login_view_controller\0")?);
+            (&raw mut (*p).urnet_new_microsoft_sign_in_attempt).write(*library.get(b"urnet_new_microsoft_sign_in_attempt\0")?);
+            (&raw mut (*p).urnet_new_network_name_validation_view_controller).write(*library.get(b"urnet_new_network_name_validation_view_controller\0")?);
+            (&raw mut (*p).urnet_new_network_space_key).write(*library.get(b"urnet_new_network_space_key\0")?);
+            (&raw mut (*p).urnet_new_network_space_manager).write(*library.get(b"urnet_new_network_space_manager\0")?);
+            (&raw mut (*p).urnet_new_network_space_manager_no_storage).write(*library.get(b"urnet_new_network_space_manager_no_storage\0")?);
+            (&raw mut (*p).urnet_new_network_space_manager_with_api_alt).write(*library.get(b"urnet_new_network_space_manager_with_api_alt\0")?);
+            (&raw mut (*p).urnet_new_offer_card_tapped_event).write(*library.get(b"urnet_new_offer_card_tapped_event\0")?);
+            (&raw mut (*p).urnet_new_offer_cta_tapped_event).write(*library.get(b"urnet_new_offer_cta_tapped_event\0")?);
+            (&raw mut (*p).urnet_new_offer_declined_event).write(*library.get(b"urnet_new_offer_declined_event\0")?);
+            (&raw mut (*p).urnet_new_offer_screen_eligible_event).write(*library.get(b"urnet_new_offer_screen_eligible_event\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_32(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_new_offer_screen_shown_event).write(*library.get(b"urnet_new_offer_screen_shown_event\0")?);
+            (&raw mut (*p).urnet_new_onboarding_step_completed_event).write(*library.get(b"urnet_new_onboarding_step_completed_event\0")?);
+            (&raw mut (*p).urnet_new_onboarding_step_shown_event).write(*library.get(b"urnet_new_onboarding_step_shown_event\0")?);
+            (&raw mut (*p).urnet_new_onboarding_step_skipped_event).write(*library.get(b"urnet_new_onboarding_step_skipped_event\0")?);
+            (&raw mut (*p).urnet_new_paywall_shown_event).write(*library.get(b"urnet_new_paywall_shown_event\0")?);
+            (&raw mut (*p).urnet_new_plan_change_view_controller).write(*library.get(b"urnet_new_plan_change_view_controller\0")?);
+            (&raw mut (*p).urnet_new_platform_device_remote).write(*library.get(b"urnet_new_platform_device_remote\0")?);
+            (&raw mut (*p).urnet_new_pro_features_notice_tracker).write(*library.get(b"urnet_new_pro_features_notice_tracker\0")?);
+            (&raw mut (*p).urnet_new_product_updates_set_args).write(*library.get(b"urnet_new_product_updates_set_args\0")?);
+            (&raw mut (*p).urnet_new_product_updates_view).write(*library.get(b"urnet_new_product_updates_view\0")?);
+            (&raw mut (*p).urnet_new_provide_share_limits).write(*library.get(b"urnet_new_provide_share_limits\0")?);
+            (&raw mut (*p).urnet_new_proxy_device_with_defaults).write(*library.get(b"urnet_new_proxy_device_with_defaults\0")?);
+            (&raw mut (*p).urnet_new_purchase_attempt).write(*library.get(b"urnet_new_purchase_attempt\0")?);
+            (&raw mut (*p).urnet_new_purchase_cancelled_event).write(*library.get(b"urnet_new_purchase_cancelled_event\0")?);
+            (&raw mut (*p).urnet_new_purchase_completed_event).write(*library.get(b"urnet_new_purchase_completed_event\0")?);
+            (&raw mut (*p).urnet_new_purchase_failed_event).write(*library.get(b"urnet_new_purchase_failed_event\0")?);
+            (&raw mut (*p).urnet_new_purchase_started_event).write(*library.get(b"urnet_new_purchase_started_event\0")?);
+            (&raw mut (*p).urnet_new_reengage_in_app).write(*library.get(b"urnet_new_reengage_in_app\0")?);
+            (&raw mut (*p).urnet_new_reengage_in_app_in_dir).write(*library.get(b"urnet_new_reengage_in_app_in_dir\0")?);
+            (&raw mut (*p).urnet_new_referral_code_entry).write(*library.get(b"urnet_new_referral_code_entry\0")?);
+            (&raw mut (*p).urnet_new_route_locally_override).write(*library.get(b"urnet_new_route_locally_override\0")?);
+            (&raw mut (*p).urnet_new_sign_in_manage_devices_view_controller).write(*library.get(b"urnet_new_sign_in_manage_devices_view_controller\0")?);
+            (&raw mut (*p).urnet_new_signup_optout_changed_event).write(*library.get(b"urnet_new_signup_optout_changed_event\0")?);
+            (&raw mut (*p).urnet_new_sn_chain_settings).write(*library.get(b"urnet_new_sn_chain_settings\0")?);
+            (&raw mut (*p).urnet_new_sn_fleet_claim).write(*library.get(b"urnet_new_sn_fleet_claim\0")?);
+            (&raw mut (*p).urnet_new_sn_fleet_claim_view_controller).write(*library.get(b"urnet_new_sn_fleet_claim_view_controller\0")?);
+            (&raw mut (*p).urnet_new_sn_fleet_claim_view_controller_for_network_space).write(*library.get(b"urnet_new_sn_fleet_claim_view_controller_for_network_space\0")?);
+            (&raw mut (*p).urnet_new_sn_fleet_device_for_local).write(*library.get(b"urnet_new_sn_fleet_device_for_local\0")?);
+            (&raw mut (*p).urnet_new_sn_fleet_device_for_remote).write(*library.get(b"urnet_new_sn_fleet_device_for_remote\0")?);
+            (&raw mut (*p).urnet_new_split_app_rule).write(*library.get(b"urnet_new_split_app_rule\0")?);
+            (&raw mut (*p).urnet_new_split_host_rule).write(*library.get(b"urnet_new_split_host_rule\0")?);
+            (&raw mut (*p).urnet_new_split_tunnel_capabilities).write(*library.get(b"urnet_new_split_tunnel_capabilities\0")?);
+            (&raw mut (*p).urnet_new_split_tunnel_plan).write(*library.get(b"urnet_new_split_tunnel_plan\0")?);
+            (&raw mut (*p).urnet_new_subscription_balance_view_controller).write(*library.get(b"urnet_new_subscription_balance_view_controller\0")?);
+            (&raw mut (*p).urnet_new_subscription_pro_tracker).write(*library.get(b"urnet_new_subscription_pro_tracker\0")?);
+            (&raw mut (*p).urnet_new_subscription_state_tracker).write(*library.get(b"urnet_new_subscription_state_tracker\0")?);
+            (&raw mut (*p).urnet_new_time_unix_milli).write(*library.get(b"urnet_new_time_unix_milli\0")?);
+            (&raw mut (*p).urnet_new_transfer_path).write(*library.get(b"urnet_new_transfer_path\0")?);
+            (&raw mut (*p).urnet_new_trial_question_view_controller).write(*library.get(b"urnet_new_trial_question_view_controller\0")?);
+            (&raw mut (*p).urnet_new_tunnel).write(*library.get(b"urnet_new_tunnel\0")?);
+            (&raw mut (*p).urnet_new_tunnel_start_backoff).write(*library.get(b"urnet_new_tunnel_start_backoff\0")?);
+            (&raw mut (*p).urnet_new_tunnel_start_backoff_with_defaults).write(*library.get(b"urnet_new_tunnel_start_backoff_with_defaults\0")?);
+            (&raw mut (*p).urnet_new_upsell_out_of_data_shown_event).write(*library.get(b"urnet_new_upsell_out_of_data_shown_event\0")?);
+            (&raw mut (*p).urnet_new_upsell_out_of_data_tapped_event).write(*library.get(b"urnet_new_upsell_out_of_data_tapped_event\0")?);
+            (&raw mut (*p).urnet_new_urls_network_space).write(*library.get(b"urnet_new_urls_network_space\0")?);
+            (&raw mut (*p).urnet_new_vless_settings).write(*library.get(b"urnet_new_vless_settings\0")?);
+            (&raw mut (*p).urnet_new_vpn_system_stop).write(*library.get(b"urnet_new_vpn_system_stop\0")?);
+            (&raw mut (*p).urnet_new_wallet_circle_transfer_out_args).write(*library.get(b"urnet_new_wallet_circle_transfer_out_args\0")?);
+            (&raw mut (*p).urnet_new_widget_added_event).write(*library.get(b"urnet_new_widget_added_event\0")?);
+            (&raw mut (*p).urnet_new_x_sign_in_attempt).write(*library.get(b"urnet_new_x_sign_in_attempt\0")?);
+            (&raw mut (*p).urnet_normal_env_name).write(*library.get(b"urnet_normal_env_name\0")?);
+            (&raw mut (*p).urnet_normal_extender_gossip_mode).write(*library.get(b"urnet_normal_extender_gossip_mode\0")?);
+            (&raw mut (*p).urnet_normalize_balance_code_secret).write(*library.get(b"urnet_normalize_balance_code_secret\0")?);
+            (&raw mut (*p).urnet_normalize_bittensor_signature).write(*library.get(b"urnet_normalize_bittensor_signature\0")?);
+            (&raw mut (*p).urnet_normalize_dns_preset_personal_id).write(*library.get(b"urnet_normalize_dns_preset_personal_id\0")?);
+            (&raw mut (*p).urnet_normalize_email_change_code).write(*library.get(b"urnet_normalize_email_change_code\0")?);
+            (&raw mut (*p).urnet_normalize_product_updates_email).write(*library.get(b"urnet_normalize_product_updates_email\0")?);
+            (&raw mut (*p).urnet_normalize_referral_code).write(*library.get(b"urnet_normalize_referral_code\0")?);
+            (&raw mut (*p).urnet_order_connected_provider_locations).write(*library.get(b"urnet_order_connected_provider_locations\0")?);
+            (&raw mut (*p).urnet_other_plan_notice_shows).write(*library.get(b"urnet_other_plan_notice_shows\0")?);
+            (&raw mut (*p).urnet_parse_bittensor_challenge_message).write(*library.get(b"urnet_parse_bittensor_challenge_message\0")?);
+            (&raw mut (*p).urnet_parse_bittensor_wallet_return).write(*library.get(b"urnet_parse_bittensor_wallet_return\0")?);
+            (&raw mut (*p).urnet_parse_checkout_redirect).write(*library.get(b"urnet_parse_checkout_redirect\0")?);
+            (&raw mut (*p).urnet_parse_client_events_json).write(*library.get(b"urnet_parse_client_events_json\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_33(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_parse_hotspot_proxy_devices_link).write(*library.get(b"urnet_parse_hotspot_proxy_devices_link\0")?);
+            (&raw mut (*p).urnet_parse_id).write(*library.get(b"urnet_parse_id\0")?);
+            (&raw mut (*p).urnet_parse_play_install_referrer).write(*library.get(b"urnet_parse_play_install_referrer\0")?);
+            (&raw mut (*p).urnet_parse_vless_link).write(*library.get(b"urnet_parse_vless_link\0")?);
+            (&raw mut (*p).urnet_password_long_enough).write(*library.get(b"urnet_password_long_enough\0")?);
+            (&raw mut (*p).urnet_pay_sheet_disclosure_for).write(*library.get(b"urnet_pay_sheet_disclosure_for\0")?);
+            (&raw mut (*p).urnet_pay_web_view_navigation_for).write(*library.get(b"urnet_pay_web_view_navigation_for\0")?);
+            (&raw mut (*p).urnet_payment_method_allows_plan).write(*library.get(b"urnet_payment_method_allows_plan\0")?);
+            (&raw mut (*p).urnet_payment_methods).write(*library.get(b"urnet_payment_methods\0")?);
+            (&raw mut (*p).urnet_plan_account_name).write(*library.get(b"urnet_plan_account_name\0")?);
+            (&raw mut (*p).urnet_play_purchase_report_action).write(*library.get(b"urnet_play_purchase_report_action\0")?);
+            (&raw mut (*p).urnet_play_purchase_report_outcome).write(*library.get(b"urnet_play_purchase_report_outcome\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_key_of).write(*library.get(b"urnet_points_leaderboard_key_of\0")?);
+            (&raw mut (*p).urnet_points_leaderboard_scroll_label).write(*library.get(b"urnet_points_leaderboard_scroll_label\0")?);
+            (&raw mut (*p).urnet_points_to_nano_points).write(*library.get(b"urnet_points_to_nano_points\0")?);
+            (&raw mut (*p).urnet_pro_ending_banner_shows).write(*library.get(b"urnet_pro_ending_banner_shows\0")?);
+            (&raw mut (*p).urnet_pro_ending_notification_due).write(*library.get(b"urnet_pro_ending_notification_due\0")?);
+            (&raw mut (*p).urnet_pro_features_status_for).write(*library.get(b"urnet_pro_features_status_for\0")?);
+            (&raw mut (*p).urnet_product_updates_email_problem).write(*library.get(b"urnet_product_updates_email_problem\0")?);
+            (&raw mut (*p).urnet_product_updates_set_result_error).write(*library.get(b"urnet_product_updates_set_result_error\0")?);
+            (&raw mut (*p).urnet_provider_demand_view_for).write(*library.get(b"urnet_provider_demand_view_for\0")?);
+            (&raw mut (*p).urnet_public_identity_key_hash).write(*library.get(b"urnet_public_identity_key_hash\0")?);
+            (&raw mut (*p).urnet_purchase_report_backoff_millis).write(*library.get(b"urnet_purchase_report_backoff_millis\0")?);
+            (&raw mut (*p).urnet_purchase_report_error_code).write(*library.get(b"urnet_purchase_report_error_code\0")?);
+            (&raw mut (*p).urnet_purchase_report_store_id).write(*library.get(b"urnet_purchase_report_store_id\0")?);
+            (&raw mut (*p).urnet_record_tunnel_recovery_stage).write(*library.get(b"urnet_record_tunnel_recovery_stage\0")?);
+            (&raw mut (*p).urnet_redeemed_balance_codes_of).write(*library.get(b"urnet_redeemed_balance_codes_of\0")?);
+            (&raw mut (*p).urnet_reengage_reasons).write(*library.get(b"urnet_reengage_reasons\0")?);
+            (&raw mut (*p).urnet_reengage_reminder_keys).write(*library.get(b"urnet_reengage_reminder_keys\0")?);
+            (&raw mut (*p).urnet_referral_code_complete).write(*library.get(b"urnet_referral_code_complete\0")?);
+            (&raw mut (*p).urnet_regional_control_doh_urls).write(*library.get(b"urnet_regional_control_doh_urls\0")?);
+            (&raw mut (*p).urnet_reliability_chart_of).write(*library.get(b"urnet_reliability_chart_of\0")?);
+            (&raw mut (*p).urnet_reliability_chart_of_last).write(*library.get(b"urnet_reliability_chart_of_last\0")?);
+            (&raw mut (*p).urnet_report_memory_trim_level).write(*library.get(b"urnet_report_memory_trim_level\0")?);
+            (&raw mut (*p).urnet_saving_percent).write(*library.get(b"urnet_saving_percent\0")?);
+            (&raw mut (*p).urnet_selectable_transport_modes).write(*library.get(b"urnet_selectable_transport_modes\0")?);
+            (&raw mut (*p).urnet_service_host_name).write(*library.get(b"urnet_service_host_name\0")?);
+            (&raw mut (*p).urnet_service_stop_is_system_stop).write(*library.get(b"urnet_service_stop_is_system_stop\0")?);
+            (&raw mut (*p).urnet_service_url).write(*library.get(b"urnet_service_url\0")?);
+            (&raw mut (*p).urnet_set_control_ip_family_policy).write(*library.get(b"urnet_set_control_ip_family_policy\0")?);
+            (&raw mut (*p).urnet_set_country_namer).write(*library.get(b"urnet_set_country_namer\0")?);
+            (&raw mut (*p).urnet_set_device_rpc_h1_plus_enabled).write(*library.get(b"urnet_set_device_rpc_h1_plus_enabled\0")?);
+            (&raw mut (*p).urnet_set_dns_presets_hide_ad_blocking).write(*library.get(b"urnet_set_dns_presets_hide_ad_blocking\0")?);
+            (&raw mut (*p).urnet_set_egress_interface_index).write(*library.get(b"urnet_set_egress_interface_index\0")?);
+            (&raw mut (*p).urnet_set_extender_network_client_enabled).write(*library.get(b"urnet_set_extender_network_client_enabled\0")?);
+            (&raw mut (*p).urnet_set_extender_store_read_only).write(*library.get(b"urnet_set_extender_store_read_only\0")?);
+            (&raw mut (*p).urnet_set_ios_memory_policy_for_testing).write(*library.get(b"urnet_set_ios_memory_policy_for_testing\0")?);
+            (&raw mut (*p).urnet_set_log_dir).write(*library.get(b"urnet_set_log_dir\0")?);
+            (&raw mut (*p).urnet_set_log_dir_for_process).write(*library.get(b"urnet_set_log_dir_for_process\0")?);
+            (&raw mut (*p).urnet_set_log_verbosity).write(*library.get(b"urnet_set_log_verbosity\0")?);
+            (&raw mut (*p).urnet_set_memory_limit).write(*library.get(b"urnet_set_memory_limit\0")?);
+            (&raw mut (*p).urnet_set_memory_profile_rate).write(*library.get(b"urnet_set_memory_profile_rate\0")?);
+            (&raw mut (*p).urnet_set_message_pool_memory_targets).write(*library.get(b"urnet_set_message_pool_memory_targets\0")?);
+            (&raw mut (*p).urnet_set_network_country_code).write(*library.get(b"urnet_set_network_country_code\0")?);
+            (&raw mut (*p).urnet_set_transfer_diagnostic_snapshots_enabled).write(*library.get(b"urnet_set_transfer_diagnostic_snapshots_enabled\0")?);
+            (&raw mut (*p).urnet_short_client_id).write(*library.get(b"urnet_short_client_id\0")?);
+            (&raw mut (*p).urnet_short_ss58).write(*library.get(b"urnet_short_ss58\0")?);
+            (&raw mut (*p).urnet_sign_in_error_text).write(*library.get(b"urnet_sign_in_error_text\0")?);
+            (&raw mut (*p).urnet_sign_in_failure_kind_for_error).write(*library.get(b"urnet_sign_in_failure_kind_for_error\0")?);
+            (&raw mut (*p).urnet_sign_in_link_prompt_for).write(*library.get(b"urnet_sign_in_link_prompt_for\0")?);
+            (&raw mut (*p).urnet_sign_in_refusal_text).write(*library.get(b"urnet_sign_in_refusal_text\0")?);
+            (&raw mut (*p).urnet_sign_in_stack).write(*library.get(b"urnet_sign_in_stack\0")?);
+            (&raw mut (*p).urnet_sn_claim_gas_top_up_tao).write(*library.get(b"urnet_sn_claim_gas_top_up_tao\0")?);
+            (&raw mut (*p).urnet_sn_claim_needs_gas).write(*library.get(b"urnet_sn_claim_needs_gas\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_34(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_sn_claim_transactions_for).write(*library.get(b"urnet_sn_claim_transactions_for\0")?);
+            (&raw mut (*p).urnet_sn_claims_for).write(*library.get(b"urnet_sn_claims_for\0")?);
+            (&raw mut (*p).urnet_sn_claims_read_error_kind).write(*library.get(b"urnet_sn_claims_read_error_kind\0")?);
+            (&raw mut (*p).urnet_sn_claims_total_after_read).write(*library.get(b"urnet_sn_claims_total_after_read\0")?);
+            (&raw mut (*p).urnet_sn_claims_total_read_started).write(*library.get(b"urnet_sn_claims_total_read_started\0")?);
+            (&raw mut (*p).urnet_sn_ctf_client_of).write(*library.get(b"urnet_sn_ctf_client_of\0")?);
+            (&raw mut (*p).urnet_sn_ctf_client_of_response).write(*library.get(b"urnet_sn_ctf_client_of_response\0")?);
+            (&raw mut (*p).urnet_sn_fleet_binding_digest).write(*library.get(b"urnet_sn_fleet_binding_digest\0")?);
+            (&raw mut (*p).urnet_sn_gas_balance_for).write(*library.get(b"urnet_sn_gas_balance_for\0")?);
+            (&raw mut (*p).urnet_sn_ledger_accounts_for).write(*library.get(b"urnet_sn_ledger_accounts_for\0")?);
+            (&raw mut (*p).urnet_sn_ledger_claim_outcomes_for).write(*library.get(b"urnet_sn_ledger_claim_outcomes_for\0")?);
+            (&raw mut (*p).urnet_sn_ledger_claim_outcomes_of).write(*library.get(b"urnet_sn_ledger_claim_outcomes_of\0")?);
+            (&raw mut (*p).urnet_sn_ledger_claim_transactions_for).write(*library.get(b"urnet_sn_ledger_claim_transactions_for\0")?);
+            (&raw mut (*p).urnet_sn_ledger_claim_transactions_for_payer).write(*library.get(b"urnet_sn_ledger_claim_transactions_for_payer\0")?);
+            (&raw mut (*p).urnet_sn_payout_leaf_hex).write(*library.get(b"urnet_sn_payout_leaf_hex\0")?);
+            (&raw mut (*p).urnet_sn_testnet_chain_settings).write(*library.get(b"urnet_sn_testnet_chain_settings\0")?);
+            (&raw mut (*p).urnet_sn_top_close_to_line).write(*library.get(b"urnet_sn_top_close_to_line\0")?);
+            (&raw mut (*p).urnet_sn_wallet_disconnectable).write(*library.get(b"urnet_sn_wallet_disconnectable\0")?);
+            (&raw mut (*p).urnet_sn_wallet_has_wallet).write(*library.get(b"urnet_sn_wallet_has_wallet\0")?);
+            (&raw mut (*p).urnet_solana_wallet_failure_for).write(*library.get(b"urnet_solana_wallet_failure_for\0")?);
+            (&raw mut (*p).urnet_split_app_id_matches).write(*library.get(b"urnet_split_app_id_matches\0")?);
+            (&raw mut (*p).urnet_split_host_decision).write(*library.get(b"urnet_split_host_decision\0")?);
+            (&raw mut (*p).urnet_split_host_resolves_natively).write(*library.get(b"urnet_split_host_resolves_natively\0")?);
+            (&raw mut (*p).urnet_split_presets).write(*library.get(b"urnet_split_presets\0")?);
+            (&raw mut (*p).urnet_split_rule_kind_of).write(*library.get(b"urnet_split_rule_kind_of\0")?);
+            (&raw mut (*p).urnet_split_rule_mode_of).write(*library.get(b"urnet_split_rule_mode_of\0")?);
+            (&raw mut (*p).urnet_split_rule_origin_preset).write(*library.get(b"urnet_split_rule_origin_preset\0")?);
+            (&raw mut (*p).urnet_split_tunnel_app_held_by_kill_switch).write(*library.get(b"urnet_split_tunnel_app_held_by_kill_switch\0")?);
+            (&raw mut (*p).urnet_split_tunnel_app_outside).write(*library.get(b"urnet_split_tunnel_app_outside\0")?);
+            (&raw mut (*p).urnet_split_tunnel_app_resolves_natively).write(*library.get(b"urnet_split_tunnel_app_resolves_natively\0")?);
+            (&raw mut (*p).urnet_split_tunnel_default_bypass_apps).write(*library.get(b"urnet_split_tunnel_default_bypass_apps\0")?);
+            (&raw mut (*p).urnet_store_paywall_for).write(*library.get(b"urnet_store_paywall_for\0")?);
+            (&raw mut (*p).urnet_stripe_skip_trial_button).write(*library.get(b"urnet_stripe_skip_trial_button\0")?);
+            (&raw mut (*p).urnet_stripe_trial_note_key).write(*library.get(b"urnet_stripe_trial_note_key\0")?);
+            (&raw mut (*p).urnet_stripe_trial_refusal_key).write(*library.get(b"urnet_stripe_trial_refusal_key\0")?);
+            (&raw mut (*p).urnet_stripe_yearly_trial_days).write(*library.get(b"urnet_stripe_yearly_trial_days\0")?);
+            (&raw mut (*p).urnet_subscription_state_for).write(*library.get(b"urnet_subscription_state_for\0")?);
+            (&raw mut (*p).urnet_suggest_emoji_tag).write(*library.get(b"urnet_suggest_emoji_tag\0")?);
+            (&raw mut (*p).urnet_system_stop_notice_visible).write(*library.get(b"urnet_system_stop_notice_visible\0")?);
+            (&raw mut (*p).urnet_transport_settings_auto_modes).write(*library.get(b"urnet_transport_settings_auto_modes\0")?);
+            (&raw mut (*p).urnet_transport_settings_enabled_transport_types).write(*library.get(b"urnet_transport_settings_enabled_transport_types\0")?);
+            (&raw mut (*p).urnet_transport_settings_equal).write(*library.get(b"urnet_transport_settings_equal\0")?);
+            (&raw mut (*p).urnet_transport_settings_with_auto_mode_enabled).write(*library.get(b"urnet_transport_settings_with_auto_mode_enabled\0")?);
+            (&raw mut (*p).urnet_transport_settings_with_mode).write(*library.get(b"urnet_transport_settings_with_mode\0")?);
+            (&raw mut (*p).urnet_trial_reminder_keys).write(*library.get(b"urnet_trial_reminder_keys\0")?);
+            (&raw mut (*p).urnet_trial_reminder_notification_plan).write(*library.get(b"urnet_trial_reminder_notification_plan\0")?);
+            (&raw mut (*p).urnet_trial_reminder_plan_for).write(*library.get(b"urnet_trial_reminder_plan_for\0")?);
+            (&raw mut (*p).urnet_trim_memory).write(*library.get(b"urnet_trim_memory\0")?);
+            (&raw mut (*p).urnet_upload_logs_inventory).write(*library.get(b"urnet_upload_logs_inventory\0")?);
+            (&raw mut (*p).urnet_usd_to_nano_cents).write(*library.get(b"urnet_usd_to_nano_cents\0")?);
+            (&raw mut (*p).urnet_used_balance_byte_count).write(*library.get(b"urnet_used_balance_byte_count\0")?);
+            (&raw mut (*p).urnet_validate_control_doh_url).write(*library.get(b"urnet_validate_control_doh_url\0")?);
+            (&raw mut (*p).urnet_validate_dns_preset_personal_id).write(*library.get(b"urnet_validate_dns_preset_personal_id\0")?);
+            (&raw mut (*p).urnet_validate_email_change_address).write(*library.get(b"urnet_validate_email_change_address\0")?);
+            (&raw mut (*p).urnet_validate_emoji_tag).write(*library.get(b"urnet_validate_emoji_tag\0")?);
+            (&raw mut (*p).urnet_validate_split_rule_host).write(*library.get(b"urnet_validate_split_rule_host\0")?);
+            (&raw mut (*p).urnet_validate_ss58).write(*library.get(b"urnet_validate_ss58\0")?);
+            (&raw mut (*p).urnet_validate_vless_settings).write(*library.get(b"urnet_validate_vless_settings\0")?);
+            (&raw mut (*p).urnet_verify_payout_proof_hex).write(*library.get(b"urnet_verify_payout_proof_hex\0")?);
+            (&raw mut (*p).urnet_verify_refusal_kind_for).write(*library.get(b"urnet_verify_refusal_kind_for\0")?);
+            (&raw mut (*p).urnet_verify_refusal_kind_for_error).write(*library.get(b"urnet_verify_refusal_kind_for_error\0")?);
+            (&raw mut (*p).urnet_vless_fingerprints).write(*library.get(b"urnet_vless_fingerprints\0")?);
+            (&raw mut (*p).urnet_vless_flows).write(*library.get(b"urnet_vless_flows\0")?);
+            (&raw mut (*p).urnet_vless_networks).write(*library.get(b"urnet_vless_networks\0")?);
+        }
+        Ok(())
+    }
+    unsafe fn load_35(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
+        unsafe {
+            (&raw mut (*p).urnet_vless_securities).write(*library.get(b"urnet_vless_securities\0")?);
+            (&raw mut (*p).urnet_vless_settings_link).write(*library.get(b"urnet_vless_settings_link\0")?);
+            (&raw mut (*p).urnet_vpn_service_required).write(*library.get(b"urnet_vpn_service_required\0")?);
+            (&raw mut (*p).urnet_welcome_offer_apple_redeem_code).write(*library.get(b"urnet_welcome_offer_apple_redeem_code\0")?);
+            (&raw mut (*p).urnet_welcome_offer_shows).write(*library.get(b"urnet_welcome_offer_shows\0")?);
+            (&raw mut (*p).urnet_widget_unpaid_data_provided_for_provider_status).write(*library.get(b"urnet_widget_unpaid_data_provided_for_provider_status\0")?);
+            (&raw mut (*p).urnet_write_heap_profile).write(*library.get(b"urnet_write_heap_profile\0")?);
+            (&raw mut (*p).urnet_write_heap_profile_for_diag).write(*library.get(b"urnet_write_heap_profile_for_diag\0")?);
             #[cfg(not(windows))]
-            urnet_io_loop_close: unsafe { *library.get(b"urnet_io_loop_close\0")? },
+            (&raw mut (*p).urnet_io_loop_close).write(*library.get(b"urnet_io_loop_close\0")?);
             #[cfg(not(windows))]
-            urnet_new_io_loop: unsafe { *library.get(b"urnet_new_io_loop\0")? },
-            _library: library,
-        })
+            (&raw mut (*p).urnet_new_io_loop).write(*library.get(b"urnet_new_io_loop\0")?);
+        }
+        Ok(())
     }
 }
