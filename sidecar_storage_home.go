@@ -326,6 +326,12 @@ func sidecarStoragePlanEndBarLines(deletesAtMillis int64, byteCount int64) []*Si
 	}
 }
 
+// The bar's line once a plan keeps storage with our servers and holderName's device still holds byteCount bytes: "Your
+// hosted storage is ready. Move {size} from {device}." (DESIGN-UI.md ST13).
+func sidecarStorageOfferBarLine(holderName string, byteCount int64) *SidecarStorageLine {
+	return &SidecarStorageLine{WordId: "storage_ready", ToneId: SidecarStorageLineToneNone, ByteCount: byteCount, Name: holderName, Names: NewStringList()}
+}
+
 // The storage's card of a plan's end from its status, nil for none.
 func sidecarStoragePlanEndOf(status *SidecarStorageStatus, now time.Time) *SidecarStoragePlanEnd {
 	if status == nil || status.PlanEndId == "" {
