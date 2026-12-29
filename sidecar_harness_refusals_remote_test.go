@@ -144,6 +144,10 @@ func TestSidecarHarnessRefusalsKeepTheirMeaningOverTheDaemon(t *testing.T) {
 func TestSidecarSessionNotCheckedKeepsItsOfferOverTheDaemon(t *testing.T) {
 	refusals := &testHarnessRefusals{}
 	owner, _ := newTestDaemonPair(t, newTestEnrolledSidecar(t).Core(), refusals.methods(sidecar.HarnessDaemonMethodContinuePlan, sidecar.HarnessDaemonMethodContinue))
+	// the bot's own, which the sessions are asked of
+	if _, err := owner.NewHarness("{}"); err != nil {
+		t.Fatal(err)
+	}
 	sessions := newSidecarSessionsSource(owner, nil)
 	unchecked := &sidecar.SessionUncheckedError{RunId: sidecar.NewId(), NodeId: sidecar.NewId(), WriterSidecarId: sidecar.NewId(), TimeMillis: 1_700_000_100_000}
 	last := &sidecar.SessionCheckedNode{RunId: unchecked.RunId, NodeId: sidecar.NewId(), TimeMillis: 1_700_000_000_000}
