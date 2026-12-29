@@ -572,7 +572,7 @@ func TestSidecarTeamAgentsUseNotOpenedByAnAct(t *testing.T) {
 			screen := openTestTeamAgents(t, ownerCtx, agent)
 			screen.source.set(func(source *testTeamAgentsSource) {
 				source.useNow = &sidecarTeamAgentUseFact{stateId: SidecarAgentUseWorks, canSend: true, canStop: true}
-				source.actErr = sidecarTeamAgentActError(errors.Join(errSidecarTeamAgentNotOpened, errors.New("declined")), false)
+				source.actErr = &sidecarTeamProjectError{id: SidecarTeamProjectErrorFailed, cause: errors.Join(errSidecarTeamAgentNotOpened, errors.New("declined"))}
 			})
 			screen.shows("", rows)
 			screen.OpenUse("a")
