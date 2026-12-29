@@ -80,8 +80,9 @@ func (self *sidecarSessionsOpenedHarness) deviceId() string {
 
 // See sidecarSessionsHarness.
 func (self *sidecarSessionsOpenedHarness) agents() []sidecarSessionAgent {
-	agents := []sidecarSessionAgent{}
-	for _, state := range self.harness.agentStates() {
+	states, waiting := self.harness.sessionStates()
+	agents := sidecarSessionWaitingAgents(waiting)
+	for _, state := range states {
 		agents = append(agents, sidecarSessionAgent{
 			agentId:       state.Agent,
 			name:          sidecarSessionLine(state.Name),

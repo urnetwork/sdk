@@ -8,7 +8,10 @@ package sdk
 //   - Every session, newest first, read when the page shows and when the person asks, never by a timer: the read syncs
 //     the history and checks its storage limits (QD-1799). The rows are sidecar_sessions_rows.go's. For a moment after the
 //     app's start a read can't say of any session who holds it, or says that this device does while its harness hasn't
-//     opened it again yet, and such a row offers nothing: it is read again a few times then (HolderReadCount).
+//     opened it again yet, and such a row offers nothing: it is read again a few times then (HolderReadCount). While a
+//     session waits to go on here, as after a start without a network, the agents here alone are asked for (WaitingReadDelay).
+//   - Where the history was never read, as after a start without a network, the sessions that this device has open are
+//     listed all the same.
 //   - A search over what was said and the files named, in the same rows with the same actions. It runs as the person
 //     types, and at once on Enter.
 //   - Choose does what the row showed, or nothing: it takes the row's version, so a row that changed under the finger
@@ -102,6 +105,9 @@ type sidecarSessionsSettings struct {
 	// store coming up after the app's start, and past the harness's own next try (HarnessSettings.SessionClaimAskAgainAfter).
 	HolderReadDelay time.Duration
 	HolderReadCount int
+	// While a session waits to go on here: how long until this device's harness is asked again. 10s is the harness's own next
+	// try (HarnessSettings.SessionClaimAskAgainAfter), and it reads nothing of the history.
+	WaitingReadDelay time.Duration
 	// The most messages of a joined session kept. 400 is several hours of a conversation.
 	JoinMessageCount int
 	// The most characters of one joined message shown, its end kept. 65,536 as in the bot's own run.
@@ -122,6 +128,7 @@ func defaultSidecarSessionsSettings() *sidecarSessionsSettings {
 		SearchDelay:          300 * time.Millisecond,
 		HolderReadDelay:      3 * time.Second,
 		HolderReadCount:      5,
+		WaitingReadDelay:     10 * time.Second,
 		JoinMessageCount:     400,
 		JoinMessageCharCount: 65536,
 		JoinByteCount:        4 * 1024 * 1024,
@@ -571,7 +578,10 @@ type SidecarSessionsViewController struct {
 	reads          sidecarViewAsks
 	agentReads     sidecarViewAsks
 	elsewhereReads sidecarViewAsks
+	waitingReads   sidecarViewAsks
 	answeredAt     time.Time
+	// the last of the waits for a session that waits to go on here
+	waitingWait int64
 	// the reads for the holders since the page showed or the person asked, and of all of them the one that waits
 	holderReads int
 	holderWait  int64
@@ -1044,9 +1054,13 @@ func (self *SidecarSessionsViewController) readSessions(asked bool) {
 				})
 			})
 		} else {
+			if read.sidecarSessionsRead != nil {
+				self.listOpenAlone()
+			}
 			self.readFailed(err)
 		}
 		self.show(false)
+		self.readWaitingLater()
 		self.place(read.sidecarSessionsRead, err)
 		if err == nil {
 			self.readElsewhere()
@@ -1065,7 +1079,7 @@ func (self *SidecarSessionsViewController) holdersKnown() bool {
 		}
 		known = true
 		if self.scope.deviceId != "" && run.holder == sidecarSessionHolderDevice+self.scope.deviceId &&
-			!slices.ContainsFunc(self.scope.agents, func(agent sidecarSessionAgent) bool { return agent.runId == run.runId }) {
+			!slices.ContainsFunc(self.scope.agents, func(agent sidecarSessionAgent) bool { return agent.runId == run.runId && !agent.waits }) {
 			return false
 		}
 	}
@@ -1093,6 +1107,59 @@ func (self *SidecarSessionsViewController) readHoldersLater() {
 	}()
 }
 
+// Asks the harness here again soon while a session waits to go on in it: nothing tells when it does.
+func (self *SidecarSessionsViewController) readWaitingLater() {
+	self.waitingWait += 1
+	if !slices.ContainsFunc(self.scope.agents, sidecarSessionAgentWaits) {
+		return
+	}
+	wait := self.waitingWait
+	go func() {
+		if sidecarViewWait(self.ctx, self.settings.WaitingReadDelay) != nil {
+			return
+		}
+		self.do(func() {
+			if self.stopped || wait != self.waitingWait {
+				return
+			}
+			sidecarViewAsk(self.sidecarView, &self.waitingReads, self.source.agents, func(agents []sidecarSessionAgent, err error) {
+				if wait != self.waitingWait {
+					return
+				}
+				if err == nil && !slices.ContainsFunc(agents, sidecarSessionAgentWaits) {
+					self.readSessions(false)
+					return
+				}
+				if err == nil {
+					self.scope.agents = agents
+					self.show(false)
+				}
+				self.readWaitingLater()
+			})
+		})
+	}()
+}
+
+// Lists the sessions that this device has open where the history was never read, and nothing where it has none.
+func (self *SidecarSessionsViewController) listOpenAlone() {
+	hasOpen := 0 < len(self.scope.agents)
+	if !self.answeredAt.IsZero() || !hasOpen && self.runs == nil {
+		return
+	}
+	self.shownRuns = nil
+	if hasOpen {
+		self.runs = newSidecarSessionRuns(nil)
+	} else {
+		self.dropRuns()
+	}
+	self.change(func(state *sidecarSessionsState) {
+		state.read.answered = hasOpen
+		if !hasOpen {
+			state.dropRows()
+		}
+	})
+}
+
 // Asks the member's other harnesses for the sessions open there. The rows are shown before they answer, and stay as the
 // record has them where they do not.
 func (self *SidecarSessionsViewController) readElsewhere() {
@@ -1112,21 +1179,31 @@ func (self *SidecarSessionsViewController) readFailed(err error) {
 	hidden := false
 	self.change(func(state *sidecarSessionsState) {
 		if hidden = state.read.fail(err, self.answeredAt); hidden {
-			state.list = sidecarWindow[SidecarSessionRow]{}
-			state.listRead = sidecarRead{}
-			state.groups = NewSidecarSessionGroupList()
-			state.devices = NewSidecarSessionDeviceList()
-			state.sessionCount = 0
-			state.joinDeniedBy = ""
+			state.dropRows()
 		}
 	})
 	if hidden {
-		self.runs = nil
-		self.shownRuns = nil
-		self.sessions = nil
-		self.pages.shown.Store(nil)
-		self.list.asks.drop()
+		self.dropRuns()
 	}
+}
+
+// Takes the rows away.
+func (self *sidecarSessionsState) dropRows() {
+	self.list = sidecarWindow[SidecarSessionRow]{}
+	self.listRead = sidecarRead{}
+	self.groups = NewSidecarSessionGroupList()
+	self.devices = NewSidecarSessionDeviceList()
+	self.sessionCount = 0
+	self.joinDeniedBy = ""
+}
+
+// Forgets the runs that the rows are of.
+func (self *SidecarSessionsViewController) dropRuns() {
+	self.runs = nil
+	self.shownRuns = nil
+	self.sessions = nil
+	self.pages.shown.Store(nil)
+	self.list.asks.drop()
 }
 
 // Makes the rows again from what is held, from the first of them when they are others than before.

@@ -413,6 +413,48 @@ func TestSidecarSessionsReadAgainUntilTheHarnessHereHasItsOwn(t *testing.T) {
 	})
 }
 
+// Started without a network, the history can't be read: what this device has open is listed all the same, and a session that it is still to
+// open again is one that offers nothing yet. Its harness is asked until it has, and the history isn't read meanwhile.
+func TestSidecarSessionsOpenHereWithoutTheHistory(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestSessionsSource()
+		source.answer.runsErr = &sidecarReadError{offline: true}
+		source.answer.agents = []sidecarSessionAgent{{agentId: "a1", name: "fix", runId: "b", waits: true}, {agentId: "a2", name: "plan", runId: "a"}}
+		screen := openTestSessions(t, ownerCtx, source)
+		defer screen.Close()
+		screen.Start()
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if read := screen.app.read().Read; read.State != SidecarReadContent || read.Stale != SidecarStaleOffline || read.UpdatedAtMillis != 0 || screen.keys() != "b a" {
+			t.Fatalf("%q, %+v", screen.keys(), *read)
+		}
+		if row := screen.row("b"); row.Action != SidecarSessionActionUnavailable || row.AgentId != "" || row.Label != "fix" || !row.InUseHere {
+			t.Fatalf("one that is still to open: %+v", *row)
+		}
+		if row := screen.row("a"); row.Action != SidecarSessionActionOpen || row.AgentId != "a2" || row.Label != "plan" {
+			t.Fatalf("one that is open: %+v", *row)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if calls := source.take(); !strings.HasPrefix(calls, "read, agents, agents") || strings.Count(calls, "read") != 1 {
+			t.Fatalf("while it waits, the source was asked %q", calls)
+		}
+
+		source.set(func(source *testSessionsSource) {
+			source.answer.runsErr = nil
+			source.answer.runs = []sidecarSessionRun{testSessionRun("a", 1), testSessionRun("b", 2)}
+			source.answer.agents = []sidecarSessionAgent{{agentId: "a1", name: "fix", runId: "b"}, {agentId: "a2", name: "plan", runId: "a"}}
+		})
+		screen.calls("agents, read")
+		if read := screen.settled().Read; read.State != SidecarReadContent || read.Stale != SidecarStaleNone || screen.keys() != "b a" {
+			t.Fatalf("%q, %+v", screen.keys(), *read)
+		}
+		if row := screen.row("b"); row.Action != SidecarSessionActionOpen || row.AgentId != "a1" {
+			t.Fatalf("one that opened by itself: %+v", *row)
+		}
+	})
+}
+
 // The list was read before the harness here opened the session again: what the person chose is shown once it stands.
 func TestSidecarSessionsASessionThatIsLiveHereIsOpened(t *testing.T) {
 	for _, opens := range []bool{true, false} {
