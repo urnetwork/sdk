@@ -25,8 +25,10 @@ type sidecarTeamAgentsSourceSettings struct {
 	// How long an act is waited for. Ending access lands in the network's log
 	// first, and in a browser the person's key is asked for.
 	ActTimeout time.Duration
-	// How long a call is waited for in which ur asks for this computer's unlock:
-	// the prompt's own 2 minutes, and what comes before and after it.
+	// How long ur is waited for in a call about a teammate's session, in any of
+	// which it may ask for this computer's unlock, since a yes ends with a lock
+	// and after some hours: the prompt's own 2 minutes, and what comes before and
+	// after it.
 	AskTimeout time.Duration
 }
 
@@ -94,15 +96,15 @@ func sidecarTeamAgentsRead[T any](
 	method string,
 	params sidecar.DaemonTeamAgentParams,
 ) (*T, error) {
-	device := sidecar.Id{}
+	device, timeout := sidecar.Id{}, source.settings.ReadTimeout
 	if params.Ref != nil {
-		device = params.Ref.DeviceId
+		device, timeout = params.Ref.DeviceId, source.settings.AskTimeout
 	}
 	switch core, remote := source.owner.viewBackends(); {
 	case core != nil:
 		return fromCore(core)
 	case remote != nil:
-		remote = source.owner.teamAgentsRemote(remote, device, source.settings.ReadTimeout, source.settings.AskTimeout)
+		remote = source.owner.teamAgentsRemote(remote, device, timeout)
 		answer, err := sidecarDaemonCall[T](ctx, remote, method, false, func(network string) any {
 			params.Network = network
 			return &params
@@ -341,7 +343,7 @@ func (self *sidecarTeamAgentsCoreSource) actOn(
 ) error {
 	core, remote := self.owner.viewBackends()
 	if core == nil && remote != nil && device != (sidecar.Id{}) {
-		remote = self.owner.teamAgentsRemote(remote, device, self.settings.ActTimeout, self.settings.AskTimeout)
+		remote = self.owner.teamAgentsRemote(remote, device, self.settings.AskTimeout)
 	} else {
 		timed, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
 		defer cancel()

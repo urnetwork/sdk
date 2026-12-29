@@ -55,15 +55,13 @@ func (self *sidecarTeamAgentsLink) end() {
 }
 
 // remote for a call about a teammate's session on device: on the session beside the app's one, timeout how long it is waited
-// for and askTimeout where the person may be asked. A list, of the zero device, is read there too while the way to a device
-// is open: what a session does is said on the session alone that it is open for.
-func (self *Sidecar) teamAgentsRemote(remote sidecarBackend, device sidecar.Id, timeout time.Duration, askTimeout time.Duration) sidecarBackend {
+// for. A list, of the zero device, is read there too while the way to a device is open: what a session does is said on the
+// session alone that it is open for.
+func (self *Sidecar) teamAgentsRemote(remote sidecarBackend, device sidecar.Id, timeout time.Duration) sidecarBackend {
 	if device == (sidecar.Id{}) && !self.teamAgentsLinkHears(remote) {
 		return remote
 	}
-	return &sidecarTeamAgentsBackend{
-		sidecarBackend: remote, link: self.teamAgentsLinkOf(remote), device: device, life: self.ctx, timeout: timeout, askTimeout: askTimeout,
-	}
+	return &sidecarTeamAgentsBackend{sidecarBackend: remote, link: self.teamAgentsLinkOf(remote), device: device, life: self.ctx, timeout: timeout}
 }
 
 // Whether the Sidecar has a session with remote that the way to a device is open for, and nobody is asked on it now.
@@ -114,10 +112,8 @@ type sidecarTeamAgentsBackend struct {
 	link   *sidecarTeamAgentsLink
 	device sidecar.Id
 	// ends with the Sidecar
-	life context.Context
-	// how long a call is waited for, and one in which the person may be asked
-	timeout    time.Duration
-	askTimeout time.Duration
+	life    context.Context
+	timeout time.Duration
 }
 
 // See sidecarBackendNetwork.
@@ -125,8 +121,8 @@ func (self *sidecarTeamAgentsBackend) network() string {
 	return sidecarBackendNetwork(self.sidecarBackend)
 }
 
-// See sidecarBackend. Only a call in which the person may be asked ends with ctx, which takes the prompt off their screen:
-// any other is short, and one cut off would cost their yes.
+// See sidecarBackend. Only a call to a device that the way is not open to ends with ctx, which takes the prompt off the
+// person's screen: any other is short, and one cut off would cost their yes.
 func (self *sidecarTeamAgentsBackend) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
 	select {
 	case self.link.turn <- struct{}{}:
@@ -135,11 +131,11 @@ func (self *sidecarTeamAgentsBackend) call(ctx context.Context, method string, p
 	}
 	defer func() { <-self.link.turn }()
 	asks := self.link.begin(self.device)
-	during, timeout := self.life, self.timeout
+	during := self.life
 	if asks {
-		during, timeout = ctx, self.askTimeout
+		during = ctx
 	}
-	callCtx, cancel := context.WithTimeout(during, timeout)
+	callCtx, cancel := context.WithTimeout(during, self.timeout)
 	defer cancel()
 	err := self.link.session.call(callCtx, method, params, confirmed, result)
 	self.link.ended(self.device, sidecarTeamAgentReached(result), err)
