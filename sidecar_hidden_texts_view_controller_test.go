@@ -238,9 +238,14 @@ func TestHiddenTextsAnswerIsReadByTheOpenThread(t *testing.T) {
 		gone := func(message *sidecarThreadNode) string {
 			t.Helper()
 			for _, row := range app.holder.rows {
-				if row.EntryIds == message.entryId {
-					return row.Gone
+				if row.node.entryId != message.entryId {
+					continue
 				}
+				// what an app may act on: an erased message has nothing left to erase
+				if want := map[bool]string{false: message.entryId}[row.Gone == SidecarThreadGoneErased]; row.EntryIds != want {
+					t.Errorf("the row that reads %q names %q, not %q", row.Gone, row.EntryIds, want)
+				}
+				return row.Gone
 			}
 			t.Fatalf("the thread shows no row of entry %s", message.entryId)
 			return ""
