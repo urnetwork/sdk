@@ -407,6 +407,9 @@
       "refresh", "resume", "useMobileData"
     ]
   },
+  "storageEnclave": {
+    "unversioned": ["cancelSignIn", "refresh", "signIn", "unlock"]
+  },
   "takeout": {
     "unversioned": [
       "begin", "cancel", "choosePlace", "choosePlaceAndBegin", "clearDone", "clearStopped", "fileSaved", "goOn", "measure", "refresh"

@@ -6274,7 +6274,8 @@
       "copy",
       "copy.file",
       "copy.name",
-      "copy.share"
+      "copy.share",
+      "copy.recorded"
     ]
   },
   "fileLinks": {
@@ -23151,6 +23152,37 @@
       "act_key",
       "notice_id",
       "notice_text"
+    ]
+  },
+  "storageEnclave": {
+    "params": [],
+    "actions": {
+      "cancelSignIn": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "signIn": {
+        "params": []
+      },
+      "unlock": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "state_id",
+      "cloud_id",
+      "machine_key",
+      "can_unlock",
+      "is_unlocking",
+      "needs_sign_in",
+      "sign_in_page_id",
+      "ends_at_millis",
+      "also_move_out",
+      "error_id",
+      "error_text"
     ]
   },
   "storageJoin": {

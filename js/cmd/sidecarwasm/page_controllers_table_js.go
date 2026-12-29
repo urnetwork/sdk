@@ -201,6 +201,8 @@ func (self pageControllerListener) StorageConflictsChanged() { self() }
 
 func (self pageControllerListener) StorageCopiesViewChanged() { self() }
 
+func (self pageControllerListener) StorageEnclaveViewChanged() { self() }
+
 func (self pageControllerListener) StorageJoinViewChanged() { self() }
 
 func (self pageControllerListener) StorageMoveViewChanged() { self() }
@@ -6890,6 +6892,43 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Remove(args.text("key"))
 					case "removeLost":
 						controller.RemoveLost()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "storageEnclave",
+		params: nil,
+		actions: pageControllerActions{
+			{"cancelSignIn", nil},
+			{"refresh", nil},
+			{"signIn", nil},
+			{"unlock", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenStorageEnclaveViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelSignIn":
+						controller.CancelSignIn()
+					case "refresh":
+						controller.Refresh()
+					case "signIn":
+						controller.SignIn()
+					case "unlock":
+						controller.Unlock()
 					}
 					return nil, nil
 				},
