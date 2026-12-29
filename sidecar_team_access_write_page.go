@@ -119,6 +119,15 @@ func (self *sidecarTeamAccessPageSource) saveComputerUnlock(ctx context.Context,
 	return sidecarTeamPageError(err, sidecarTeamRulesSaveError)
 }
 
+// See sidecarTeamRulesWriter. It changes nothing of the Team, so no key is asked.
+func (self *sidecarTeamAccessPageSource) seeRulesTaken(ctx context.Context, version uint64) error {
+	core, err := self.core()
+	if err != nil {
+		return err
+	}
+	return sidecarTeamRulesSaveError(core.SeeRulesTaken(ctx, version, sidecar.SidecarActConfirmed))
+}
+
 // See sidecarTeamRulesWriter.
 func (self *sidecarTeamAccessPageSource) planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error) {
 	core, err := self.core()

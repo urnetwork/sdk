@@ -206,15 +206,7 @@ func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan, edits []*sidecarTea
 			})
 		}
 	}
-	for _, effect := range read.Effects {
-		if effect != nil {
-			plan.effects = append(plan.effects, &sidecarTeamRulesPlanEffect{
-				gains: effect.Gains, kind: effect.Kind, memberIds: sidecarTeamAccessIdsOf(effect.Members), deviceIds: sidecarTeamAccessIdsOf(effect.Devices),
-				toMemberIds: sidecarTeamAccessIdsOf(effect.ToMembers), toDeviceIds: sidecarTeamAccessIdsOf(effect.ToDevices), what: effect.To,
-				ways: effect.Actions, ports: effect.Ports,
-			})
-		}
-	}
+	plan.effects = sidecarTeamRulesEffectsOf(read.Effects)
 	for _, warning := range read.Warnings {
 		if warning != nil {
 			plan.warnings = append(plan.warnings, &sidecarTeamRulesPlanWarning{
@@ -365,7 +357,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 		stateNumber: read.N, timeMillis: read.TimeMs, hasDocument: read.HasDocument, emails: map[string]string{},
 		signaturesNeeded: int64(read.SignaturesNeeded), adminCount: int64(read.Admins), oneOwner: read.OneOwner, ownSessions: read.OwnSessions,
 		computerUnlock: string(read.ComputerUnlock), unlockRuleCount: int64(read.ComputerUnlockRules),
-		testCount: int64(len(read.Tests)), keptKeys: read.Kept,
+		testCount: int64(len(read.Tests)), keptKeys: read.Kept, rulesTaken: sidecarTeamRulesTakenOf(read.RulesTaken),
 		ownRolesOn: read.OwnRolesOn, mayGive: read.MayGiveRights, notSignable: read.RightsNotSignable,
 	}
 	for _, own := range read.OwnRoles {
@@ -573,4 +565,32 @@ func (self *sidecarTeamAccessProposal) saysWhom() bool {
 		return self.memberId != "" && self.enclaveEndsMillis != 0 && self.enclaveKeySha256 != ""
 	}
 	return true
+}
+
+func sidecarTeamRulesEffectsOf(read []*sidecar.AclPolicyEffect) []*sidecarTeamRulesPlanEffect {
+	effects := []*sidecarTeamRulesPlanEffect{}
+	for _, effect := range read {
+		if effect != nil {
+			effects = append(effects, &sidecarTeamRulesPlanEffect{
+				gains: effect.Gains, kind: effect.Kind, memberIds: sidecarTeamAccessIdsOf(effect.Members), deviceIds: sidecarTeamAccessIdsOf(effect.Devices),
+				toMemberIds: sidecarTeamAccessIdsOf(effect.ToMembers), toDeviceIds: sidecarTeamAccessIdsOf(effect.ToDevices), what: effect.To,
+				ways: effect.Actions, ports: effect.Ports,
+			})
+		}
+	}
+	return effects
+}
+
+func sidecarTeamRulesTakenOf(read []*sidecar.ConfigRulesTaken) []*sidecarTeamRulesTaken {
+	rulesTaken := []*sidecarTeamRulesTaken{}
+	for _, taken := range read {
+		if taken != nil {
+			rulesTaken = append(rulesTaken, &sidecarTeamRulesTaken{
+				version: taken.Version, beforeMillis: taken.BeforeMs, timeMillis: taken.TimeMs,
+				signerDeviceId: sidecarTeamAccessIdOf(taken.SignerId), signerMemberId: sidecarTeamAccessIdOf(taken.SignerMemberId),
+				compared: taken.Compared, gainCount: taken.GainCount, gains: sidecarTeamRulesEffectsOf(taken.Gains),
+			})
+		}
+	}
+	return rulesTaken
 }

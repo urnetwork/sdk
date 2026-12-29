@@ -39,6 +39,10 @@ type testTeamAccessSource struct {
 	signed  []string
 	signDid *sidecarTeamSigned
 	signErr error
+
+	// the versions that were seen, and what seeing answers
+	seen   []uint64
+	seeErr error
 }
 
 type testTeamRulesPlanned struct {
@@ -74,6 +78,19 @@ func (self *testTeamAccessSource) planComputerUnlock(ctx context.Context, on boo
 
 func (self *testTeamAccessSource) saveComputerUnlock(ctx context.Context, on bool, digest string) error {
 	return self.saveOwnSessions(ctx, on, digest)
+}
+
+// Forgets the rules taken up to version, as a core does.
+func (self *testTeamAccessSource) seeRulesTaken(ctx context.Context, version uint64) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.seen = append(self.seen, version)
+	if self.seeErr == nil && self.policy != nil {
+		policy := *self.policy
+		policy.rulesTaken = slices.DeleteFunc(slices.Clone(policy.rulesTaken), func(taken *sidecarTeamRulesTaken) bool { return taken.version <= version })
+		self.policy = &policy
+	}
+	return self.seeErr
 }
 
 func (self *testTeamAccessSource) planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error) {

@@ -295,6 +295,11 @@ func (self *sidecarTeamCoreSource) saveOwnSessions(ctx context.Context, on bool,
 	return errSidecarTeamNotBuilt()
 }
 
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) seeRulesTaken(ctx context.Context, version uint64) error {
+	return errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamCoreSource) planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
 	return nil, errSidecarTeamNotBuilt()
 }

@@ -295,6 +295,9 @@ type sidecarTeamAccess struct {
 	keptKeys      []string
 	savedMemberId string
 	savedDeviceId string
+	// the rules that this device took as it found them and nobody has looked at, oldest
+	// first, empty for a person who can't change the rules
+	rulesTaken []*sidecarTeamRulesTaken
 
 	// the Team's own roles, and the ranges of the built-in ones, as the policy has them
 	ownRoles []*sidecarTeamOwnRole
