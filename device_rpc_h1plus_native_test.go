@@ -256,11 +256,32 @@ func TestDeviceRpcH1PlusRealForwardReverseRpc(t *testing.T) {
 		}
 	}()
 	// Both logical directions carry actual gob/net-rpc calls above uint16.
-	// Reserve encoding/tag headroom for the large near-3MiB call.
-	for _, size := range []int{96 * 1024, int(defaultDeviceRpcSettings().MuxMaxFrameBytes) - 4096} {
-		payload := h1PlusRpcPayload(size)
-		errs := make(chan error, 2)
-		for _, c := range []*deviceRpcClient{forwardClient, reverseClient} {
+	//
+	// One direction of the connection carries the request of one rpc and the
+	// answer of the other, and the end that receives them holds at most
+	// MuxMaxQueuedBytes (4 MiB) unread. A frame past that ends the session, so
+	// that a stream nobody reads never holds the reader both streams share
+	// (TestDeviceRpcReceivePastTheLimitEndsTheSession). Whether the first of
+	// two frames is read before the second arrives is the scheduler's choice,
+	// so two calls at once fit the limit together, and a call near the largest
+	// frame runs alone. Each size leaves headroom for the encoding and tags.
+	const headroom = 4096
+	settings := defaultDeviceRpcSettings()
+	duplexSize := int(settings.MuxMaxQueuedBytes)/2 - headroom
+	largestSize := int(settings.MuxMaxFrameBytes) - headroom
+	both := []*deviceRpcClient{forwardClient, reverseClient}
+	for _, round := range []struct {
+		size    int
+		clients []*deviceRpcClient
+	}{
+		{size: 96 * 1024, clients: both},
+		{size: duplexSize, clients: both},
+		{size: largestSize, clients: both[:1]},
+		{size: largestSize, clients: both[1:]},
+	} {
+		payload := h1PlusRpcPayload(round.size)
+		errs := make(chan error, len(round.clients))
+		for _, c := range round.clients {
 			go func() {
 				var reply []byte
 				if err := c.Call("Echo.Echo", H1PlusRpcEchoArgs{payload}, &reply); err != nil {
@@ -272,11 +293,11 @@ func TestDeviceRpcH1PlusRealForwardReverseRpc(t *testing.T) {
 				}
 			}()
 		}
-		for range 2 {
+		for range round.clients {
 			select {
 			case err := <-errs:
 				if err != nil {
-					t.Fatalf("%d-byte forward/reverse RPC: %v", size, err)
+					t.Fatalf("%d-byte RPC, %d at once: %v", round.size, len(round.clients), err)
 				}
 			case <-time.After(5 * time.Second):
 				t.Fatal("forward/reverse RPC made no progress")
