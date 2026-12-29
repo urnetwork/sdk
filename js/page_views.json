@@ -215,7 +215,7 @@
   "sessions": {
     "unversioned": [
       "retry", "loadOlder", "loadNewer", "setAtNewest", "setDays", "setCurrentAgent", "setDevice", "setQuery", "search",
-      "openRun", "openTaken", "chooseModel", "confirmSwitch", "dismissSwitch"
+      "openRun", "openTaken", "chooseModel", "confirmSwitch", "dismissSwitch", "planFromLastChecked"
     ],
     "left_out": {
       "sendToJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
@@ -477,6 +477,7 @@
     "unversioned": ["back", "check", "chooseAccount", "chooseForm", "chooseFound", "closeAdd", "confirmKey", "dismissNotice", "openAdd", "refresh", "remove", "save", "setAddDefault", "setAgain", "setDefault", "setName", "setTimeZone", "showLater"],
     "left_out": {
       "setAddress": "the frame's enter takes it with the password, which goes to no other server",
+      "setOwnConnection": "a browser has no connection of its own to choose: can_choose_connection is false there",
       "setSecret": "takes what was typed as bytes; the frame's enter is the page's",
       "setUsername": "the frame's enter takes it with the password"
     },
@@ -731,7 +732,7 @@
   "mailCompose": {
     "unversioned": [
       "attachExpected", "cancelSend", "checkAgain", "continue", "copyFilesAgain", "discard", "edit", "enterRecipients", "expectCopy", "forward",
-      "refresh", "removeFile", "removeRecipient", "reply", "retryOutcomes", "send", "sendAgain", "sendToAllowed", "setFrom", "setQuoteLine",
+      "refresh", "removeFile", "removeRecipient", "reply", "retryOutcomes", "send", "sendAgain", "sendAnyway", "sendToAllowed", "setFrom", "setQuoteLine",
       "setRecipientText", "setSendWhenApproved", "setSubject", "setText", "write", "writeFromLink"
     ],
     "left_out": {
@@ -823,6 +824,7 @@
   },
   "hiddenTexts": {
     "unversioned": ["refresh", "dismissNotice"],
+    "asked": {"keepErased": "review"},
     "left_out": {
       "showAgain": "a page approves nothing for its person, so no device takes its word on it: can_show is false there"
     }
@@ -990,10 +992,26 @@
     "unversioned": [
       "addRule", "addRulePart", "cancelSign", "check", "closeChange", "closeRule", "confirmChange", "confirmSign", "discardDraft", "dropDeparted",
       "editRule", "keepConflict", "keepRule", "loadOlder", "moveRule", "moveRuleDown", "moveRuleUp", "namePerson", "openComputerUnlock",
-      "openOwnSessions", "openSign", "refresh", "removeCheck", "removeRule", "removeRulePart", "review", "setAsker", "setAskerQuery", "setChangeUnderstood", "setHost", "setHostQuery",
+      "openOwnSessions", "openSign", "refresh", "removeCheck", "removeRule", "removeRulePart", "review", "seeRulesTaken", "setAsker", "setAskerQuery", "setChangeUnderstood", "setHost", "setHostQuery",
       "setPort", "setProtocol", "setQuery", "setRole", "setRuleApproverCount", "setRuleChoices", "setRuleExpires", "setRuleMaxDuration", "setRuleName",
       "setRuleNote", "setRuleWay", "startPolicy", "undoRule"
     ]
+  },
+  "teamAudit": {
+    "unversioned": ["namePerson", "refresh"],
+    "left_out": {
+      "closeChange": "the log's webhooks are the page's own, over its sign-in (account_views.json)",
+      "confirmChange": "the log's webhooks are the page's own, over its sign-in (account_views.json)",
+      "leaveWebhookUrl": "the log's webhooks are the page's own, over its sign-in (account_views.json)",
+      "loadNewer": "the log is the page's own, over its sign-in (account_views.json)",
+      "loadOlder": "the log is the page's own, over its sign-in (account_views.json)",
+      "openAddWebhook": "the log's webhooks are the page's own, over its sign-in (account_views.json)",
+      "openNewest": "the log is the page's own, over its sign-in (account_views.json)",
+      "openRemoveWebhook": "the log's webhooks are the page's own, over its sign-in (account_views.json)",
+      "setAtNewest": "the log is the page's own, over its sign-in (account_views.json)",
+      "setTimeZone": "the log is the page's own, over its sign-in (account_views.json)",
+      "setWebhookUrl": "the log's webhooks are the page's own, over its sign-in (account_views.json)"
+    }
   },
   "teamGroupRoles": {
     "unversioned": [
