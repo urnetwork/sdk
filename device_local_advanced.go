@@ -13,8 +13,15 @@ package sdk
 //   - The exit filter of its discovery: residential exits only (find-providers2
 //     exit class "residential", UR Pro) and one carrier. The generator stamps
 //     it on every request (connect ApiMultiClientGenerator.SetExitFilter). A
-//     change replaces the window's exits (Shuffle), so the window holds only
-//     exits the filter admits. There is no fallback to other exits.
+//     change replaces the window's exits and asks at once with the new filter
+//     (SyncExitFilter). There is no fallback to other exits.
+//   - The opt-out of nearby locations (PerformanceProfile.StrictLocation), the
+//     exit filter's Strict: with it, a chosen city or region without a provider
+//     is not answered from its region or country. A change of it alone ends
+//     only the exits outside the chosen location (SyncStrictLocation), and the
+//     others keep their connections. Then the connection waits for a provider
+//     there, as one that finds none does. It applies with Unique IP too, whose
+//     exit is always in the chosen location.
 //   - The exit filter status: what the server said about the filter, for the
 //     apps to show (GetExitFilterStatus):
 //     ExitFilterStatusUpgradeRequired: the server refused it, the network is
@@ -23,7 +30,9 @@ package sdk
 //     carrier filter, so the exits are not on the chosen carrier;
 //     ExitFilterStatusNoResidentialSupply: residential exits only, the window
 //     has no exit, and discovery found no residential exit for the
-//     destination.
+//     destination;
+//     ExitFilterStatusNoLocationSupply: nearby locations are off, the window
+//     has no exit, and discovery found no provider in the chosen location.
 //     The latest answer decides; a change of the filter or of the destination
 //     starts over at none. Unique IP's status (device_local_unique_exit.go)
 //     stands over the filter's while it has one.
@@ -48,6 +57,9 @@ const (
 	// residential exits only, and no residential exit is available for the
 	// destination right now
 	ExitFilterStatusNoResidentialSupply = "no_residential_supply"
+	// nearby locations are off, and no provider is available in the chosen
+	// location right now
+	ExitFilterStatusNoLocationSupply = "no_location_supply"
 	// the server does not know the carrier filter yet, and its exits are not
 	// filtered by carrier
 	ExitFilterStatusCarrierUnsupported = "carrier_unsupported"
@@ -90,13 +102,17 @@ func deviceWindowSizeLimit(carrierLimit int, performanceProfile *PerformanceProf
 	}
 }
 
-// The exit filter the profile asks for: none with Unique IP, whose exit
-// carries the exit class itself.
+// The exit filter the profile asks for: with Unique IP, whose exit carries the
+// exit class itself, no class and no carrier.
 func deviceExitFilter(performanceProfile *PerformanceProfile) connect.ExitFilter {
-	if performanceProfile == nil || performanceProfile.UniqueIp {
+	if performanceProfile == nil {
 		return connect.ExitFilter{}
 	}
-	exitFilter := connect.ExitFilter{Carrier: performanceProfile.CarrierId}
+	exitFilter := connect.ExitFilter{Strict: performanceProfile.StrictLocation}
+	if performanceProfile.UniqueIp {
+		return exitFilter
+	}
+	exitFilter.Carrier = performanceProfile.CarrierId
 	if performanceProfile.ResidentialOnly {
 		exitFilter.ExitClass = connect.ExitClassResidential
 	}
@@ -165,7 +181,8 @@ func (self *deviceLocalExitFilterStatus) observe(
 	// read before the lock: connected takes the device's state lock, which is
 	// taken before this one where both are held (reset)
 	windowConnected := false
-	if observation.NoProviders && observation.Filter.ExitClass == connect.ExitClassResidential && connected != nil {
+	if observation.NoProviders && connected != nil &&
+		(observation.Filter.ExitClass == connect.ExitClassResidential || observation.Filter.Strict) {
 		windowConnected = connected()
 	}
 	var notify func()
@@ -186,6 +203,8 @@ func (self *deviceLocalExitFilterStatus) observe(
 			status = ExitFilterStatusCarrierUnsupported
 		case self.noProviders && self.filter.ExitClass == connect.ExitClassResidential && !windowConnected:
 			status = ExitFilterStatusNoResidentialSupply
+		case self.noProviders && self.filter.Strict && !windowConnected:
+			status = ExitFilterStatusNoLocationSupply
 		}
 		notify = self.setStatusWithLock(status)
 	}()
@@ -292,8 +311,9 @@ func (self *DeviceLocal) applyExitFilterToGeneratorWithLock(apiGenerator *connec
 
 // Applies a changed profile's exit filter to the live connection: the
 // generator asks with it from its next request, the window replaces its exits
-// so it holds only exits the filter admits, and the status starts over.
-// Called with no lock held.
+// so it holds only exits the filter admits, and the status starts over. A
+// change of the opt-out of nearby locations alone replaces only the exits
+// outside the chosen location. Called with no lock held.
 func (self *DeviceLocal) applyExitFilter(
 	apiGenerator *connect.ApiMultiClientGenerator,
 	multiClient *connect.RemoteUserNatMultiClient,
@@ -302,7 +322,8 @@ func (self *DeviceLocal) applyExitFilter(
 	if apiGenerator == nil || self.exitFilterStatus == nil {
 		return
 	}
-	if apiGenerator.ExitFilter() == exitFilter {
+	previousExitFilter := apiGenerator.ExitFilter()
+	if previousExitFilter == exitFilter {
 		return
 	}
 	generation, notify := self.exitFilterStatus.reset(exitFilter)
@@ -314,7 +335,13 @@ func (self *DeviceLocal) applyExitFilter(
 	if notify != nil {
 		notify()
 	}
-	if multiClient != nil {
-		multiClient.Shuffle()
+	if multiClient == nil {
+		return
+	}
+	previousExitFilter.Strict = exitFilter.Strict
+	if previousExitFilter == exitFilter {
+		multiClient.SyncStrictLocation()
+	} else {
+		multiClient.SyncExitFilter()
 	}
 }

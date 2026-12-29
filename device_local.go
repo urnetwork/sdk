@@ -4265,6 +4265,7 @@ func performanceProfileValuesEqual(a *PerformanceProfile, b *PerformanceProfile)
 		a.AutoWindowSizeLimit != b.AutoWindowSizeLimit ||
 		a.ResidentialOnly != b.ResidentialOnly ||
 		a.CarrierId != b.CarrierId ||
+		a.StrictLocation != b.StrictLocation ||
 		!fixedIpBackupSpecsEqual(a.FixedIpBackup, b.FixedIpBackup) ||
 		a.UniqueIp != b.UniqueIp {
 		return false
@@ -11224,8 +11225,9 @@ func validatePerformanceProfile(performanceProfile *PerformanceProfile) error {
 
 // Reads back a saved profile. Before the device refused them, a profile whose
 // window the multi client cannot install could be saved from any caller. It
-// reads back in auto mode, keeping its direct and post-quantum choices,
-// instead of failing the load or reaching the connection.
+// reads back in auto mode, keeping its direct and post-quantum choices and the
+// opt-out of nearby locations, instead of failing the load or reaching the
+// connection.
 func normalizeSavedPerformanceProfile(performanceProfile *PerformanceProfile) *PerformanceProfile {
 	if validatePerformanceProfile(performanceProfile) == nil {
 		return performanceProfile
@@ -11234,5 +11236,6 @@ func normalizeSavedPerformanceProfile(performanceProfile *PerformanceProfile) *P
 		WindowType:            WindowTypeAuto,
 		AllowDirect:           performanceProfile.AllowDirect,
 		PostQuantumEncryption: performanceProfile.PostQuantumEncryption,
+		StrictLocation:        performanceProfile.StrictLocation,
 	}
 }

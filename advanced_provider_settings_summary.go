@@ -14,19 +14,21 @@ package sdk
 //   - AdvancedSummaryKindCarrier, CarrierId and CarrierName: "Carrier: ..."
 //   - AdvancedSummaryKindExcludedLocations, Count: "2 regions excluded"
 //   - AdvancedSummaryKindFixedIpBackup, FixedIpBackup: "Fixed IP backup"
+//   - AdvancedSummaryKindNearbyLocationsOff: "Nearby locations off"
 //   - AdvancedSummaryKindPostQuantumOff: "Post-quantum off"
 //
 // No item is the defaults. AdvancedProviderSettingsChangeListener fires when the
 // summary may have changed.
 
 const (
-	AdvancedSummaryKindProviders         = "providers"
-	AdvancedSummaryKindResidentialOnly   = "residential_only"
-	AdvancedSummaryKindUniqueIp          = "unique_ip"
-	AdvancedSummaryKindCarrier           = "carrier"
-	AdvancedSummaryKindExcludedLocations = "excluded_locations"
-	AdvancedSummaryKindFixedIpBackup     = "fixed_ip_backup"
-	AdvancedSummaryKindPostQuantumOff    = "post_quantum_off"
+	AdvancedSummaryKindProviders          = "providers"
+	AdvancedSummaryKindResidentialOnly    = "residential_only"
+	AdvancedSummaryKindUniqueIp           = "unique_ip"
+	AdvancedSummaryKindCarrier            = "carrier"
+	AdvancedSummaryKindExcludedLocations  = "excluded_locations"
+	AdvancedSummaryKindFixedIpBackup      = "fixed_ip_backup"
+	AdvancedSummaryKindNearbyLocationsOff = "nearby_locations_off"
+	AdvancedSummaryKindPostQuantumOff     = "post_quantum_off"
 )
 
 type AdvancedSummaryItem struct {
@@ -109,6 +111,9 @@ func advancedSummary(
 			Kind:          AdvancedSummaryKindFixedIpBackup,
 			FixedIpBackup: cloneConnectLocation(advanced.FixedIpBackup),
 		})
+	}
+	if advanced.NearbyLocationsOff {
+		items.Add(&AdvancedSummaryItem{Kind: AdvancedSummaryKindNearbyLocationsOff})
 	}
 	if !postQuantumEncryption {
 		items.Add(&AdvancedSummaryItem{Kind: AdvancedSummaryKindPostQuantumOff})

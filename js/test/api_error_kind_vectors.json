@@ -1,5 +1,5 @@
 {
-  "comment": "The kind of an api call's failure (sdk api_error_kind.go and its TypeScript twin, src/api_error_kind.ts), for each failure both can meet. A failure: keyed, the call's operation ended without a definitive answer (Go connect.ErrIdempotentOperationFailed, TypeScript IdempotentOperationFailedError) with this last outcome; otherwise the call's own error. status with code and retry_after_seconds is a server's answer; timeout is a request that got no answer in time; network one that got no answer otherwise; not_sent one refused before sending (in TypeScript, the client's own token source refused; it reads its token once, before the first request of an operation, so a keyed not_sent is Go only). Both suites replay every vector they can build.",
+  "comment": "The kind of an api call's failure (sdk api_error_kind.go and its TypeScript twin, src/api_error_kind.ts), for each failure both can meet. A failure: keyed, the call's operation ended without a definitive answer (Go connect.ErrIdempotentOperationFailed, TypeScript IdempotentOperationFailedError) with this last outcome; otherwise the call's own error. status with code and retry_after_seconds is a server's answer; timeout is a request that got no answer in time; network one that got no answer otherwise; not_json a 200 answer whose body is not JSON; not_sent one refused before sending (in TypeScript, the client's own token source refused; it reads its token once, before the first request of an operation, so a keyed not_sent is Go only). Both suites replay every vector they can build.",
   "vectors": [
     {"name": "no failure", "failure": null, "kind": "", "retry_after_millis": 0},
     {"name": "the deadline passed between requests", "failure": {"keyed": true}, "kind": "outcome_unknown", "retry_after_millis": 0},
@@ -19,6 +19,7 @@
     {"name": "a server error", "failure": {"status": 500}, "kind": "failed", "retry_after_millis": 0},
     {"name": "a call without a key timed out", "failure": {"timeout": true}, "kind": "failed", "retry_after_millis": 0},
     {"name": "a call without a key got no answer", "failure": {"network": true}, "kind": "failed", "retry_after_millis": 0},
+    {"name": "a 200 answer that is not json", "failure": {"not_json": true}, "kind": "failed", "retry_after_millis": 0},
     {"name": "refused before sending", "failure": {"not_sent": true}, "kind": "not_sent", "retry_after_millis": 0},
     {"name": "refused before sending after a request that was sent", "failure": {"keyed": true, "not_sent": true}, "kind": "outcome_unknown", "retry_after_millis": 0}
   ]
