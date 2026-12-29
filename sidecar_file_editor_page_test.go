@@ -3,6 +3,7 @@
 package sdk
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -25,6 +26,15 @@ func openTestPageFile(t *testing.T) (*FileEditorViewController, *testFilesDaemon
 	view.ShowLine("notes/one.md", "helper", 1)
 	daemon.wait(t, view, func(now *FileEditorView) bool { return now.File != nil && now.CanExport })
 	return view, daemon, files
+}
+
+// Waits until the copy that the page is about to download is recorded, or is there no more.
+func awaitTestPageCopyEnd(t *testing.T, view *FileEditorViewController, daemon *testFilesDaemon) {
+	t.Helper()
+	daemon.wait(t, view, func(now *FileEditorView) bool {
+		copy := view.pageSnapshotSince(0).Copy
+		return copy == nil || copy.Recorded
+	})
 }
 
 // The page is given the text once, and again only when it isn't what the person typed.
@@ -58,7 +68,7 @@ func TestFileEditorPageHasTheTextOnce(t *testing.T) {
 	}
 }
 
-// The record says of a copy what the page did with it, and nothing before it did.
+// The record says of a copy what the page did with it, and nothing before it did. It has a download before the page starts it.
 func TestFileEditorPageSaysWhatBecameOfACopy(t *testing.T) {
 	for _, one := range []struct {
 		share  bool
@@ -89,11 +99,20 @@ func TestFileEditorPageSaysWhatBecameOfACopy(t *testing.T) {
 		// neither another file nor another word ends the wait
 		view.pageCopied("page-file-0", one.kind)
 		view.pageCopied(snapshot.Copy.File, "folder")
-		if now := view.pageSnapshotSince(0); now.Copy == nil || !now.View.Busy {
+		view.pageCopied(snapshot.Copy.File, "started")
+		if now := view.pageSnapshotSince(0); now.Copy == nil || now.Copy.Recorded || !now.View.Busy {
 			t.Fatalf("a wrong answer was taken: %s", sidecarTestJson(t, now))
 		}
 		view.pageCopied(snapshot.Copy.File, one.kind)
 		view.pageCopied(snapshot.Copy.File, "download")
+		if one.kind == "download" {
+			awaitTestPageCopyEnd(t, view, daemon)
+			recorded := view.pageSnapshotSince(0)
+			if recorded.Copy == nil || recorded.Copy.File != snapshot.Copy.File || !recorded.View.Busy || len(daemon.disclosed()) != 1 {
+				t.Fatalf("as the page may start the download it is %s, disclosed %s", sidecarTestJson(t, recorded), sidecarTestJson(t, daemon.disclosed()))
+			}
+			view.pageCopied(snapshot.Copy.File, "started")
+		}
 		now := daemon.wait(t, view, func(now *FileEditorView) bool { return !now.Busy })
 		if now.Failed != one.failed || view.pageSnapshotSince(0).Copy != nil {
 			t.Fatalf("after %q with share %t it is %s", one.kind, one.share, sidecarTestJson(t, now))
@@ -109,6 +128,49 @@ func TestFileEditorPageSaysWhatBecameOfACopy(t *testing.T) {
 			t.Fatalf("the record has %q for %q", kinds, one.kind)
 		}
 		view.Close()
+	}
+}
+
+// A browser says nothing of a download, so one that the record can't take doesn't start (DESIGN-COMPUTE §39.19): the
+// page is never told to start it, and the screen says that no copy was made. The next one is asked for as ever.
+func TestFileEditorPageStartsNoDownloadThatWasNotRecorded(t *testing.T) {
+	view, daemon, files := openTestPageFile(t)
+	defer view.Close()
+	for _, hand := range []struct {
+		choice string
+		out    func()
+	}{
+		{choice: "export", out: func() { view.Export(false) }},
+		// a browser without a sheet
+		{choice: "share", out: func() { view.Export(true) }},
+	} {
+		for _, failure := range []error{errors.New("the record is full"), nil} {
+			daemon.lock.Lock()
+			daemon.choice, daemon.recordFailure = hand.choice, failure
+			daemon.lock.Unlock()
+			before := len(daemon.disclosed())
+			hand.out()
+			daemon.wait(t, view, func(now *FileEditorView) bool { return view.pageSnapshotSince(0).Copy != nil })
+			file := view.pageSnapshotSince(0).Copy.File
+			if _, err := files.take(file); err != nil {
+				t.Fatal(err)
+			}
+			view.pageCopied(file, "download")
+			awaitTestPageCopyEnd(t, view, daemon)
+			copy, recorded := view.pageSnapshotSince(0).Copy, len(daemon.disclosed())-before
+			if failure != nil {
+				if copy != nil || recorded != 0 {
+					t.Fatalf("%s: a copy that wasn't recorded is %s", hand.choice, sidecarTestJson(t, copy))
+				}
+			} else if copy == nil || recorded != 1 {
+				t.Fatalf("%s: a recorded copy is %s, recorded %d times", hand.choice, sidecarTestJson(t, copy), recorded)
+			}
+			view.pageCopied(file, "started")
+			now := daemon.wait(t, view, func(now *FileEditorView) bool { return !now.Busy })
+			if failed := now.Failed == FileEditorActExport; failed != (failure != nil) || view.pageSnapshotSince(0).Copy != nil {
+				t.Fatalf("%s: after %v it is %s", hand.choice, failure, sidecarTestJson(t, now))
+			}
+		}
 	}
 }
 

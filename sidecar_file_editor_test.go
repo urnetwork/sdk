@@ -30,6 +30,8 @@ type testFilesDaemon struct {
 	choice string
 	// before an export's bytes are answered
 	exporting func()
+	// why the record takes no disclosure, nil where it does
+	recordFailure error
 	changed   chan struct{}
 }
 
@@ -73,6 +75,9 @@ func (self *testFilesDaemon) call(ctx context.Context, name string, params any, 
 	case "files.disclose":
 		self.lock.Lock()
 		defer self.lock.Unlock()
+		if self.recordFailure != nil {
+			return self.recordFailure
+		}
 		self.destinations = append(self.destinations, asked.Destination)
 		if asked.Destination == nil {
 			return sidecar.ErrFileExportCanceled
