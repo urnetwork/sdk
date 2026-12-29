@@ -162,6 +162,22 @@ func (self *sidecarBridgePageSource) addRule(ctx context.Context, planId string)
 	return json.Marshal(result)
 }
 
+func (self *sidecarBridgePageSource) asksAccess() bool {
+	return false
+}
+
+func (self *sidecarBridgePageSource) planAccess(ctx context.Context, deviceId string, kind string, proto string, port int64, forMillis int64) ([]byte, error) {
+	return nil, errSidecarViewNotBuilt()
+}
+
+func (self *sidecarBridgePageSource) askAccess(ctx context.Context, ask *sidecar.ListenersAccessAsk) ([]byte, error) {
+	return nil, errSidecarViewNotBuilt()
+}
+
+func (self *sidecarBridgePageSource) cancelAccess(ctx context.Context, entry sidecar.ListenersRuleEntry) ([]byte, error) {
+	return nil, errSidecarViewNotBuilt()
+}
+
 func (self *sidecarBridgePageSource) hideDevice(ctx context.Context, hide bool) error {
 	return errSidecarViewNotBuilt()
 }
