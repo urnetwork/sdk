@@ -24,7 +24,7 @@
   },
   "harnessThread": {
     "unversioned": [
-      "answerDialog", "closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "say", "setAtNewest", "stopTurn"
+      "answerDialog", "closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "say", "setAtNewest", "stopJob", "stopTurn", "takeBack"
     ],
     "left_out": {
       "stopAskingAway": "a request's own card says it (agentApprovals): this thread shows none",
@@ -32,9 +32,7 @@
       "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
       "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
       "respondUi": "answerDialog says in the snapshot what became of it",
-      "steer": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
-      "stopJob": "a page stops no job and takes no message back in a session that runs elsewhere",
-      "takeBack": "a page stops no job and takes no message back in a session that runs elsewhere"
+      "steer": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived"
     }
   },
   "sessionThread": {
