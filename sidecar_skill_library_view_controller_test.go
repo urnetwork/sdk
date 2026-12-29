@@ -116,7 +116,12 @@ func testSwitchWord(on bool) string {
 }
 
 func (self *testSkillLibrarySource) setLibraryOn(ctx context.Context, on bool) error {
-	return self.act(ctx, "library "+testSwitchWord(on), func(source *testSkillLibrarySource) { source.read.on = on })
+	return self.act(ctx, "library "+testSwitchWord(on), func(source *testSkillLibrarySource) {
+		source.read.on = on
+		if on && source.read.library.stateId == SidecarSkillLibraryDeleted {
+			source.read.library = sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryComing}
+		}
+	})
 }
 
 func (self *testSkillLibrarySource) setKept(ctx context.Context, kept bool) error {
@@ -129,7 +134,7 @@ func (self *testSkillLibrarySource) setKept(ctx context.Context, kept bool) erro
 		if source.download != nil {
 			source.download()
 		}
-		source.read.library = sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryDeleted}
+		source.read.on, source.read.library = false, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryDeleted}
 	})
 }
 
@@ -363,10 +368,9 @@ func TestSkillLibraryIsDeletedAndBroughtBack(t *testing.T) {
 		connect.AssertEqual(t, SidecarSkillLibraryDeleted, snapshot.LibraryStateId)
 		connect.AssertEqual(t, int64(0), snapshot.ByteCount)
 		connect.AssertEqual(t, true, snapshot.CanBringBack)
-		connect.AssertEqual(t, false, snapshot.CanDelete || snapshot.CanSetLibraryOn || snapshot.CanUpdate)
+		connect.AssertEqual(t, false, snapshot.CanDelete || snapshot.CanUpdate || snapshot.LibraryOn)
 		// the person's own stay
 		connect.AssertEqual(t, []string{"deploy", "review"}, testOwnSkillNames(snapshot))
-		app.vc.SetLibraryOn(false)
 
 		app.vc.BringLibraryBack()
 		app.vc.BringLibraryBack()
@@ -377,6 +381,23 @@ func TestSkillLibraryIsDeletedAndBroughtBack(t *testing.T) {
 		connect.AssertEqual(t, []string{"delete", "keep"}, source.asked())
 		source.change(func(source *testSkillLibrarySource) { source.read = newTestSkillLibrarySource().read })
 		connect.AssertEqual(t, SidecarSkillLibraryHere, app.settle().LibraryStateId)
+	})
+}
+
+// On a device where nobody wanted it yet, the switch is off and turning it on brings the library.
+func TestSkillLibraryComesOnceItIsTurnedOn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestSkillLibrarySource()
+		source.read.on, source.read.library = false, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryDeleted}
+		app := newTestSkillLibraryApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		snapshot := app.settle()
+		connect.AssertEqual(t, false, snapshot.LibraryOn)
+		connect.AssertEqual(t, true, snapshot.CanSetLibraryOn && snapshot.CanBringBack)
+		app.vc.SetLibraryOn(true)
+		snapshot = app.settle()
+		connect.AssertEqual(t, true, snapshot.LibraryOn)
+		connect.AssertEqual(t, SidecarSkillLibraryComing, snapshot.LibraryStateId)
 	})
 }
 

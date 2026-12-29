@@ -170,7 +170,7 @@ func sidecarSkillLibraryHeldOf(library *sidecar.SkillLibraryStatus) sidecarSkill
 	switch {
 	case library == nil:
 		return sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryNone}
-	case library.Deleted:
+	case !library.Kept:
 		return sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryDeleted}
 	case 0 < library.Counter:
 		// a newer one that waits, or that failed to come, leaves this one in use
@@ -243,11 +243,11 @@ func (self *sidecarSkillLibraryOwnCore) host() (sidecar.SkillsHost, error) {
 }
 
 func (self *sidecarSkillLibraryOwnCore) SetKept(ctx context.Context, kept bool) error {
-	host, err := self.host()
+	skills, err := self.core.Skills()
 	if err != nil {
 		return err
 	}
-	return host.SetKept(ctx, kept)
+	return skills.SetKept(ctx, kept)
 }
 
 func (self *sidecarSkillLibraryOwnCore) Update(ctx context.Context) error {

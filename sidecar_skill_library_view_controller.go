@@ -6,8 +6,9 @@ package sdk
 // device, and the report of the commands that ur bash is missing, in the settings
 // (DESIGN-COMPUTE.md §60.4 and §61.4).
 //
-//   - The library comes by itself, and nobody has to do anything for it. While it
-//     is on its way and the page is open, it is read again until it is here.
+//   - The library comes once somebody on this device wants it, and stays up to date
+//     by itself then. While it is on its way and the page is open, it is read again
+//     until it is here.
 //   - The skills and the report are read apart: one that fails doesn't hide the
 //     other.
 //   - A switch shows at once what the person set, and goes back when it was not
@@ -30,7 +31,8 @@ const (
 	SidecarSkillLibraryComing = "coming"
 	// it comes once the connection costs nothing by the byte, as Wi-Fi
 	SidecarSkillLibraryWaiting = "waiting"
-	// the person took it off this device, and it stays away until they want it back
+	// it isn't on this device, where nobody wanted it yet or the person deleted it.
+	// Turning it on brings it, and so does BringLibraryBack
 	SidecarSkillLibraryDeleted = "deleted"
 	// this device keeps none, as a browser: leave the library out
 	SidecarSkillLibraryNone = "none"
@@ -260,7 +262,7 @@ type sidecarSkillLibraryState struct {
 }
 
 func (self *sidecarSkillLibraryState) canSetLibraryOn() bool {
-	return self.library.isWanted() && !self.deleting
+	return (self.library.isWanted() || self.library.stateId == SidecarSkillLibraryDeleted) && !self.deleting
 }
 
 func (self *sidecarSkillLibraryState) canDelete() bool {
@@ -515,7 +517,8 @@ func (self *SidecarSkillLibraryViewController) setSwitch(
 	}, again)
 }
 
-// Sets whether new sessions on this device use the library.
+// Sets whether new sessions on this device use the library. On brings it, where it
+// isn't here yet.
 func (self *SidecarSkillLibraryViewController) SetLibraryOn(on bool) {
 	self.do(func() {
 		if self.current().canSetLibraryOn() {
@@ -558,13 +561,15 @@ func (self *SidecarSkillLibraryViewController) DeleteLibrary() {
 		}, func(state *sidecarSkillLibraryState, isDone bool) {
 			state.deleting = false
 			if isDone {
+				// new sessions don't use one that isn't there
+				state.libraryOn.saved = false
 				state.library = sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryDeleted}
 			}
 		}, self.readSkills)
 	})
 }
 
-// Has a library that the person deleted come again, as it came the first time.
+// Has the library come to this device, the first time or after it was deleted.
 func (self *SidecarSkillLibraryViewController) BringLibraryBack() {
 	self.do(func() {
 		if !self.current().canBringBack() {

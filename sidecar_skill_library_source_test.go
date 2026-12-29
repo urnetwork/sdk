@@ -152,7 +152,7 @@ func (self *testSkillLibraryCore) call(ctx context.Context, method string, param
 
 func newTestSkillLibraryCore() *testSkillLibraryCore {
 	return &testSkillLibraryCore{
-		view: &sidecar.SkillsView{DefaultOn: true, Library: &sidecar.SkillLibraryStatus{Counter: 7, MadeMillis: 5, SkillCount: 3, ByteCount: 9, Problem: "busy"}, Own: []string{"deploy"}, OwnProblem: "the storage\nis locked"},
+		view: &sidecar.SkillsView{DefaultOn: true, Library: &sidecar.SkillLibraryStatus{Kept: true, Counter: 7, MadeMillis: 5, SkillCount: 3, ByteCount: 9, Problem: "busy"}, Own: []string{"deploy"}, OwnProblem: "the storage\nis locked"},
 		report: &sidecar.MissingCommandsView{DefaultOn: true, Waiting: &sidecar.MissingCommandsReport{Other: 2}, Sent: []*sidecar.MissingCommandsSent{
 			{TimeMillis: 8, Report: &sidecar.MissingCommandsReport{Commands: []*sidecar.MissingCommand{{Name: "gawk", Count: 4}, {Name: "rsync", Count: 1}}, Other: 1}},
 		}},
@@ -196,11 +196,11 @@ func TestSkillLibraryTellsWhereItIs(t *testing.T) {
 		held    sidecarSkillLibraryHeld
 	}{
 		{nil, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryNone}},
-		{&sidecar.SkillLibraryStatus{}, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryComing}},
-		{&sidecar.SkillLibraryStatus{Problem: "not\nout"}, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryComing, problemText: "not out"}},
-		{&sidecar.SkillLibraryStatus{Waits: true}, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryWaiting}},
-		{&sidecar.SkillLibraryStatus{Waits: true, Counter: 1, SkillCount: 2}, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryHere, skillCount: 2}},
-		{&sidecar.SkillLibraryStatus{Deleted: true}, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryDeleted}},
+		{&sidecar.SkillLibraryStatus{Kept: true}, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryComing}},
+		{&sidecar.SkillLibraryStatus{Kept: true, Problem: "not\nout"}, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryComing, problemText: "not out"}},
+		{&sidecar.SkillLibraryStatus{Kept: true, Waits: true}, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryWaiting}},
+		{&sidecar.SkillLibraryStatus{Kept: true, Waits: true, Counter: 1, SkillCount: 2}, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryHere, skillCount: 2}},
+		{&sidecar.SkillLibraryStatus{}, sidecarSkillLibraryHeld{stateId: SidecarSkillLibraryDeleted}},
 	} {
 		connect.AssertEqual(t, one.held, sidecarSkillLibraryHeldOf(one.library))
 	}
@@ -272,7 +272,7 @@ func TestSkillLibraryFindsTheLibrarysAlone(t *testing.T) {
 	}
 	// one that isn't here has nothing to search, and that is no empty answer
 	library := core.view.Library
-	for _, elsewhere := range []*sidecar.SkillLibraryStatus{nil, {}, {Waits: true}, {Deleted: true}} {
+	for _, elsewhere := range []*sidecar.SkillLibraryStatus{nil, {}, {Kept: true}, {Kept: true, Waits: true}} {
 		core.asked, core.view.Library = nil, elsewhere
 		for _, source := range testSkillLibrarySources(core) {
 			_, err := source.find(t.Context(), "count stripes", 5)
