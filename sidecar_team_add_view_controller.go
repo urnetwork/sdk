@@ -781,7 +781,7 @@ func (self *sidecarTeamAddState) notEndable(way string, id string) string {
 				}
 				if key.onlyAdmits {
 					// the server has no such key: a device signs its end
-					act = sidecarTeamActTagKeys
+					act = sidecarTeamActLettingKeys
 				}
 			}
 		}
@@ -902,7 +902,7 @@ func (self *SidecarTeamAddViewController) addRows(state *sidecarTeamAddState, sn
 	if standing.sees(sidecarTeamActOwnKeys) {
 		for i := range state.facts.authKeyFacts {
 			key := &state.facts.authKeyFacts[i]
-			if key.onlyAdmits && !standing.sees(sidecarTeamActTagKeys) {
+			if key.onlyAdmits && !standing.sees(sidecarTeamActLettingKeys) {
 				continue
 			}
 			row := &SidecarTeamAuthKeyRow{
