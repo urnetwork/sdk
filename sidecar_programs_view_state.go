@@ -223,8 +223,8 @@ type sidecarProgramList struct {
 	// each program once, in the order of the list, with no status
 	rows     []*SidecarProgramRow
 	external []*SidecarProgramExternal
-	// a source of the list failed, so a program may be missing. One this core
-	// does not have yet is no failure
+	// a source of the list failed, or this device has none of it, so something
+	// of the programs is missing
 	partial bool
 	// each row's status where the list was asked for them, by program
 	statuses map[string]*sidecarProgramStatus

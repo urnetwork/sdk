@@ -654,8 +654,9 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarCompute.Request", "SidecarCompute.Upsell", "SidecarCompute.NotNow", "SidecarCompute.StorageEstimate",
 		"SidecarCompute.Suggestions", "SidecarCompute.ChargeMismatches",
 		"Sidecar.Plans", "Sidecar.ModelEgresses", "SidecarPlans.Connect", "SidecarPlans.CancelSignIn", "SidecarPlans.AddListener",
-		"SidecarPlans.AddMachineListener", "SidecarPlans.DisconnectMachine", "SidecarPlans.SendCode",
-		"SidecarPlans.Machines", "SidecarPlans.SetupMachine", "SidecarPlans.SetMachineSandbox",
+		// a plan belongs to the device it was signed in on (DESIGN-UI A6), so there is no machine to set up from another one
+		"SidecarPlans.List", "SidecarPlans.ConnectAnother", "SidecarPlans.Disconnect", "SidecarPlans.TryAgain",
+		"SidecarPlans.SetBackground", "SidecarPlans.SetGateway", "SidecarPlans.SetLimitWait",
 		"SidecarHarness.Work",
 		"SidecarSupport.Conversation", "SidecarSupport.Send", "SidecarSupport.Delete", "SidecarSupport.Logs",
 		"SidecarSupport.Settings", "SidecarSupport.SetSettings", "SidecarSupport.AddListener",
@@ -741,6 +742,9 @@ func TestFileEditorViewCrossesWithEveryMethod(t *testing.T) {
 	g := testingPreferenceGenerator(t)
 	g.emitType(testingPreferenceType(t, g, "Sidecar"))
 	_ = testingPreferenceExport(t, g, "Sidecar", "OpenFileEditorViewController")
+	manualSymbols := testingManualExportSymbols(t, filepath.Dir(testingGenDir(t)))
+	header := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.h")
+	wrapper := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.hpp")
 	for _, name := range []string{"DeviceLocal", "DeviceRemote", "FileEditorViewController"} {
 		object := testingPreferenceType(t, g, name)
 		g.emitType(object)
@@ -756,9 +760,18 @@ func TestFileEditorViewCrossesWithEveryMethod(t *testing.T) {
 		methods := types.NewMethodSet(types.NewPointer(object.Type()))
 		for i := 0; i < methods.Len(); i++ {
 			method := methods.At(i).Obj()
-			if method.Exported() {
-				_ = testingPreferenceExport(t, g, name, method.Name())
+			if !method.Exported() {
+				continue
 			}
+			// what gives bytes is exported by hand, as the generator maps no such result: C and C++ have it all the same
+			if symbol, byHand := strings.CutPrefix(skipMethods[name+"."+method.Name()], "manual export "); byHand {
+				if !slices.Contains(manualSymbols, symbol) || !strings.Contains(header, " "+symbol+"(uint64_t self, ") ||
+					!strings.Contains(wrapper, " "+name+"::"+strings.ToLower(method.Name()[:1])+method.Name()[1:]+"(") {
+					t.Errorf("%s.%s crosses neither by hand nor by the generator", name, method.Name())
+				}
+				continue
+			}
+			_ = testingPreferenceExport(t, g, name, method.Name())
 		}
 	}
 }
