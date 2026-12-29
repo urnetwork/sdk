@@ -395,6 +395,9 @@ func sidecarTeamAgentActError(err error, unanswered bool) error {
 		id = SidecarTeamProjectErrorClosed
 	case errors.Is(err, sidecar.ErrTeamAgentElsewhere):
 		id = SidecarTeamProjectErrorElsewhere
+	case errors.Is(err, errSidecarTeamAgentNotOpened) && sidecarTeamAgentUnlockNotGiven(err):
+		// the person's own no, which sent nothing
+		id = SidecarTeamProjectErrorNotConfirmed
 	case errors.Is(err, sidecar.ErrTeamAgentGone), errors.Is(err, sidecar.ErrTeamAgentAnswerBlocked):
 		// the page says what is there now
 		id = SidecarTeamProjectErrorGone
@@ -403,6 +406,18 @@ func sidecarTeamAgentActError(err error, unanswered bool) error {
 		return sidecarTeamProjectActError(err, unanswered)
 	}
 	return &sidecarTeamProjectError{id: id, cause: err}
+}
+
+// Whether the person turned down this computer's unlock, which opens the way to a teammate's device, or didn't answer it.
+// Any other reason that the way stayed shut is none of theirs.
+func sidecarTeamAgentUnlockNotGiven(err error) bool {
+	var refused *sidecarControlError
+	if !errors.As(err, &refused) {
+		return false
+	}
+	refusal, ok := sidecar.HarnessLinkRefusalIn(refused.Message)
+	return ok && (refusal.Reason == sidecar.HarnessLinkUnlockPrefix+string(sidecar.PersonUnlockDeclined) ||
+		refusal.Reason == sidecar.HarnessLinkUnlockPrefix+string(sidecar.PersonUnlockTimedOut))
 }
 
 // An act on what its id doesn't name.

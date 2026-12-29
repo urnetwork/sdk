@@ -541,6 +541,31 @@ func TestSidecarTeamAgentsNoAnswersWhatWaitsBehindThePrompt(t *testing.T) {
 	}
 }
 
+// The person's no to this computer's unlock is told as what it is and not as a failure, for which they would try again: the
+// task was not sent. A way that stayed shut for another reason is none of their doing.
+func TestSidecarTeamAgentsNoToThePromptIsToldAsOne(t *testing.T) {
+	ref := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+	for reason, want := range map[string]string{
+		"unlock_declined":    SidecarTeamProjectErrorNotConfirmed,
+		"unlock_timed_out":   SidecarTeamProjectErrorNotConfirmed,
+		"unlock_unsupported": SidecarTeamProjectErrorFailed,
+		"personal":           SidecarTeamProjectErrorFailed,
+	} {
+		owner, _ := testProjectsOverADaemon(t, func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+			if request.Method != sidecar.DaemonMethodTeamAgentTask && request.Method != sidecar.DaemonMethodTeamAgentStop {
+				return nil, nil, false
+			}
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: (&sidecar.HarnessLinkRefusal{Reason: reason}).Error()}, true
+		})
+		source := &sidecarTeamAgentsCoreSource{owner: owner, settings: defaultSidecarTeamAgentsSourceSettings()}
+		for act, err := range map[string]error{"a task": source.task(t.Context(), ref.String(), "fix it"), "a stop": source.stop(t.Context(), ref.String())} {
+			if id := sidecarTeamProjectErrorIdOf(err); id != want || !errors.Is(err, errSidecarTeamAgentNotOpened) {
+				t.Errorf("%s, %s: told as %q, not %q: %v", reason, act, id, want, err)
+			}
+		}
+	}
+}
+
 // ur daemon as calls about teammates' sessions reach it: a session waits, and every act is done.
 type testTeamAgentsWaits struct {
 	sidecarBackend
