@@ -29,7 +29,8 @@ type testCloudSignInAnswer struct {
 	err     error
 }
 
-// Opens the sign-in with state as a setup does, and answers with what came of it.
+// Opens the sign-in with state as a setup does, and answers with what came of it. The settle takes a minute of the
+// bubble's clock, so a sign-in that has to stand after it lapses later than that.
 func testCloudSignInOpened(ctx context.Context, signIns *sidecarCloudPageSignIns, state string, lapse time.Duration) <-chan testCloudSignInAnswer {
 	ended := make(chan testCloudSignInAnswer, 1)
 	start := &sidecar.CloudSignInStart{Cloud: sidecar.CloudGcp, Url: testCloudSignInAddress + state, ExpiresMs: time.Now().Add(lapse).UnixMilli()}
@@ -58,15 +59,16 @@ func testCloudSignInShown(t *testing.T, test func(t *testing.T, ctx context.Cont
 func TestPageCloudSignInWaitsForItsOwnReturn(t *testing.T) {
 	testCloudSignInShown(t, func(t *testing.T, ctx context.Context, back *testCloudReturn, signIns *sidecarCloudPageSignIns, view *SidecarCloudSignInViewController, member *testShownMember) {
 		connect.AssertEqual(t, view.GetSnapshot().Address, "")
-		ended := testCloudSignInOpened(ctx, signIns, "one", time.Minute)
+		ended := testCloudSignInOpened(ctx, signIns, "one", time.Hour)
 		shown := view.GetSnapshot()
 		connect.AssertEqual(t, []any{shown.CloudId, shown.Address, 0 < shown.ExpiresAtMillis}, []any{SidecarCloudGoogle, testCloudSignInAddress + "one", true})
 		// the tab of another sign-in finds nobody here
 		connect.AssertEqual(t, len(back.waiting), 1)
 		answer := "https://sidecar.example/v1/cloud-return#state=one&access_token=t"
-		back.waiting["one"](answer)
+		received := back.waiting["one"]
+		received(answer)
 		// a second answer to it changes nothing
-		back.waiting["one"]("https://sidecar.example/v1/cloud-return#state=one&access_token=other")
+		received("https://sidecar.example/v1/cloud-return#state=one&access_token=other")
 		sidecarViewSettle()
 		connect.AssertEqual(t, <-ended, testCloudSignInAnswer{address: answer})
 		connect.AssertEqual(t, view.GetSnapshot().Address, "")
@@ -79,13 +81,15 @@ func TestPageCloudSignInWaitsForItsOwnReturn(t *testing.T) {
 func TestPageCloudSignInEnds(t *testing.T) {
 	left := testCloudSignInAnswer{err: errSidecarCloudSignInLeft}
 	testCloudSignInShown(t, func(t *testing.T, ctx context.Context, back *testCloudReturn, signIns *sidecarCloudPageSignIns, view *SidecarCloudSignInViewController, member *testShownMember) {
-		ended := testCloudSignInOpened(ctx, signIns, "lapses", time.Minute)
-		time.Sleep(time.Minute)
+		ended := testCloudSignInOpened(ctx, signIns, "lapses", 2*time.Minute)
+		connect.AssertEqual(t, view.GetSnapshot().Address, testCloudSignInAddress+"lapses")
+		connect.AssertEqual(t, len(ended), 0)
 		sidecarViewSettle()
 		connect.AssertEqual(t, <-ended, left)
 		connect.AssertEqual(t, view.GetSnapshot().Address, "")
 
-		ended = testCloudSignInOpened(ctx, signIns, "left", time.Minute)
+		ended = testCloudSignInOpened(ctx, signIns, "left", time.Hour)
+		connect.AssertEqual(t, view.GetSnapshot().Address, testCloudSignInAddress+"left")
 		view.Leave()
 		sidecarViewSettle()
 		connect.AssertEqual(t, <-ended, left)
@@ -94,13 +98,16 @@ func TestPageCloudSignInEnds(t *testing.T) {
 		view.Leave()
 
 		setupCtx, endSetup := context.WithCancel(ctx)
-		ended = testCloudSignInOpened(setupCtx, signIns, "closed", time.Minute)
+		ended = testCloudSignInOpened(setupCtx, signIns, "closed", time.Hour)
+		connect.AssertEqual(t, view.GetSnapshot().Address, testCloudSignInAddress+"closed")
 		endSetup()
 		sidecarViewSettle()
 		connect.AssertEqual(t, <-ended, left)
+		connect.AssertEqual(t, view.GetSnapshot().Address, "")
 
-		before := testCloudSignInOpened(ctx, signIns, "before", time.Minute)
-		after := testCloudSignInOpened(ctx, signIns, "after", time.Minute)
+		before := testCloudSignInOpened(ctx, signIns, "before", time.Hour)
+		connect.AssertEqual(t, view.GetSnapshot().Address, testCloudSignInAddress+"before")
+		after := testCloudSignInOpened(ctx, signIns, "after", time.Hour)
 		connect.AssertEqual(t, <-before, left)
 		connect.AssertEqual(t, view.GetSnapshot().Address, testCloudSignInAddress+"after")
 		connect.AssertEqual(t, len(back.waiting), 1)
@@ -114,12 +121,13 @@ func TestPageCloudSignInEnds(t *testing.T) {
 // A sign-in with no way back never opens, and nobody but the one signed in sees its address.
 func TestPageCloudSignInNeedsAWayBackAndItsPerson(t *testing.T) {
 	testCloudSignInShown(t, func(t *testing.T, ctx context.Context, back *testCloudReturn, signIns *sidecarCloudPageSignIns, view *SidecarCloudSignInViewController, member *testShownMember) {
-		connect.AssertEqual(t, (<-testCloudSignInOpened(ctx, signIns, "", time.Minute)).err, errSidecarCloudNoHost)
-		connect.AssertEqual(t, (<-testCloudSignInOpened(ctx, &sidecarCloudPageSignIns{}, "one", time.Minute)).err, errSidecarCloudNoHost)
+		connect.AssertEqual(t, (<-testCloudSignInOpened(ctx, signIns, "", time.Hour)).err, errSidecarCloudNoHost)
+		connect.AssertEqual(t, (<-testCloudSignInOpened(ctx, &sidecarCloudPageSignIns{}, "one", time.Hour)).err, errSidecarCloudNoHost)
 		connect.AssertEqual(t, view.GetSnapshot().Address, "")
 
 		member.left.Store(true)
-		ended := testCloudSignInOpened(ctx, signIns, "one", time.Minute)
+		ended := testCloudSignInOpened(ctx, signIns, "one", time.Hour)
+		connect.AssertEqual(t, len(back.waiting), 1)
 		connect.AssertEqual(t, view.GetSnapshot().Address, "")
 		back.waiting["one"]("")
 		sidecarViewSettle()
