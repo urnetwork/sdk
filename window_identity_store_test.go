@@ -246,6 +246,16 @@ func TestWindowIdentityStoreKeepsTheLocation(t *testing.T) {
 		t.Fatalf("an identity without a location loaded %+v", loaded[1].Location)
 	}
 
+	// the level a provider was found at, so one outside the chosen location is
+	// not resumed once nearby locations are off
+	nearby := testWindowIdentity(t)
+	nearby.LocationMatch = connect.LocationMatchRegion
+	scoped.StoreWindowClientIdentities([]*connect.WindowClientIdentity{nearby, unlocated})
+	loaded = scoped.LoadWindowClientIdentities()
+	if len(loaded) != 2 || loaded[0].LocationMatch != connect.LocationMatchRegion || loaded[1].LocationMatch != connect.LocationMatchExact {
+		t.Fatalf("the levels loaded as %+v", loaded)
+	}
+
 	// a snapshot from before locations were kept
 	older := fmt.Sprintf(`{"owner_client_id":%q,"specs_fingerprint":"specs-a","saved_at":%q,"identities":[{"client_id":%q,"by_jwt":"test.jwt.value","instance_id":%q,"destination":[%q]}]}`,
 		ownerClientId.String(), time.Now().UTC().Format(time.RFC3339Nano), connect.NewId().String(), connect.NewId().String(), connect.NewId().String())
@@ -253,7 +263,7 @@ func TestWindowIdentityStoreKeepsTheLocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	loaded = scoped.LoadWindowClientIdentities()
-	if len(loaded) != 1 || loaded[0].Location != nil {
+	if len(loaded) != 1 || loaded[0].Location != nil || loaded[0].LocationMatch != connect.LocationMatchExact {
 		t.Fatalf("an older snapshot loaded %+v", loaded)
 	}
 }

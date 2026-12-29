@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -36,6 +37,26 @@ func testingOperationFailed(cause error) error {
 	return fmt.Errorf("%w: %w", connect.ErrIdempotentOperationFailed, cause)
 }
 
+// How a call answered with a 200 and body ends.
+func testingApiAnswerError(body string) error {
+	type answer struct {
+		Id    *Id `json:"id"`
+		Count int `json:"count"`
+	}
+	_, err := connect.HttpPostWithRawFunction(
+		context.Background(),
+		func(ctx context.Context, requestUrl string, requestBodyBytes []byte, byJwt string) ([]byte, error) {
+			return []byte(body), nil
+		},
+		"https://api.example/synthetic",
+		nil,
+		"",
+		&answer{},
+		connect.NewNoopApiCallback[*answer](),
+	)
+	return err
+}
+
 func TestApiErrorKindForEachFailure(t *testing.T) {
 	inProgress := testingIdempotencyRefusal(http.StatusConflict, "idempotency_in_progress", time.Second)
 	outcomeUnknown := testingIdempotencyRefusal(http.StatusConflict, "idempotency_outcome_unknown", 0)
@@ -46,6 +67,14 @@ func TestApiErrorKindForEachFailure(t *testing.T) {
 	notSent := &connect.RequestNotSentError{Err: fmt.Errorf("%w: POST /auth/email-change", ErrNetworkCredentialRequired)}
 	var nilStatus *connect.HttpStatusError
 	var nilNotSent *connect.RequestNotSentError
+	// the ends of calls answered with json of another shape
+	otherShape := testingApiAnswerError(`{"count":"synthetic"}`)
+	notAnId := testingApiAnswerError(`{"id":"synthetic"}`)
+	// a decoder's error of the request's own arguments
+	var arguments struct {
+		Count int `json:"count"`
+	}
+	argumentError := json.Unmarshal([]byte(`{"count":"synthetic"}`), &arguments)
 
 	cases := []struct {
 		name string
@@ -70,6 +99,9 @@ func TestApiErrorKindForEachFailure(t *testing.T) {
 		{name: "a refused credential", err: &connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Status: "401 Unauthorized"}, kind: ApiErrorKindFailed},
 		{name: "a server error", err: &connect.HttpStatusError{StatusCode: http.StatusInternalServerError, Status: "500 Internal Server Error"}, kind: ApiErrorKindFailed},
 		{name: "a call without a key timed out", err: timedOut, kind: ApiErrorKindFailed},
+		{name: "an answer of another shape", err: otherShape, kind: ApiErrorKindOutcomeUnknown},
+		{name: "an answer with an id that is not one", err: notAnId, kind: ApiErrorKindOutcomeUnknown},
+		{name: "arguments that did not encode, so nothing was sent", err: &json.MarshalerError{Err: argumentError}, kind: ApiErrorKindFailed},
 		{name: "a plain failure", err: errors.New("synthetic"), kind: ApiErrorKindFailed},
 		{name: "a nil status", err: nilStatus, kind: ApiErrorKindFailed},
 		{name: "a nil refusal before sending", err: nilNotSent, kind: ApiErrorKindFailed},
@@ -166,6 +198,12 @@ func TestApiErrorKindForEachServerAnswer(t *testing.T) {
 			name:   "a refusal without a result",
 			answer: refuse(http.StatusBadRequest, "synthetic_refusal", ""),
 			kind:   ApiErrorKindFailed,
+		},
+		{
+			// the server ran the request; only its answer can't be read
+			name:   "an answer of another shape",
+			answer: testingRecheckAnswer(`{"new_email":7}`),
+			kind:   ApiErrorKindOutcomeUnknown,
 		},
 		{
 			// every request is held until the client gives up on it
