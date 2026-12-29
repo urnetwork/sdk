@@ -4350,7 +4350,7 @@ func (self *DeviceLocal) connectedProviderLocations() *ConnectedProviderLocation
 	if monitor == nil {
 		return NewConnectedProviderLocationList()
 	}
-	_, providerEvents := monitor.Events()
+	providerEvents := windowMonitorProviderEvents(monitor)
 	if self.removedProviders == nil {
 		return deriveConnectedProviderLocations(providerEvents)
 	}
