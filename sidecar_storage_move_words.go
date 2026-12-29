@@ -315,11 +315,16 @@ func (self *sidecarMoveWriter) waits() bool {
 		self.device("storage_move_removed_title", SidecarStorageLineToneTitle, move.WaitsForName)
 		self.device("storage_move_removed_body", SidecarStorageLineToneNone, move.WaitsForName)
 	default:
-		if name := move.DoneByName; name == "" && !move.DoneByPhone && self.holderName() != "" {
-			self.device("storage_device_wait", SidecarStorageLineToneWaiting, self.holderName())
-		} else {
-			self.device("storage_device_wait", SidecarStorageLineToneWaiting, name)
+		name := move.DoneByName
+		switch {
+		case name != "" || move.DoneByPhone:
+		case self.holderName() != "":
+			name = self.holderName()
+		case self.arrivesHere() && move.From != nil && !move.From.ThisDevice:
+			// it is the device that the storage comes from
+			name = move.From.Name
 		}
+		self.device("storage_device_wait", SidecarStorageLineToneWaiting, name)
 	}
 	return true
 }

@@ -245,6 +245,9 @@ func TestStorageMoveWordsUnderWay(t *testing.T) {
 			move.To, move.DirectionId = &SidecarStorageMovePlace{Name: "nas"}, SidecarStorageMoveDirectionDevice
 			move.PhaseId, move.WaitsForId, move.NotHere = SidecarStorageMovePhaseFetch, SidecarStorageMoveWaitsForDevice, true
 		}), []string{"waiting storage_device_wait", progress, kept}, nil},
+		{"the device it comes from is silent", own(func(move *SidecarStorageMove) {
+			move.From, move.PhaseId, move.WaitsForId = &SidecarStorageMovePlace{Name: "nas"}, SidecarStorageMovePhaseFetch, SidecarStorageMoveWaitsForDevice
+		}), []string{"waiting storage_device_wait", progress, kept}, nil},
 		{"a full disk", own(func(move *SidecarStorageMove) { move.WaitsForId = SidecarStorageMoveWaitsForRoom }),
 			[]string{"waiting storage_move_wait_room", progress, kept}, nil},
 		{"stopped", own(func(move *SidecarStorageMove) {
@@ -266,6 +269,9 @@ func TestStorageMoveWordsUnderWay(t *testing.T) {
 			for _, line := range c.move.Lines.getAll() {
 				if line.WordId == "storage_move_wait_credit" {
 					connect.AssertEqual(t, int64(10_000_000), line.NanoUsd)
+				}
+				if line.WordId == "storage_device_wait" {
+					connect.AssertEqual(t, "nas", line.Name)
 				}
 			}
 		})
