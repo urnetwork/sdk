@@ -144,6 +144,7 @@ func TestSidecarSessionsActions(t *testing.T) {
 	}
 	idle := sidecarSessionAgent{agentId: "a1", runId: "r"}
 	working := sidecarSessionAgent{agentId: "a1", runId: "r", running: true}
+	waiting := sidecarSessionAgent{agentId: "a1", runId: "r", waits: true}
 	for _, test := range []struct {
 		name       string
 		run        func(run *sidecarSessionRun)
@@ -163,6 +164,9 @@ func TestSidecarSessionsActions(t *testing.T) {
 		{name: "held here with no agent", run: testSessionHeldBy(testSessionsHere), action: SidecarSessionActionUnavailable},
 		{name: "an agent here", agent: &idle, action: SidecarSessionActionOpen},
 		{name: "an agent here, not proven", agent: &idle, run: unknown, action: SidecarSessionActionOpen},
+		{name: "waits to go on here", agent: &waiting, action: SidecarSessionActionUnavailable},
+		{name: "waits to go on here, and another has it", run: testSessionHeldBy(testSessionsElsewhere), agent: &waiting,
+			action: SidecarSessionActionJoin, holder: testSessionsElsewhere},
 		{name: "current", agent: &idle, current: true, action: SidecarSessionActionCompact},
 		{name: "current and working", agent: &working, current: true, action: SidecarSessionActionWorking},
 	} {
@@ -181,7 +185,8 @@ func TestSidecarSessionsActions(t *testing.T) {
 			test.run(&run)
 		}
 		row := testSessions(scope, run).row(0)
-		if row.Action != test.action || row.HolderDeviceId != test.holder || row.Current != test.current || row.InUseHere != (test.agent != nil) {
+		if row.Action != test.action || row.HolderDeviceId != test.holder || row.Current != test.current || row.InUseHere != (test.agent != nil) ||
+			row.AgentId != "" && test.agent.waits {
 			t.Errorf("%s: %+v", test.name, *row)
 		}
 	}

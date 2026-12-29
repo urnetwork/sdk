@@ -326,6 +326,15 @@ func sidecarSessionErrorOf(err error) error {
 	return &sidecarReadError{id: id}
 }
 
+// The agents that waiting are of, before those that are open.
+func sidecarSessionWaitingAgents(waiting []*sidecar.HarnessWaitingRun) []sidecarSessionAgent {
+	agents := []sidecarSessionAgent{}
+	for _, run := range waiting {
+		agents = append(agents, sidecarSessionAgent{agentId: run.Agent, name: sidecarSessionLine(run.Name), runId: run.Run, helper: run.Session != "", waits: true})
+	}
+	return agents
+}
+
 // Text on one line, without what draws nothing or turns the text around it.
 func sidecarSessionLine(text string) string {
 	return strings.TrimSpace(sidecar.HarnessSanitizeLine(strings.ReplaceAll(text, "\n", " ")))
