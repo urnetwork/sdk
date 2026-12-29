@@ -129,7 +129,8 @@ func sidecarCalendarCheckedOf(text string) (*sidecarCalendarChecked, error) {
 		return nil, err
 	}
 	checked := &sidecarCalendarChecked{
-		host: sidecarCalendarHost(check.Host), hosts: []string{}, reachId: sidecarCalendarReachOf(check), pin: check.Pin, needsPin: check.NeedsPin,
+		host: sidecarCalendarHost(check.Host), hosts: []string{}, reachId: sidecarCalendarReachOf(check), overId: sidecarCalendarOverOf(check),
+		pin: check.Pin, needsPin: check.NeedsPin,
 	}
 	for _, host := range check.Hosts {
 		if shown := sidecarCalendarHost(host); shown != "" && !slices.Contains(checked.hosts, shown) {

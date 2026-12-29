@@ -28,6 +28,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,6 +63,9 @@ const (
 	// its connection doesn't work on this device: Connected services
 	SidecarCalendarNeedsConnection = "needs_connection"
 	SidecarCalendarNotReached      = "not_reached"
+	// it goes over a device's own connection, which a browser hasn't: the person's
+	// apps read it, and ur.io's page doesn't
+	SidecarCalendarNeedsApp = "needs_app"
 )
 
 // The steps of adding a calendar (SidecarCalendarAdd.StepId).
@@ -124,6 +128,9 @@ const (
 	SidecarCalendarErrorNotAllowed = "not_allowed"
 	// the connection is missing or doesn't work on this device
 	SidecarCalendarErrorConnection = "connection"
+	// ur.io's page alone: it goes over a device's own connection, so it is set again in
+	// an app
+	SidecarCalendarErrorNeedsApp = "needs_app"
 	// it isn't there any more
 	SidecarCalendarErrorGone   = "gone"
 	SidecarCalendarErrorFailed = "failed"
@@ -141,6 +148,9 @@ type SidecarCalendarRow struct {
 	FormId    string `json:"form_id"`
 	Writable  bool   `json:"writable"`
 	IsDefault bool   `json:"is_default"`
+	// each device reaches it over its own connection, so its server sees the device's
+	// address
+	OwnConnection bool `json:"own_connection"`
 	// a SidecarCalendar* state
 	StateId string `json:"state_id"`
 }
@@ -212,6 +222,15 @@ type SidecarCalendarAdd struct {
 	AccountsRead *SidecarReadState           `json:"accounts_read"`
 	Accounts     *SidecarCalendarAccountList `json:"accounts"`
 	AccountKey   string                      `json:"account_key"`
+
+	// The person can choose between the network, which is chosen ahead, and this
+	// device's own connection (SetOwnConnection). Never for Google and Microsoft, whose
+	// connection has its own way, nor in ur.io's page, which has no connection of its own
+	CanChooseConnection bool `json:"can_choose_connection"`
+	OwnConnection       bool `json:"own_connection"`
+	// how the check reached its server, a SidecarCalendarOver* value, "" before. The
+	// network's rules come before the person's choice, so it can be the other one
+	OverId string `json:"over_id"`
 
 	CanCheck bool `json:"can_check"`
 	Checking bool `json:"checking"`
@@ -314,6 +333,7 @@ type sidecarCalendarChecked struct {
 	host    string
 	hosts   []string
 	reachId string
+	overId  string
 	// a private server's key, and whether the person has to confirm it: then there
 	// is nothing else
 	pin      string
@@ -395,6 +415,9 @@ type sidecarCalendarsSettings struct {
 	MaxCount int
 	// The longest name, as the core has it.
 	LabelMaxByteCount int
+	// This device has a connection of its own to reach a calendar over: every app, and
+	// no browser.
+	OwnConnection bool
 }
 
 func defaultSidecarCalendarsSettings() *sidecarCalendarsSettings {
@@ -404,6 +427,7 @@ func defaultSidecarCalendarsSettings() *sidecarCalendarsSettings {
 		DayMaxCount:       90,
 		MaxCount:          8,
 		LabelMaxByteCount: 32,
+		OwnConnection:     runtime.GOOS != "js",
 	}
 }
 
@@ -418,6 +442,10 @@ type sidecarCalendarAdding struct {
 	username string
 	secret   *sidecarTeamSecret
 	account  *SidecarCalendarAccount
+	// over this device's own connection, in place of the network
+	ownConnection bool
+	// it is set again where there is no such connection: nothing can be asked here
+	needsApp bool
 
 	checking bool
 	checked  *sidecarCalendarChecked
@@ -626,7 +654,7 @@ func (self *sidecarCalendarsState) canAdd(settings *sidecarCalendarsSettings) bo
 }
 
 func (self *sidecarCalendarsState) canCheck() bool {
-	return self.adding != nil && self.actId == "" && !self.adding.checking && self.adding.told()
+	return self.adding != nil && self.actId == "" && !self.adding.checking && self.adding.told() && !self.adding.needsApp
 }
 
 func (self *sidecarCalendarsState) canSave(settings *sidecarCalendarsSettings) bool {
@@ -651,7 +679,7 @@ func (self *sidecarCalendarsState) request(settings *sidecarCalendarsSettings) *
 	request := &sidecarCalendarLinkRequest{
 		Label:    label,
 		Form:     sidecar.CalendarLinkForm(adding.formId),
-		Egress:   sidecar.AclComputeEgressAuto,
+		Egress:   adding.egress(),
 		Pin:      adding.pin,
 		Calendar: adding.foundKey,
 		Default:  self.becomesDefault(adding),
@@ -946,7 +974,7 @@ func (self *SidecarCalendarsViewController) OpenAdd() {
 }
 
 // Sets the calendar of key again, whose server takes its password no more: with a new
-// one, under the same name. A Google or Microsoft one is connected again in Connected
+// one, under the same name and over the same connection. A Google or Microsoft one is connected again in Connected
 // services.
 func (self *SidecarCalendarsViewController) SetAgain(key string) {
 	self.do(func() {
@@ -958,7 +986,8 @@ func (self *SidecarCalendarsViewController) SetAgain(key string) {
 		self.change(func(state *sidecarCalendarsState) {
 			state.forgetSecret()
 			state.dropNotice()
-			adding := &sidecarCalendarAdding{formId: calendar.form, again: calendar}
+			adding := &sidecarCalendarAdding{formId: calendar.form, again: calendar, ownConnection: calendar.ownConnection()}
+			adding.needsApp = adding.ownConnection && !self.settings.OwnConnection
 			if calendar.form == SidecarCalendarFormCaldav {
 				adding.address = calendar.host
 			}
@@ -1332,7 +1361,7 @@ func (self *SidecarCalendarsViewController) GetSnapshotSince(version int64) *Sid
 		NoticeErrorId: now.noticeErrorId,
 	}
 	for _, calendar := range now.calendars {
-		snapshot.Calendars.Add(now.row(calendar))
+		snapshot.Calendars.Add(now.row(calendar, self.settings))
 	}
 	snapshot.Events.addAll(now.events...)
 	if now.adding != nil {
@@ -1341,17 +1370,20 @@ func (self *SidecarCalendarsViewController) GetSnapshotSince(version int64) *Sid
 	return snapshot
 }
 
-func (self *sidecarCalendarsState) row(calendar *sidecarDeskCalendar) *SidecarCalendarRow {
+func (self *sidecarCalendarsState) row(calendar *sidecarDeskCalendar, settings *sidecarCalendarsSettings) *SidecarCalendarRow {
 	shown := calendar.snapshot()
 	row := &SidecarCalendarRow{
 		Key: shown.RepoId, Label: shown.Label, Calendar: shown.Calendar, Host: shown.Host,
-		FormId: calendar.form, Writable: shown.Writable, IsDefault: shown.IsDefault,
+		FormId: calendar.form, Writable: shown.Writable, IsDefault: shown.IsDefault, OwnConnection: calendar.ownConnection(),
 	}
 	if self.agenda != nil {
 		row.StateId = self.agenda.stateIds[calendar.label]
 	}
 	if row.StateId == SidecarCalendarRejected && (calendar.form == SidecarCalendarFormGoogle || calendar.form == SidecarCalendarFormMicrosoft) {
 		row.StateId = SidecarCalendarNeedsConnection
+	}
+	if row.StateId == SidecarCalendarNotReached && row.OwnConnection && !settings.OwnConnection {
+		row.StateId = SidecarCalendarNeedsApp
 	}
 	return row
 }
@@ -1360,26 +1392,31 @@ func (self *sidecarCalendarsState) add(settings *sidecarCalendarsSettings) *Side
 	adding := self.adding
 	found := adding.checked.of(adding.foundKey)
 	add := &SidecarCalendarAdd{
-		StepId:       adding.stepId(),
-		FormIds:      NewStringList(),
-		FormId:       adding.formId,
-		IsSetAgain:   adding.again != nil,
-		Address:      adding.address,
-		Username:     adding.username,
-		HasSecret:    adding.secret != nil,
-		AccountsRead: self.accountsRead.snapshot(),
-		Accounts:     NewSidecarCalendarAccountList(),
-		CanCheck:     self.canCheck(),
-		Checking:     adding.checking,
-		ErrorId:      adding.errorId,
-		Hosts:        NewStringList(),
-		Found:        NewSidecarCalendarFoundList(),
-		FoundKey:     adding.foundKey,
-		CanBeDefault: found != nil && found.Writable,
-		IsDefault:    self.becomesDefault(adding),
-		CanSave:      self.canSave(settings),
+		StepId:              adding.stepId(),
+		FormIds:             NewStringList(),
+		FormId:              adding.formId,
+		IsSetAgain:          adding.again != nil,
+		Address:             adding.address,
+		Username:            adding.username,
+		HasSecret:           adding.secret != nil,
+		AccountsRead:        self.accountsRead.snapshot(),
+		Accounts:            NewSidecarCalendarAccountList(),
+		CanChooseConnection: adding.ownWay() && settings.OwnConnection,
+		OwnConnection:       adding.ownConnection,
+		CanCheck:            self.canCheck(),
+		Checking:            adding.checking,
+		ErrorId:             adding.errorId,
+		Hosts:               NewStringList(),
+		Found:               NewSidecarCalendarFoundList(),
+		FoundKey:            adding.foundKey,
+		CanBeDefault:        found != nil && found.Writable,
+		IsDefault:           self.becomesDefault(adding),
+		CanSave:             self.canSave(settings),
 	}
 	add.FormIds.addAll(self.formIds()...)
+	if adding.needsApp {
+		add.ErrorId = SidecarCalendarErrorNeedsApp
+	}
 	if adding.oauth() {
 		add.Accounts.addAll(self.accountsOf(adding.formId)...)
 	}
@@ -1387,7 +1424,7 @@ func (self *sidecarCalendarsState) add(settings *sidecarCalendarsSettings) *Side
 		add.AccountKey = adding.account.Key
 	}
 	if checked := adding.checked; checked != nil {
-		add.Host, add.KeyHex, add.ReachId = checked.host, checked.pin, checked.reachId
+		add.Host, add.KeyHex, add.ReachId, add.OverId = checked.host, checked.pin, checked.reachId, checked.overId
 		add.Hosts.addAll(checked.hosts...)
 		add.Found.addAll(checked.found...)
 		add.Label, add.LabelErrorId = self.labelOf(adding, settings)
