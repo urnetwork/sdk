@@ -345,6 +345,76 @@ func TestSidecarTeamAgentsUseOnceTheDeviceIsBack(t *testing.T) {
 	}
 }
 
+// The person's yes opened the way to a teammate's device that is away. Leaving its session, or asking anew, while its device
+// is asked costs no yes, neither that one nor the one to another device.
+func TestSidecarTeamAgentsUseOfADeviceThatIsAwayKeepsTheYes(t *testing.T) {
+	near, away := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}, sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+	owner, daemon := testProjectsOverADaemon(t, func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecar.DaemonMethodTeamAgentUse {
+			return nil, nil, false
+		}
+		if bytes.Contains(request.Params, []byte(away.DeviceId.String())) {
+			return &sidecar.TeamAgentUse{TeamAgentRef: away, Work: sidecar.TeamAgentAway, Opened: true}, nil, true
+		}
+		return &sidecar.TeamAgentUse{TeamAgentRef: near, Work: sidecar.TeamAgentWaits, Opened: true}, nil, true
+	})
+	conns, answers := make(chan net.Conn, 16), make(chan struct{})
+	var holds atomic.Bool
+	daemon.beforeAnswer = func(request testRemoteDaemonRequest, conn net.Conn) {
+		if request.Method != sidecar.DaemonMethodTeamAgentUse {
+			return
+		}
+		held := holds.Load()
+		conns <- conn
+		if held {
+			select {
+			case <-answers:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	source := &sidecarTeamAgentsCoreSource{owner: owner, settings: defaultSidecarTeamAgentsSourceSettings()}
+	use := func(ctx context.Context, ref sidecar.TeamAgentRef, want string) net.Conn {
+		t.Helper()
+		if fact, err := source.use(ctx, ref.String()); err != nil || fact.stateId != want {
+			t.Fatalf("%s: %+v, %v", want, fact, err)
+		}
+		return <-conns
+	}
+	opened := use(t.Context(), near, SidecarAgentUseWaits)
+	if conn := use(t.Context(), away, SidecarAgentUseAway); conn != opened {
+		t.Fatal("a second device is asked for on another session")
+	}
+	holds.Store(true)
+	ctx, leave := context.WithCancel(t.Context())
+	left := make(chan error, 1)
+	go func() {
+		_, err := source.use(ctx, away.String())
+		left <- err
+	}()
+	<-conns
+	leave()
+	holds.Store(false)
+	select {
+	case err := <-left:
+		t.Errorf("a page left while a device that is away is asked, which ends the session with the person's yes: %v", err)
+	case <-time.After(testingScaled(100 * time.Millisecond)):
+		// the call goes on until the daemon answers
+		close(answers)
+		if err := <-left; !errors.Is(err, context.Canceled) {
+			t.Errorf("a page left: %v", err)
+		}
+	}
+	for _, again := range []struct {
+		ref  sidecar.TeamAgentRef
+		want string
+	}{{ref: away, want: SidecarAgentUseAway}, {ref: near, want: SidecarAgentUseWaits}} {
+		if conn := use(t.Context(), again.ref, again.want); conn != opened {
+			t.Errorf("%s: the person's yes was lost with the page of a session whose device is away", again.want)
+		}
+	}
+}
+
 // ur daemon as calls about teammates' sessions reach it: a session waits, and every act is done.
 type testTeamAgentsWaits struct {
 	sidecarBackend

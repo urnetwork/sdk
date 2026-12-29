@@ -85,13 +85,13 @@ func (self *sidecarTeamAgentsLink) begin(device sidecar.Id) (asks bool) {
 	return self.asks
 }
 
-// Notes what came of the call about device, whether it reached the device.
-func (self *sidecarTeamAgentsLink) ended(device sidecar.Id, reached bool, err error) {
+// Notes what came of the call about device, whether the way to it is open.
+func (self *sidecarTeamAgentsLink) ended(device sidecar.Id, opened bool, err error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.asks = false
 	switch {
-	case err == nil && reached && device != (sidecar.Id{}):
+	case err == nil && opened && device != (sidecar.Id{}):
 		self.open[device] = true
 	case err != nil && !sidecarRemoteRefused(err):
 		// the session closed, and the person's yes with it
@@ -99,11 +99,12 @@ func (self *sidecarTeamAgentsLink) ended(device sidecar.Id, reached bool, err er
 	}
 }
 
-// Whether result, of a call without an error, came from the session's device. Of one that is away, and of access that is over,
-// ur daemon says so itself: nobody was asked, and the person still may be.
-func sidecarTeamAgentReached(result any) bool {
+// Whether result, of a call without an error, says that the way to the session's device is open: it came from the device, or
+// the person opened the way to one that is away. Otherwise ur daemon says itself that one is away or that access is over:
+// nobody was asked, and the person still may be.
+func sidecarTeamAgentOpened(result any) bool {
 	use, ok := result.(*sidecar.TeamAgentUse)
-	return !ok || use.Work == sidecar.TeamAgentWorks || use.Work == sidecar.TeamAgentWaits
+	return !ok || use.Opened || use.Work == sidecar.TeamAgentWorks || use.Work == sidecar.TeamAgentWaits
 }
 
 // ur daemon as the calls about one teammate's device reach it, or those about none.
@@ -138,7 +139,7 @@ func (self *sidecarTeamAgentsBackend) call(ctx context.Context, method string, p
 	callCtx, cancel := context.WithTimeout(during, self.timeout)
 	defer cancel()
 	err := self.link.session.call(callCtx, method, params, confirmed, result)
-	self.link.ended(self.device, sidecarTeamAgentReached(result), err)
+	self.link.ended(self.device, sidecarTeamAgentOpened(result), err)
 	var refusal *sidecarControlError
 	switch {
 	case err == nil:
