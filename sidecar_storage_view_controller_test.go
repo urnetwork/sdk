@@ -147,6 +147,26 @@ func (self *testStoragePage) settled() *SidecarStorageSnapshot {
 	return self.app.read()
 }
 
+// Waits until the page has just read by itself (readWhileShown): it does again only after most of sidecarStorageReadInterval, so what
+// a test counts up to soon is the test's own.
+func (self *testStoragePage) afterOwnRead() {
+	refreshes := func() (count int) {
+		self.source.set(func() { count = self.source.refreshes })
+		return
+	}
+	for before := refreshes(); refreshes() == before; {
+		time.Sleep(100 * time.Millisecond)
+		synctest.Wait()
+	}
+}
+
+// settled, but before the page reads by itself again.
+func (self *testStoragePage) soon() *SidecarStorageSnapshot {
+	time.Sleep(sidecarStorageReadInterval / 2)
+	synctest.Wait()
+	return self.app.read()
+}
+
 func testStoragePageShown(t *testing.T, reading *sidecarStorageReading, test func(t *testing.T, page *testStoragePage)) {
 	t.Helper()
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
@@ -315,7 +335,8 @@ func TestSidecarStorageViewReads(t *testing.T) {
 		connect.AssertEqual(t, snapshot.WhereNotKnown, false)
 		connect.AssertEqual(t, snapshot.Read.Stale, SidecarStaleOffline)
 
-		// an old status is shown, and nothing is done with it
+		// an old status is shown, and nothing is done with it. The page reads again meanwhile, and what it's told is the same
+		page.source.set(func() { page.source.refreshed = nil })
 		page.source.show(testIslandReading(), &sidecarReadError{id: "FAILED"})
 		connect.AssertEqual(t, page.settled().Read.Stale, SidecarStaleRefreshFailed)
 		page.SaveCap(SidecarStoragePartStore, 100)
@@ -389,13 +410,14 @@ func TestSidecarStorageViewBackup(t *testing.T) {
 		connect.AssertEqual(t, page.app.read().Backup.On, false)
 		connect.AssertEqual(t, *page.settled().Backup, SidecarStorageBackup{On: true, Applied: true})
 
+		page.afterOwnRead()
 		page.source.set(func() {
 			page.source.then = nil
 			page.source.actErr = errors.New("no answer")
 			page.source.refreshes = 0
 		})
 		page.SetBackupOn(false)
-		snapshot := page.settled()
+		snapshot := page.soon()
 		connect.AssertEqual(t, snapshot.NoticeId, SidecarStorageNoticeCheck)
 		connect.AssertEqual(t, snapshot.Backup.On, true)
 		connect.AssertEqual(t, page.source.acts, []string{"backup true", "backup false"})
@@ -468,10 +490,11 @@ func TestSidecarStorageViewStopsAndLeaves(t *testing.T) {
 }
 
 // A store that says "changed" a thousand times while the page is busy, as in a
-// move, is read once and drawn once.
+// move, is read once and drawn once. What the page reads by itself while it shows
+// finds nothing new then, and draws nothing.
 func TestSidecarStorageViewPerf(t *testing.T) {
 	testStoragePageShown(t, testIslandReading(), func(t *testing.T, page *testStoragePage) {
-		page.settled()
+		page.afterOwnRead()
 		readCount, callCount := page.source.readCount, page.app.calls()
 		busy := make(chan struct{})
 		page.do(func() { <-busy })
@@ -481,8 +504,11 @@ func TestSidecarStorageViewPerf(t *testing.T) {
 			}), nil)
 		}
 		close(busy)
-		connect.AssertEqual(t, page.settled().Sync.QueuedCount, int64(1))
+		connect.AssertEqual(t, page.soon().Sync.QueuedCount, int64(1))
 		connect.AssertEqual(t, page.source.readCount-readCount, 1)
+		connect.AssertEqual(t, page.app.calls()-callCount, 1)
+		page.settled()
+		connect.AssertEqual(t, page.source.readCount-readCount, 1+int(time.Minute/sidecarStorageReadInterval))
 		connect.AssertEqual(t, page.app.calls()-callCount, 1)
 	})
 }
