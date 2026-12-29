@@ -14,7 +14,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"io"
 	"slices"
 	"sync"
 
@@ -89,7 +88,9 @@ func (self *fileViewPage) valid() bool {
 
 // A share sheet the person closed is no failure, as in the apps (fileViewSidecar.Export).
 func (self *fileViewPage) Export(id string, action string) (string, error) {
-	reply, err := self.handOut(id, action, self.host)
+	reply, err := self.handOut(id, action, func(packet *sidecar.FileExportData) (*sidecar.FileDestination, error) {
+		return self.host.give(packet, action == "share")
+	})
 	if errors.Is(err, errFilePickerClosed) {
 		return "", nil
 	}
@@ -97,8 +98,8 @@ func (self *fileViewPage) Export(id string, action string) (string, error) {
 }
 
 // The record has a download before the page starts it, and one that it didn't take doesn't start (DESIGN-COMPUTE §39.19).
-func (self *fileViewPage) handOut(id string, action string, host SidecarFileHost) (string, error) {
-	reply, err := self.exportWithHost(id, action, host)
+func (self *fileViewPage) handOut(id string, action string, hand func(packet *sidecar.FileExportData) (*sidecar.FileDestination, error)) (string, error) {
+	reply, err := self.exportWith(id, action, hand)
 	self.host.end(err == nil)
 	return reply, err
 }
@@ -128,40 +129,27 @@ func newFileEditorPageHost(ctx context.Context, files *sidecarPageViewFiles, cha
 	return &fileEditorPageHost{ctx: ctx, files: files, changed: changed}
 }
 
-func (self *fileEditorPageHost) Share(fileJson string) (string, error) {
-	return self.give(fileJson, true)
-}
-
-func (self *fileEditorPageHost) Export(fileJson string) (string, error) {
-	return self.give(fileJson, false)
-}
-
 // Waits until the page answered, or the view ended. A page that did neither with a copy to share had its sheet closed by the
-// person, and one that couldn't download failed.
-func (self *fileEditorPageHost) give(fileJson string, share bool) (string, error) {
-	var packet sidecar.FileExportData
-	if err := json.Unmarshal([]byte(fileJson), &packet); err != nil {
-		return "", err
-	}
-	file, err := self.files.write(func(output io.Writer) error {
-		_, err := output.Write(packet.Content)
-		return err
-	})
+// person, and one that couldn't download failed. The page takes the packet's own bytes: a Worker's heap has little room for a
+// large file's copies.
+func (self *fileEditorPageHost) give(packet *sidecar.FileExportData, share bool) (*sidecar.FileDestination, error) {
+	file, err := self.files.hold(packet.Content)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	// they go as the page has taken them
+	packet.Content = nil
 	kind, err := self.ask(&fileEditorPageCopy{File: file, Name: sidecarShownText(packet.Name), Share: share})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if kind == "" && share {
-		return "", nil
+		return nil, nil
 	}
 	if kind == "" {
-		return "", sidecar.ErrFileExportCanceled
+		return nil, sidecar.ErrFileExportCanceled
 	}
-	data, err := json.Marshal(&sidecar.FileDestination{Kind: kind})
-	return string(data), err
+	return &sidecar.FileDestination{Kind: kind}, nil
 }
 
 // Shows copy until the page answered, or the view ended. A copy that the page is about to download stays, for end.
@@ -245,29 +233,13 @@ func (self *fileViewPage) hasElsewhere(folder string) bool { return true }
 
 func (self *fileViewPage) openElsewhere(id string, folder string) (*fileViewCopy, error) {
 	held := &fileViewCopy{}
-	if _, err := self.handOut(id, "open", &fileViewPageElsewhere{host: self.host, held: held}); err != nil {
+	if _, err := self.handOut(id, "open", func(packet *sidecar.FileExportData) (*sidecar.FileDestination, error) {
+		held.sum = sha256.Sum256(packet.Content)
+		return self.host.give(packet, false)
+	}); err != nil {
 		return nil, err
 	}
 	return held, nil
-}
-
-// The page's host, which remembers what it handed out.
-type fileViewPageElsewhere struct {
-	host *fileEditorPageHost
-	held *fileViewCopy
-}
-
-func (self *fileViewPageElsewhere) Share(fileJson string) (string, error) {
-	return "", sidecar.ErrFileExportCanceled
-}
-
-func (self *fileViewPageElsewhere) Export(fileJson string) (string, error) {
-	var packet sidecar.FileExportData
-	if err := json.Unmarshal([]byte(fileJson), &packet); err != nil {
-		return "", err
-	}
-	self.held.sum = sha256.Sum256(packet.Content)
-	return self.host.Export(fileJson)
 }
 
 // The page's files of this view, nil on any other host.

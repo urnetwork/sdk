@@ -246,8 +246,36 @@ func (self *SidecarFiles) Export(sessionId, action string) (string, error) {
 
 // An editor can bind its own picker without replacing another active screen's.
 func (self *SidecarFiles) exportWithHost(sessionId, action string, host SidecarFileHost) (string, error) {
+	if host == nil {
+		return "", sidecar.ErrFileExportCanceled
+	}
+	return self.exportWith(sessionId, action, func(packet *sidecar.FileExportData) (*sidecar.FileDestination, error) {
+		data, err := json.Marshal(packet)
+		if err != nil {
+			return nil, err
+		}
+		pick := host.Export
+		if action == "share" {
+			pick = host.Share
+		}
+		reply, err := pick(string(data))
+		if err != nil || reply == "" {
+			return nil, err
+		}
+		destination := &sidecar.FileDestination{}
+		if sidecarComputeDecode(reply, destination) != nil {
+			// no picker was closed, and nobody can tell what became of the copy
+			return &sidecar.FileDestination{}, nil
+		}
+		return destination, nil
+	})
+}
+
+// Hands the copy to hand, which answers what became of it, nil where the person closed the picker. The record is told
+// either way.
+func (self *SidecarFiles) exportWith(sessionId, action string, hand func(packet *sidecar.FileExportData) (*sidecar.FileDestination, error)) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		if host == nil || action != "share" && action != "export" && action != "open" {
+		if action != "share" && action != "export" && action != "open" {
 			return "", sidecar.ErrFileExportCanceled
 		}
 		answer, err := self.call("files.export", &sidecar.FileEditorCall{SessionId: sessionId, Choice: action})
@@ -260,19 +288,10 @@ func (self *SidecarFiles) exportWithHost(sessionId, action string, host SidecarF
 		}
 		report := &sidecar.FileEditorCall{SessionId: sessionId, Ticket: packet.Ticket}
 		packet.Ticket = ""
-		data, err := json.Marshal(packet)
-		if err != nil {
-			return "", err
-		}
-		pick := host.Export
-		if action == "share" {
-			pick = host.Share
-		}
-		reply, err := pick(string(data))
-		closed := err == nil && reply == ""
-		var destination sidecar.FileDestination
-		if err == nil && sidecarComputeDecode(reply, &destination) == nil && destination.Kind != "" {
-			report.Destination = &destination
+		destination, err := hand(packet)
+		closed := err == nil && destination == nil
+		if err == nil && destination != nil && destination.Kind != "" {
+			report.Destination = destination
 		}
 		answer, err = self.call("files.disclose", report)
 		if closed {
@@ -285,7 +304,7 @@ func (self *SidecarFiles) exportWithHost(sessionId, action string, host SidecarF
 			return "", sidecar.ErrFileExportCanceled
 		}
 		self.notify(sessionId, "exported")
-		data, err = json.Marshal(answer.Destination)
+		data, err := json.Marshal(answer.Destination)
 		return string(data), err
 	})
 }

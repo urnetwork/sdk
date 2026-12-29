@@ -4,7 +4,9 @@ package sdk
 
 import (
 	"errors"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,6 +130,37 @@ func TestFileEditorPageSaysWhatBecameOfACopy(t *testing.T) {
 			t.Fatalf("the record has %q for %q", kinds, one.kind)
 		}
 		view.Close()
+	}
+}
+
+// The Worker's heap has a budget (DESIGN.md §18.4), so a large file goes to the page without a copy on the way: what an
+// export allocates beside the core's answer is less than the file once more.
+func TestFileEditorPageHandsALargeFileOverWithoutACopy(t *testing.T) {
+	view, daemon, files := openTestPageFile(t)
+	defer view.Close()
+	daemon.content = strings.Repeat("a line of the log\n", 8<<20/18)
+	size := uint64(len(daemon.content))
+	allocated := func() uint64 {
+		stats := runtime.MemStats{}
+		runtime.ReadMemStats(&stats)
+		return stats.TotalAlloc
+	}
+	before := allocated()
+	view.Export(false)
+	daemon.wait(t, view, func(now *FileEditorView) bool { return view.pageSnapshotSince(0).Copy != nil })
+	// the core's answer is one
+	if used := allocated() - before; 2*size < used {
+		t.Fatalf("handing over %d bytes allocated %d", size, used)
+	}
+	copy := view.pageSnapshotSince(0).Copy
+	if data, err := files.take(copy.File); err != nil || string(data) != daemon.content {
+		t.Fatalf("the page took %d bytes, %v", len(data), err)
+	}
+	view.pageCopied(copy.File, "download")
+	awaitTestPageCopyEnd(t, view, daemon)
+	view.pageCopied(copy.File, "started")
+	if now := daemon.wait(t, view, func(now *FileEditorView) bool { return !now.Busy }); now.Failed != "" || len(daemon.disclosed()) != 1 {
+		t.Fatalf("after the download it is %s, disclosed %s", sidecarTestJson(t, now), sidecarTestJson(t, daemon.disclosed()))
 	}
 }
 
