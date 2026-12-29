@@ -563,6 +563,11 @@ func (self *DeviceLocal) optimizePlace(performanceProfile *PerformanceProfile) (
 			performanceProfile.WindowType, windowSizeMin, windowSizeMax,
 			performanceProfile.ResidentialOnly, performanceProfile.CarrierId,
 		)
+		if performanceProfile.StrictLocation {
+			// fewer providers to choose from. Unset, the digest is the one
+			// stored before the option
+			mode += "/strict"
+		}
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()

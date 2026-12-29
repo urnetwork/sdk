@@ -4832,9 +4832,13 @@ export class URNetworkApiClient extends URNetworkApiClientBase {
    * which are active and in good health.
    * This allows random iteration by using the exclude input to mark
    * visited providers.
-   * A city or region the platform holds no admitted provider for is
+   * A city or region the platform holds no admitted provider for, or
+   * whose every provider the request's `exclude_client_ids` rules out, is
    * answered from its region, then its country, unless `strict` is set;
-   * each provider found that way carries `match`.
+   * each provider found that way carries `match`. To walk through the
+   * providers of one place with the exclude input, set `strict`: the
+   * walk then ends where the place does, and doesn't go on into its
+   * region and country.
    * A request with `select` is in selector mode: providers are classified
    * by capability (ip `dualstack` or `ipv4`, protocol `dualproto` or
    * `tcp`) instead of excluded, every provider carries its

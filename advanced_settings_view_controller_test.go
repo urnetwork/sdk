@@ -434,7 +434,8 @@ func TestAdvancedSettingsReadsEverySource(t *testing.T) {
 		snapshot.MinProvidersUpperBound != panel.localState.GetMinProvidersUpperBound() || snapshot.MaxProvidersUpperBound != panel.localState.GetMaxProvidersUpperBound() {
 		t.Fatalf("the providers: %+v", snapshot)
 	}
-	if len(snapshot.Chips.getAll()) != 0 || snapshot.ResidentialOnly || snapshot.UniqueIp || snapshot.CarrierId != "" || snapshot.FixedIpBackup != nil {
+	if len(snapshot.Chips.getAll()) != 0 || snapshot.ResidentialOnly || snapshot.UniqueIp || snapshot.CarrierId != "" || snapshot.FixedIpBackup != nil ||
+		!snapshot.UseNearbyLocations {
 		t.Fatalf("not the defaults: %+v", snapshot)
 	}
 	carriers := snapshot.Carriers.getAll()
@@ -483,6 +484,42 @@ func TestAdvancedSettingsFollowTheLocalState(t *testing.T) {
 	snapshot = panel.listener.next(t, "the reset")
 	if snapshot.CarrierId != "" || snapshot.MaxProviders != 4 || snapshot.ResidentialOnly || len(snapshot.Chips.getAll()) != 0 || snapshot.Carriers.getAll()[0].Selected {
 		t.Fatalf("after the reset: %+v", snapshot)
+	}
+}
+
+// The nearby locations switch: on when the panel opens, with a local state or
+// without one, off and on by the panel's action or the local state's own
+// write, and on again after the reset.
+func TestAdvancedSettingsNearbyLocations(t *testing.T) {
+	panel := newTestingAdvancedSettings(t, newTestingAdvancedSettingsDevice())
+	if !panel.opened.UseNearbyLocations || !panel.load(t).UseNearbyLocations {
+		t.Fatal("nearby locations are not on by default")
+	}
+
+	panel.vc.SetUseNearbyLocations(false)
+	if snapshot := panel.listener.next(t, "nearby locations off"); snapshot.UseNearbyLocations || panel.localState.GetUseNearbyLocations() {
+		t.Fatal("the switch did not turn nearby locations off")
+	}
+	if err := panel.localState.SetUseNearbyLocations(true); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot := panel.listener.next(t, "nearby locations on"); !snapshot.UseNearbyLocations {
+		t.Fatal("the local state's own write was not read")
+	}
+
+	panel.vc.SetUseNearbyLocations(false)
+	panel.listener.next(t, "nearby locations off again")
+	panel.vc.ResetToDefaults()
+	if snapshot := panel.listener.next(t, "the reset"); !snapshot.UseNearbyLocations {
+		t.Fatal("the reset left nearby locations off")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newAdvancedSettingsViewControllerWith(ctx, nil, nil, nil, testingSpeedCheckSettings())
+	defer vc.Close()
+	if !vc.GetSnapshot().UseNearbyLocations {
+		t.Fatal("with no local state nearby locations read off")
 	}
 }
 

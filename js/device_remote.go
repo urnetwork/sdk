@@ -1208,15 +1208,17 @@ func jsPerformanceProfile(performanceProfile *sdk.PerformanceProfile) js.Value {
 		"windowSize":            windowSize,
 		"allowDirect":           performanceProfile.AllowDirect,
 		"postQuantumEncryption": performanceProfile.PostQuantumEncryption,
+		"strictLocation":        performanceProfile.StrictLocation,
 	})
 }
 
 // Reads a profile from a JS object ({windowType, windowSize: {windowSizeMin,
-// windowSizeMax, ...} | null, allowDirect, postQuantumEncryption}); null reads
-// as nil, the sdk's auto profile. As in the sdk, a window with min == max is a
-// fixed window of that many exits (the apps' Fixed IP is 1..1). A window the
-// multi client would refuse (a negative size, or max below min) is rejected
-// (ok false) instead of reaching the device
+// windowSizeMax, ...} | null, allowDirect, postQuantumEncryption,
+// strictLocation}); null reads as nil, the sdk's auto profile. strictLocation is
+// the opt-out of nearby locations, and an object without it leaves them on. As
+// in the sdk, a window with min == max is a fixed window of that many exits (the
+// apps' Fixed IP is 1..1). A window the multi client would refuse (a negative
+// size, or max below min) is rejected (ok false) instead of reaching the device
 func parsePerformanceProfile(v js.Value) (*sdk.PerformanceProfile, bool) {
 	if v.IsNull() || v.IsUndefined() {
 		return nil, true
@@ -1235,6 +1237,9 @@ func parsePerformanceProfile(v js.Value) (*sdk.PerformanceProfile, bool) {
 	}
 	if x := v.Get("postQuantumEncryption"); x.Type() == js.TypeBoolean {
 		performanceProfile.PostQuantumEncryption = x.Bool()
+	}
+	if x := v.Get("strictLocation"); x.Type() == js.TypeBoolean {
+		performanceProfile.StrictLocation = x.Bool()
 	}
 	if w := v.Get("windowSize"); w.Type() == js.TypeObject {
 		intValue := func(key string) int {

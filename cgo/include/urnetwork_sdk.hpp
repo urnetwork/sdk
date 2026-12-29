@@ -2615,6 +2615,7 @@ struct AdvancedSettingsSnapshot {
 	bool FixedIpBackupAvailable{};
 	bool FixedIpBackupEnabled{};
 	std::string FixedIpBackupReason{};
+	bool UseNearbyLocations{};
 	bool PostQuantumEncryption{};
 	bool PostQuantumEncryptionAvailable{};
 	std::string ExitFilterStatus{};
@@ -2892,10 +2893,12 @@ struct PerformanceProfile {
 	std::optional<std::string> carrier_id;
 	std::optional<FixedIpBackupSpec> fixed_ip_backup;
 	std::optional<bool> unique_ip;
+	std::optional<bool> strict_location;
 };
 
 struct ProxyDeviceState {
 	std::optional<ConnectLocation> location;
+	std::optional<bool> strict_location;
 	std::optional<PerformanceProfile> performance_profile;
 	std::optional<std::string> country_code;
 };
@@ -10076,6 +10079,7 @@ inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
 	j["FixedIpBackupAvailable"] = v.FixedIpBackupAvailable;
 	j["FixedIpBackupEnabled"] = v.FixedIpBackupEnabled;
 	j["FixedIpBackupReason"] = v.FixedIpBackupReason;
+	j["UseNearbyLocations"] = v.UseNearbyLocations;
 	j["PostQuantumEncryption"] = v.PostQuantumEncryption;
 	j["PostQuantumEncryptionAvailable"] = v.PostQuantumEncryptionAvailable;
 	j["ExitFilterStatus"] = v.ExitFilterStatus;
@@ -10169,6 +10173,9 @@ inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v) {
 	}
 	if (auto it = j.find("FixedIpBackupReason"); it != j.end() && !it->is_null()) {
 		it->get_to(v.FixedIpBackupReason);
+	}
+	if (auto it = j.find("UseNearbyLocations"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UseNearbyLocations);
 	}
 	if (auto it = j.find("PostQuantumEncryption"); it != j.end() && !it->is_null()) {
 		it->get_to(v.PostQuantumEncryption);
@@ -11525,6 +11532,9 @@ inline void to_json(nlohmann::json& j, const PerformanceProfile& v) {
 	if (v.unique_ip) {
 		j["unique_ip"] = *v.unique_ip;
 	}
+	if (v.strict_location) {
+		j["strict_location"] = *v.strict_location;
+	}
 }
 inline void from_json(const nlohmann::json& j, PerformanceProfile& v) {
 	if (!j.is_object()) {
@@ -11569,12 +11579,20 @@ inline void from_json(const nlohmann::json& j, PerformanceProfile& v) {
 		it->get_to(tmp);
 		v.unique_ip = std::move(tmp);
 	}
+	if (auto it = j.find("strict_location"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.strict_location = std::move(tmp);
+	}
 }
 
 inline void to_json(nlohmann::json& j, const ProxyDeviceState& v) {
 	j = nlohmann::json::object();
 	if (v.location) {
 		j["location"] = *v.location;
+	}
+	if (v.strict_location) {
+		j["strict_location"] = *v.strict_location;
 	}
 	if (v.performance_profile) {
 		j["performance_profile"] = *v.performance_profile;
@@ -11591,6 +11609,11 @@ inline void from_json(const nlohmann::json& j, ProxyDeviceState& v) {
 		ConnectLocation tmp{};
 		it->get_to(tmp);
 		v.location = std::move(tmp);
+	}
+	if (auto it = j.find("strict_location"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.strict_location = std::move(tmp);
 	}
 	if (auto it = j.find("performance_profile"); it != j.end() && !it->is_null()) {
 		PerformanceProfile tmp{};
@@ -34099,6 +34122,7 @@ public:
 	void setPostQuantumEncryption(bool post_quantum_encryption) const;
 	void setResidentialOnly(bool residential_only) const;
 	void setUniqueIp(bool unique_ip) const;
+	void setUseNearbyLocations(bool use_nearby_locations) const;
 	void start() const;
 	void stepMaxProviders(int64_t step) const;
 	void stepMinProviders(int64_t step) const;
@@ -35278,6 +35302,7 @@ public:
 	std::optional<SnWallet> getSnWallet() const;
 	std::optional<TransportSettings> getTransportSettings() const;
 	bool getUniqueIp() const;
+	bool getUseNearbyLocations() const;
 	bool getVpnInterfaceWhileOffline() const;
 	bool isExcludedExitLocation(const std::optional<ConnectLocation>& location) const;
 	bool isFavoriteLocation(const std::optional<ConnectLocation>& location) const;
@@ -35341,6 +35366,7 @@ public:
 	void setSnWallet(const std::optional<SnWallet>& wallet) const;
 	void setTransportSettings(const std::optional<TransportSettings>& settings) const;
 	void setUniqueIp(bool unique_ip) const;
+	void setUseNearbyLocations(bool use_nearby_locations) const;
 	void setVpnInterfaceWhileOffline(bool vpn_interface_while_offline) const;
 };
 
@@ -46798,6 +46824,9 @@ inline void AdvancedSettingsViewController::setResidentialOnly(bool residential_
 inline void AdvancedSettingsViewController::setUniqueIp(bool unique_ip) const {
 	urnet_advanced_settings_view_controller_set_unique_ip(handle(), unique_ip);
 }
+inline void AdvancedSettingsViewController::setUseNearbyLocations(bool use_nearby_locations) const {
+	urnet_advanced_settings_view_controller_set_use_nearby_locations(handle(), use_nearby_locations);
+}
 inline void AdvancedSettingsViewController::start() const {
 	urnet_advanced_settings_view_controller_start(handle());
 }
@@ -52212,6 +52241,10 @@ inline bool LocalState::getUniqueIp() const {
 	bool r = urnet_local_state_get_unique_ip(handle());
 	return r;
 }
+inline bool LocalState::getUseNearbyLocations() const {
+	bool r = urnet_local_state_get_use_nearby_locations(handle());
+	return r;
+}
 inline bool LocalState::getVpnInterfaceWhileOffline() const {
 	bool r = urnet_local_state_get_vpn_interface_while_offline(handle());
 	return r;
@@ -52924,6 +52957,16 @@ inline void LocalState::setUniqueIp(bool unique_ip) const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_set_unique_ip failed");
+	}
+}
+inline void LocalState::setUseNearbyLocations(bool use_nearby_locations) const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_use_nearby_locations(handle(), use_nearby_locations, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_use_nearby_locations failed");
 	}
 }
 inline void LocalState::setVpnInterfaceWhileOffline(bool vpn_interface_while_offline) const {

@@ -128,6 +128,7 @@ func TestPerformanceProfileWasmRoundTrip(t *testing.T) {
 			AllowDirect:           true,
 			PostQuantumEncryption: true,
 		},
+		{WindowType: sdk.WindowTypeAuto, StrictLocation: true},
 	} {
 		parsed, ok := parsePerformanceProfile(jsPerformanceProfile(profile))
 		if !ok || !reflect.DeepEqual(parsed, profile) {

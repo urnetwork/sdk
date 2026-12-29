@@ -1241,13 +1241,16 @@ export interface WindowSizeSettings {
  * sdk.PerformanceProfile (js/device_remote.go jsPerformanceProfile) — the REST
  * /network/auth-client `initial_device_state` carries the snake_case generated
  * shape instead. Auto takes no window size. A hosted device forces
- * `allowDirect` off.
+ * `allowDirect` off. `strictLocation` is the opt-out of nearby locations: the
+ * connection stays in the chosen place, and does not use a provider in the same
+ * region or country while the place has none available. Left out, it may.
  */
 export interface PerformanceProfile {
   windowType: WindowType;
   windowSize: WindowSizeSettings | null;
   allowDirect: boolean;
   postQuantumEncryption: boolean;
+  strictLocation?: boolean;
 }
 
 /**

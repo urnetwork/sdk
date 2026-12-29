@@ -15,6 +15,13 @@ package sdk
 //     it on every request (connect ApiMultiClientGenerator.SetExitFilter). A
 //     change replaces the window's exits (Shuffle), so the window holds only
 //     exits the filter admits. There is no fallback to other exits.
+//   - The opt-out of nearby locations (PerformanceProfile.StrictLocation), the
+//     exit filter's Strict: with it, a chosen city or region without a provider
+//     is not answered from its region or country. A change of it alone ends
+//     only the exits outside the chosen location (SyncStrictLocation), and the
+//     others keep their connections. Then the connection waits for a provider
+//     there, as one that finds none does. It applies with Unique IP too, whose
+//     exit is always in the chosen location.
 //   - The exit filter status: what the server said about the filter, for the
 //     apps to show (GetExitFilterStatus):
 //     ExitFilterStatusUpgradeRequired: the server refused it, the network is
@@ -90,13 +97,17 @@ func deviceWindowSizeLimit(carrierLimit int, performanceProfile *PerformanceProf
 	}
 }
 
-// The exit filter the profile asks for: none with Unique IP, whose exit
-// carries the exit class itself.
+// The exit filter the profile asks for: with Unique IP, whose exit carries the
+// exit class itself, no class and no carrier.
 func deviceExitFilter(performanceProfile *PerformanceProfile) connect.ExitFilter {
-	if performanceProfile == nil || performanceProfile.UniqueIp {
+	if performanceProfile == nil {
 		return connect.ExitFilter{}
 	}
-	exitFilter := connect.ExitFilter{Carrier: performanceProfile.CarrierId}
+	exitFilter := connect.ExitFilter{Strict: performanceProfile.StrictLocation}
+	if performanceProfile.UniqueIp {
+		return exitFilter
+	}
+	exitFilter.Carrier = performanceProfile.CarrierId
 	if performanceProfile.ResidentialOnly {
 		exitFilter.ExitClass = connect.ExitClassResidential
 	}
@@ -292,8 +303,9 @@ func (self *DeviceLocal) applyExitFilterToGeneratorWithLock(apiGenerator *connec
 
 // Applies a changed profile's exit filter to the live connection: the
 // generator asks with it from its next request, the window replaces its exits
-// so it holds only exits the filter admits, and the status starts over.
-// Called with no lock held.
+// so it holds only exits the filter admits, and the status starts over. A
+// change of the opt-out of nearby locations alone replaces only the exits
+// outside the chosen location. Called with no lock held.
 func (self *DeviceLocal) applyExitFilter(
 	apiGenerator *connect.ApiMultiClientGenerator,
 	multiClient *connect.RemoteUserNatMultiClient,
@@ -302,7 +314,8 @@ func (self *DeviceLocal) applyExitFilter(
 	if apiGenerator == nil || self.exitFilterStatus == nil {
 		return
 	}
-	if apiGenerator.ExitFilter() == exitFilter {
+	previousExitFilter := apiGenerator.ExitFilter()
+	if previousExitFilter == exitFilter {
 		return
 	}
 	generation, notify := self.exitFilterStatus.reset(exitFilter)
@@ -314,7 +327,13 @@ func (self *DeviceLocal) applyExitFilter(
 	if notify != nil {
 		notify()
 	}
-	if multiClient != nil {
+	if multiClient == nil {
+		return
+	}
+	previousExitFilter.Strict = exitFilter.Strict
+	if previousExitFilter == exitFilter {
+		multiClient.SyncStrictLocation()
+	} else {
 		multiClient.Shuffle()
 	}
 }

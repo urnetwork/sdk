@@ -32,6 +32,7 @@ import (
 type testingPostQuantumSupplyRequest struct {
 	locationId            string
 	requireModernProvider bool
+	strict                bool
 	// when the request arrived
 	time time.Time
 }
@@ -135,11 +136,16 @@ func (self *testingPostQuantumSupply) install(t *testing.T, api *Api) {
 				LocationGroupId string `json:"location_group_id"`
 			} `json:"specs"`
 			RequireModernProvider bool `json:"require_modern_provider"`
+			Strict                bool `json:"strict"`
 		}
 		if err := json.Unmarshal(body, &args); err != nil {
 			return nil, err
 		}
-		request := testingPostQuantumSupplyRequest{requireModernProvider: args.RequireModernProvider, time: time.Now()}
+		request := testingPostQuantumSupplyRequest{
+			requireModernProvider: args.RequireModernProvider,
+			strict:                args.Strict,
+			time:                  time.Now(),
+		}
 		if len(args.Specs) == 1 {
 			request.locationId = args.Specs[0].LocationId + args.Specs[0].LocationGroupId
 		}
@@ -321,6 +327,44 @@ func TestDeviceLocalNoticesALocationWithoutPostQuantumExitsWithNoController(t *t
 	}
 	if device.GetPostQuantumUnavailable() != nil {
 		t.Fatal("the getter still has the notice after post-quantum exits returned")
+	}
+}
+
+// The notice's check asks as the windows do: with nearby locations, on by
+// default, not strict, and without them strict. Turning them off or on, while
+// the notice stands, checks the same location again at once: the providers the
+// notice was about are not the ones the connection now asks for.
+func TestDeviceLocalPostQuantumNoticeAsksAsStrictlyAsTheWindows(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	device, supply, _ := newTestingPostQuantumNoticeDevice(t, func(settings *DeviceLocalSettings) {
+		// neither a recheck nor the spacing of a flapping connection's checks
+		// makes the requests below
+		settings.postQuantumSupply.RecheckInterval = time.Hour
+		settings.postQuantumSupply.MinCheckInterval = time.Hour
+	})
+	listener := newTestingPostQuantumUnavailableChangeListener()
+	sub := device.AddPostQuantumUnavailableChangeListener(listener)
+	defer sub.Close()
+
+	location := testingSupplyLocation()
+	device.SetConnectLocation(location)
+	assertPostQuantumUnavailableFor(t, listener.next(t, ctx, "the notice"), location, "with nearby locations")
+	for _, strict := range []bool{false, true, false} {
+		if strict || device.GetPerformanceProfile().StrictLocation {
+			supply.takeRequests()
+			profile := DefaultPerformanceProfile()
+			profile.StrictLocation = strict
+			device.SetPerformanceProfile(profile)
+			if notice := listener.next(t, ctx, "the notice of the setting before to clear"); notice != nil {
+				t.Fatalf("strict=%t: the notice stayed: %+v", strict, notice)
+			}
+			assertPostQuantumUnavailableFor(t, listener.next(t, ctx, "the notice after the change"), location, "after the change")
+		}
+		requests := supply.takeRequests()
+		if len(requests) != 2 || requests[0].strict != strict || requests[1].strict != strict {
+			t.Fatalf("strict=%t: the check asked %+v", strict, requests)
+		}
 	}
 }
 

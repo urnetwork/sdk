@@ -56,6 +56,12 @@ type persistedWindowIdentity struct {
 	// WindowClientIdentity.Location). Absent from a snapshot saved before
 	// locations were kept, which loads with none.
 	Location *connect.ProviderLocation `json:"location,omitempty"`
+	// LocationMatch is the level discovery found the provider at, so one
+	// outside the chosen location is not resumed once the user turned nearby
+	// locations off (connect WindowClientIdentity.LocationMatch). Absent for a
+	// provider in the chosen location, and from a snapshot saved before levels
+	// were kept.
+	LocationMatch connect.LocationMatch `json:"location_match,omitempty"`
 }
 
 // persistedWindowIdentities is the on-disk snapshot: the owning device client id and the
@@ -145,11 +151,12 @@ func (self *scopedLocalStateWindowIdentityStore) StoreWindowClientIdentities(ide
 			destination = append(destination, id.String())
 		}
 		persisted.Identities = append(persisted.Identities, &persistedWindowIdentity{
-			ClientId:    identity.ClientId.String(),
-			ByJwt:       identity.ByJwt,
-			InstanceId:  identity.InstanceId.String(),
-			Destination: destination,
-			Location:    identity.Location,
+			ClientId:      identity.ClientId.String(),
+			ByJwt:         identity.ByJwt,
+			InstanceId:    identity.InstanceId.String(),
+			Destination:   destination,
+			Location:      identity.Location,
+			LocationMatch: identity.LocationMatch,
 		})
 	}
 
@@ -211,11 +218,12 @@ func (self *scopedLocalStateWindowIdentityStore) LoadWindowClientIdentities() []
 			continue
 		}
 		identities = append(identities, &connect.WindowClientIdentity{
-			ClientId:    clientId,
-			ByJwt:       p.ByJwt,
-			InstanceId:  instanceId,
-			Destination: destination,
-			Location:    p.Location,
+			ClientId:      clientId,
+			ByJwt:         p.ByJwt,
+			InstanceId:    instanceId,
+			Destination:   destination,
+			Location:      p.Location,
+			LocationMatch: p.LocationMatch,
 		})
 	}
 	return identities
