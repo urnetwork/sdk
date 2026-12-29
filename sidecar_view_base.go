@@ -831,6 +831,10 @@ func sidecarViewOpenCtx(ctx context.Context) (context.Context, context.CancelFun
 		return openCtx, cancel
 	}
 	stop := context.AfterFunc(view, cancel)
+	// AfterFunc ends openCtx on a goroutine of its own, later than a caller that asks at once whether the view closed
+	if view.Err() != nil {
+		cancel()
+	}
 	return openCtx, func() {
 		stop()
 		cancel()
