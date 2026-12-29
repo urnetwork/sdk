@@ -19,6 +19,7 @@ import (
 type testSkillLibraryCore struct {
 	sidecarBackend
 	view     *sidecar.SkillsView
+	found    []*sidecar.SkillFound
 	report   *sidecar.MissingCommandsView
 	err      error
 	noMethod bool
@@ -32,12 +33,37 @@ func (self *testSkillLibraryCore) ask(format string, args ...any) error {
 	return self.err
 }
 
-func (self *testSkillLibraryCore) View(ctx context.Context) (*sidecar.SkillsView, error) {
-	return self.view, self.err
+// Holds one run, testSkillLibraryRun, whose switch is off.
+func (self *testSkillLibraryCore) View(ctx context.Context, runId sidecar.Id) (*sidecar.SkillsView, error) {
+	view := *self.view
+	if runId == testSkillLibraryRun {
+		view.On = new(bool)
+	}
+	return &view, self.err
 }
 
-func (self *testSkillLibraryCore) SetLibrary(ctx context.Context, on bool) error {
-	return self.ask("library %t", on)
+var testSkillLibraryRun = sidecar.Id{7}
+
+func testSkillLibraryRunName(runId sidecar.Id) string {
+	switch runId {
+	case sidecar.Id{}:
+		return "new sessions"
+	case testSkillLibraryRun:
+		return "the run"
+	}
+	return runId.String()
+}
+
+func (self *testSkillLibraryCore) SetLibrary(ctx context.Context, runId sidecar.Id, on bool) error {
+	return self.ask("library %t for %s", on, testSkillLibraryRunName(runId))
+}
+
+func (self *testSkillLibraryCore) FindInLibrary(ctx context.Context, needed string, count int) ([]*sidecar.SkillFound, error) {
+	return self.found, self.ask("find %d for %s", count, needed)
+}
+
+func (self *testSkillLibraryCore) Get(ctx context.Context, name string) error {
+	return self.ask("get %s", name)
 }
 
 func (self *testSkillLibraryCore) SetKept(ctx context.Context, kept bool) error {
@@ -62,13 +88,15 @@ func (self *testSkillLibraryCore) call(ctx context.Context, method string, param
 	if self.noMethod {
 		return &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "no such method"}
 	}
-	if confirmed != (method == sidecar.DaemonMethodSkillsRemove) {
+	if confirmed != (method == sidecar.DaemonMethodSkillsRemove || method == sidecar.DaemonMethodSkillsGet) {
 		return fmt.Errorf("%s with confirmed %t", method, confirmed)
 	}
 	library, kept, name, report := &sidecar.DaemonSkillsLibraryParams{}, &sidecar.DaemonSkillsKeepParams{}, &sidecar.DaemonSkillsNameParams{}, &sidecar.DaemonBashMissingParams{}
+	find := &sidecar.DaemonSkillsFindParams{}
 	into := map[string]any{
 		sidecar.DaemonMethodSkillsStatus: library, sidecar.DaemonMethodSkillsLibrary: library, sidecar.DaemonMethodSkillsUpdate: library,
-		sidecar.DaemonMethodSkillsKeep: kept, sidecar.DaemonMethodSkillsRemove: name,
+		sidecar.DaemonMethodSkillsKeep: kept, sidecar.DaemonMethodSkillsRemove: name, sidecar.DaemonMethodSkillsGet: name,
+		sidecar.DaemonMethodSkillsFind:      find,
 		sidecar.DaemonMethodBashMissingShow: report, sidecar.DaemonMethodBashMissingSet: report,
 	}[method]
 	encoded, err := json.Marshal(params)
@@ -80,15 +108,27 @@ func (self *testSkillLibraryCore) call(ctx context.Context, method string, param
 	if err := decoder.Decode(into); err != nil {
 		return err
 	}
-	if library.Network+kept.Network+name.Network+report.Network != "net" || library.Run+report.Run != "" || into == any(library) && !library.Default {
+	runId := sidecar.Id{}
+	if library.Run != "" {
+		if runId, err = sidecar.ParseId(library.Run); err != nil {
+			return err
+		}
+	}
+	if library.Network+kept.Network+name.Network+report.Network+find.Network != "net" || report.Run != "" ||
+		into == any(library) && library.Default != (library.Run == "") || into == any(find) && !find.Library {
 		return fmt.Errorf("%s of %s", method, encoded)
 	}
 	var reply any = self.view
 	switch method {
 	case sidecar.DaemonMethodSkillsStatus:
-		err = self.err
+		reply, err = self.View(ctx, runId)
 	case sidecar.DaemonMethodSkillsLibrary:
-		err = self.SetLibrary(ctx, library.On)
+		err = self.SetLibrary(ctx, runId, library.On)
+	case sidecar.DaemonMethodSkillsFind:
+		found, findErr := self.FindInLibrary(ctx, find.Needed, find.Count)
+		reply, err = &sidecar.DaemonSkillsFindReply{Found: found}, findErr
+	case sidecar.DaemonMethodSkillsGet:
+		reply, err = &sidecar.SkillFound{Name: name.Name}, self.Get(ctx, name.Name)
 	case sidecar.DaemonMethodSkillsUpdate:
 		err = self.Update(ctx)
 	case sidecar.DaemonMethodSkillsKeep:
@@ -112,7 +152,7 @@ func (self *testSkillLibraryCore) call(ctx context.Context, method string, param
 
 func newTestSkillLibraryCore() *testSkillLibraryCore {
 	return &testSkillLibraryCore{
-		view: &sidecar.SkillsView{DefaultOn: true, Library: &sidecar.SkillLibraryStatus{Counter: 7, MadeMillis: 5, SkillCount: 3, ByteCount: 9, Problem: "busy"}, Own: []string{"deploy"}},
+		view: &sidecar.SkillsView{DefaultOn: true, Library: &sidecar.SkillLibraryStatus{Counter: 7, MadeMillis: 5, SkillCount: 3, ByteCount: 9, Problem: "busy"}, Own: []string{"deploy"}, OwnProblem: "the storage\nis locked"},
 		report: &sidecar.MissingCommandsView{DefaultOn: true, Waiting: &sidecar.MissingCommandsReport{Other: 2}, Sent: []*sidecar.MissingCommandsSent{
 			{TimeMillis: 8, Report: &sidecar.MissingCommandsReport{Commands: []*sidecar.MissingCommand{{Name: "gawk", Count: 4}, {Name: "rsync", Count: 1}}, Other: 1}},
 		}},
@@ -130,7 +170,7 @@ func TestSkillLibraryReadsTheSameOfADaemon(t *testing.T) {
 		read, err := source.skills(t.Context())
 		connect.AssertEqual(t, nil, err)
 		// a newer one that did not come leaves this one in use, and is no news
-		connect.AssertEqual(t, &sidecarSkillLibraryRead{on: true, ownNames: []string{"deploy"}, library: sidecarSkillLibraryHeld{
+		connect.AssertEqual(t, &sidecarSkillLibraryRead{on: true, ownNames: []string{"deploy"}, ownProblemText: "the storage is locked", library: sidecarSkillLibraryHeld{
 			stateId: SidecarSkillLibraryHere, skillCount: 3, madeAtMillis: 5, byteCount: 9,
 		}}, read)
 		report, err := source.missing(t.Context())
@@ -172,12 +212,82 @@ func TestSkillLibraryIsAskedTheSameOfADaemon(t *testing.T) {
 		core.asked = nil
 		ctx := t.Context()
 		for _, err := range []error{
-			source.setLibraryOn(ctx, false), source.setLibraryOn(ctx, true), source.setKept(ctx, false), source.setKept(ctx, true), source.update(ctx),
+			source.setLibraryOn(ctx, false), source.setLibraryOn(ctx, true), source.setSessionLibraryOn(ctx, testSkillLibraryRun.String(), true),
+			source.copyToOwn(ctx, "zebra"), source.setKept(ctx, false), source.setKept(ctx, true), source.update(ctx),
 			source.removeOwn(ctx, "deploy"), source.setMissingOn(ctx, true), source.setMissingOn(ctx, false),
 		} {
 			connect.AssertEqual(t, nil, err)
 		}
-		connect.AssertEqual(t, []string{"library false", "library true", "kept false", "kept true", "update", "remove deploy", "report true", "report false"}, core.asked)
+		connect.AssertEqual(t, []string{
+			"library false for new sessions", "library true for new sessions", "library true for the run", "get zebra", "kept false", "kept true", "update", "remove deploy", "report true", "report false",
+		}, core.asked)
+	}
+}
+
+// A session that this device holds has a switch, where the device keeps a library.
+func TestSkillLibraryKnowsTheSessionsOfThisDevice(t *testing.T) {
+	core := newTestSkillLibraryCore()
+	for _, source := range testSkillLibrarySources(core) {
+		asks := func(runId string, wantHere bool) {
+			t.Helper()
+			on, isHere, err := source.sessionLibraryOn(t.Context(), runId)
+			connect.AssertEqual(t, nil, err)
+			connect.AssertEqual(t, wantHere, isHere)
+			connect.AssertEqual(t, false, on)
+		}
+		asks(testSkillLibraryRun.String(), true)
+		asks(sidecar.Id{8}.String(), false)
+		// neither may stand for new sessions
+		for _, runId := range []string{"", "a run", sidecar.Id{}.String()} {
+			asks(runId, false)
+			core.asked = nil
+			id, _ := sidecarSkillLibraryErrorOf(source.setSessionLibraryOn(t.Context(), runId, true))
+			connect.AssertEqual(t, SidecarSkillLibraryErrorGone, id)
+			connect.AssertEqual(t, 0, len(core.asked))
+		}
+		core.err = sidecar.ErrSidecarStoreAbsent
+		id, _ := sidecarSkillLibraryErrorOf(source.setSessionLibraryOn(t.Context(), sidecar.Id{8}.String(), true))
+		connect.AssertEqual(t, SidecarSkillLibraryErrorGone, id)
+		core.err = nil
+		library := core.view.Library
+		core.view.Library = nil
+		asks(testSkillLibraryRun.String(), false)
+		core.view.Library = library
+	}
+}
+
+func TestSkillLibraryFindsTheLibrarysAlone(t *testing.T) {
+	core := newTestSkillLibraryCore()
+	core.found = []*sidecar.SkillFound{
+		{Name: "zebra", Description: "Counts\nstripes", Origin: sidecar.SkillOriginLibrary, Repository: "github.com/sample/zebra", License: "MIT"},
+		{Name: "deploy", Origin: sidecar.SkillOriginOwn}, {Name: "deploy", Origin: sidecar.SkillOriginLibrary},
+	}
+	for _, source := range testSkillLibrarySources(core) {
+		found, err := source.find(t.Context(), "count stripes", 5)
+		connect.AssertEqual(t, nil, err)
+		connect.AssertEqual(t, "find 5 for count stripes", core.asked[len(core.asked)-1])
+		connect.AssertEqual(t, 2, len(found.skills))
+		connect.AssertEqual(t, SidecarLibrarySkill{Key: "zebra", Name: "zebra", Description: "Counts stripes", Repository: "github.com/sample/zebra", License: "MIT"}, *found.skills[0])
+		connect.AssertEqual(t, []string{"deploy"}, found.ownNames)
+	}
+	// one that isn't here has nothing to search, and that is no empty answer
+	library := core.view.Library
+	for _, elsewhere := range []*sidecar.SkillLibraryStatus{nil, {}, {Waits: true}, {Deleted: true}} {
+		core.asked, core.view.Library = nil, elsewhere
+		for _, source := range testSkillLibrarySources(core) {
+			_, err := source.find(t.Context(), "count stripes", 5)
+			var readError *sidecarReadError
+			connect.AssertEqual(t, true, errors.As(err, &readError) && readError.state == SidecarReadUnavailable)
+			connect.AssertEqual(t, 0, len(core.asked))
+		}
+	}
+	core.view.Library = library
+	for _, source := range testSkillLibrarySources(core) {
+		core.err = sidecar.ErrSkillOwned
+		connect.AssertEqual(t, nil, source.copyToOwn(t.Context(), "zebra"))
+		core.err = sidecar.ErrSkillAbsent
+		id, _ := sidecarSkillLibraryErrorOf(source.copyToOwn(t.Context(), "zebra"))
+		connect.AssertEqual(t, SidecarSkillLibraryErrorGone, id)
 	}
 }
 

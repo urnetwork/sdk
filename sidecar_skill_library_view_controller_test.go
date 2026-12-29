@@ -485,6 +485,40 @@ func TestOwnSkillsAreRemoved(t *testing.T) {
 	})
 }
 
+// The person's own skills can't be read for a while: their part alone says so, keeps
+// what it had, and is read again by itself.
+func TestOwnSkillsThatCannotBeReadLeaveTheRest(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestSkillLibrarySource()
+		source.read.ownNames, source.read.ownProblemText = nil, "the storage is locked"
+		app := newTestSkillLibraryApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		snapshot := app.soon()
+		connect.AssertEqual(t, "the storage is locked", snapshot.OwnProblemText)
+		connect.AssertEqual(t, 0, snapshot.OwnSkills.Len())
+		connect.AssertEqual(t, SidecarReadContent, snapshot.Read.State)
+		connect.AssertEqual(t, SidecarStaleNone, snapshot.Read.Stale)
+		connect.AssertEqual(t, SidecarSkillLibraryHere, snapshot.LibraryStateId)
+		connect.AssertEqual(t, true, snapshot.LibraryOn && snapshot.CanSetLibraryOn && snapshot.CanDelete)
+
+		source.change(func(source *testSkillLibrarySource) { source.read = newTestSkillLibrarySource().read })
+		snapshot = app.settle()
+		connect.AssertEqual(t, "", snapshot.OwnProblemText)
+		connect.AssertEqual(t, []string{"deploy", "review"}, testOwnSkillNames(snapshot))
+		readCount := source.reads()
+		app.settle()
+		connect.AssertEqual(t, readCount, source.reads())
+
+		source.change(func(source *testSkillLibrarySource) {
+			source.read.ownNames, source.read.ownProblemText = nil, "the storage is moving"
+		})
+		app.vc.Refresh()
+		snapshot = app.settle()
+		connect.AssertEqual(t, "the storage is moving", snapshot.OwnProblemText)
+		connect.AssertEqual(t, []string{"deploy", "review"}, testOwnSkillNames(snapshot))
+	})
+}
+
 func TestMissingCommandsAreShownWordForWord(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestSkillLibrarySource()

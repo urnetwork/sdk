@@ -1235,7 +1235,12 @@ type testSkillsApp struct {
 
 func newTestSkillsApp(t *testing.T, ownerCtx context.Context, source sidecarSkillsSource) *testSkillsApp {
 	t.Helper()
-	vc := newSidecarSkillsViewController(ownerCtx, source, defaultSidecarViewSettings(), defaultSidecarSkillSettings())
+	return newTestSkillsAppWith(t, ownerCtx, source, sidecarSkillLibraryNoSource{})
+}
+
+func newTestSkillsAppWith(t *testing.T, ownerCtx context.Context, source sidecarSkillsSource, library sidecarLibrarySkillsSource) *testSkillsApp {
+	t.Helper()
+	vc := newSidecarSkillsViewController(ownerCtx, source, library, defaultSidecarViewSettings(), defaultSidecarSkillSettings())
 	self := &testSkillsApp{vc: vc}
 	self.sidecarTestApp = &sidecarTestApp[SidecarSkillsSnapshot]{
 		t:         t,

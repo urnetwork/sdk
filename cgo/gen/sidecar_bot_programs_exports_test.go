@@ -78,7 +78,7 @@ var botProgramsBindings = []*botProgramsBinding{
 	{
 		name:    "SidecarSkillsViewController",
 		openers: []string{"OpenSkillsViewController"},
-		actions: []string{"SetSearch", "Refresh"},
+		actions: []string{"SetSearch", "CopyLibrarySkill", "Refresh"},
 	},
 	{
 		name: "SidecarSkillGetViewController",

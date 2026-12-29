@@ -267,7 +267,10 @@
     }
   },
   "agent": {
-    "unversioned": ["retry", "openThread", "closeThread", "end"]
+    "unversioned": ["retry", "openThread", "closeThread", "end"],
+    "left_out": {
+      "setSkillLibraryOn": "a browser keeps no library"
+    }
   },
   "agentInstructions": {
     "unversioned": ["retry", "setDraft", "discardDraft"]
@@ -356,7 +359,10 @@
     ]
   },
   "skills": {
-    "unversioned": ["refresh", "setSearch"]
+    "unversioned": ["refresh", "setSearch"],
+    "left_out": {
+      "copyLibrarySkill": "a browser keeps no library"
+    }
   },
   "skillLibrary": {
     "unversioned": ["clearError", "refresh", "removeOwnSkill", "setReportOn"],

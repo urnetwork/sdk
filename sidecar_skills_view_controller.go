@@ -7,7 +7,8 @@ package sdk
 //
 //   - The release and the imports are read apart: one that fails does not hide the
 //     other.
-//   - A search filters what is held, and reads nothing.
+//   - A search filters what is held of the release, and reads nothing for it. It also
+//     asks SkillHub's library on this device (sidecar_skills_library.go).
 //   - A warning that can't be read again stays, for as long as it is of the same
 //     import.
 
@@ -65,6 +66,11 @@ type SidecarSkillsSnapshot struct {
 	// the member's imports, those with a warning first
 	ImportsRead *SidecarReadState       `json:"imports_read"`
 	Imports     *SidecarSkillImportList `json:"imports"`
+	// What Search finds in SkillHub's library, nil for no search. SidecarReadUnavailable
+	// where the library isn't on this device: leave the section out. Refreshing while the
+	// rows are of the search before
+	LibraryRead   *SidecarReadState        `json:"library_read"`
+	LibrarySkills *SidecarLibrarySkillList `json:"library_skills"`
 }
 
 // The snapshot's state. Immutable.
@@ -77,6 +83,7 @@ type sidecarSkillsState struct {
 	imports      *SidecarSkillImportList
 	categories   *SidecarSkillCategoryList
 	matchCount   int
+	library      sidecarSkillsLibrary
 }
 
 // The tunables of the skill screens.
@@ -84,31 +91,41 @@ type sidecarSkillSettings struct {
 	// The time between two reads of an import that sets up, wakes or stops: soon
 	// enough that the person sees it get there.
 	RefreshInterval time.Duration
+	// How long after the last change of a search the library is asked.
+	LibrarySearchDelay time.Duration
+	// The most of the library's skills that a search shows, the best first.
+	LibrarySearchCount int
 }
 
 func defaultSidecarSkillSettings() *sidecarSkillSettings {
 	return &sidecarSkillSettings{
-		RefreshInterval: 3 * time.Second,
+		RefreshInterval:    3 * time.Second,
+		LibrarySearchDelay: 150 * time.Millisecond,
+		LibrarySearchCount: 20,
 	}
 }
 
 type SidecarSkillsViewController struct {
 	*sidecarView[sidecarSkillsState]
 	source   sidecarSkillsSource
+	library  sidecarLibrarySkillsSource
 	settings *sidecarSkillSettings
 	reader   *sidecarReader[sidecarSkillsState, []*SidecarSkill]
 	imports  *sidecarReader[sidecarSkillsState, []*SidecarSkillImport]
 	// the pause before the imports are read again
-	refreshes sidecarViewAsks
+	refreshes    sidecarViewAsks
+	libraryReads *sidecarReader[sidecarSkillsState, *sidecarLibrarySkills]
+	// one at a time
+	libraryCopies sidecarViewSends
 }
 
 // Opens the release's skills and the imports of the member signed in to api.
 func (self *Sidecar) OpenSkillsViewController(api *Api) *SidecarSkillsViewController {
-	return newSidecarSkillsViewController(self.ctx, newSidecarSkillsSource(self, api), defaultSidecarViewSettings(), defaultSidecarSkillSettings())
+	return newSidecarSkillsViewController(self.ctx, newSidecarSkillsSource(self, api), newSidecarSkillLibrarySource(self, api), defaultSidecarViewSettings(), defaultSidecarSkillSettings())
 }
 
-func newSidecarSkillsViewController(ownerCtx context.Context, source sidecarSkillsSource, viewSettings *sidecarViewSettings, settings *sidecarSkillSettings) *SidecarSkillsViewController {
-	self := &SidecarSkillsViewController{source: source, settings: settings}
+func newSidecarSkillsViewController(ownerCtx context.Context, source sidecarSkillsSource, library sidecarLibrarySkillsSource, viewSettings *sidecarViewSettings, settings *sidecarSkillSettings) *SidecarSkillsViewController {
+	self := &SidecarSkillsViewController{source: source, library: library, settings: settings}
 	state := sidecarSkillsState{imports: NewSidecarSkillImportList(), categories: NewSidecarSkillCategoryList()}
 	self.sidecarView = newSidecarView(ownerCtx, viewSettings, state, sidecarViewHooks[sidecarSkillsState]{
 		member: source,
@@ -119,6 +136,7 @@ func newSidecarSkillsViewController(ownerCtx context.Context, source sidecarSkil
 		start: func() {
 			self.reader.ask(false)
 			self.imports.ask(false)
+			self.searchLibrary(false)
 		},
 	})
 	self.reader = &sidecarReader[sidecarSkillsState, []*SidecarSkill]{
@@ -150,6 +168,7 @@ func newSidecarSkillsViewController(ownerCtx context.Context, source sidecarSkil
 			return len(imports) == 0
 		},
 	}
+	self.libraryReads = self.newLibraryReader()
 	return self
 }
 
@@ -159,17 +178,23 @@ func (self *SidecarSkillsViewController) AddListener(listener SidecarSkillsListe
 
 func (self *SidecarSkillsViewController) GetSnapshot() *SidecarSkillsSnapshot {
 	state, version, _ := self.since(0)
-	return &SidecarSkillsSnapshot{
+	snapshot := &SidecarSkillsSnapshot{
 		Version: version, Read: state.read.snapshot(), Search: state.search, Categories: state.categories, SkillCount: len(state.skills),
 		MatchCount: state.matchCount, InstallState: state.installState, ImportsRead: state.importsRead.snapshot(), Imports: state.imports,
+		LibrarySkills: state.library.rows(),
 	}
+	if state.librarySearch() != "" {
+		snapshot.LibraryRead = state.library.read.snapshot()
+	}
+	return snapshot
 }
 
-// Reads the release and the imports again.
+// Reads the release and the imports again, and searches the library again.
 func (self *SidecarSkillsViewController) Refresh() {
 	self.do(func() {
 		self.reader.ask(true)
 		self.imports.ask(true)
+		self.searchLibrary(true)
 	})
 }
 
@@ -265,7 +290,7 @@ func readSidecarSkillWarning(ctx context.Context, source interface {
 }
 
 // Filters the skills by the words in their name, summary, detail, repository or
-// category; "" for all.
+// category; "" for all. The library's skills that fit it come after them.
 func (self *SidecarSkillsViewController) SetSearch(search string) {
 	self.do(func() {
 		if self.current().search == search {
@@ -275,6 +300,7 @@ func (self *SidecarSkillsViewController) SetSearch(search string) {
 			state.search = search
 			state.compose()
 		})
+		self.searchLibrary(true)
 	})
 }
 

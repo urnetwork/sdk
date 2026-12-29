@@ -16,6 +16,7 @@ import (
 
 // See sidecarAgentSource.
 type sidecarAgentCoreSource struct {
+	sidecarAgentSkillLibrarySource
 	calls sidecarAgentsCalls
 	// the runs of the agent of a name, and the agents that are open in the harness here
 	history func(ctx context.Context, name string) (*sidecar.SessionSizes, []*sidecar.HarnessAgentState, error)
@@ -23,7 +24,9 @@ type sidecarAgentCoreSource struct {
 
 // The page of the member's agent of a name. It ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenAgentViewController(api *Api, name string) *SidecarAgentViewController {
-	return newSidecarAgentViewController(self.ctx, &sidecarAgentCoreSource{calls: newSidecarAgentsCalls(self), history: sidecarAgentHistoryOf(self)},
+	return newSidecarAgentViewController(self.ctx, &sidecarAgentCoreSource{
+		sidecarAgentSkillLibrarySource: newSidecarSkillLibrarySource(self, api), calls: newSidecarAgentsCalls(self), history: sidecarAgentHistoryOf(self),
+	},
 		newSidecarViewMember(self, api), name, defaultSidecarAgentSettings())
 }
 

@@ -170,6 +170,17 @@ type SidecarAgentSnapshot struct {
 	EndStoppedCount int64  `json:"end_stopped_count"`
 	EndRetired      bool   `json:"end_retired"`
 
+	// Whether its session may use the skill library, from its next search on. Without
+	// CanSetSkillLibrary leave the switch out: the agent leads no session that this device
+	// holds, or the device keeps no library
+	SkillLibraryOn     bool `json:"skill_library_on"`
+	CanSetSkillLibrary bool `json:"can_set_skill_library"`
+	// why the last change of it was not saved: a SidecarSkillLibraryError* value or one of
+	// those named beside them, "" for none, with the core's words, untrusted, for
+	// SidecarSkillLibraryErrorFailed
+	SkillLibraryErrorId   string `json:"skill_library_error_id"`
+	SkillLibraryErrorText string `json:"skill_library_error_text"`
+
 	// the thread that is open, "" for none, and it whole
 	OpenThreadKey string            `json:"open_thread_key"`
 	ThreadRead    *SidecarReadState `json:"thread_read"`
@@ -209,6 +220,7 @@ type sidecarAgentRuns struct {
 
 // What an agent's page is read from. Each call may take as long as its ctx lets it.
 type sidecarAgentSource interface {
+	sidecarAgentSkillLibrarySource
 	// tells of each change of the agents, and of the thread of each new message, until ctx ends or the updates do. began
 	// is called once they are told
 	follow(ctx context.Context, began func(), changed func(), heard func(threadId string)) error
@@ -242,6 +254,8 @@ type sidecarAgentState struct {
 	strength    string
 	openAgentId string
 
+	skillLibrary sidecarAgentSkillLibrary
+
 	openThreadKey string
 	threadRead    sidecarRead
 	thread        *SidecarFeedRow
@@ -254,6 +268,8 @@ type SidecarAgentViewController struct {
 	settings *sidecarAgentSettings
 	name     string
 	ends     sidecarViewSends
+	// the changes of the skill library's switch
+	librarySets sidecarViewSends
 
 	// the rest is the view's goroutine's
 	isStarted   bool
@@ -262,6 +278,8 @@ type SidecarAgentViewController struct {
 	cards       sidecarReader[sidecarAgentState, *sidecarAgentCard]
 	runReads    sidecarReader[sidecarAgentState, *sidecarAgentRuns]
 	threadReads sidecarReader[sidecarAgentState, *sidecarFeedThread]
+	// of the skill library's switch
+	libraryReads sidecarViewAsks
 	// the thread that is read
 	threadKey atomic.Pointer[string]
 }
@@ -313,6 +331,7 @@ func newSidecarAgentViewController(
 					self.setCard(state, nil)
 				}
 			})
+			self.readSkillLibrary()
 		},
 	}
 	self.runReads = sidecarReader[sidecarAgentState, *sidecarAgentRuns]{
@@ -383,6 +402,11 @@ func (self *SidecarAgentViewController) GetSnapshot() *SidecarAgentSnapshot {
 		EndOutcome:      now.ending.outcome,
 		EndStoppedCount: now.ending.stoppedCount,
 		EndRetired:      now.ending.retired,
+
+		SkillLibraryOn:        now.skillLibrary.on.on(),
+		CanSetSkillLibrary:    now.skillLibrary.canSet,
+		SkillLibraryErrorId:   now.skillLibrary.errorId,
+		SkillLibraryErrorText: now.skillLibrary.errorText,
 	}
 	if now.facts != nil {
 		facts := *now.facts

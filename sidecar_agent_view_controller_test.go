@@ -16,6 +16,8 @@ import (
 
 // One agent as a test says it. Safe for concurrent use.
 type testAgentSource struct {
+	*testSessionLibraries
+
 	stateLock sync.Mutex
 	calls     []string
 	answer    *sidecarAgentCard
@@ -151,6 +153,7 @@ func (self *testAgentScreen) asked(expected ...string) *SidecarAgentSnapshot {
 
 func newTestAgentSource() *testAgentSource {
 	source := &testAgentSource{
+		testSessionLibraries: &testSessionLibraries{},
 		answer: &sidecarAgentCard{
 			facts:     SidecarAgentFacts{Name: "fix", HostName: "build1", State: SidecarAgentStateWorking, RunId: "r2"},
 			summaries: []SidecarAgentSummary{{Text: "old", AtMillis: 1}, {Text: "newest", AtMillis: 3}, {AtMillis: 2, Withheld: true}},

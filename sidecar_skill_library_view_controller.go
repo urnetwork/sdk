@@ -52,6 +52,8 @@ const (
 const (
 	// only the person may, and this app was started by an agent
 	SidecarSkillLibraryErrorNotAllowed = "not_allowed"
+	// the skill or the session isn't here any more
+	SidecarSkillLibraryErrorGone = "gone"
 	// it went wrong, with the reason in the text
 	SidecarSkillLibraryErrorFailed = "failed"
 )
@@ -76,6 +78,8 @@ type sidecarSkillLibraryRead struct {
 	on       bool
 	library  sidecarSkillLibraryHeld
 	ownNames []string
+	// why the person's own can't be read now, "" where they were
+	ownProblemText string
 }
 
 type sidecarSkillLibraryHeld struct {
@@ -192,6 +196,10 @@ type SidecarSkillLibrarySnapshot struct {
 	Updating     bool `json:"updating"`
 	// by name
 	OwnSkills *SidecarOwnSkillList `json:"own_skills"`
+	// Why the person's own skills can't be read now, "" where they can, in words of the
+	// core's, untrusted: OwnSkills is then what was read before, none for never. It is of
+	// their part alone, and is read again by itself
+	OwnProblemText string `json:"own_problem_text"`
 
 	// of the report of missing commands
 	ReportRead *SidecarReadState `json:"report_read"`
@@ -236,6 +244,7 @@ type sidecarSkillLibraryState struct {
 	bringingBack bool
 	updating     bool
 	ownNames     []string
+	ownProblem   string
 	// those that are on their way out
 	removingNames []string
 
@@ -281,11 +290,14 @@ type sidecarSkillLibrarySettings struct {
 	// The time between two reads of a library that is on its way: soon enough that
 	// the person sees it get there.
 	RefreshInterval time.Duration
+	// The same for the person's own skills, while they can't be read.
+	OwnRetryInterval time.Duration
 }
 
 func defaultSidecarSkillLibrarySettings() *sidecarSkillLibrarySettings {
 	return &sidecarSkillLibrarySettings{
-		RefreshInterval: 3 * time.Second,
+		RefreshInterval:  3 * time.Second,
+		OwnRetryInterval: 15 * time.Second,
 	}
 }
 
@@ -298,7 +310,7 @@ type SidecarSkillLibraryViewController struct {
 	// the rest is the view's goroutine's
 	reader  *sidecarReader[sidecarSkillLibraryState, *sidecarSkillLibraryRead]
 	reports *sidecarReader[sidecarSkillLibraryState, *sidecarMissingCommandsRead]
-	// the pause before a library on its way is read again
+	// the pause before what isn't here yet is read again
 	refreshes sidecarViewAsks
 	// each kind apart: a download that is out holds up nothing else
 	switches sidecarViewSends
@@ -327,7 +339,7 @@ func newSidecarSkillLibraryViewController(ownerCtx context.Context, source sidec
 		},
 		forget: func(state *sidecarSkillLibraryState) {
 			if state.read.hidden != "" {
-				state.library, state.libraryOn, state.ownNames = sidecarSkillLibraryHeld{}, sidecarSkillLibrarySwitch{}, nil
+				state.library, state.libraryOn, state.ownNames, state.ownProblem = sidecarSkillLibraryHeld{}, sidecarSkillLibrarySwitch{}, nil, ""
 			}
 			if state.reportRead.hidden != "" {
 				state.reportOn, state.reportWaiting, state.reportsSent = sidecarSkillLibrarySwitch{}, nil, NewSidecarMissingCommandsReportList()
@@ -339,12 +351,17 @@ func newSidecarSkillLibraryViewController(ownerCtx context.Context, source sidec
 		readOf: func(state *sidecarSkillLibraryState) *sidecarRead { return &state.read },
 		read:   source.skills,
 		set: func(state *sidecarSkillLibraryState, answer *sidecarSkillLibraryRead) bool {
-			state.library, state.libraryOn.saved, state.ownNames = answer.library, answer.on, answer.ownNames
+			state.library, state.libraryOn.saved = answer.library, answer.on
+			if state.ownProblem = answer.ownProblemText; state.ownProblem == "" {
+				state.ownNames = answer.ownNames
+			}
 			return false
 		},
 		done: func(error) {
-			if self.current().library.isExpected() {
-				self.refreshLater()
+			if state := self.current(); state.library.isExpected() {
+				self.refreshLater(self.settings.RefreshInterval)
+			} else if state.ownProblem != "" {
+				self.refreshLater(self.settings.OwnRetryInterval)
 			}
 		},
 	}
@@ -363,10 +380,10 @@ func newSidecarSkillLibraryViewController(ownerCtx context.Context, source sidec
 }
 
 // The page reads by itself here, which is no use of the person's keychain.
-func (self *SidecarSkillLibraryViewController) refreshLater() {
+func (self *SidecarSkillLibraryViewController) refreshLater(wait time.Duration) {
 	self.asking(true, func() {
 		sidecarViewAsk(self.sidecarView, &self.refreshes, func(ctx context.Context) (bool, error) {
-			return true, sidecarViewWait(ctx, self.settings.RefreshInterval)
+			return true, sidecarViewWait(ctx, wait)
 		}, func(_ bool, err error) {
 			if err == nil {
 				self.reader.ask(false)
@@ -394,7 +411,7 @@ func (self *SidecarSkillLibraryViewController) GetSnapshotSince(version int64) *
 		LibraryStateId: state.library.stateId, LibraryOn: state.libraryOn.on(), CanSetLibraryOn: state.canSetLibraryOn(),
 		SkillCount: state.library.skillCount, MadeAtMillis: state.library.madeAtMillis, ByteCount: state.library.byteCount, ProblemText: state.library.problemText,
 		CanDelete: state.canDelete(), Deleting: state.deleting, CanBringBack: state.canBringBack(), BringingBack: state.bringingBack,
-		CanUpdate: state.canUpdate(), Updating: state.updating, OwnSkills: ownSkills,
+		CanUpdate: state.canUpdate(), Updating: state.updating, OwnSkills: ownSkills, OwnProblemText: state.ownProblem,
 		ReportRead: state.reportRead.snapshot(), ReportOn: state.reportOn.on(), CanSetReportOn: state.canSetReportOn(),
 		ReportWaiting: state.reportWaiting, ReportsSent: state.reportsSent,
 		ErrorActId: state.errorActId, ErrorKey: state.errorKey, ErrorId: state.errorId, ErrorText: state.errorText,

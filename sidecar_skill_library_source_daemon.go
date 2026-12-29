@@ -31,7 +31,8 @@ func sidecarSkillLibraryDaemonError(err error) error {
 	if err := sidecarRemoteError(err); errors.Is(err, errSidecarRemoteNoMethod) {
 		return errSidecarViewUpdateRequired()
 	}
-	err = sidecarRemoteKnown(err, sidecar.ErrSkillsUnavailable, sidecar.ErrSkillAbsent, sidecar.ErrSkillsPersonOnly, sidecar.ErrMissingCommandsPersonOnly)
+	err = sidecarRemoteKnown(err, sidecar.ErrSkillsUnavailable, sidecar.ErrSkillAbsent, sidecar.ErrSkillOwned, sidecar.ErrSidecarStoreAbsent,
+		sidecar.ErrSkillsPersonOnly, sidecar.ErrMissingCommandsPersonOnly)
 	if errors.Is(err, sidecar.ErrSkillsPersonOnly) || errors.Is(err, sidecar.ErrMissingCommandsPersonOnly) {
 		// the daemon takes an app that an agent started for the agent
 		return &sidecarReadError{id: SidecarSkillLibraryErrorNotAllowed, cause: err}
@@ -46,15 +47,40 @@ func sidecarSkillLibraryDaemonCall[T any](ctx context.Context, remote sidecarBac
 	return answer, sidecarSkillLibraryDaemonError(err)
 }
 
-func (self *sidecarSkillLibraryDaemon) View(ctx context.Context) (*sidecar.SkillsView, error) {
+func sidecarSkillLibraryParams(network string, runId sidecar.Id, on bool) *sidecar.DaemonSkillsLibraryParams {
+	params := &sidecar.DaemonSkillsLibraryParams{Network: network, On: on}
+	if params.Default = runId == (sidecar.Id{}); !params.Default {
+		params.Run = runId.String()
+	}
+	return params
+}
+
+func (self *sidecarSkillLibraryDaemon) View(ctx context.Context, runId sidecar.Id) (*sidecar.SkillsView, error) {
 	return sidecarSkillLibraryDaemonCall[sidecar.SkillsView](ctx, self.remote, sidecar.DaemonMethodSkillsStatus, false, func(network string) any {
-		return &sidecar.DaemonSkillsLibraryParams{Network: network, Default: true}
+		return sidecarSkillLibraryParams(network, runId, false)
 	})
 }
 
-func (self *sidecarSkillLibraryDaemon) SetLibrary(ctx context.Context, on bool) error {
+func (self *sidecarSkillLibraryDaemon) SetLibrary(ctx context.Context, runId sidecar.Id, on bool) error {
 	_, err := sidecarSkillLibraryDaemonCall[sidecar.SkillsView](ctx, self.remote, sidecar.DaemonMethodSkillsLibrary, false, func(network string) any {
-		return &sidecar.DaemonSkillsLibraryParams{Network: network, Default: true, On: on}
+		return sidecarSkillLibraryParams(network, runId, on)
+	})
+	return err
+}
+
+func (self *sidecarSkillLibraryDaemon) FindInLibrary(ctx context.Context, needed string, count int) ([]*sidecar.SkillFound, error) {
+	reply, err := sidecarSkillLibraryDaemonCall[sidecar.DaemonSkillsFindReply](ctx, self.remote, sidecar.DaemonMethodSkillsFind, false, func(network string) any {
+		return &sidecar.DaemonSkillsFindParams{Network: network, Needed: needed, Count: count, Library: true}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return reply.Found, nil
+}
+
+func (self *sidecarSkillLibraryDaemon) Get(ctx context.Context, name string) error {
+	_, err := sidecarSkillLibraryDaemonCall[sidecar.SkillFound](ctx, self.remote, sidecar.DaemonMethodSkillsGet, true, func(network string) any {
+		return &sidecar.DaemonSkillsNameParams{Network: network, Name: name}
 	})
 	return err
 }
@@ -69,7 +95,7 @@ func (self *sidecarSkillLibraryDaemon) SetKept(ctx context.Context, kept bool) e
 // Update waits for the download, on a session of its own: the shared one would answer
 // nothing else meanwhile, and ends too early.
 func (self *sidecarSkillLibraryDaemon) Update(ctx context.Context) error {
-	params := &sidecar.DaemonSkillsLibraryParams{Network: sidecarBackendNetwork(self.remote), Default: true}
+	params := sidecarSkillLibraryParams(sidecarBackendNetwork(self.remote), sidecar.Id{}, false)
 	return sidecarSkillLibraryDaemonError(sidecarCallApart(ctx, self.remote, sidecar.DaemonMethodSkillsUpdate, params, false, &sidecar.SkillsView{}))
 }
 

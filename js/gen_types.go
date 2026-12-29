@@ -488,6 +488,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarSkillUsage{},
 		sdk.SidecarSkillImport{},
 		sdk.SidecarOwnSkill{},
+		sdk.SidecarLibrarySkill{},
 		sdk.SidecarMissingCommand{},
 		sdk.SidecarMissingCommandsReport{},
 		sdk.SidecarSkillLibrarySnapshot{},
