@@ -436,6 +436,13 @@ export interface DeviceRemote extends SocketDevice, SubprotocolDevice {
   addPerformanceProfileChangeListener(
     cb: (profile: PerformanceProfile | null) => void,
   ): Unsubscribe;
+  /** why the connection has no exit the profile asks for: "no_location_supply"
+   * when `strictLocation` is set and the chosen place has no provider right now,
+   * another sdk ExitFilterStatus value, or "" for nothing to say, as from a
+   * device too old to have it. The last value the device reported while the rpc
+   * is down */
+  getExitFilterStatus(): string;
+  addExitFilterStatusChangeListener(cb: (exitFilterStatus: string) => void): Unsubscribe;
 
   // view controllers — the same layer the native app screens use. The caller
   // owns each returned controller and must close() it.

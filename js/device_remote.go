@@ -487,6 +487,18 @@ func jsDeviceRemote(device *sdk.DeviceRemote) js.Value {
 		}
 		return jsSub(device.AddPerformanceProfileChangeListener(&jsPerformanceProfileChangeListener{cb: cb}))
 	})
+	// what the server said about the profile's exit filter, one of the
+	// sdk.ExitFilterStatus values, "" for nothing (sdk.Device.GetExitFilterStatus)
+	m["getExitFilterStatus"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return js.ValueOf(device.GetExitFilterStatus())
+	})
+	m["addExitFilterStatusChangeListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(device.AddExitFilterStatusChangeListener(&jsExitFilterStatusChangeListener{cb: cb}))
+	})
 
 	// transport policy (over the device-rpc): one carrier or Auto over the
 	// enabled carriers. see sdk.TransportSettings. A hosted device (the web's
@@ -853,6 +865,13 @@ type jsDnsResolverStatusChangeListener struct{ cb js.Value }
 
 func (self *jsDnsResolverStatusChangeListener) DnsResolverStatusChanged(status *sdk.DnsResolverStatus) {
 	self.cb.Invoke(jsDnsResolverStatus(status))
+}
+
+// Calls the page with the exit filter status.
+type jsExitFilterStatusChangeListener struct{ cb js.Value }
+
+func (self *jsExitFilterStatusChangeListener) ExitFilterStatusChanged(exitFilterStatus string) {
+	self.cb.Invoke(exitFilterStatus)
 }
 
 // Calls the page with the client limit status, as jsClientLimitStatus renders it.

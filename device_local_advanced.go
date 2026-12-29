@@ -30,7 +30,9 @@ package sdk
 //     carrier filter, so the exits are not on the chosen carrier;
 //     ExitFilterStatusNoResidentialSupply: residential exits only, the window
 //     has no exit, and discovery found no residential exit for the
-//     destination.
+//     destination;
+//     ExitFilterStatusNoLocationSupply: nearby locations are off, the window
+//     has no exit, and discovery found no provider in the chosen location.
 //     The latest answer decides; a change of the filter or of the destination
 //     starts over at none. Unique IP's status (device_local_unique_exit.go)
 //     stands over the filter's while it has one.
@@ -55,6 +57,9 @@ const (
 	// residential exits only, and no residential exit is available for the
 	// destination right now
 	ExitFilterStatusNoResidentialSupply = "no_residential_supply"
+	// nearby locations are off, and no provider is available in the chosen
+	// location right now
+	ExitFilterStatusNoLocationSupply = "no_location_supply"
 	// the server does not know the carrier filter yet, and its exits are not
 	// filtered by carrier
 	ExitFilterStatusCarrierUnsupported = "carrier_unsupported"
@@ -176,7 +181,8 @@ func (self *deviceLocalExitFilterStatus) observe(
 	// read before the lock: connected takes the device's state lock, which is
 	// taken before this one where both are held (reset)
 	windowConnected := false
-	if observation.NoProviders && observation.Filter.ExitClass == connect.ExitClassResidential && connected != nil {
+	if observation.NoProviders && connected != nil &&
+		(observation.Filter.ExitClass == connect.ExitClassResidential || observation.Filter.Strict) {
 		windowConnected = connected()
 	}
 	var notify func()
@@ -197,6 +203,8 @@ func (self *deviceLocalExitFilterStatus) observe(
 			status = ExitFilterStatusCarrierUnsupported
 		case self.noProviders && self.filter.ExitClass == connect.ExitClassResidential && !windowConnected:
 			status = ExitFilterStatusNoResidentialSupply
+		case self.noProviders && self.filter.Strict && !windowConnected:
+			status = ExitFilterStatusNoLocationSupply
 		}
 		notify = self.setStatusWithLock(status)
 	}()

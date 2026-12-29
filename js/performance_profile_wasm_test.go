@@ -100,6 +100,39 @@ func TestPerformanceProfileWasmSetQueuesTheFixedIpProfile(t *testing.T) {
 	unsubscribe.Invoke()
 }
 
+// The exit filter status is bound: nothing before the device answered, and a
+// listener hears the status itself.
+func TestPerformanceProfileWasmExitFilterStatus(t *testing.T) {
+	_, device := newUnopenedExtensionDeviceRemote(t)
+	for _, method := range []string{"getExitFilterStatus", "addExitFilterStatusChangeListener"} {
+		if device.Get(method).Type() != js.TypeFunction {
+			t.Fatalf("the DeviceRemote binding has no %s", method)
+		}
+	}
+	if status := device.Call("getExitFilterStatus"); status.Type() != js.TypeString || status.String() != sdk.ExitFilterStatusNone {
+		t.Fatal("an unsynced remote read an exit filter status")
+	}
+	if !device.Call("addExitFilterStatusChangeListener", "not a function").IsNull() {
+		t.Fatal("a non-function listener was accepted")
+	}
+
+	heard := []string{}
+	cb := js.FuncOf(func(this js.Value, args []js.Value) any {
+		heard = append(heard, args[0].String())
+		return nil
+	})
+	defer cb.Release()
+	unsubscribe := device.Call("addExitFilterStatusChangeListener", cb)
+	if unsubscribe.Type() != js.TypeFunction {
+		t.Fatal("addExitFilterStatusChangeListener did not return an unsubscribe function")
+	}
+	unsubscribe.Invoke()
+	(&jsExitFilterStatusChangeListener{cb: cb.Value}).ExitFilterStatusChanged(sdk.ExitFilterStatusNoLocationSupply)
+	if !reflect.DeepEqual(heard, []string{"no_location_supply"}) {
+		t.Fatalf("the listener heard %q", heard)
+	}
+}
+
 // A profile rendered for a page parses back to the same profile, and nil
 // renders as null.
 func TestPerformanceProfileWasmRoundTrip(t *testing.T) {

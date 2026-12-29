@@ -497,13 +497,17 @@ func TestAdvancedSettingsNearbyLocations(t *testing.T) {
 	}
 
 	panel.vc.SetUseNearbyLocations(false)
-	if snapshot := panel.listener.next(t, "nearby locations off"); snapshot.UseNearbyLocations || panel.localState.GetUseNearbyLocations() {
+	snapshot := panel.listener.next(t, "nearby locations off")
+	if snapshot.UseNearbyLocations || panel.localState.GetUseNearbyLocations() {
 		t.Fatal("the switch did not turn nearby locations off")
+	}
+	if kinds := testingSummaryKinds(snapshot.Chips); !reflect.DeepEqual(kinds, []string{AdvancedSummaryKindNearbyLocationsOff}) {
+		t.Fatalf("with nearby locations off the chips are %v", kinds)
 	}
 	if err := panel.localState.SetUseNearbyLocations(true); err != nil {
 		t.Fatal(err)
 	}
-	if snapshot := panel.listener.next(t, "nearby locations on"); !snapshot.UseNearbyLocations {
+	if snapshot := panel.listener.next(t, "nearby locations on"); !snapshot.UseNearbyLocations || snapshot.Chips.Len() != 0 {
 		t.Fatal("the local state's own write was not read")
 	}
 
