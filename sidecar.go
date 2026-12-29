@@ -222,6 +222,9 @@ type Sidecar struct {
 	// the tunings this app runs itself (sidecar_tuning_here.go), made with the first page that shows them
 	tunings *sidecarTuningHere
 
+	// the session with ur daemon that teammates' sessions are used on (sidecar_team_agents_link.go), made at its first use
+	teamAgentsLink *sidecarTeamAgentsLink
+
 	// The remote harness controller, made at the first RemoteHarnesses call.
 	remoteHarnesses    *SidecarRemoteHarnesses
 	harnessPreferences *SidecarHarnessPreferences

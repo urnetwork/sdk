@@ -25,6 +25,9 @@ type sidecarTeamAgentsSourceSettings struct {
 	// How long an act is waited for. Ending access lands in the network's log
 	// first, and in a browser the person's key is asked for.
 	ActTimeout time.Duration
+	// How long a call is waited for in which ur asks for this computer's unlock:
+	// the prompt's own 2 minutes, and what comes before and after it.
+	AskTimeout time.Duration
 }
 
 func defaultSidecarTeamAgentsSourceSettings() *sidecarTeamAgentsSourceSettings {
@@ -33,6 +36,7 @@ func defaultSidecarTeamAgentsSourceSettings() *sidecarTeamAgentsSourceSettings {
 		UseInterval:     3 * time.Second,
 		ReadTimeout:     30 * time.Second,
 		ActTimeout:      60 * time.Second,
+		AskTimeout:      150 * time.Second,
 	}
 }
 
@@ -90,10 +94,15 @@ func sidecarTeamAgentsRead[T any](
 	method string,
 	params sidecar.DaemonTeamAgentParams,
 ) (*T, error) {
+	device := sidecar.Id{}
+	if params.Ref != nil {
+		device = params.Ref.DeviceId
+	}
 	switch core, remote := source.owner.viewBackends(); {
 	case core != nil:
 		return fromCore(core)
 	case remote != nil:
+		remote = source.owner.teamAgentsRemote(remote, device, source.settings.ReadTimeout, source.settings.AskTimeout)
 		answer, err := sidecarDaemonCall[T](ctx, remote, method, false, func(network string) any {
 			params.Network = network
 			return &params
@@ -158,9 +167,9 @@ func (self *sidecarTeamAgentsCoreSource) use(ctx context.Context, key string) (*
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, self.settings.ReadTimeout)
-	defer cancel()
 	use, err := sidecarTeamAgentsRead(ctx, self, func(core *sidecar.Sidecar) (*sidecar.TeamAgentUse, error) {
+		ctx, cancel := context.WithTimeout(ctx, self.settings.ReadTimeout)
+		defer cancel()
 		return core.TeamAgentUse(ctx, ref)
 	}, sidecar.DaemonMethodTeamAgentUse, sidecar.DaemonTeamAgentParams{Ref: &ref})
 	if errors.Is(err, sidecar.ErrTeamAgentGone) {
@@ -318,9 +327,27 @@ func (self *sidecarTeamAgentsCoreSource) act(
 	method string,
 	paramsOf func(network string) any,
 ) error {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
-	defer cancel()
-	switch core, remote := self.owner.viewBackends(); {
+	return self.actOn(ctx, sidecar.Id{}, onCore, method, paramsOf)
+}
+
+// act, on a teammate's session on device, zero for any other act. Over a daemon such a one has bounds of its own
+// (sidecar_team_agents_link.go).
+func (self *sidecarTeamAgentsCoreSource) actOn(
+	ctx context.Context,
+	device sidecar.Id,
+	onCore func(ctx context.Context, core *sidecar.Sidecar) error,
+	method string,
+	paramsOf func(network string) any,
+) error {
+	core, remote := self.owner.viewBackends()
+	if core == nil && remote != nil && device != (sidecar.Id{}) {
+		remote = self.owner.teamAgentsRemote(remote, device, self.settings.ActTimeout, self.settings.AskTimeout)
+	} else {
+		timed, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
+		defer cancel()
+		ctx = timed
+	}
+	switch {
 	case core != nil:
 		return sidecarTeamAgentActError(onCore(ctx, core), false)
 	case remote != nil:
@@ -422,7 +449,7 @@ func (self *sidecarTeamAgentsCoreSource) task(ctx context.Context, key string, t
 		return errSidecarTeamAgentGone()
 	}
 	taskId := sidecar.NewId()
-	return self.act(ctx, func(ctx context.Context, core *sidecar.Sidecar) error {
+	return self.actOn(ctx, ref.DeviceId, func(ctx context.Context, core *sidecar.Sidecar) error {
 		return core.SendTeamAgentTask(ctx, &sidecar.TeamAgentTaskArgs{Ref: ref, TaskId: taskId, Text: text, Confirmed: true})
 	}, sidecar.DaemonMethodTeamAgentTask, func(network string) any {
 		return &sidecar.DaemonTeamAgentTaskParams{Network: network, Ref: ref, TaskId: taskId, Text: text}
@@ -435,7 +462,7 @@ func (self *sidecarTeamAgentsCoreSource) stop(ctx context.Context, key string) e
 	if err != nil {
 		return errSidecarTeamAgentGone()
 	}
-	return self.act(ctx, func(ctx context.Context, core *sidecar.Sidecar) error {
+	return self.actOn(ctx, ref.DeviceId, func(ctx context.Context, core *sidecar.Sidecar) error {
 		return core.StopTeamAgent(ctx, ref, true)
 	}, sidecar.DaemonMethodTeamAgentStop, func(network string) any {
 		return &sidecar.DaemonTeamAgentParams{Network: network, Ref: &ref}

@@ -284,6 +284,11 @@ func (self *Sidecar) backends() (core *sidecar.Sidecar, remote sidecarBackend) {
 	return self.core, nil
 }
 
+// See sidecar_team_agents_link.go: the page has no daemon.
+func (self *Sidecar) teamAgentsRemote(remote sidecarBackend, _ sidecar.Id, _ time.Duration, _ time.Duration) sidecarBackend {
+	return remote
+}
+
 // The core of a Sidecar that is open, none of one that closed. Called with
 // stateLock held.
 func (self *Sidecar) openBackendsWithLock() (*sidecar.Sidecar, sidecarBackend) {

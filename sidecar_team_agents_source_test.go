@@ -6,8 +6,13 @@ package sdk
 // its replies as the page has them.
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -173,6 +178,117 @@ func TestSidecarTeamAgentsOverADaemon(t *testing.T) {
 	}
 	if waiting, err := owner.waitingTeamAgentAnswers(t.Context()); err != nil || len(waiting) != 0 {
 		t.Errorf("a Team with none of it has answers: %v, %v", waiting, err)
+	}
+}
+
+// ur asks for this computer's unlock before the first link to a teammate's device and keeps the yes for the control session
+// that asked. The app's other calls go on meanwhile, a page left while its session is asked costs no yes, and the list is
+// read where the way is open. A no, and a page left while the person is asked, are told apart.
+func TestSidecarTeamAgentsUseOnASessionOfItsOwn(t *testing.T) {
+	ref, deniedRef := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}, sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+	owner, daemon := testProjectsOverADaemon(t, func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecar.DaemonMethodTeamAgents:
+			return &sidecar.TeamAgents{}, nil, true
+		case sidecar.DaemonMethodTeamAgentUse:
+			if bytes.Contains(request.Params, []byte(deniedRef.DeviceId.String())) {
+				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: (&sidecar.HarnessLinkRefusal{Reason: "unlock_declined"}).Error()}, true
+			}
+			return &sidecar.TeamAgentUse{TeamAgentRef: ref, Work: sidecar.TeamAgentWaits, CanSend: true}, nil, true
+		case sidecar.DaemonMethodTeamAgentTask:
+			return map[string]any{}, nil, true
+		}
+		return nil, nil, false
+	})
+	// each call's session, held where the test holds the method
+	type asked struct {
+		conn net.Conn
+		held chan struct{}
+	}
+	calls := make(chan asked, 16)
+	var holds atomic.Bool
+	daemon.beforeAnswer = func(request testRemoteDaemonRequest, conn net.Conn) {
+		if !strings.HasPrefix(request.Method, "team.agents") {
+			return
+		}
+		call := asked{conn: conn, held: make(chan struct{})}
+		held := holds.Load() && request.Method == sidecar.DaemonMethodTeamAgentUse
+		calls <- call
+		if held {
+			select {
+			case <-call.held:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	settings := defaultSidecarTeamAgentsSourceSettings()
+	settings.ReadTimeout = testingScaled(5 * time.Second)
+	source := &sidecarTeamAgentsCoreSource{owner: owner, settings: settings}
+	use := func(ctx context.Context, ref sidecar.TeamAgentRef) chan error {
+		ended := make(chan error, 1)
+		go func() {
+			fact, err := source.use(ctx, ref.String())
+			if err == nil && fact.stateId != SidecarAgentUseWaits {
+				err = errors.New(fact.stateId)
+			}
+			ended <- err
+		}()
+		return ended
+	}
+
+	holds.Store(true)
+	first := use(t.Context(), ref)
+	prompt := <-calls
+	if _, err := source.read(t.Context(), ""); err != nil {
+		t.Fatalf("while the person is asked, the app's other calls: %v", err)
+	}
+	if list := <-calls; list.conn == prompt.conn {
+		t.Fatal("the app's one session waits for the person")
+	}
+	close(prompt.held)
+	if err := <-first; err != nil {
+		t.Fatalf("the way is open: %v", err)
+	}
+
+	if _, err := source.read(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if list := <-calls; list.conn != prompt.conn {
+		t.Error("the list is read on another session than the one the way is open for")
+	}
+
+	// left while its session is asked
+	ctx, leave := context.WithCancel(t.Context())
+	left := use(ctx, ref)
+	poll := <-calls
+	leave()
+	close(poll.held)
+	if err := <-left; !errors.Is(err, context.Canceled) {
+		t.Errorf("a page left: %v", err)
+	}
+	holds.Store(false)
+	if err := source.task(t.Context(), ref.String(), "fix it"); err != nil {
+		t.Error(err)
+	}
+	if task := <-calls; poll.conn != prompt.conn || task.conn != prompt.conn {
+		t.Error("the person's yes was lost with a page they left")
+	}
+
+	if err := <-use(t.Context(), deniedRef); !errors.Is(err, errSidecarTeamAgentNotOpened) {
+		t.Errorf("the person's no: %v", err)
+	}
+	if denied := <-calls; denied.conn != prompt.conn {
+		t.Error("a no cost the yes to another device")
+	}
+
+	// left while the person is asked, which takes the prompt away
+	holds.Store(true)
+	ctx, leave = context.WithCancel(t.Context())
+	left = use(ctx, deniedRef)
+	<-calls
+	leave()
+	if err := <-left; err == nil || errors.Is(err, errSidecarTeamAgentNotOpened) {
+		t.Errorf("a page left before the person answered: %v", err)
 	}
 }
 
