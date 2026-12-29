@@ -16,6 +16,7 @@ import (
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol"
 )
 
 // The source, destination and repos are synthetic display names.
@@ -469,6 +470,13 @@ func TestSidecarStorageBarCountsWhatIsStillInTheSource(t *testing.T) {
 		if got := testStorageBarOf(c.status, c.migrations, false, 10); got != c.want {
 			t.Errorf("%s: got %s, want %s", c.name, got, c.want)
 		}
+	}
+
+	// the settings and the list of what each device listens on stay without a line: nobody misses them
+	settings, listeners := testStorageBarRepo("", sidecar.SidecarMigrationStepSkipped, 100), testStorageBarRepo("", sidecar.SidecarMigrationStepSkipped, 100)
+	settings.Kind, listeners.Kind = protocol.RepoKind_REPO_KIND_CONFIG.String(), protocol.RepoKind_REPO_KIND_LISTENERS.String()
+	if got := testStorageBarOf(island, []*SidecarMigration{testStorageBarMigration(SidecarStorageStoreIsland, "done", settings, listeners)}, false, 10); got != none {
+		t.Errorf("settings and a listeners list left behind: %s", got)
 	}
 
 	// a later migration that frees a skipped repo clears the earlier one's skip
