@@ -1023,6 +1023,12 @@ func (self *SidecarMailComposeViewController) categoryBlocked() string {
 	return self.desk.current().book.categoryReplyBlocked(self.message.mail.category())
 }
 
+// An answer to a category's mail, while nothing says yet whether that category is
+// paused or deleted: categoryBlocked cannot tell, so no form is filled in.
+func (self *SidecarMailComposeViewController) categoryUnread() bool {
+	return self.kind == SidecarMailComposeReply && self.message != nil && self.message.mail.category() != "" && self.desk.current().book == nil
+}
+
 // Fills the form in, once, when what it needs is there.
 func (self *SidecarMailComposeViewController) startForm() {
 	if self.target == nil || self.form != nil {
@@ -1048,7 +1054,7 @@ func (self *SidecarMailComposeViewController) startForm() {
 			self.linkMessage = nil
 		}
 	case SidecarMailComposeReply, SidecarMailComposeForward:
-		if self.message == nil || self.quoteLine == "" || self.categoryBlocked() != "" {
+		if self.message == nil || self.quoteLine == "" || self.categoryUnread() || self.categoryBlocked() != "" {
 			return
 		}
 		if self.kind == SidecarMailComposeReply {
@@ -1317,7 +1323,7 @@ func (self *SidecarMailComposeViewController) fill(texts [sidecarMailFieldCount]
 func (self *SidecarMailComposeViewController) shown() *SidecarMailComposeSnapshot {
 	desk := self.desk.current()
 	read := &desk.bookRead
-	if self.form == nil && self.target != nil && self.target.messageId != "" && self.linkMessage == nil && (read.hidden == "" || self.messageRead.answered) {
+	if self.form == nil && self.target != nil && self.target.messageId != "" && self.linkMessage == nil && !self.categoryUnread() && (read.hidden == "" || self.messageRead.answered) {
 		read = &self.messageRead
 	}
 	snapshot := newSidecarMailComposeSnapshot(read)
