@@ -810,9 +810,20 @@
   "removedDeletions": {
     "unversioned": ["refresh", "dismissNotice"],
     "left_out": {
-      "delete": "what goes for good goes in the app, once the person unlocked their device for it",
-      "unlocked": "what goes for good goes in the app, once the person unlocked their device for it",
-      "keep": "the person answers in the app, where they can also delete it"
+      "delete": "the key origin's own sheet does it, with the passkey (removedDeletionsSheet)",
+      "unlocked": "the key origin's own sheet does it, with the passkey (removedDeletionsSheet)",
+      "canUnlock": "the key origin's own sheet does it, with the passkey (removedDeletionsSheet)",
+      "askUnlock": "the key origin's own sheet does it, with the passkey (removedDeletionsSheet)"
+    }
+  },
+  "removedDeletionsSheet": {
+    "opener": "OpenRemovedDeletionsSheetViewController",
+    "frame_only": "what goes for good goes in the key origin's own sheet alone, which names it and has the passkey confirm it",
+    "left_out": {
+      "refresh": "it reads the list as it opens",
+      "dismissNotice": "a sheet is left",
+      "keep": "the page does it: nothing of it goes",
+      "unlocked": "the passkey says so (askUnlock)"
     }
   },
   "mailCleanup": {
