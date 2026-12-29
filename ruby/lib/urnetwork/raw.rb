@@ -2327,6 +2327,7 @@ module URnetwork
       attach_function :urnet_log_tails, [], :pointer, blocking: true
       attach_function :urnet_low_data_warning_ended_for_balance, [:uint64, :string], :bool, blocking: true
       attach_function :urnet_low_data_warning_for_balance, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_mask_log_text, [:string, :pointer], :pointer, blocking: true
       attach_function :urnet_memory_classes_json_for_diag, [], :pointer, blocking: true
       attach_function :urnet_microsoft_sign_in_error_code_of, [:string], :pointer, blocking: true
       attach_function :urnet_monthly_equivalent_amount, [:double, :int64], :double, blocking: true
@@ -2462,6 +2463,8 @@ module URnetwork
       attach_function :urnet_purchase_report_backoff_millis, [:int64], :int64, blocking: true
       attach_function :urnet_purchase_report_error_code, [:string], :pointer, blocking: true
       attach_function :urnet_purchase_report_store_id, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_purchase_restore_earlier_retry_day_millis, [:int64, :int64], :int64, blocking: true
+      attach_function :urnet_purchase_restore_retry_day_millis, [:string], :int64, blocking: true
       attach_function :urnet_record_tunnel_recovery_stage, [:string, :string, :bool, :bool, :bool, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_redeemed_balance_codes_of, [:string], :pointer, blocking: true
       attach_function :urnet_reengage_reasons, [], :pointer, blocking: true

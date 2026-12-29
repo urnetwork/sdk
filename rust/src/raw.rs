@@ -2328,6 +2328,7 @@ pub struct Raw {
     pub urnet_log_tails: unsafe extern "C" fn() -> *mut c_char,
     pub urnet_low_data_warning_ended_for_balance: unsafe extern "C" fn(u64, *const c_char) -> bool,
     pub urnet_low_data_warning_for_balance: unsafe extern "C" fn(u64, *const c_char) -> *mut c_char,
+    pub urnet_mask_log_text: unsafe extern "C" fn(*const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_memory_classes_json_for_diag: unsafe extern "C" fn() -> *mut c_char,
     pub urnet_microsoft_sign_in_error_code_of: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_monthly_equivalent_amount: unsafe extern "C" fn(f64, i64) -> f64,
@@ -2463,6 +2464,8 @@ pub struct Raw {
     pub urnet_purchase_report_backoff_millis: unsafe extern "C" fn(i64) -> i64,
     pub urnet_purchase_report_error_code: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_purchase_report_store_id: unsafe extern "C" fn(*const c_char, *const c_char) -> *mut c_char,
+    pub urnet_purchase_restore_earlier_retry_day_millis: unsafe extern "C" fn(i64, i64) -> i64,
+    pub urnet_purchase_restore_retry_day_millis: unsafe extern "C" fn(*const c_char) -> i64,
     pub urnet_record_tunnel_recovery_stage: unsafe extern "C" fn(*const c_char, *const c_char, bool, bool, bool, i64, i64) -> *mut c_char,
     pub urnet_redeemed_balance_codes_of: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_reengage_reasons: unsafe extern "C" fn() -> *mut c_char,
@@ -4791,6 +4794,7 @@ impl Raw {
             (&raw mut (*p).urnet_log_tails).write(*library.get(b"urnet_log_tails\0")?);
             (&raw mut (*p).urnet_low_data_warning_ended_for_balance).write(*library.get(b"urnet_low_data_warning_ended_for_balance\0")?);
             (&raw mut (*p).urnet_low_data_warning_for_balance).write(*library.get(b"urnet_low_data_warning_for_balance\0")?);
+            (&raw mut (*p).urnet_mask_log_text).write(*library.get(b"urnet_mask_log_text\0")?);
             (&raw mut (*p).urnet_memory_classes_json_for_diag).write(*library.get(b"urnet_memory_classes_json_for_diag\0")?);
             (&raw mut (*p).urnet_microsoft_sign_in_error_code_of).write(*library.get(b"urnet_microsoft_sign_in_error_code_of\0")?);
             (&raw mut (*p).urnet_monthly_equivalent_amount).write(*library.get(b"urnet_monthly_equivalent_amount\0")?);
@@ -4832,12 +4836,12 @@ impl Raw {
             (&raw mut (*p).urnet_new_network_space_key).write(*library.get(b"urnet_new_network_space_key\0")?);
             (&raw mut (*p).urnet_new_network_space_manager).write(*library.get(b"urnet_new_network_space_manager\0")?);
             (&raw mut (*p).urnet_new_network_space_manager_no_storage).write(*library.get(b"urnet_new_network_space_manager_no_storage\0")?);
-            (&raw mut (*p).urnet_new_network_space_manager_with_api_alt).write(*library.get(b"urnet_new_network_space_manager_with_api_alt\0")?);
         }
         Ok(())
     }
     unsafe fn load_32(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_new_network_space_manager_with_api_alt).write(*library.get(b"urnet_new_network_space_manager_with_api_alt\0")?);
             (&raw mut (*p).urnet_new_offer_card_tapped_event).write(*library.get(b"urnet_new_offer_card_tapped_event\0")?);
             (&raw mut (*p).urnet_new_offer_cta_tapped_event).write(*library.get(b"urnet_new_offer_cta_tapped_event\0")?);
             (&raw mut (*p).urnet_new_offer_declined_event).write(*library.get(b"urnet_new_offer_declined_event\0")?);
@@ -4901,12 +4905,12 @@ impl Raw {
             (&raw mut (*p).urnet_normalize_product_updates_email).write(*library.get(b"urnet_normalize_product_updates_email\0")?);
             (&raw mut (*p).urnet_normalize_referral_code).write(*library.get(b"urnet_normalize_referral_code\0")?);
             (&raw mut (*p).urnet_order_connected_provider_locations).write(*library.get(b"urnet_order_connected_provider_locations\0")?);
-            (&raw mut (*p).urnet_other_plan_notice_shows).write(*library.get(b"urnet_other_plan_notice_shows\0")?);
         }
         Ok(())
     }
     unsafe fn load_33(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_other_plan_notice_shows).write(*library.get(b"urnet_other_plan_notice_shows\0")?);
             (&raw mut (*p).urnet_parse_bittensor_challenge_message).write(*library.get(b"urnet_parse_bittensor_challenge_message\0")?);
             (&raw mut (*p).urnet_parse_bittensor_wallet_return).write(*library.get(b"urnet_parse_bittensor_wallet_return\0")?);
             (&raw mut (*p).urnet_parse_checkout_redirect).write(*library.get(b"urnet_parse_checkout_redirect\0")?);
@@ -4936,6 +4940,8 @@ impl Raw {
             (&raw mut (*p).urnet_purchase_report_backoff_millis).write(*library.get(b"urnet_purchase_report_backoff_millis\0")?);
             (&raw mut (*p).urnet_purchase_report_error_code).write(*library.get(b"urnet_purchase_report_error_code\0")?);
             (&raw mut (*p).urnet_purchase_report_store_id).write(*library.get(b"urnet_purchase_report_store_id\0")?);
+            (&raw mut (*p).urnet_purchase_restore_earlier_retry_day_millis).write(*library.get(b"urnet_purchase_restore_earlier_retry_day_millis\0")?);
+            (&raw mut (*p).urnet_purchase_restore_retry_day_millis).write(*library.get(b"urnet_purchase_restore_retry_day_millis\0")?);
             (&raw mut (*p).urnet_record_tunnel_recovery_stage).write(*library.get(b"urnet_record_tunnel_recovery_stage\0")?);
             (&raw mut (*p).urnet_redeemed_balance_codes_of).write(*library.get(b"urnet_redeemed_balance_codes_of\0")?);
             (&raw mut (*p).urnet_reengage_reasons).write(*library.get(b"urnet_reengage_reasons\0")?);
@@ -4968,14 +4974,14 @@ impl Raw {
             (&raw mut (*p).urnet_set_transfer_diagnostic_snapshots_enabled).write(*library.get(b"urnet_set_transfer_diagnostic_snapshots_enabled\0")?);
             (&raw mut (*p).urnet_short_client_id).write(*library.get(b"urnet_short_client_id\0")?);
             (&raw mut (*p).urnet_short_ss58).write(*library.get(b"urnet_short_ss58\0")?);
-            (&raw mut (*p).urnet_sign_in_error_text).write(*library.get(b"urnet_sign_in_error_text\0")?);
-            (&raw mut (*p).urnet_sign_in_failure_kind_for_error).write(*library.get(b"urnet_sign_in_failure_kind_for_error\0")?);
-            (&raw mut (*p).urnet_sign_in_link_prompt_for).write(*library.get(b"urnet_sign_in_link_prompt_for\0")?);
         }
         Ok(())
     }
     unsafe fn load_34(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sign_in_error_text).write(*library.get(b"urnet_sign_in_error_text\0")?);
+            (&raw mut (*p).urnet_sign_in_failure_kind_for_error).write(*library.get(b"urnet_sign_in_failure_kind_for_error\0")?);
+            (&raw mut (*p).urnet_sign_in_link_prompt_for).write(*library.get(b"urnet_sign_in_link_prompt_for\0")?);
             (&raw mut (*p).urnet_sign_in_refusal_text).write(*library.get(b"urnet_sign_in_refusal_text\0")?);
             (&raw mut (*p).urnet_sign_in_stack).write(*library.get(b"urnet_sign_in_stack\0")?);
             (&raw mut (*p).urnet_sn_claim_gas_top_up_tao).write(*library.get(b"urnet_sn_claim_gas_top_up_tao\0")?);
@@ -5037,14 +5043,14 @@ impl Raw {
             (&raw mut (*p).urnet_validate_emoji_tag).write(*library.get(b"urnet_validate_emoji_tag\0")?);
             (&raw mut (*p).urnet_validate_split_rule_host).write(*library.get(b"urnet_validate_split_rule_host\0")?);
             (&raw mut (*p).urnet_validate_ss58).write(*library.get(b"urnet_validate_ss58\0")?);
-            (&raw mut (*p).urnet_validate_vless_settings).write(*library.get(b"urnet_validate_vless_settings\0")?);
-            (&raw mut (*p).urnet_verify_payout_proof_hex).write(*library.get(b"urnet_verify_payout_proof_hex\0")?);
-            (&raw mut (*p).urnet_verify_refusal_kind_for).write(*library.get(b"urnet_verify_refusal_kind_for\0")?);
         }
         Ok(())
     }
     unsafe fn load_35(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_validate_vless_settings).write(*library.get(b"urnet_validate_vless_settings\0")?);
+            (&raw mut (*p).urnet_verify_payout_proof_hex).write(*library.get(b"urnet_verify_payout_proof_hex\0")?);
+            (&raw mut (*p).urnet_verify_refusal_kind_for).write(*library.get(b"urnet_verify_refusal_kind_for\0")?);
             (&raw mut (*p).urnet_verify_refusal_kind_for_error).write(*library.get(b"urnet_verify_refusal_kind_for_error\0")?);
             (&raw mut (*p).urnet_vless_fingerprints).write(*library.get(b"urnet_vless_fingerprints\0")?);
             (&raw mut (*p).urnet_vless_flows).write(*library.get(b"urnet_vless_flows\0")?);

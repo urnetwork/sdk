@@ -2328,6 +2328,7 @@ public interface Raw extends Library {
   Pointer urnet_log_tails();
   byte urnet_low_data_warning_ended_for_balance(long a0, String a1);
   Pointer urnet_low_data_warning_for_balance(long a0, String a1);
+  Pointer urnet_mask_log_text(String a0, PointerByReference a1);
   Pointer urnet_memory_classes_json_for_diag();
   Pointer urnet_microsoft_sign_in_error_code_of(String a0);
   double urnet_monthly_equivalent_amount(double a0, long a1);
@@ -2463,6 +2464,8 @@ public interface Raw extends Library {
   long urnet_purchase_report_backoff_millis(long a0);
   Pointer urnet_purchase_report_error_code(String a0);
   Pointer urnet_purchase_report_store_id(String a0, String a1);
+  long urnet_purchase_restore_earlier_retry_day_millis(long a0, long a1);
+  long urnet_purchase_restore_retry_day_millis(String a0);
   Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
   Pointer urnet_redeemed_balance_codes_of(String a0);
   Pointer urnet_reengage_reasons();

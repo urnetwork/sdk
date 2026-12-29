@@ -1133,6 +1133,7 @@ inline constexpr const char* PurchaseReportOutcomeDeferred = "deferred";
 inline constexpr const char* PurchaseReportOutcomeInvalid = "invalid";
 inline constexpr const char* PurchaseReportOutcomeNotThisNetwork = "not_this_network";
 inline constexpr const char* PurchaseReportOutcomeWrongNetwork = "wrong_network";
+inline constexpr const char* PurchaseReportReasonAccountUsedLately = "account_used_lately";
 inline constexpr const char* PurchaseReportStatusAlreadyCredited = "already_credited";
 inline constexpr const char* PurchaseReportStatusCredited = "credited";
 inline constexpr const char* PurchaseReportStatusInvalid = "invalid";
@@ -7701,6 +7702,8 @@ struct VerifyStorePurchaseResult {
 	std::optional<OnboardingError> error;
 	std::optional<StripeTrialQuestion> trial_question;
 	std::optional<std::string> invoice_id;
+	std::optional<std::string> reason;
+	std::optional<std::string> retry_day;
 };
 
 struct VerifyStripeCheckoutArgs {
@@ -33159,6 +33162,12 @@ inline void to_json(nlohmann::json& j, const VerifyStorePurchaseResult& v) {
 	if (v.invoice_id) {
 		j["invoice_id"] = *v.invoice_id;
 	}
+	if (v.reason) {
+		j["reason"] = *v.reason;
+	}
+	if (v.retry_day) {
+		j["retry_day"] = *v.retry_day;
+	}
 }
 inline void from_json(const nlohmann::json& j, VerifyStorePurchaseResult& v) {
 	if (!j.is_object()) {
@@ -33186,6 +33195,16 @@ inline void from_json(const nlohmann::json& j, VerifyStorePurchaseResult& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.invoice_id = std::move(tmp);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.reason = std::move(tmp);
+	}
+	if (auto it = j.find("retry_day"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.retry_day = std::move(tmp);
 	}
 }
 
@@ -57072,6 +57091,14 @@ inline std::optional<LowDataWarning> lowDataWarningForBalance(const LocalState& 
 	}
 	return detail::parseJson<LowDataWarning>(r_s->c_str());
 }
+inline std::string maskLogText(const std::string& text) {
+	char* err_c = nullptr;
+	char* r_c = urnet_mask_log_text(text.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string memoryClassesJsonForDiag() {
 	char* r_c = urnet_memory_classes_json_for_diag();
 	return detail::takeString(r_c);
@@ -58113,6 +58140,20 @@ inline std::string purchaseReportStoreId(const std::optional<VerifyStorePurchase
 	}
 	char* r_c = urnet_purchase_report_store_id(result_c, reported_id.c_str());
 	return detail::takeString(r_c);
+}
+inline int64_t purchaseRestoreEarlierRetryDayMillis(int64_t day_millis, int64_t other_day_millis) {
+	int64_t r = urnet_purchase_restore_earlier_retry_day_millis(day_millis, other_day_millis);
+	return r;
+}
+inline int64_t purchaseRestoreRetryDayMillis(const std::optional<VerifyStorePurchaseResult>& result) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	int64_t r = urnet_purchase_restore_retry_day_millis(result_c);
+	return r;
 }
 inline std::string recordTunnelRecoveryStage(const std::string& stage, const std::string& result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation) {
 	char* r_c = urnet_record_tunnel_recovery_stage(stage.c_str(), result.c_str(), intended, consumer_present, has_location, provider_count, generation);
