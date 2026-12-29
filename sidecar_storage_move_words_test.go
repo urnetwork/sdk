@@ -260,7 +260,7 @@ func TestStorageMoveWordsUnderWay(t *testing.T) {
 		{"up again, waiting for a plan", &SidecarStorageMove{
 			StepId: SidecarStorageMoveStepMoving, DirectionId: SidecarStorageMoveDirectionUp, ReasonId: sidecarMigrationUpgrade,
 			WaitsForId: SidecarStorageMoveWaitsForPayment, CanCancel: true,
-		}, []string{"waiting storage_move_wait_payment"}, []string{"open_payment", "cancel"}},
+		}, []string{"waiting storage_move_wait_payment"}, []string{"open_payment", "open_takeout", "cancel"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			lines, buttons := testMoveWords(c.move)
