@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -22,29 +23,51 @@ import (
 //
 // `release stable` builds and checks every native registry package again with
 // SDK_STABLE_VERSION (the app's release version, e.g. 2026.11.22), in a copy of
-// this tree so the nightly's own dist directories are untouched, and writes
-// each language's checked dist directory as one release asset:
+// the package sources so the nightly's own dist directories are untouched, and
+// writes what a publisher reads of each language's dist as one release asset:
 //
 //	URnetworkSdk-stable-<language>-<nightly version>.tar.gz
 //
 // Nothing is published here. factury/release downloads the asset, verifies it
 // against GitHub's digest and runs `publish <registry> <dir>` on it when the
-// nightly is released. Binary assets the packages download (Rust runtimes, C
-// archives) are written next to the bundles so they are uploaded to this
-// nightly's release, and every package URL names the nightly's tag
-// (SDK_RELEASE_TAG). public.json in each bundle lists those URLs and their
-// sha256, for the publisher to check before an upload that references them.
+// nightly is released. The files the packages download (Rust runtimes, C
+// archives) are in the bundle too, so the nightly's release gets one asset for
+// each language and the index. Their URLs name a release of the sdk repository
+// at the nightly's tag (SDK_RELEASE_TAG), which the publisher makes before an
+// upload that references them: the nightly's own release takes no asset once it
+// is published. public.json lists each URL, its sha256 and, unless the nightly
+// itself carries the file, where in the bundle it is.
 //
-// One language failing does not stop the others; the exit status is 1 when
-// any failed, and the stage's index asset records which.
+// SDK_STABLE_LANGUAGES limits a run to some languages, and the index keeps the
+// results the others had.
+//
+// One language failing does not stop the others, and neither do missing native
+// libraries stop the Swift package, which has its own. The exit status is 1 when
+// any language failed. The stage's index asset records each one and its error,
+// so the release that carries no bundle says why.
 
 // stableLanguages are the package owners that a stable release publishes.
 var stableLanguages = []string{"python", "csharp", "ruby", "java", "rust", "cgo", "swift"}
+
+// The parts of a dist directory that `publish` and factury/release read. The
+// staged project, unpacked runtimes and compiler output beside them stay out of
+// the bundle.
+var stableBundleFiles = []string{"manifest.json", "checked.json", "public.json", "artifacts", "assets"}
+
+// The repositories whose releases carry what the packages download.
+const (
+	buildRepository = "urnetwork/build"
+	sdkRepository   = "urnetwork/sdk"
+)
 
 var stableVersionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 func stableBundleName(language, nightly string) string {
 	return "URnetworkSdk-stable-" + language + "-" + nightly + ".tar.gz"
+}
+
+func stableIndexName(nightly string) string {
+	return "URnetworkSdk-stable-" + nightly + ".json"
 }
 
 // releaseTag is the GitHub release the package URLs point at.
@@ -53,7 +76,14 @@ func releaseTag() string {
 }
 
 func releaseDownloadURL(name string) string {
-	return "https://github.com/urnetwork/build/releases/download/" + releaseTag() + "/" + name
+	return "https://github.com/" + env("SDK_RELEASE_REPOSITORY", buildRepository) + "/releases/download/" + releaseTag() + "/" + name
+}
+
+// publicFile is a file a package downloads. File is its place in the bundle.
+type publicFile struct {
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+	File   string `json:"file,omitempty"`
 }
 
 type stableIndex struct {
@@ -71,47 +101,50 @@ func releaseStable() {
 	assets := path("packaging/release/assets")
 	mkdir(assets)
 	native := path("packaging/release/native.json")
+	var nativeErr error
 	if !exists(native) {
-		native = releaseNative()
+		nativeErr = attempt(func() { releaseNative() })
 	}
 	temp, cleanup := temporary("urnetwork-sdk-stable-")
 	defer cleanup()
 	tree := filepath.Join(temp, "sdk")
-	copyTree(root, tree, map[string]bool{".git": true, "dist": true, "node_modules": true})
+	stableTree(tree)
 
 	xcName := "URnetworkSdk-" + nightly + ".xcframework.zip"
 	environment := map[string]string{
-		"SDK_PACKAGE_VERSION":     stable,
-		"SDK_RELEASE_TAG":         tag,
-		"SDK_NATIVE_MANIFEST":     native,
-		"SDK_RUST_RELEASE_ASSETS": assets,
-		"SDK_C_RELEASE_ASSETS":    assets,
-		"SDK_XCFRAMEWORK_ZIP":     path("build/apple/URnetworkSdk.xcframework.zip"),
-		"SDK_XCFRAMEWORK_URL":     "https://github.com/urnetwork/build/releases/download/" + tag + "/" + xcName,
-		"SDK_ANDROID_AAR":         path("build/android/URnetworkSdk.aar"),
-		"SDK_ANDROID_SOURCES":     path("build/android/URnetworkSdk-sources.jar"),
+		"SDK_PACKAGE_VERSION":    stable,
+		"SDK_RELEASE_TAG":        tag,
+		"SDK_RELEASE_REPOSITORY": sdkRepository,
+		"SDK_NATIVE_MANIFEST":    native,
+		"SDK_XCFRAMEWORK_ZIP":    path("build/apple/URnetworkSdk.xcframework.zip"),
+		"SDK_XCFRAMEWORK_URL":    "https://github.com/" + buildRepository + "/releases/download/" + tag + "/" + xcName,
+		"SDK_ANDROID_AAR":        path("build/android/URnetworkSdk.aar"),
+		"SDK_ANDROID_SOURCES":    path("build/android/URnetworkSdk-sources.jar"),
 	}
+	indexPath := filepath.Join(assets, stableIndexName(nightly))
 	index := stableIndex{StableVersion: stable, Nightly: nightly, Languages: map[string]string{}}
+	languages := stableLanguages
+	if some := os.Getenv("SDK_STABLE_LANGUAGES"); some != "" {
+		languages = strings.Split(some, ",")
+		for _, language := range languages {
+			require(slices.Contains(stableLanguages, language), "unknown stable SDK language: %s", language)
+		}
+		var earlier stableIndex
+		if exists(indexPath) {
+			jsonRead(indexPath, &earlier)
+		}
+		if earlier.StableVersion == stable && earlier.Nightly == nightly {
+			maps.Copy(index.Languages, earlier.Languages)
+		}
+	}
 	failed := 0
-	for _, language := range stableLanguages {
-		before := dirFiles(assets)
-		err := stableLanguage(filepath.Join(tree, language), language, environment)
-		if err == nil {
-			// The binary assets this language added, plus the XCFramework the
-			// Swift package names, must be public before its packages publish.
-			var public []remoteAsset
-			for name := range dirFiles(assets) {
-				if !before[name] {
-					public = append(public, remoteAsset{URL: "https://github.com/urnetwork/build/releases/download/" + tag + "/" + name, SHA256: hash(filepath.Join(assets, name))})
-				}
-			}
-			if language == "swift" {
-				public = append(public, remoteAsset{URL: environment["SDK_XCFRAMEWORK_URL"], SHA256: hash(environment["SDK_XCFRAMEWORK_ZIP"])})
-			}
-			sort.Slice(public, func(i, j int) bool { return public[i].URL < public[j].URL })
-			dist := filepath.Join(tree, language, "dist")
-			jsonWrite(filepath.Join(dist, "public.json"), map[string]any{"version": stable, "assets": public})
-			err = tarGzDir(dist, filepath.Join(assets, stableBundleName(language, nightly)))
+	for _, language := range languages {
+		err := nativeErr
+		if err != nil {
+			err = fmt.Errorf("native libraries: %w", err)
+		}
+		if err == nil || language == "swift" {
+			err = attempt(func() { stageStableLanguage(tree, language, assets, tag, nightly, environment) })
 		}
 		if err != nil {
 			failed++
@@ -122,8 +155,69 @@ func releaseStable() {
 		index.Languages[language] = "ok"
 		fmt.Printf("SDK stable %s %s: staged %s\n", language, stable, stableBundleName(language, nightly))
 	}
-	jsonWrite(filepath.Join(assets, "URnetworkSdk-stable-"+nightly+".json"), index)
+	jsonWrite(indexPath, index)
 	require(failed == 0, "%d stable SDK package languages failed", failed)
+}
+
+// The panic a packaging step stopped with, as an error.
+func attempt(step func()) (err error) {
+	defer func() {
+		if e := recover(); e != nil {
+			err = fmt.Errorf("%v", e)
+		}
+	}()
+	step()
+	return nil
+}
+
+// Copies the sources the package builds read. The libraries they package are
+// named by absolute path in the environment, so no build output is copied: the
+// Apple framework among it holds links, which copyTree refuses.
+func stableTree(tree string) {
+	for _, name := range []string{"LICENSE", "NOTICE"} {
+		copyFile(legalPath(name), filepath.Join(tree, name))
+	}
+	copyFile(path("cgo/Makefile"), filepath.Join(tree, "cgo/Makefile"))
+	copyTree(path("cgo/include"), filepath.Join(tree, "cgo/include"), nil)
+	outputs := map[string]bool{}
+	for _, name := range []string{".venv", "release", "build", "dist", "target", "obj", "bin", "native", "runtimes", "__pycache__"} {
+		outputs[name] = true
+	}
+	copyTree(path("packaging"), filepath.Join(tree, "packaging"), outputs)
+	for _, language := range stableLanguages {
+		if language != "cgo" {
+			copyTree(path(language), filepath.Join(tree, language), outputs)
+		}
+	}
+}
+
+// Builds one language in tree and writes its bundle to assets.
+func stageStableLanguage(tree, language, assets, tag, nightly string, environment map[string]string) {
+	downloads := filepath.Join(tree, "downloads", language)
+	mkdir(downloads)
+	environment = maps.Clone(environment)
+	environment["SDK_RUST_RELEASE_ASSETS"] = downloads
+	environment["SDK_C_RELEASE_ASSETS"] = downloads
+	must(stableLanguage(filepath.Join(tree, language), language, environment))
+	dist := filepath.Join(tree, language, "dist")
+	// What the packages download, with the XCFramework the Swift package names,
+	// must be public before the packages publish.
+	public := []publicFile{}
+	for name := range dirFiles(downloads) {
+		digest := hash(filepath.Join(downloads, name))
+		file := "artifacts/" + name
+		if p := filepath.Join(dist, file); !exists(p) || hash(p) != digest {
+			file = "assets/" + name
+			copyFile(filepath.Join(downloads, name), filepath.Join(dist, file))
+		}
+		public = append(public, publicFile{URL: "https://github.com/" + sdkRepository + "/releases/download/" + tag + "/" + name, SHA256: digest, File: file})
+	}
+	if language == "swift" {
+		public = append(public, publicFile{URL: environment["SDK_XCFRAMEWORK_URL"], SHA256: hash(environment["SDK_XCFRAMEWORK_ZIP"])})
+	}
+	sort.Slice(public, func(i, j int) bool { return public[i].URL < public[j].URL })
+	jsonWrite(filepath.Join(dist, "public.json"), map[string]any{"version": environment["SDK_PACKAGE_VERSION"], "assets": public})
+	must(tarGzDir(dist, filepath.Join(assets, stableBundleName(language, nightly)), stableBundleFiles...))
 }
 
 // stableLanguage builds and checks one language's packages.
@@ -133,13 +227,8 @@ func stableLanguage(dir, language string, environment map[string]string) error {
 		steps = [][]string{{"package"}, {"package-android"}, {"check-package"}}
 	}
 	for _, step := range steps {
-		cmd := exec.Command("make", step...)
-		cmd.Dir = dir
-		cmd.Env = withEnv(environment)
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("make %s: %w", strings.Join(step, " "), err)
+		if err := packageStep(dir, environment, step...); err != nil {
+			return err
 		}
 	}
 	if !exists(filepath.Join(dir, "dist", "checked.json")) {
@@ -159,8 +248,9 @@ func dirFiles(dir string) map[string]bool {
 	return out
 }
 
-// tarGzDir writes dir's regular files and directories, relative to dir.
-func tarGzDir(dir, out string) error {
+// tarGzDir writes the named regular files and directories of dir, relative to
+// dir, or all of them when none is named.
+func tarGzDir(dir, out string, names ...string) error {
 	f, err := os.Create(out + ".part")
 	if err != nil {
 		return err
@@ -174,6 +264,12 @@ func tarGzDir(dir, out string) error {
 		rel, err := filepath.Rel(dir, p)
 		if err != nil {
 			return err
+		}
+		if len(names) != 0 && filepath.Dir(rel) == "." && !slices.Contains(names, rel) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		info, err := d.Info()
 		if err != nil {

@@ -11,6 +11,8 @@
  *   your ui thread. do not destroy state captured by a listener while a
  *   callback may be in flight.
  * - functions that can fail throw urnet::Error.
+ * - a callback with an error parameter runs for every answer: one that does
+ *   not decode into its c++ type arrives as that error, without the value.
  * - an error parameter (apiErrorKindFor) takes a callback's error, or an
  *   urnet::Error's what(), as it was handed out: the sdk reads the error it
  *   handed out under that text. Classify an error in its callback, on the
@@ -107,6 +109,68 @@ inline T parseJson(const char* s) {
 	}
 }
 
+/* the error of an answer that arrived and does not decode here. The library
+   hands it out, so apiErrorKindFor reads what it is: the call may have taken
+   effect (ApiErrorKindOutcomeUnknown), and is not simply made again */
+inline std::string unreadableAnswer(const std::exception& e) {
+	char* err = urnet_unreadable_answer_error(e.what());
+	return err ? takeString(err) : std::string(e.what());
+}
+
+/* decode the result of a call that can fail. One that does not decode is
+   thrown as the call's error. */
+template <typename T>
+inline T parseResult(const char* s) {
+	try {
+		return parseJson<T>(s);
+	} catch (const std::exception& e) {
+		throw Error(unreadableAnswer(e));
+	}
+}
+
+/* decode a callback's json argument into value. One that does not decode is
+   the call's error: the callback still runs, with that error in place of the
+   value, so a host never waits for an answer that has arrived. */
+template <typename T, typename V>
+inline void parseAnswer(const char* s, V& value, std::optional<std::string>& err) {
+	if (!s) {
+		return;
+	}
+	try {
+		value = parseJson<T>(s);
+	} catch (const std::exception& e) {
+		if (!err) {
+			err = unreadableAnswer(e);
+		}
+	}
+}
+
+/* a list that crosses as an object keyed by one field of its elements (gen
+   ownJsonShapes): a member's name is its element's value of that field */
+template <typename T>
+inline void keyedListFromJson(const nlohmann::json& j, const char* key, std::vector<T>& values) {
+	values.clear();
+	for (const auto& member : j.get_ref<const nlohmann::json::object_t&>()) {
+		if (member.second.is_null()) {
+			continue;
+		}
+		nlohmann::json element = member.second;
+		element[key] = member.first;
+		values.push_back(element.template get<T>());
+	}
+}
+
+template <typename T>
+inline nlohmann::json keyedListToJson(const std::vector<T>& values, const char* key) {
+	nlohmann::json j = nlohmann::json::object();
+	for (const auto& value : values) {
+		nlohmann::json element = value;
+		const std::string name = element.at(key).template get<std::string>();
+		j[name] = std::move(element);
+	}
+	return j;
+}
+
 /* keep a callback a free function hands the library for the rest of the
    process. A free function that takes one is a process-wide setter: the
    library may call the callback from any thread at any time after, and a
@@ -176,12 +240,22 @@ inline constexpr const char* AccountPointsLoadFailed = "failed";
 inline constexpr const char* AccountPointsLoadLoaded = "loaded";
 inline constexpr const char* AccountPointsLoadLoading = "loading";
 inline constexpr const char* AccountPointsLoadTooLong = "too_long";
+inline constexpr const char* AdvancedNewAddressNoteChanged = "changed";
+inline constexpr const char* AdvancedNewAddressNoteChanging = "changing";
+inline constexpr const char* AdvancedNewAddressNoteFailed = "failed";
+inline constexpr const char* AdvancedNewAddressNoteNoSupply = "no_supply";
+inline constexpr const char* AdvancedNewAddressNoteNone = "";
+inline constexpr const char* AdvancedNewAddressNoteNotConnected = "not_connected";
+inline constexpr const char* AdvancedNewAddressNoteRateLimited = "rate_limited";
+inline constexpr const char* AdvancedNewAddressNoteUnconfirmed = "unconfirmed";
 inline constexpr const char* AdvancedRowReasonFixedIpOff = "fixed_ip_off";
 inline constexpr const char* AdvancedRowReasonNone = "";
 inline constexpr const char* AdvancedRowReasonUniqueIp = "unique_ip";
 inline constexpr const char* AdvancedSummaryKindCarrier = "carrier";
 inline constexpr const char* AdvancedSummaryKindExcludedLocations = "excluded_locations";
 inline constexpr const char* AdvancedSummaryKindFixedIpBackup = "fixed_ip_backup";
+inline constexpr const char* AdvancedSummaryKindNearbyLocationsOff = "nearby_locations_off";
+inline constexpr const char* AdvancedSummaryKindPostQuantumOff = "post_quantum_off";
 inline constexpr const char* AdvancedSummaryKindProviders = "providers";
 inline constexpr const char* AdvancedSummaryKindResidentialOnly = "residential_only";
 inline constexpr const char* AdvancedSummaryKindUniqueIp = "unique_ip";
@@ -626,6 +700,7 @@ inline constexpr const char* EventUpsellOutOfDataShown = "upsell.out_of_data.sho
 inline constexpr const char* EventUpsellOutOfDataTapped = "upsell.out_of_data.tapped";
 inline constexpr const char* EventWidgetAdded = "widget.added";
 inline constexpr const char* ExitFilterStatusCarrierUnsupported = "carrier_unsupported";
+inline constexpr const char* ExitFilterStatusNoLocationSupply = "no_location_supply";
 inline constexpr const char* ExitFilterStatusNoResidentialSupply = "no_residential_supply";
 inline constexpr const char* ExitFilterStatusNoUniqueSupply = "no_unique_supply";
 inline constexpr const char* ExitFilterStatusNone = "";
@@ -706,7 +781,7 @@ inline constexpr const char* GuestSignInTitle = "add_a_sign_in_method";
 inline constexpr const char* GuestSignOutAnyway = "guest_paid_sign_out_anyway";
 inline constexpr const char* GuestSignOutBody = "guest_paid_sign_out_body";
 inline constexpr const char* GuestSignOutTitle = "guest_paid_sign_out_title";
-inline constexpr const char* HostedProxiesEmbedAddress = "ur.io/embed";
+inline constexpr const char* HostedProxiesEmbedAddress = "support@ur.io";
 inline constexpr const char* HostedProxiesEntrySite = "site";
 inline constexpr const char* HostedProxiesEntryUnchanged = "";
 inline constexpr const char* HostedProxiesEntryUpgrade = "upgrade";
@@ -836,6 +911,14 @@ inline constexpr const char* OnboardingOfferStateExpired = "expired";
 inline constexpr const char* OnboardingOfferStateRedeemed = "redeemed";
 inline constexpr const char* OpenVpnTransportTcp = "tcp";
 inline constexpr const char* OpenVpnTransportUdp = "udp";
+inline constexpr const char* OptimizeResultFailed = "failed";
+inline constexpr const char* OptimizeResultNone = "none";
+inline constexpr const char* OptimizeResultRemoved = "removed";
+inline constexpr const char* OptimizeStateDone = "done";
+inline constexpr const char* OptimizeStateHidden = "hidden";
+inline constexpr const char* OptimizeStateReady = "ready";
+inline constexpr const char* OptimizeStateRunning = "running";
+inline constexpr const char* OptimizeStateWaiting = "waiting";
 inline constexpr const char* OtherPlanActionCancel = "other_plan_cancel";
 inline constexpr const char* OtherPlanCardMessageRenewalOff = "other_plan_card_renewal_off";
 inline constexpr const char* OtherPlanCardMessageRenewsApple = "other_plan_card_renews_apple";
@@ -1033,12 +1116,16 @@ inline constexpr const char* PurchaseConfirmationStateConfirmed = "confirmed";
 inline constexpr const char* PurchaseConfirmationStateIdle = "idle";
 inline constexpr const char* PurchaseConfirmationStateWaitingForConfirmation = "waiting_for_confirmation";
 inline constexpr const char* PurchaseErrorClassAbandoned = "abandoned";
+inline constexpr const char* PurchaseErrorCodeAlreadySubscribed = "already_subscribed";
 inline constexpr const char* PurchaseErrorCodeAssetUnavailable = "asset_unavailable";
 inline constexpr const char* PurchaseErrorCodeCardDeclined = "card_declined";
 inline constexpr const char* PurchaseErrorCodeGuestSignInRequired = "guest_sign_in_required";
 inline constexpr const char* PurchaseErrorCodeIncorrectCvc = "incorrect_cvc";
+inline constexpr const char* PurchaseErrorCodePaymentUnknown = "payment_unknown";
 inline constexpr const char* PurchaseErrorCodeQuoteExpired = "quote_expired";
 inline constexpr const char* PurchaseErrorCodeSandboxPurchase = "sandbox_purchase";
+inline constexpr const char* PurchaseErrorCodeTrialNeedsCard = "trial_needs_card";
+inline constexpr const char* PurchaseErrorCodeTrialUsed = "trial_used";
 inline constexpr const char* PurchaseErrorCodeUnderpaid = "underpaid";
 inline constexpr int64_t PurchaseReportGeneration = 2;
 inline constexpr const char* PurchaseReportOutcomeCredited = "credited";
@@ -1292,6 +1379,8 @@ inline constexpr const char* SnTopNotMeasurableReasonNone = "";
 inline constexpr const char* SnTopNotMeasurableReasonNotInCohort = "not_in_cohort";
 inline constexpr const char* SnTopNotMeasurableReasonNotProviding = "not_providing";
 inline constexpr const char* SnTopNotMeasurableReasonSharedEgress = "shared_egress";
+inline constexpr const char* SnTopStartsTextDated = "top200_starts_epoch";
+inline constexpr const char* SnTopStartsTextUndated = "top200_starts_epoch_undated";
 inline constexpr const char* SnTopTileActionClaim = "claim";
 inline constexpr const char* SnTopTileActionClaimingSoon = "claiming_soon";
 inline constexpr const char* SnTopTileActionNone = "none";
@@ -1299,6 +1388,7 @@ inline constexpr const char* SnTopTileActionSign = "sign";
 inline constexpr const char* SnTopTileKindClaim = "claim";
 inline constexpr const char* SnTopTileKindClaimed = "claimed";
 inline constexpr const char* SnTopTileKindNone = "none";
+inline constexpr const char* SnTopTileKindStarts = "starts";
 inline constexpr const char* SnTxTypeEip1559 = "eip1559";
 inline constexpr const char* SnTxTypeLegacy = "legacy";
 inline constexpr const char* SnWalletConsentScopeHotkey = "hotkey";
@@ -1403,6 +1493,15 @@ inline constexpr const char* StripeItemData1Tib = "data_1tib";
 inline constexpr const char* StripeItemProMonthly = "pro_monthly";
 inline constexpr const char* StripeItemProYearly = "pro_yearly";
 inline constexpr const char* StripeRedirectOnCompletionNever = "never";
+inline constexpr const char* StripeSkipTrialButtonNone = "";
+inline constexpr const char* StripeSkipTrialButtonRoom = "room";
+inline constexpr const char* StripeSkipTrialButtonShown = "shown";
+inline constexpr const char* StripeTrialAnswerStatusClosed = "closed";
+inline constexpr const char* StripeTrialAnswerStatusConfirm = "confirm";
+inline constexpr const char* StripeTrialAnswerStatusSubscribed = "subscribed";
+inline constexpr const char* StripeTrialQuestionReasonAccount = "account";
+inline constexpr const char* StripeTrialQuestionReasonCard = "card";
+inline constexpr const char* StripeTrialQuestionReasonNoCard = "no_card";
 inline constexpr const char* StripeUiModeEmbedded = "embedded";
 inline constexpr const char* StripeUiModeHosted = "hosted";
 inline constexpr int64_t SubprotocolReservedLimit = 1024;
@@ -1435,6 +1534,14 @@ inline constexpr const char* TransportTypeH1 = "h1";
 inline constexpr const char* TransportTypeH3 = "h3";
 inline constexpr const char* TransportTypeP2p = "p2p";
 inline constexpr const char* TransportTypeUnknown = "unknown";
+inline constexpr const char* TrialQuestionPhaseAnswering = "answering";
+inline constexpr const char* TrialQuestionPhaseAsking = "asking";
+inline constexpr const char* TrialQuestionPhaseCheckout = "checkout";
+inline constexpr const char* TrialQuestionPhaseClosed = "closed";
+inline constexpr const char* TrialQuestionPhaseConfirm = "confirm";
+inline constexpr const char* TrialQuestionPhaseNone = "none";
+inline constexpr const char* TrialQuestionPhaseOtherPlan = "other_plan";
+inline constexpr const char* TrialQuestionPhaseSubscribed = "subscribed";
 inline constexpr const char* TrialReminderActionCancel = "cancel";
 inline constexpr const char* TrialReminderActionNone = "none";
 inline constexpr const char* TrialReminderActionSchedule = "schedule";
@@ -1448,6 +1555,15 @@ inline constexpr const char* TrialStatusMessageRenews = "trial_status_renews";
 inline constexpr const char* TrialStatusMessageThenMonthly = "trial_status_then_monthly";
 inline constexpr const char* TrialStatusMessageThenYearly = "trial_status_then_yearly";
 inline constexpr int64_t TunnelLocalPrefixLengthIpv6 = 64;
+inline constexpr const char* UniqueIpRotationStateChanged = "changed";
+inline constexpr const char* UniqueIpRotationStateChanging = "changing";
+inline constexpr const char* UniqueIpRotationStateFailed = "failed";
+inline constexpr const char* UniqueIpRotationStateNoSupply = "no_supply";
+inline constexpr const char* UniqueIpRotationStateRateLimited = "rate_limited";
+inline constexpr const char* UniqueIpRotationStateReady = "ready";
+inline constexpr const char* UniqueIpRotationStateUnavailable = "";
+inline constexpr const char* UniqueIpRotationStateUnconfirmed = "unconfirmed";
+inline constexpr const char* UniqueIpRotationStateWaiting = "waiting";
 inline constexpr const char* UpsellOfferData = "data";
 inline constexpr const char* UpsellOfferTrial = "trial";
 inline constexpr const char* UpsellOfferWelcome = "welcome";
@@ -1557,6 +1673,7 @@ class NetworkSessionsRevision;
 class NetworkSpace;
 class NetworkSpaceManager;
 class NetworkUserViewController;
+class OptimizeViewController;
 class PacketBatch;
 class PeerViewController;
 class PlanChangeViewController;
@@ -1577,6 +1694,7 @@ class ReferralCodeViewController;
 class SessionLastUsed;
 class SessionOperationResult;
 class SessionSignOutResult;
+class SignInMethodsViewController;
 class SnFleetClaim;
 class SnFleetClaimViewController;
 class SnFleetDevice;
@@ -1586,6 +1704,7 @@ class SplitTunnelEnforcement;
 class SubscriptionBalanceViewController;
 class SubscriptionProTracker;
 class SubscriptionStateTracker;
+class TrialQuestionViewController;
 class Tunnel;
 class TunnelStartBackoff;
 class VpnSystemStop;
@@ -1738,6 +1857,7 @@ struct ContractPeerRow;
 struct ContractStats;
 struct ContractStatus;
 struct CountryMultiplier;
+struct CrashReportFacts;
 struct CrashReportSnapshot;
 struct CreateAccountWalletArgs;
 struct CreateAccountWalletResult;
@@ -1928,6 +2048,8 @@ struct OnboardingFeedbackTokenResult;
 struct OnboardingOffer;
 struct OnboardingOfferIssueArgs;
 struct OnboardingOfferIssueResult;
+struct OptimizeSnapshot;
+struct OptimizeStatus;
 struct OtherPlanNotice;
 struct OverrideLocalAppIds;
 struct PacketStats;
@@ -2025,7 +2147,9 @@ struct SetPointsLeaderboardPublicArgs;
 struct SetPointsLeaderboardPublicError;
 struct SetPointsLeaderboardPublicResult;
 struct SignInLinkPrompt;
+struct SignInMethodRow;
 struct SignInMethodsResult;
+struct SignInMethodsSnapshot;
 struct SignUpResumeSettings;
 struct SnClaimNowResult;
 struct SnClaimRelayAccount;
@@ -2120,6 +2244,9 @@ struct StripePaymentIntent;
 struct StripePaymentSheetArgs;
 struct StripePaymentSheetResult;
 struct StripePricesResult;
+struct StripeTrialAnswerArgs;
+struct StripeTrialAnswerResult;
+struct StripeTrialQuestion;
 struct SubprotocolStats;
 struct Subscription;
 struct WinbackOffer;
@@ -2148,6 +2275,7 @@ struct TransportPacketStats;
 struct TransportSettings;
 struct TransportShare;
 struct TransportStatus;
+struct TrialQuestionState;
 struct TrialReminder;
 struct TrialReminderPlan;
 struct TunnelDnsSetting;
@@ -2275,6 +2403,7 @@ using ReengageHighlightList = std::vector<ReengageHighlight>;
 using RegionGroupList = std::vector<RegionGroup>;
 using RegionalDnsServerList = std::vector<RegionalDnsServer>;
 using ReliabilityChartRunList = std::vector<ReliabilityChartRun>;
+using SignInMethodRowList = std::vector<SignInMethodRow>;
 using SnClaimRelayAccountList = std::vector<SnClaimRelayAccount>;
 using SnCtfClientEpochList = std::vector<SnCtfClientEpoch>;
 using SnCtfWinList = std::vector<SnCtfWin>;
@@ -2538,6 +2667,8 @@ struct AdvancedSettingsSnapshot {
 	int64_t MaxProvidersUpperBound{};
 	bool ResidentialOnly{};
 	bool UniqueIp{};
+	bool NewAddressEnabled{};
+	std::string NewAddressNote{};
 	std::optional<AdvancedSummaryItemList> Chips;
 	std::string CarrierId{};
 	std::string CarrierName{};
@@ -2550,6 +2681,9 @@ struct AdvancedSettingsSnapshot {
 	bool FixedIpBackupAvailable{};
 	bool FixedIpBackupEnabled{};
 	std::string FixedIpBackupReason{};
+	bool UseNearbyLocations{};
+	bool PostQuantumEncryption{};
+	bool PostQuantumEncryptionAvailable{};
 	std::string ExitFilterStatus{};
 	bool SpeedConnected{};
 	bool SpeedRunning{};
@@ -2567,6 +2701,7 @@ struct AdvancedSpeedRow {
 	int64_t LatencyMillis{};
 	bool HasSpeed{};
 	int64_t SpeedMbps{};
+	bool SpeedAtLeast{};
 	bool Slow{};
 	bool Legacy{};
 	bool Removable{};
@@ -2824,10 +2959,12 @@ struct PerformanceProfile {
 	std::optional<std::string> carrier_id;
 	std::optional<FixedIpBackupSpec> fixed_ip_backup;
 	std::optional<bool> unique_ip;
+	std::optional<bool> strict_location;
 };
 
 struct ProxyDeviceState {
 	std::optional<ConnectLocation> location;
+	std::optional<bool> strict_location;
 	std::optional<PerformanceProfile> performance_profile;
 	std::optional<std::string> country_code;
 };
@@ -3235,8 +3372,8 @@ struct BlockAction {
 	bool Block{};
 	bool Local{};
 	std::optional<std::string> OverrideId;
-	std::optional<BlockOverride> BlockOverride;
-	std::optional<RouteOverride> RouteOverride;
+	std::optional<urnet::BlockOverride> BlockOverride;
+	std::optional<urnet::RouteOverride> RouteOverride;
 	int64_t PacketCount{};
 	int64_t ByteCount{};
 	std::string Reason{};
@@ -3248,8 +3385,8 @@ struct BlockActionOverride {
 	std::optional<std::string> OverrideId;
 	std::optional<StringList> Hosts;
 	std::optional<StringList> AppIds;
-	std::optional<BlockOverride> BlockOverride;
-	std::optional<RouteOverride> RouteOverride;
+	std::optional<urnet::BlockOverride> BlockOverride;
+	std::optional<urnet::RouteOverride> RouteOverride;
 	std::string AppIdKind{};
 	std::string Origin{};
 	int64_t ModifiedTime{};
@@ -3540,6 +3677,13 @@ struct CountryMultiplier {
 	std::string country{};
 	std::string country_code{};
 	double reliability_multiplier{};
+};
+
+struct CrashReportFacts {
+	std::string AppVersion{};
+	std::string AppBuild{};
+	std::string OsVersion{};
+	std::string DeviceType{};
 };
 
 struct CrashReportSnapshot {
@@ -3851,6 +3995,8 @@ struct DeviceLocalMemoryUsage {
 	int64_t FlowLedgerBudgetByteCount{};
 	int64_t FlowLedgerCountedByteCount{};
 	int64_t DialLedgerResponseBodyOverflowByteCount{};
+	int64_t NatFlowBudgetByteCount{};
+	int64_t NatFlowUsedByteCount{};
 	int64_t TransferRootReservedByteCount{};
 	int64_t TransferRootReleasedByteCount{};
 	int64_t ClientTransferBudgetByteCount{};
@@ -3886,7 +4032,6 @@ struct DeviceLocalMemoryUsage {
 struct DeviceLocalSettings {
 	int64_t MemoryTargetByteCount{};
 	bool LowMemoryProfile{};
-	int64_t ProviderSendBorrowByteCount{};
 	int64_t SendTimeout{};
 	int64_t SequenceBufferSize{};
 	int64_t NetContractStatusDuration{};
@@ -3907,7 +4052,6 @@ struct DeviceLocalSettings {
 	bool DefaultVpnInterfaceWhileOffline{};
 	bool DefaultTunnelStarted{};
 	bool AllowProvider{};
-	bool ProviderFamilyTransportsWhileNotProviding{};
 	int64_t ProviderCarrierRebuildRetryTimeout{};
 	int64_t ProviderCarrierRebuildRetryMaxTimeout{};
 	bool ProvideExtenderEnabled{};
@@ -3942,6 +4086,8 @@ struct DeviceLocalSettings {
 	bool DisableLogging{};
 	bool HostedIncompatible{};
 	bool UseExperimentalTunnelAddress{};
+	int64_t ProviderSendBorrowByteCount{};
+	bool ProviderFamilyTransportsWhileNotProviding{};
 };
 
 struct DeviceRemoteAddress {
@@ -4180,6 +4326,7 @@ struct Exit {
 	double TestLatencyMillis{};
 	double TestJitterMillis{};
 	int64_t TestSpeedBytesPerSecond{};
+	bool TestSpeedAtLeast{};
 	std::string TestState{};
 	int64_t TestStartedMillis{};
 	double TestLatencyProgress{};
@@ -4917,6 +5064,7 @@ struct ProFeaturesStatus {
 
 struct ManageDevicesSnapshot {
 	std::optional<ManagedDeviceList> Devices;
+	bool NewestDevicesOnly{};
 	bool Loaded{};
 	bool Loading{};
 	std::optional<std::string> RemovingClientId;
@@ -5107,6 +5255,7 @@ struct NetworkClientsResult {
 	std::optional<NetworkClientInfoList> clients;
 	std::optional<NetworkProxiesPlan> plan;
 	std::optional<NetworkProxiesSmtpWarning> smtp_warning;
+	std::optional<bool> newest_devices_only;
 };
 
 struct NetworkCreateArgs {
@@ -5371,6 +5520,29 @@ struct OnboardingOfferIssueResult {
 	std::optional<OnboardingOffer> offer;
 	bool created{};
 	std::optional<OnboardingError> error;
+};
+
+struct OptimizeSnapshot {
+	int64_t Version{};
+	bool Shown{};
+	std::string State{};
+	bool CanTap{};
+	double Progress{};
+	bool Automatic{};
+	std::string Result{};
+	int64_t RemovedCount{};
+	std::string TextKey{};
+};
+
+struct OptimizeStatus {
+	bool Supported{};
+	std::string State{};
+	bool CanTap{};
+	double Progress{};
+	bool Automatic{};
+	std::string Result{};
+	int64_t RemovedCount{};
+	int64_t TestRunId{};
 };
 
 struct OtherPlanNotice {
@@ -5716,6 +5888,7 @@ struct ProviderSpeedResult {
 	double LatencyMillis{};
 	bool HasSpeed{};
 	int64_t SpeedBytesPerSecond{};
+	bool SpeedAtLeast{};
 	bool Slow{};
 	double LatencyProgress{};
 	double SpeedProgress{};
@@ -6159,8 +6332,19 @@ struct SignInLinkPrompt {
 	std::string current_network_name{};
 };
 
+struct SignInMethodRow {
+	std::string Method{};
+	bool Off{};
+};
+
 struct SignInMethodsResult {
 	std::optional<StringList> methods;
+	std::optional<StringList> off;
+};
+
+struct SignInMethodsSnapshot {
+	int64_t Version{};
+	std::optional<SignInMethodRowList> Rows;
 };
 
 struct SignUpResumeSettings {
@@ -6506,6 +6690,8 @@ struct SnHeadResult {
 	std::string not_measurable_reason{};
 	bool claim_prompt{};
 	bool bound{};
+	std::optional<int64_t> bound_from_epoch;
+	std::optional<std::string> bound_from_time;
 	std::optional<std::string> hotkey;
 	std::optional<int64_t> uid;
 	std::optional<int64_t> rank;
@@ -6699,6 +6885,9 @@ struct SnTopRow {
 	bool measurable{};
 	bool verify_eligible{};
 	bool claim_prompt{};
+	std::optional<int64_t> bound_from_epoch;
+	std::optional<std::string> bound_from_time;
+	std::optional<std::string> starts_text;
 	bool close_to_line{};
 	bool is_me{};
 	std::optional<SnTopFleetList> fleets;
@@ -6994,6 +7183,7 @@ struct StripeCreateCheckoutSessionArgs {
 	std::optional<std::string> ui_mode;
 	std::optional<std::string> redirect_on_completion;
 	std::optional<std::string> storefront_country;
+	std::optional<bool> skip_trial;
 };
 
 struct StripeCreateCheckoutSessionError {
@@ -7049,6 +7239,7 @@ struct StripePaymentSheetArgs {
 	std::string plan{};
 	std::optional<std::string> storefront_country;
 	std::optional<std::string> stripe_version;
+	std::optional<bool> skip_trial;
 };
 
 struct StripePaymentSheetResult {
@@ -7079,9 +7270,32 @@ struct StripePricesResult {
 	double monthly_usd{};
 	std::string publishable_key{};
 	int64_t yearly_trial_days{};
+	bool yearly_trial_used{};
+	bool yearly_skip_trial{};
 	std::optional<std::string> onboarding_coupon_id;
 	bool offer_eligible{};
 	std::optional<OnboardingError> error;
+};
+
+struct StripeTrialAnswerArgs {
+	std::string subscription_id{};
+	bool subscribe{};
+	std::optional<SubscriptionPrice> amount_due;
+};
+
+struct StripeTrialAnswerResult {
+	std::optional<std::string> status;
+	std::optional<std::string> confirm_url;
+	std::optional<OnboardingError> error;
+};
+
+struct StripeTrialQuestion {
+	std::string subscription_id{};
+	std::string reason{};
+	std::string plan{};
+	std::optional<SubscriptionPrice> amount_due;
+	std::optional<SubscriptionPrice> renew_price;
+	std::string answer_before{};
 };
 
 struct SubprotocolStats {
@@ -7316,6 +7530,18 @@ struct TransportStatus {
 	std::string auto_constraint{};
 };
 
+struct TrialQuestionState {
+	std::string phase{};
+	std::string title_key{};
+	std::string text_key{};
+	std::string terms_key{};
+	std::optional<SubscriptionPrice> amount_due;
+	std::optional<SubscriptionPrice> renew_price;
+	std::string other_way_key{};
+	std::string confirm_url{};
+	bool skip_trial{};
+};
+
 struct TrialReminder {
 	std::string Id{};
 	int64_t FireTimeMillis{};
@@ -7473,6 +7699,7 @@ struct VerifyStorePurchaseResult {
 	std::string status{};
 	std::optional<std::string> expiry_time;
 	std::optional<OnboardingError> error;
+	std::optional<StripeTrialQuestion> trial_question;
 	std::optional<std::string> invoice_id;
 };
 
@@ -7555,6 +7782,8 @@ struct WindowStatus {
 	int64_t LimitedWindowSize{};
 	std::string StallReason{};
 	bool Failed{};
+	bool Filled{};
+	int64_t FormGeneration{};
 	bool DeviceClockWrong{};
 	int64_t DeviceClockSkewMillis{};
 };
@@ -7841,6 +8070,8 @@ inline void to_json(nlohmann::json& j, const ContractStatus& v);
 inline void from_json(const nlohmann::json& j, ContractStatus& v);
 inline void to_json(nlohmann::json& j, const CountryMultiplier& v);
 inline void from_json(const nlohmann::json& j, CountryMultiplier& v);
+inline void to_json(nlohmann::json& j, const CrashReportFacts& v);
+inline void from_json(const nlohmann::json& j, CrashReportFacts& v);
 inline void to_json(nlohmann::json& j, const CrashReportSnapshot& v);
 inline void from_json(const nlohmann::json& j, CrashReportSnapshot& v);
 inline void to_json(nlohmann::json& j, const CreateAccountWalletArgs& v);
@@ -8221,6 +8452,10 @@ inline void to_json(nlohmann::json& j, const OnboardingOfferIssueArgs& v);
 inline void from_json(const nlohmann::json& j, OnboardingOfferIssueArgs& v);
 inline void to_json(nlohmann::json& j, const OnboardingOfferIssueResult& v);
 inline void from_json(const nlohmann::json& j, OnboardingOfferIssueResult& v);
+inline void to_json(nlohmann::json& j, const OptimizeSnapshot& v);
+inline void from_json(const nlohmann::json& j, OptimizeSnapshot& v);
+inline void to_json(nlohmann::json& j, const OptimizeStatus& v);
+inline void from_json(const nlohmann::json& j, OptimizeStatus& v);
 inline void to_json(nlohmann::json& j, const OtherPlanNotice& v);
 inline void from_json(const nlohmann::json& j, OtherPlanNotice& v);
 inline void to_json(nlohmann::json& j, const OverrideLocalAppIds& v);
@@ -8415,8 +8650,12 @@ inline void to_json(nlohmann::json& j, const SetPointsLeaderboardPublicResult& v
 inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicResult& v);
 inline void to_json(nlohmann::json& j, const SignInLinkPrompt& v);
 inline void from_json(const nlohmann::json& j, SignInLinkPrompt& v);
+inline void to_json(nlohmann::json& j, const SignInMethodRow& v);
+inline void from_json(const nlohmann::json& j, SignInMethodRow& v);
 inline void to_json(nlohmann::json& j, const SignInMethodsResult& v);
 inline void from_json(const nlohmann::json& j, SignInMethodsResult& v);
+inline void to_json(nlohmann::json& j, const SignInMethodsSnapshot& v);
+inline void from_json(const nlohmann::json& j, SignInMethodsSnapshot& v);
 inline void to_json(nlohmann::json& j, const SignUpResumeSettings& v);
 inline void from_json(const nlohmann::json& j, SignUpResumeSettings& v);
 inline void to_json(nlohmann::json& j, const SnClaimNowResult& v);
@@ -8605,6 +8844,12 @@ inline void to_json(nlohmann::json& j, const StripePaymentSheetResult& v);
 inline void from_json(const nlohmann::json& j, StripePaymentSheetResult& v);
 inline void to_json(nlohmann::json& j, const StripePricesResult& v);
 inline void from_json(const nlohmann::json& j, StripePricesResult& v);
+inline void to_json(nlohmann::json& j, const StripeTrialAnswerArgs& v);
+inline void from_json(const nlohmann::json& j, StripeTrialAnswerArgs& v);
+inline void to_json(nlohmann::json& j, const StripeTrialAnswerResult& v);
+inline void from_json(const nlohmann::json& j, StripeTrialAnswerResult& v);
+inline void to_json(nlohmann::json& j, const StripeTrialQuestion& v);
+inline void from_json(const nlohmann::json& j, StripeTrialQuestion& v);
 inline void to_json(nlohmann::json& j, const SubprotocolStats& v);
 inline void from_json(const nlohmann::json& j, SubprotocolStats& v);
 inline void to_json(nlohmann::json& j, const Subscription& v);
@@ -8661,6 +8906,8 @@ inline void to_json(nlohmann::json& j, const TransportShare& v);
 inline void from_json(const nlohmann::json& j, TransportShare& v);
 inline void to_json(nlohmann::json& j, const TransportStatus& v);
 inline void from_json(const nlohmann::json& j, TransportStatus& v);
+inline void to_json(nlohmann::json& j, const TrialQuestionState& v);
+inline void from_json(const nlohmann::json& j, TrialQuestionState& v);
 inline void to_json(nlohmann::json& j, const TrialReminder& v);
 inline void from_json(const nlohmann::json& j, TrialReminder& v);
 inline void to_json(nlohmann::json& j, const TrialReminderPlan& v);
@@ -9880,6 +10127,8 @@ inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
 	j["MaxProvidersUpperBound"] = v.MaxProvidersUpperBound;
 	j["ResidentialOnly"] = v.ResidentialOnly;
 	j["UniqueIp"] = v.UniqueIp;
+	j["NewAddressEnabled"] = v.NewAddressEnabled;
+	j["NewAddressNote"] = v.NewAddressNote;
 	if (v.Chips) {
 		j["Chips"] = *v.Chips;
 	}
@@ -9898,6 +10147,9 @@ inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
 	j["FixedIpBackupAvailable"] = v.FixedIpBackupAvailable;
 	j["FixedIpBackupEnabled"] = v.FixedIpBackupEnabled;
 	j["FixedIpBackupReason"] = v.FixedIpBackupReason;
+	j["UseNearbyLocations"] = v.UseNearbyLocations;
+	j["PostQuantumEncryption"] = v.PostQuantumEncryption;
+	j["PostQuantumEncryptionAvailable"] = v.PostQuantumEncryptionAvailable;
 	j["ExitFilterStatus"] = v.ExitFilterStatus;
 	j["SpeedConnected"] = v.SpeedConnected;
 	j["SpeedRunning"] = v.SpeedRunning;
@@ -9942,6 +10194,12 @@ inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v) {
 	if (auto it = j.find("UniqueIp"); it != j.end() && !it->is_null()) {
 		it->get_to(v.UniqueIp);
 	}
+	if (auto it = j.find("NewAddressEnabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NewAddressEnabled);
+	}
+	if (auto it = j.find("NewAddressNote"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NewAddressNote);
+	}
 	if (auto it = j.find("Chips"); it != j.end() && !it->is_null()) {
 		AdvancedSummaryItemList tmp{};
 		it->get_to(tmp);
@@ -9984,6 +10242,15 @@ inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v) {
 	if (auto it = j.find("FixedIpBackupReason"); it != j.end() && !it->is_null()) {
 		it->get_to(v.FixedIpBackupReason);
 	}
+	if (auto it = j.find("UseNearbyLocations"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UseNearbyLocations);
+	}
+	if (auto it = j.find("PostQuantumEncryption"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumEncryption);
+	}
+	if (auto it = j.find("PostQuantumEncryptionAvailable"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumEncryptionAvailable);
+	}
 	if (auto it = j.find("ExitFilterStatus"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ExitFilterStatus);
 	}
@@ -10020,6 +10287,7 @@ inline void to_json(nlohmann::json& j, const AdvancedSpeedRow& v) {
 	j["LatencyMillis"] = v.LatencyMillis;
 	j["HasSpeed"] = v.HasSpeed;
 	j["SpeedMbps"] = v.SpeedMbps;
+	j["SpeedAtLeast"] = v.SpeedAtLeast;
 	j["Slow"] = v.Slow;
 	j["Legacy"] = v.Legacy;
 	j["Removable"] = v.Removable;
@@ -10053,6 +10321,9 @@ inline void from_json(const nlohmann::json& j, AdvancedSpeedRow& v) {
 	}
 	if (auto it = j.find("SpeedMbps"); it != j.end() && !it->is_null()) {
 		it->get_to(v.SpeedMbps);
+	}
+	if (auto it = j.find("SpeedAtLeast"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedAtLeast);
 	}
 	if (auto it = j.find("Slow"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Slow);
@@ -11329,6 +11600,9 @@ inline void to_json(nlohmann::json& j, const PerformanceProfile& v) {
 	if (v.unique_ip) {
 		j["unique_ip"] = *v.unique_ip;
 	}
+	if (v.strict_location) {
+		j["strict_location"] = *v.strict_location;
+	}
 }
 inline void from_json(const nlohmann::json& j, PerformanceProfile& v) {
 	if (!j.is_object()) {
@@ -11373,12 +11647,20 @@ inline void from_json(const nlohmann::json& j, PerformanceProfile& v) {
 		it->get_to(tmp);
 		v.unique_ip = std::move(tmp);
 	}
+	if (auto it = j.find("strict_location"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.strict_location = std::move(tmp);
+	}
 }
 
 inline void to_json(nlohmann::json& j, const ProxyDeviceState& v) {
 	j = nlohmann::json::object();
 	if (v.location) {
 		j["location"] = *v.location;
+	}
+	if (v.strict_location) {
+		j["strict_location"] = *v.strict_location;
 	}
 	if (v.performance_profile) {
 		j["performance_profile"] = *v.performance_profile;
@@ -11395,6 +11677,11 @@ inline void from_json(const nlohmann::json& j, ProxyDeviceState& v) {
 		ConnectLocation tmp{};
 		it->get_to(tmp);
 		v.location = std::move(tmp);
+	}
+	if (auto it = j.find("strict_location"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.strict_location = std::move(tmp);
 	}
 	if (auto it = j.find("performance_profile"); it != j.end() && !it->is_null()) {
 		PerformanceProfile tmp{};
@@ -14665,6 +14952,31 @@ inline void from_json(const nlohmann::json& j, CountryMultiplier& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const CrashReportFacts& v) {
+	j = nlohmann::json::object();
+	j["AppVersion"] = v.AppVersion;
+	j["AppBuild"] = v.AppBuild;
+	j["OsVersion"] = v.OsVersion;
+	j["DeviceType"] = v.DeviceType;
+}
+inline void from_json(const nlohmann::json& j, CrashReportFacts& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("AppVersion"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppVersion);
+	}
+	if (auto it = j.find("AppBuild"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AppBuild);
+	}
+	if (auto it = j.find("OsVersion"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OsVersion);
+	}
+	if (auto it = j.find("DeviceType"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DeviceType);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const CrashReportSnapshot& v) {
 	j = nlohmann::json::object();
 	j["ShowPrompt"] = v.ShowPrompt;
@@ -16023,6 +16335,8 @@ inline void to_json(nlohmann::json& j, const DeviceLocalMemoryUsage& v) {
 	j["FlowLedgerBudgetByteCount"] = v.FlowLedgerBudgetByteCount;
 	j["FlowLedgerCountedByteCount"] = v.FlowLedgerCountedByteCount;
 	j["DialLedgerResponseBodyOverflowByteCount"] = v.DialLedgerResponseBodyOverflowByteCount;
+	j["NatFlowBudgetByteCount"] = v.NatFlowBudgetByteCount;
+	j["NatFlowUsedByteCount"] = v.NatFlowUsedByteCount;
 	j["TransferRootReservedByteCount"] = v.TransferRootReservedByteCount;
 	j["TransferRootReleasedByteCount"] = v.TransferRootReleasedByteCount;
 	j["ClientTransferBudgetByteCount"] = v.ClientTransferBudgetByteCount;
@@ -16199,6 +16513,12 @@ inline void from_json(const nlohmann::json& j, DeviceLocalMemoryUsage& v) {
 	if (auto it = j.find("DialLedgerResponseBodyOverflowByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.DialLedgerResponseBodyOverflowByteCount);
 	}
+	if (auto it = j.find("NatFlowBudgetByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NatFlowBudgetByteCount);
+	}
+	if (auto it = j.find("NatFlowUsedByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NatFlowUsedByteCount);
+	}
 	if (auto it = j.find("TransferRootReservedByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TransferRootReservedByteCount);
 	}
@@ -16295,7 +16615,6 @@ inline void to_json(nlohmann::json& j, const DeviceLocalSettings& v) {
 	j = nlohmann::json::object();
 	j["MemoryTargetByteCount"] = v.MemoryTargetByteCount;
 	j["LowMemoryProfile"] = v.LowMemoryProfile;
-	j["ProviderSendBorrowByteCount"] = v.ProviderSendBorrowByteCount;
 	j["SendTimeout"] = v.SendTimeout;
 	j["SequenceBufferSize"] = v.SequenceBufferSize;
 	j["NetContractStatusDuration"] = v.NetContractStatusDuration;
@@ -16316,7 +16635,6 @@ inline void to_json(nlohmann::json& j, const DeviceLocalSettings& v) {
 	j["DefaultVpnInterfaceWhileOffline"] = v.DefaultVpnInterfaceWhileOffline;
 	j["DefaultTunnelStarted"] = v.DefaultTunnelStarted;
 	j["AllowProvider"] = v.AllowProvider;
-	j["ProviderFamilyTransportsWhileNotProviding"] = v.ProviderFamilyTransportsWhileNotProviding;
 	j["ProviderCarrierRebuildRetryTimeout"] = v.ProviderCarrierRebuildRetryTimeout;
 	j["ProviderCarrierRebuildRetryMaxTimeout"] = v.ProviderCarrierRebuildRetryMaxTimeout;
 	j["ProvideExtenderEnabled"] = v.ProvideExtenderEnabled;
@@ -16351,6 +16669,8 @@ inline void to_json(nlohmann::json& j, const DeviceLocalSettings& v) {
 	j["DisableLogging"] = v.DisableLogging;
 	j["HostedIncompatible"] = v.HostedIncompatible;
 	j["UseExperimentalTunnelAddress"] = v.UseExperimentalTunnelAddress;
+	j["ProviderSendBorrowByteCount"] = v.ProviderSendBorrowByteCount;
+	j["ProviderFamilyTransportsWhileNotProviding"] = v.ProviderFamilyTransportsWhileNotProviding;
 }
 inline void from_json(const nlohmann::json& j, DeviceLocalSettings& v) {
 	if (!j.is_object()) {
@@ -16361,9 +16681,6 @@ inline void from_json(const nlohmann::json& j, DeviceLocalSettings& v) {
 	}
 	if (auto it = j.find("LowMemoryProfile"); it != j.end() && !it->is_null()) {
 		it->get_to(v.LowMemoryProfile);
-	}
-	if (auto it = j.find("ProviderSendBorrowByteCount"); it != j.end() && !it->is_null()) {
-		it->get_to(v.ProviderSendBorrowByteCount);
 	}
 	if (auto it = j.find("SendTimeout"); it != j.end() && !it->is_null()) {
 		it->get_to(v.SendTimeout);
@@ -16424,9 +16741,6 @@ inline void from_json(const nlohmann::json& j, DeviceLocalSettings& v) {
 	}
 	if (auto it = j.find("AllowProvider"); it != j.end() && !it->is_null()) {
 		it->get_to(v.AllowProvider);
-	}
-	if (auto it = j.find("ProviderFamilyTransportsWhileNotProviding"); it != j.end() && !it->is_null()) {
-		it->get_to(v.ProviderFamilyTransportsWhileNotProviding);
 	}
 	if (auto it = j.find("ProviderCarrierRebuildRetryTimeout"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ProviderCarrierRebuildRetryTimeout);
@@ -16529,6 +16843,12 @@ inline void from_json(const nlohmann::json& j, DeviceLocalSettings& v) {
 	}
 	if (auto it = j.find("UseExperimentalTunnelAddress"); it != j.end() && !it->is_null()) {
 		it->get_to(v.UseExperimentalTunnelAddress);
+	}
+	if (auto it = j.find("ProviderSendBorrowByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProviderSendBorrowByteCount);
+	}
+	if (auto it = j.find("ProviderFamilyTransportsWhileNotProviding"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProviderFamilyTransportsWhileNotProviding);
 	}
 }
 
@@ -17391,6 +17711,7 @@ inline void to_json(nlohmann::json& j, const Exit& v) {
 	j["TestLatencyMillis"] = v.TestLatencyMillis;
 	j["TestJitterMillis"] = v.TestJitterMillis;
 	j["TestSpeedBytesPerSecond"] = v.TestSpeedBytesPerSecond;
+	j["TestSpeedAtLeast"] = v.TestSpeedAtLeast;
 	j["TestState"] = v.TestState;
 	j["TestStartedMillis"] = v.TestStartedMillis;
 	j["TestLatencyProgress"] = v.TestLatencyProgress;
@@ -17517,6 +17838,9 @@ inline void from_json(const nlohmann::json& j, Exit& v) {
 	}
 	if (auto it = j.find("TestSpeedBytesPerSecond"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TestSpeedBytesPerSecond);
+	}
+	if (auto it = j.find("TestSpeedAtLeast"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestSpeedAtLeast);
 	}
 	if (auto it = j.find("TestState"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TestState);
@@ -20755,6 +21079,7 @@ inline void to_json(nlohmann::json& j, const ManageDevicesSnapshot& v) {
 	if (v.Devices) {
 		j["Devices"] = *v.Devices;
 	}
+	j["NewestDevicesOnly"] = v.NewestDevicesOnly;
 	j["Loaded"] = v.Loaded;
 	j["Loading"] = v.Loading;
 	if (v.RemovingClientId) {
@@ -20779,6 +21104,9 @@ inline void from_json(const nlohmann::json& j, ManageDevicesSnapshot& v) {
 		ManagedDeviceList tmp{};
 		it->get_to(tmp);
 		v.Devices = std::move(tmp);
+	}
+	if (auto it = j.find("NewestDevicesOnly"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NewestDevicesOnly);
 	}
 	if (auto it = j.find("Loaded"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Loaded);
@@ -21634,6 +21962,9 @@ inline void to_json(nlohmann::json& j, const NetworkClientsResult& v) {
 	if (v.smtp_warning) {
 		j["smtp_warning"] = *v.smtp_warning;
 	}
+	if (v.newest_devices_only) {
+		j["newest_devices_only"] = *v.newest_devices_only;
+	}
 }
 inline void from_json(const nlohmann::json& j, NetworkClientsResult& v) {
 	if (!j.is_object()) {
@@ -21653,6 +21984,11 @@ inline void from_json(const nlohmann::json& j, NetworkClientsResult& v) {
 		NetworkProxiesSmtpWarning tmp{};
 		it->get_to(tmp);
 		v.smtp_warning = std::move(tmp);
+	}
+	if (auto it = j.find("newest_devices_only"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.newest_devices_only = std::move(tmp);
 	}
 }
 
@@ -23027,6 +23363,92 @@ inline void from_json(const nlohmann::json& j, OnboardingOfferIssueResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const OptimizeSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Version"] = v.Version;
+	j["Shown"] = v.Shown;
+	j["State"] = v.State;
+	j["CanTap"] = v.CanTap;
+	j["Progress"] = v.Progress;
+	j["Automatic"] = v.Automatic;
+	j["Result"] = v.Result;
+	j["RemovedCount"] = v.RemovedCount;
+	j["TextKey"] = v.TextKey;
+}
+inline void from_json(const nlohmann::json& j, OptimizeSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
+	}
+	if (auto it = j.find("Shown"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Shown);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("CanTap"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CanTap);
+	}
+	if (auto it = j.find("Progress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Progress);
+	}
+	if (auto it = j.find("Automatic"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Automatic);
+	}
+	if (auto it = j.find("Result"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Result);
+	}
+	if (auto it = j.find("RemovedCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RemovedCount);
+	}
+	if (auto it = j.find("TextKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TextKey);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const OptimizeStatus& v) {
+	j = nlohmann::json::object();
+	j["Supported"] = v.Supported;
+	j["State"] = v.State;
+	j["CanTap"] = v.CanTap;
+	j["Progress"] = v.Progress;
+	j["Automatic"] = v.Automatic;
+	j["Result"] = v.Result;
+	j["RemovedCount"] = v.RemovedCount;
+	j["TestRunId"] = v.TestRunId;
+}
+inline void from_json(const nlohmann::json& j, OptimizeStatus& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Supported"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Supported);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("CanTap"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CanTap);
+	}
+	if (auto it = j.find("Progress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Progress);
+	}
+	if (auto it = j.find("Automatic"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Automatic);
+	}
+	if (auto it = j.find("Result"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Result);
+	}
+	if (auto it = j.find("RemovedCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RemovedCount);
+	}
+	if (auto it = j.find("TestRunId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestRunId);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const OtherPlanNotice& v) {
 	j = nlohmann::json::object();
 	j["Id"] = v.Id;
@@ -23570,24 +23992,24 @@ inline void from_json(const nlohmann::json& j, PointsLeaderboardRow& v) {
 inline void to_json(nlohmann::json& j, const PointsLeaderboardMe& v) {
 	j = nlohmann::json::object();
 	if (v.Row) {
-		j["Row"] = *v.Row;
+		j.update(nlohmann::json(*v.Row));
 	}
-	j["PointsLeaderboardPublic"] = v.PointsLeaderboardPublic;
-	j["Ranked"] = v.Ranked;
+	j["points_leaderboard_public"] = v.PointsLeaderboardPublic;
+	j["ranked"] = v.Ranked;
 }
 inline void from_json(const nlohmann::json& j, PointsLeaderboardMe& v) {
 	if (!j.is_object()) {
 		return;
 	}
-	if (auto it = j.find("Row"); it != j.end() && !it->is_null()) {
+	{
 		PointsLeaderboardRow tmp{};
-		it->get_to(tmp);
+		j.get_to(tmp);
 		v.Row = std::move(tmp);
 	}
-	if (auto it = j.find("PointsLeaderboardPublic"); it != j.end() && !it->is_null()) {
+	if (auto it = j.find("points_leaderboard_public"); it != j.end() && !it->is_null()) {
 		it->get_to(v.PointsLeaderboardPublic);
 	}
-	if (auto it = j.find("Ranked"); it != j.end() && !it->is_null()) {
+	if (auto it = j.find("ranked"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Ranked);
 	}
 }
@@ -24569,6 +24991,7 @@ inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v) {
 	j["LatencyMillis"] = v.LatencyMillis;
 	j["HasSpeed"] = v.HasSpeed;
 	j["SpeedBytesPerSecond"] = v.SpeedBytesPerSecond;
+	j["SpeedAtLeast"] = v.SpeedAtLeast;
 	j["Slow"] = v.Slow;
 	j["LatencyProgress"] = v.LatencyProgress;
 	j["SpeedProgress"] = v.SpeedProgress;
@@ -24613,6 +25036,9 @@ inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	}
 	if (auto it = j.find("SpeedBytesPerSecond"); it != j.end() && !it->is_null()) {
 		it->get_to(v.SpeedBytesPerSecond);
+	}
+	if (auto it = j.find("SpeedAtLeast"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedAtLeast);
 	}
 	if (auto it = j.find("Slow"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Slow);
@@ -26440,10 +26866,30 @@ inline void from_json(const nlohmann::json& j, SignInLinkPrompt& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SignInMethodRow& v) {
+	j = nlohmann::json::object();
+	j["Method"] = v.Method;
+	j["Off"] = v.Off;
+}
+inline void from_json(const nlohmann::json& j, SignInMethodRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Method"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Method);
+	}
+	if (auto it = j.find("Off"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Off);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SignInMethodsResult& v) {
 	j = nlohmann::json::object();
 	if (v.methods) {
 		j["methods"] = *v.methods;
+	}
+	if (v.off) {
+		j["off"] = *v.off;
 	}
 }
 inline void from_json(const nlohmann::json& j, SignInMethodsResult& v) {
@@ -26454,6 +26900,32 @@ inline void from_json(const nlohmann::json& j, SignInMethodsResult& v) {
 		StringList tmp{};
 		it->get_to(tmp);
 		v.methods = std::move(tmp);
+	}
+	if (auto it = j.find("off"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.off = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SignInMethodsSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Version"] = v.Version;
+	if (v.Rows) {
+		j["Rows"] = *v.Rows;
+	}
+}
+inline void from_json(const nlohmann::json& j, SignInMethodsSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
+	}
+	if (auto it = j.find("Rows"); it != j.end() && !it->is_null()) {
+		SignInMethodRowList tmp{};
+		it->get_to(tmp);
+		v.Rows = std::move(tmp);
 	}
 }
 
@@ -28071,6 +28543,12 @@ inline void to_json(nlohmann::json& j, const SnHeadResult& v) {
 	j["not_measurable_reason"] = v.not_measurable_reason;
 	j["claim_prompt"] = v.claim_prompt;
 	j["bound"] = v.bound;
+	if (v.bound_from_epoch) {
+		j["bound_from_epoch"] = *v.bound_from_epoch;
+	}
+	if (v.bound_from_time) {
+		j["bound_from_time"] = *v.bound_from_time;
+	}
 	if (v.hotkey) {
 		j["hotkey"] = *v.hotkey;
 	}
@@ -28120,6 +28598,16 @@ inline void from_json(const nlohmann::json& j, SnHeadResult& v) {
 	}
 	if (auto it = j.find("bound"); it != j.end() && !it->is_null()) {
 		it->get_to(v.bound);
+	}
+	if (auto it = j.find("bound_from_epoch"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.bound_from_epoch = std::move(tmp);
+	}
+	if (auto it = j.find("bound_from_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.bound_from_time = std::move(tmp);
 	}
 	if (auto it = j.find("hotkey"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -28887,6 +29375,15 @@ inline void to_json(nlohmann::json& j, const SnTopRow& v) {
 	j["measurable"] = v.measurable;
 	j["verify_eligible"] = v.verify_eligible;
 	j["claim_prompt"] = v.claim_prompt;
+	if (v.bound_from_epoch) {
+		j["bound_from_epoch"] = *v.bound_from_epoch;
+	}
+	if (v.bound_from_time) {
+		j["bound_from_time"] = *v.bound_from_time;
+	}
+	if (v.starts_text) {
+		j["starts_text"] = *v.starts_text;
+	}
 	j["close_to_line"] = v.close_to_line;
 	j["is_me"] = v.is_me;
 	if (v.fleets) {
@@ -28938,6 +29435,21 @@ inline void from_json(const nlohmann::json& j, SnTopRow& v) {
 	}
 	if (auto it = j.find("claim_prompt"); it != j.end() && !it->is_null()) {
 		it->get_to(v.claim_prompt);
+	}
+	if (auto it = j.find("bound_from_epoch"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.bound_from_epoch = std::move(tmp);
+	}
+	if (auto it = j.find("bound_from_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.bound_from_time = std::move(tmp);
+	}
+	if (auto it = j.find("starts_text"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.starts_text = std::move(tmp);
 	}
 	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
 		it->get_to(v.close_to_line);
@@ -30250,6 +30762,9 @@ inline void to_json(nlohmann::json& j, const StripeCreateCheckoutSessionArgs& v)
 	if (v.storefront_country) {
 		j["storefront_country"] = *v.storefront_country;
 	}
+	if (v.skip_trial) {
+		j["skip_trial"] = *v.skip_trial;
+	}
 }
 inline void from_json(const nlohmann::json& j, StripeCreateCheckoutSessionArgs& v) {
 	if (!j.is_object()) {
@@ -30272,6 +30787,11 @@ inline void from_json(const nlohmann::json& j, StripeCreateCheckoutSessionArgs& 
 		std::string tmp{};
 		it->get_to(tmp);
 		v.storefront_country = std::move(tmp);
+	}
+	if (auto it = j.find("skip_trial"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.skip_trial = std::move(tmp);
 	}
 }
 
@@ -30521,6 +31041,9 @@ inline void to_json(nlohmann::json& j, const StripePaymentSheetArgs& v) {
 	if (v.stripe_version) {
 		j["stripe_version"] = *v.stripe_version;
 	}
+	if (v.skip_trial) {
+		j["skip_trial"] = *v.skip_trial;
+	}
 }
 inline void from_json(const nlohmann::json& j, StripePaymentSheetArgs& v) {
 	if (!j.is_object()) {
@@ -30538,6 +31061,11 @@ inline void from_json(const nlohmann::json& j, StripePaymentSheetArgs& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.stripe_version = std::move(tmp);
+	}
+	if (auto it = j.find("skip_trial"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.skip_trial = std::move(tmp);
 	}
 }
 
@@ -30672,6 +31200,8 @@ inline void to_json(nlohmann::json& j, const StripePricesResult& v) {
 	j["monthly_usd"] = v.monthly_usd;
 	j["publishable_key"] = v.publishable_key;
 	j["yearly_trial_days"] = v.yearly_trial_days;
+	j["yearly_trial_used"] = v.yearly_trial_used;
+	j["yearly_skip_trial"] = v.yearly_skip_trial;
 	if (v.onboarding_coupon_id) {
 		j["onboarding_coupon_id"] = *v.onboarding_coupon_id;
 	}
@@ -30708,6 +31238,12 @@ inline void from_json(const nlohmann::json& j, StripePricesResult& v) {
 	if (auto it = j.find("yearly_trial_days"); it != j.end() && !it->is_null()) {
 		it->get_to(v.yearly_trial_days);
 	}
+	if (auto it = j.find("yearly_trial_used"); it != j.end() && !it->is_null()) {
+		it->get_to(v.yearly_trial_used);
+	}
+	if (auto it = j.find("yearly_skip_trial"); it != j.end() && !it->is_null()) {
+		it->get_to(v.yearly_skip_trial);
+	}
 	if (auto it = j.find("onboarding_coupon_id"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
 		it->get_to(tmp);
@@ -30720,6 +31256,105 @@ inline void from_json(const nlohmann::json& j, StripePricesResult& v) {
 		OnboardingError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const StripeTrialAnswerArgs& v) {
+	j = nlohmann::json::object();
+	j["subscription_id"] = v.subscription_id;
+	j["subscribe"] = v.subscribe;
+	if (v.amount_due) {
+		j["amount_due"] = *v.amount_due;
+	}
+}
+inline void from_json(const nlohmann::json& j, StripeTrialAnswerArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("subscription_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.subscription_id);
+	}
+	if (auto it = j.find("subscribe"); it != j.end() && !it->is_null()) {
+		it->get_to(v.subscribe);
+	}
+	if (auto it = j.find("amount_due"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.amount_due = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const StripeTrialAnswerResult& v) {
+	j = nlohmann::json::object();
+	if (v.status) {
+		j["status"] = *v.status;
+	}
+	if (v.confirm_url) {
+		j["confirm_url"] = *v.confirm_url;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, StripeTrialAnswerResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("status"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.status = std::move(tmp);
+	}
+	if (auto it = j.find("confirm_url"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.confirm_url = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		OnboardingError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const StripeTrialQuestion& v) {
+	j = nlohmann::json::object();
+	j["subscription_id"] = v.subscription_id;
+	j["reason"] = v.reason;
+	j["plan"] = v.plan;
+	if (v.amount_due) {
+		j["amount_due"] = *v.amount_due;
+	}
+	if (v.renew_price) {
+		j["renew_price"] = *v.renew_price;
+	}
+	j["answer_before"] = v.answer_before;
+}
+inline void from_json(const nlohmann::json& j, StripeTrialQuestion& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("subscription_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.subscription_id);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason);
+	}
+	if (auto it = j.find("plan"); it != j.end() && !it->is_null()) {
+		it->get_to(v.plan);
+	}
+	if (auto it = j.find("amount_due"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.amount_due = std::move(tmp);
+	}
+	if (auto it = j.find("renew_price"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.renew_price = std::move(tmp);
+	}
+	if (auto it = j.find("answer_before"); it != j.end() && !it->is_null()) {
+		it->get_to(v.answer_before);
 	}
 }
 
@@ -30872,7 +31507,7 @@ inline void to_json(nlohmann::json& j, const SubscriptionBalanceResult& v) {
 		j["winback_offer"] = *v.winback_offer;
 	}
 	if (v.experiments) {
-		j["experiments"] = *v.experiments;
+		j["experiments"] = detail::keyedListToJson(*v.experiments, "surface");
 	}
 	if (v.reengage_highlights) {
 		j["reengage_highlights"] = *v.reengage_highlights;
@@ -30965,7 +31600,7 @@ inline void from_json(const nlohmann::json& j, SubscriptionBalanceResult& v) {
 	}
 	if (auto it = j.find("experiments"); it != j.end() && !it->is_null()) {
 		ExperimentAssignmentList tmp{};
-		it->get_to(tmp);
+		detail::keyedListFromJson(*it, "surface", tmp);
 		v.experiments = std::move(tmp);
 	}
 	if (auto it = j.find("reengage_highlights"); it != j.end() && !it->is_null()) {
@@ -31815,6 +32450,59 @@ inline void from_json(const nlohmann::json& j, TransportStatus& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const TrialQuestionState& v) {
+	j = nlohmann::json::object();
+	j["phase"] = v.phase;
+	j["title_key"] = v.title_key;
+	j["text_key"] = v.text_key;
+	j["terms_key"] = v.terms_key;
+	if (v.amount_due) {
+		j["amount_due"] = *v.amount_due;
+	}
+	if (v.renew_price) {
+		j["renew_price"] = *v.renew_price;
+	}
+	j["other_way_key"] = v.other_way_key;
+	j["confirm_url"] = v.confirm_url;
+	j["skip_trial"] = v.skip_trial;
+}
+inline void from_json(const nlohmann::json& j, TrialQuestionState& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("phase"); it != j.end() && !it->is_null()) {
+		it->get_to(v.phase);
+	}
+	if (auto it = j.find("title_key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.title_key);
+	}
+	if (auto it = j.find("text_key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.text_key);
+	}
+	if (auto it = j.find("terms_key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.terms_key);
+	}
+	if (auto it = j.find("amount_due"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.amount_due = std::move(tmp);
+	}
+	if (auto it = j.find("renew_price"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.renew_price = std::move(tmp);
+	}
+	if (auto it = j.find("other_way_key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.other_way_key);
+	}
+	if (auto it = j.find("confirm_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.confirm_url);
+	}
+	if (auto it = j.find("skip_trial"); it != j.end() && !it->is_null()) {
+		it->get_to(v.skip_trial);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const TrialReminder& v) {
 	j = nlohmann::json::object();
 	j["Id"] = v.Id;
@@ -32465,6 +33153,9 @@ inline void to_json(nlohmann::json& j, const VerifyStorePurchaseResult& v) {
 	if (v.error) {
 		j["error"] = *v.error;
 	}
+	if (v.trial_question) {
+		j["trial_question"] = *v.trial_question;
+	}
 	if (v.invoice_id) {
 		j["invoice_id"] = *v.invoice_id;
 	}
@@ -32485,6 +33176,11 @@ inline void from_json(const nlohmann::json& j, VerifyStorePurchaseResult& v) {
 		OnboardingError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+	if (auto it = j.find("trial_question"); it != j.end() && !it->is_null()) {
+		StripeTrialQuestion tmp{};
+		it->get_to(tmp);
+		v.trial_question = std::move(tmp);
 	}
 	if (auto it = j.find("invoice_id"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -32787,6 +33483,8 @@ inline void to_json(nlohmann::json& j, const WindowStatus& v) {
 	j["LimitedWindowSize"] = v.LimitedWindowSize;
 	j["StallReason"] = v.StallReason;
 	j["Failed"] = v.Failed;
+	j["Filled"] = v.Filled;
+	j["FormGeneration"] = v.FormGeneration;
 	j["DeviceClockWrong"] = v.DeviceClockWrong;
 	j["DeviceClockSkewMillis"] = v.DeviceClockSkewMillis;
 }
@@ -32841,6 +33539,12 @@ inline void from_json(const nlohmann::json& j, WindowStatus& v) {
 	}
 	if (auto it = j.find("Failed"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Failed);
+	}
+	if (auto it = j.find("Filled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Filled);
+	}
+	if (auto it = j.find("FormGeneration"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FormGeneration);
 	}
 	if (auto it = j.find("DeviceClockWrong"); it != j.end() && !it->is_null()) {
 		it->get_to(v.DeviceClockWrong);
@@ -33034,6 +33738,8 @@ using OfflineChangeListener = std::function<void(bool offline, bool vpn_interfac
 using OnboardingClickCallback = std::function<void(std::optional<OnboardingClickResult> result, std::optional<std::string> err_param)>;
 using OnboardingFeedbackTokenCallback = std::function<void(std::optional<OnboardingFeedbackTokenResult> result, std::optional<std::string> err_param)>;
 using OnboardingOfferIssueCallback = std::function<void(std::optional<OnboardingOfferIssueResult> result, std::optional<std::string> err_param)>;
+using OptimizeListener = std::function<void(std::optional<OptimizeSnapshot> snapshot)>;
+using OptimizeStatusChangeListener = std::function<void(std::optional<OptimizeStatus> status)>;
 using PacketStatsChangeListener = std::function<void(std::optional<PacketStats> packet_stats)>;
 using ParseByJwtCallback = std::function<void(std::optional<ByJwt> result, bool ok_param)>;
 using PaymentsListener = std::function<void()>;
@@ -33093,6 +33799,7 @@ using SetNetworkLeaderboardPublicCallback = std::function<void(std::optional<Set
 using SetNetworkReferralCallback = std::function<void(std::optional<SetNetworkReferralResult> result, std::optional<std::string> err_param)>;
 using SetPointsLeaderboardPublicCallback = std::function<void(std::optional<SetPointsLeaderboardPublicResult> result, std::optional<std::string> err_param)>;
 using SetupNewDeviceCallback = std::function<bool(Device device, std::optional<ProxyConfigResult> proxy_config_result)>;
+using SignInMethodsListener = std::function<void(std::optional<SignInMethodsSnapshot> snapshot)>;
 struct SnClaimCallback {
 	std::function<void(int64_t epoch, std::string tx_hash, int64_t amount_rao)> confirmed;
 	std::function<void()> done;
@@ -33149,6 +33856,7 @@ using StripeCreateCustomerPortalCallback = std::function<void(std::optional<Stri
 using StripePaymentIntentCallback = std::function<void(std::optional<StripeCreatePaymentIntentResult> result, std::optional<std::string> err_param)>;
 using StripePaymentSheetCallback = std::function<void(std::optional<StripePaymentSheetResult> result, std::optional<std::string> err_param)>;
 using StripePricesCallback = std::function<void(std::optional<StripePricesResult> result, std::optional<std::string> err_param)>;
+using StripeTrialAnswerCallback = std::function<void(std::optional<StripeTrialAnswerResult> result, std::optional<std::string> err_param)>;
 using SubprotocolListener = std::function<void(int64_t subprotocol_id, std::string source_client_id, const uint8_t* message_bytes, int32_t message_bytes_len)>;
 using SubprotocolsQueryCallback = std::function<void(std::optional<IntList> subprotocol_ids, bool ok_param)>;
 using SubscriptionBalanceCallback = std::function<void(std::optional<SubscriptionBalanceResult> result, std::optional<std::string> err_param)>;
@@ -33166,7 +33874,9 @@ using ThroughputListener = std::function<void()>;
 using TransportDelayChangeListener = std::function<void(std::optional<TransportDelay> delay)>;
 using TransportSettingsChangeListener = std::function<void(std::optional<TransportSettings> transport_settings)>;
 using TransportStatusChangeListener = std::function<void(std::optional<TransportStatus> transport_status)>;
+using TrialQuestionListener = std::function<void()>;
 using TunnelChangeListener = std::function<void(bool tunnel_started)>;
+using UniqueIpRotationStateChangeListener = std::function<void(std::string unique_ip_rotation_state)>;
 using UnlinkReferralNetworkCallback = std::function<void(std::optional<UnlinkReferralNetworkResult> result, std::optional<std::string> err_param)>;
 using UnpaidByteCountListener = std::function<void(int64_t p0)>;
 using UpgradeGuestCallback = std::function<void(std::optional<UpgradeGuestResult> result, std::optional<std::string> err_param)>;
@@ -33250,6 +33960,7 @@ public:
 	Sub addJwtRefreshListener(JwtRefreshListener listener) const;
 	Sub addNetworkPeersChangeListener(NetworkPeersChangeListener listener) const;
 	Sub addOfflineChangeListener(OfflineChangeListener listener) const;
+	Sub addOptimizeStatusChangeListener(OptimizeStatusChangeListener listener) const;
 	Sub addPacketStatsChangeListener(PacketStatsChangeListener listener) const;
 	Sub addPerformanceProfileChangeListener(PerformanceProfileChangeListener listener) const;
 	Sub addPostQuantumUnavailableChangeListener(PostQuantumUnavailableChangeListener listener) const;
@@ -33273,6 +33984,7 @@ public:
 	Sub addTransportSettingsChangeListener(TransportSettingsChangeListener listener) const;
 	Sub addTransportStatusChangeListener(TransportStatusChangeListener listener) const;
 	Sub addTunnelChangeListener(TunnelChangeListener listener) const;
+	Sub addUniqueIpRotationStateChangeListener(UniqueIpRotationStateChangeListener listener) const;
 	Sub addVpnInterfaceWhileOfflineChangeListener(VpnInterfaceWhileOfflineChangeListener listener) const;
 	Sub addWindowStatusChangeListener(WindowStatusChangeListener listener) const;
 	void allowHotspotProxyDevice(const std::string& device_id) const;
@@ -33285,6 +33997,7 @@ public:
 	bool getAlwaysUseExtenders() const;
 	Api getApi() const;
 	std::string getAuthLogoutCause() const;
+	bool getAutomaticOptimize() const;
 	std::optional<BlockActionOverrideList> getBlockActionOverrides() const;
 	std::optional<BlockActionWindow> getBlockActions() const;
 	std::optional<BlockStats> getBlockStats() const;
@@ -33324,6 +34037,7 @@ public:
 	std::optional<NetworkPeers> getNetworkPeers() const;
 	NetworkSpace getNetworkSpace() const;
 	bool getOffline() const;
+	std::optional<OptimizeStatus> getOptimizeStatus() const;
 	std::optional<PacketStats> getPacketStats() const;
 	std::optional<PerformanceProfile> getPerformanceProfile() const;
 	std::optional<PostQuantumUnavailable> getPostQuantumUnavailable() const;
@@ -33354,11 +34068,13 @@ public:
 	std::optional<TransportSettings> getTransportSettings() const;
 	std::optional<TransportStatus> getTransportStatus() const;
 	bool getTunnelStarted() const;
+	std::string getUniqueIpRotationState() const;
 	bool getVpnInterfaceWhileOffline() const;
 	std::optional<WindowStatus> getWindowStatus() const;
 	void initProvideSecretKeys() const;
 	void loadProvideSecretKeys(const std::optional<ProvideSecretKeyList>& provide_secret_key_list) const;
 	Socket openSocket(const std::string& network, const std::string& address, int64_t timeout_millis, const std::optional<SocketTLSOptions>& tls_options) const;
+	void optimize() const;
 	void reconnect(const std::optional<ConnectLocation>& location) const;
 	void refreshToken(int64_t attempt) const;
 	void regenerateHotspotProxyCredentials() const;
@@ -33371,6 +34087,7 @@ public:
 	bool rotateUniqueIp() const;
 	void setAllowForeground(bool allow_foreground) const;
 	void setAlwaysUseExtenders(bool always_use_extenders) const;
+	void setAutomaticOptimize(bool automatic_optimize) const;
 	void setBlockActionOverrides(const std::optional<BlockActionOverrideList>& overrides) const;
 	void setBlockerEnabled(bool blocker_enabled) const;
 	void setCanPromptIntroFunnel(bool can_prompt) const;
@@ -33475,14 +34192,17 @@ public:
 	void reloadCarriers() const;
 	void removeProvider(const std::string& client_id) const;
 	void removeSlowProviders() const;
+	void requestNewAddress() const;
 	void resetToDefaults() const;
 	void setCarrier(const std::string& carrier_id, const std::string& carrier_name) const;
 	void setCarriersWanted(bool wanted) const;
 	void setFixedIpBackup(const std::optional<ConnectLocation>& location) const;
 	void setMaxProviders(int64_t max_providers) const;
 	void setMinProviders(int64_t min_providers) const;
+	void setPostQuantumEncryption(bool post_quantum_encryption) const;
 	void setResidentialOnly(bool residential_only) const;
 	void setUniqueIp(bool unique_ip) const;
+	void setUseNearbyLocations(bool use_nearby_locations) const;
 	void start() const;
 	void stepMaxProviders(int64_t step) const;
 	void stepMinProviders(int64_t step) const;
@@ -33596,6 +34316,7 @@ public:
 	AccountDeletionViewController openAccountDeletionViewController() const;
 	AccountPointsViewController openAccountPointsViewController() const;
 	AccountPreferencesViewController openAccountPreferencesViewController() const;
+	AdvancedSettingsViewController openAdvancedSettingsViewController(const LocalState& local_state) const;
 	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
 	CrashReportViewController openCrashReportViewController(const CrashReportStore& store) const;
@@ -33663,6 +34384,7 @@ public:
 	void stripeCreateCustomerPortal(const std::optional<StripeCreateCustomerPortalArgs>& args, StripeCreateCustomerPortalCallback callback) const;
 	void stripePaymentSheet(const std::optional<StripePaymentSheetArgs>& args, StripePaymentSheetCallback callback) const;
 	void stripePrices(const std::string& storefront_country, StripePricesCallback callback) const;
+	void stripeTrialAnswer(const std::optional<StripeTrialAnswerArgs>& args, StripeTrialAnswerCallback callback) const;
 	void subscriptionBalance(SubscriptionBalanceCallback callback) const;
 	void subscriptionBalanceForStorefront(const std::string& storefront_country, SubscriptionBalanceCallback callback) const;
 	void subscriptionCreatePaymentId(const std::optional<SubscriptionCreatePaymentIdArgs>& create_payment_id, SubscriptionCreatePaymentIdCallback callback) const;
@@ -34084,6 +34806,8 @@ class CrashReportStore final : public detail::Handle {
 public:
 	CrashReportStore() = default;
 	explicit CrashReportStore(uint64_t h) : detail::Handle(h) {}
+	int64_t addNativeCrash(int64_t time_millis, int64_t signal) const;
+	int64_t takeCrashFiles(const std::string& log_dir, const std::optional<CrashReportFacts>& facts) const;
 };
 
 class CrashReportViewController final : public detail::Handle {
@@ -34163,6 +34887,7 @@ public:
 	void closeProxyViewController(const ProxyViewController& vc) const;
 	void closeReferralCodeViewController(const ReferralCodeViewController& vc) const;
 	void closeRpcServer() const;
+	void closeTrialQuestionViewController(const TrialQuestionViewController& vc) const;
 	void closeViewController(ViewController vc) const;
 	void connectSnWallet(const std::string& coldkey_ss58, const std::string& signature, const std::string& message, SnConnectWalletCallback callback) const;
 	void disableSubprotocol(int64_t subprotocol_id) const;
@@ -34194,6 +34919,7 @@ public:
 	bool getTunnelDnsClaimed() const;
 	bool getTunnelDnsInterceptorActive() const;
 	DeviceLocalLoadResult load() const;
+	void loadPerformanceProfile() const;
 	std::optional<DeviceLocalMemoryUsage> memoryUsed() const;
 	int64_t migrateExit(const std::string& client_id) const;
 	void networkChanged() const;
@@ -34219,6 +34945,7 @@ public:
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkUserViewController openNetworkUserViewController() const;
+	OptimizeViewController openOptimizeViewController() const;
 	PeerViewController openPeerViewController() const;
 	PlanChangeViewController openPlanChangeViewController() const;
 	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
@@ -34233,6 +34960,7 @@ public:
 	SplitRulesViewController openSplitRulesViewController() const;
 	SplitTunnelEnforcement openSplitTunnelEnforcement() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
+	TrialQuestionViewController openTrialQuestionViewController() const;
 	WalletViewController openWalletViewController() const;
 	int64_t probeAllExits() const;
 	bool probeSuiteRunning() const;
@@ -34378,6 +35106,7 @@ public:
 	void closeProviderStatusViewController(const ProviderStatusViewController& vc) const;
 	void closeProxyViewController(const ProxyViewController& vc) const;
 	void closeReferralCodeViewController(const ReferralCodeViewController& vc) const;
+	void closeTrialQuestionViewController(const TrialQuestionViewController& vc) const;
 	void closeViewController(ViewController vc) const;
 	void connectSnWallet(const std::string& coldkey_ss58, const std::string& signature, const std::string& message, SnConnectWalletCallback callback) const;
 	bool dropExit(const std::string& exit_client_id) const;
@@ -34416,6 +35145,7 @@ public:
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkUserViewController openNetworkUserViewController() const;
+	OptimizeViewController openOptimizeViewController() const;
 	PeerViewController openPeerViewController() const;
 	PlanChangeViewController openPlanChangeViewController() const;
 	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
@@ -34430,6 +35160,7 @@ public:
 	SplitRulesViewController openSplitRulesViewController() const;
 	SplitTunnelEnforcement openSplitTunnelEnforcement() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
+	TrialQuestionViewController openTrialQuestionViewController() const;
 	WalletViewController openWalletViewController() const;
 	int64_t probeAllExits() const;
 	bool probeSuiteRunning() const;
@@ -34636,6 +35367,7 @@ public:
 	int64_t getMinProvidersLowerBound() const;
 	int64_t getMinProvidersUpperBound() const;
 	std::optional<PerformanceProfile> getPerformanceProfile() const;
+	bool getPostQuantumEncryption() const;
 	std::string getProvideControlMode() const;
 	bool getProvideExtender() const;
 	bool getProvideExtenderPortMapping() const;
@@ -34650,6 +35382,7 @@ public:
 	std::optional<SnWallet> getSnWallet() const;
 	std::optional<TransportSettings> getTransportSettings() const;
 	bool getUniqueIp() const;
+	bool getUseNearbyLocations() const;
 	bool getVpnInterfaceWhileOffline() const;
 	bool isExcludedExitLocation(const std::optional<ConnectLocation>& location) const;
 	bool isFavoriteLocation(const std::optional<ConnectLocation>& location) const;
@@ -34668,6 +35401,7 @@ public:
 	void removeExcludedExitLocation(const std::optional<ConnectLocation>& location) const;
 	void removeFavoriteLocation(const std::optional<ConnectLocation>& location) const;
 	void resetAdvancedToDefaults() const;
+	std::optional<PerformanceProfile> saveConnectOptionsPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct) const;
 	std::string selectClientJwtForInstance(const std::string& by_client_jwt, const std::string& instance_id) const;
 	void setAllowForeground(bool allow_foreground) const;
 	void setAlwaysUseExtenders(bool always_use_extenders) const;
@@ -34697,6 +35431,7 @@ public:
 	void setMeasurementsEnabled(bool measurements_enabled) const;
 	void setMinProviders(int64_t min_providers) const;
 	void setPerformanceProfile(const std::optional<PerformanceProfile>& profile) const;
+	void setPostQuantumEncryption(bool post_quantum_encryption) const;
 	void setProvideControlMode(const std::string& mode) const;
 	void setProvideExtender(bool provide_extender) const;
 	void setProvideExtenderPortMapping(bool port_mapping) const;
@@ -34711,6 +35446,7 @@ public:
 	void setSnWallet(const std::optional<SnWallet>& wallet) const;
 	void setTransportSettings(const std::optional<TransportSettings>& settings) const;
 	void setUniqueIp(bool unique_ip) const;
+	void setUseNearbyLocations(bool use_nearby_locations) const;
 	void setVpnInterfaceWhileOffline(bool vpn_interface_while_offline) const;
 };
 
@@ -34915,6 +35651,7 @@ public:
 	std::optional<ExtenderSeedImportResult> importExtenderSeed(const std::string& text) const;
 	std::optional<ExtenderSeedImportResult> importExtenderSeedData(const uint8_t* data, int32_t data_len) const;
 	std::optional<ExtenderSeedImportResult> importExtenderSeedFile(const std::string& path) const;
+	SignInMethodsViewController openSignInMethodsViewController(const std::optional<StringList>& build_methods) const;
 	std::string resetExtenders() const;
 	LocalStateResetResult resetLocalStateIfCurrent(const LocalAuthStateSnapshot& snapshot) const;
 	bool same(const NetworkSpace& other) const;
@@ -34963,6 +35700,18 @@ public:
 	void start() const;
 	void stop() const;
 	void updateNetworkUser(const std::string& network_name) const;
+};
+
+class OptimizeViewController final : public detail::Handle {
+public:
+	OptimizeViewController() = default;
+	explicit OptimizeViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(OptimizeListener listener) const;
+	void close() const;
+	std::optional<OptimizeSnapshot> getSnapshot() const;
+	void optimize() const;
+	void start() const;
+	void stop() const;
 };
 
 class PacketBatch final : public detail::Handle {
@@ -35313,6 +36062,17 @@ public:
 	bool getRevocationConfirmed() const;
 };
 
+class SignInMethodsViewController final : public detail::Handle {
+public:
+	SignInMethodsViewController() = default;
+	explicit SignInMethodsViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addSignInMethodsListener(SignInMethodsListener listener) const;
+	void close() const;
+	std::optional<SignInMethodsSnapshot> getSnapshot() const;
+	void start() const;
+	void stop() const;
+};
+
 class SnFleetClaim final : public detail::Handle {
 public:
 	SnFleetClaim() = default;
@@ -35486,6 +36246,21 @@ public:
 	void updateBalance(const std::optional<SubscriptionBalanceResult>& balance) const;
 };
 
+class TrialQuestionViewController final : public detail::Handle {
+public:
+	TrialQuestionViewController() = default;
+	explicit TrialQuestionViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addTrialQuestionListener(TrialQuestionListener listener) const;
+	void close() const;
+	std::optional<TrialQuestionState> getState() const;
+	void notNow() const;
+	bool open(const std::optional<VerifyStorePurchaseResult>& report) const;
+	void start() const;
+	void stop() const;
+	void subscribe() const;
+	void takeOtherWay() const;
+};
+
 class Tunnel final : public detail::Handle {
 public:
 	Tunnel() = default;
@@ -35621,14 +36396,12 @@ inline void oneshot_account_deletion(void* user_data, const char* snapshot_json)
 inline void retained_account_epochs(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AccountEpochsCallback*>(user_data);
 	try {
-		std::optional<AccountEpochsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AccountEpochsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AccountEpochsResult> result_v{};
+		parseAnswer<AccountEpochsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -35638,14 +36411,12 @@ inline void retained_account_epochs(void* user_data, const char* result_json, co
 inline void oneshot_account_epochs(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AccountEpochsCallback*>(user_data);
 	try {
-		std::optional<AccountEpochsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AccountEpochsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AccountEpochsResult> result_v{};
+		parseAnswer<AccountEpochsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -35685,14 +36456,12 @@ inline void oneshot_account_points_snapshot(void* user_data, const char* snapsho
 inline void retained_account_preferences_get(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AccountPreferencesGetCallback*>(user_data);
 	try {
-		std::optional<AccountPreferencesGetResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AccountPreferencesGetResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AccountPreferencesGetResult> result_v{};
+		parseAnswer<AccountPreferencesGetResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -35702,14 +36471,12 @@ inline void retained_account_preferences_get(void* user_data, const char* result
 inline void oneshot_account_preferences_get(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AccountPreferencesGetCallback*>(user_data);
 	try {
-		std::optional<AccountPreferencesGetResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AccountPreferencesGetResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AccountPreferencesGetResult> result_v{};
+		parseAnswer<AccountPreferencesGetResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -35721,14 +36488,12 @@ inline void oneshot_account_preferences_get(void* user_data, const char* result_
 inline void retained_account_preferences_set(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AccountPreferencesSetCallback*>(user_data);
 	try {
-		std::optional<AccountPreferencesSetResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AccountPreferencesSetResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AccountPreferencesSetResult> result_v{};
+		parseAnswer<AccountPreferencesSetResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -35738,14 +36503,12 @@ inline void retained_account_preferences_set(void* user_data, const char* result
 inline void oneshot_account_preferences_set(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AccountPreferencesSetCallback*>(user_data);
 	try {
-		std::optional<AccountPreferencesSetResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AccountPreferencesSetResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AccountPreferencesSetResult> result_v{};
+		parseAnswer<AccountPreferencesSetResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -35819,14 +36582,12 @@ inline void oneshot_active_network_space_change(void* user_data, uint64_t networ
 inline void retained_add_auth(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AddAuthCallback*>(user_data);
 	try {
-		std::optional<AddAuthResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AddAuthResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AddAuthResult> result_v{};
+		parseAnswer<AddAuthResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -35836,14 +36597,12 @@ inline void retained_add_auth(void* user_data, const char* result_json, const ch
 inline void oneshot_add_auth(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AddAuthCallback*>(user_data);
 	try {
-		std::optional<AddAuthResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AddAuthResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AddAuthResult> result_v{};
+		parseAnswer<AddAuthResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -35991,14 +36750,12 @@ inline void oneshot_appearance_change(void* user_data, const char* appearance) {
 inline void retained_auth_code_create(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthCodeCreateCallback*>(user_data);
 	try {
-		std::optional<AuthCodeCreateResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthCodeCreateResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthCodeCreateResult> result_v{};
+		parseAnswer<AuthCodeCreateResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36008,14 +36765,12 @@ inline void retained_auth_code_create(void* user_data, const char* result_json, 
 inline void oneshot_auth_code_create(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthCodeCreateCallback*>(user_data);
 	try {
-		std::optional<AuthCodeCreateResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthCodeCreateResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthCodeCreateResult> result_v{};
+		parseAnswer<AuthCodeCreateResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36027,14 +36782,12 @@ inline void oneshot_auth_code_create(void* user_data, const char* result_json, c
 inline void retained_auth_code_login(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthCodeLoginCallback*>(user_data);
 	try {
-		std::optional<AuthCodeLoginResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthCodeLoginResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthCodeLoginResult> result_v{};
+		parseAnswer<AuthCodeLoginResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36044,14 +36797,12 @@ inline void retained_auth_code_login(void* user_data, const char* result_json, c
 inline void oneshot_auth_code_login(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthCodeLoginCallback*>(user_data);
 	try {
-		std::optional<AuthCodeLoginResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthCodeLoginResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthCodeLoginResult> result_v{};
+		parseAnswer<AuthCodeLoginResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36063,14 +36814,12 @@ inline void oneshot_auth_code_login(void* user_data, const char* result_json, co
 inline void retained_auth_email_change(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeResult> result_v{};
+		parseAnswer<AuthEmailChangeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36080,14 +36829,12 @@ inline void retained_auth_email_change(void* user_data, const char* result_json,
 inline void oneshot_auth_email_change(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeResult> result_v{};
+		parseAnswer<AuthEmailChangeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36099,14 +36846,12 @@ inline void oneshot_auth_email_change(void* user_data, const char* result_json, 
 inline void retained_auth_email_change_cancel(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeCancelCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeCancelResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeCancelResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeCancelResult> result_v{};
+		parseAnswer<AuthEmailChangeCancelResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36116,14 +36861,12 @@ inline void retained_auth_email_change_cancel(void* user_data, const char* resul
 inline void oneshot_auth_email_change_cancel(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeCancelCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeCancelResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeCancelResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeCancelResult> result_v{};
+		parseAnswer<AuthEmailChangeCancelResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36135,14 +36878,12 @@ inline void oneshot_auth_email_change_cancel(void* user_data, const char* result
 inline void retained_auth_email_change_confirm(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeConfirmCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeConfirmResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeConfirmResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeConfirmResult> result_v{};
+		parseAnswer<AuthEmailChangeConfirmResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36152,14 +36893,12 @@ inline void retained_auth_email_change_confirm(void* user_data, const char* resu
 inline void oneshot_auth_email_change_confirm(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeConfirmCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeConfirmResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeConfirmResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeConfirmResult> result_v{};
+		parseAnswer<AuthEmailChangeConfirmResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36171,14 +36910,12 @@ inline void oneshot_auth_email_change_confirm(void* user_data, const char* resul
 inline void retained_auth_email_change_confirm_recheck(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeConfirmRecheckCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeConfirmRecheck> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeConfirmRecheck>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeConfirmRecheck> result_v{};
+		parseAnswer<AuthEmailChangeConfirmRecheck>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36188,14 +36925,12 @@ inline void retained_auth_email_change_confirm_recheck(void* user_data, const ch
 inline void oneshot_auth_email_change_confirm_recheck(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeConfirmRecheckCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeConfirmRecheck> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeConfirmRecheck>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeConfirmRecheck> result_v{};
+		parseAnswer<AuthEmailChangeConfirmRecheck>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36207,14 +36942,12 @@ inline void oneshot_auth_email_change_confirm_recheck(void* user_data, const cha
 inline void retained_auth_email_change_recheck(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeRecheckCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeRecheck> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeRecheck>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeRecheck> result_v{};
+		parseAnswer<AuthEmailChangeRecheck>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36224,14 +36957,12 @@ inline void retained_auth_email_change_recheck(void* user_data, const char* resu
 inline void oneshot_auth_email_change_recheck(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeRecheckCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeRecheck> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeRecheck>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeRecheck> result_v{};
+		parseAnswer<AuthEmailChangeRecheck>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36243,14 +36974,12 @@ inline void oneshot_auth_email_change_recheck(void* user_data, const char* resul
 inline void retained_auth_email_change_status(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeStatusCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeStatusResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeStatusResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeStatusResult> result_v{};
+		parseAnswer<AuthEmailChangeStatusResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36260,14 +36989,12 @@ inline void retained_auth_email_change_status(void* user_data, const char* resul
 inline void oneshot_auth_email_change_status(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthEmailChangeStatusCallback*>(user_data);
 	try {
-		std::optional<AuthEmailChangeStatusResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthEmailChangeStatusResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthEmailChangeStatusResult> result_v{};
+		parseAnswer<AuthEmailChangeStatusResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36279,14 +37006,12 @@ inline void oneshot_auth_email_change_status(void* user_data, const char* result
 inline void retained_auth_login(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthLoginCallback*>(user_data);
 	try {
-		std::optional<AuthLoginResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthLoginResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthLoginResult> result_v{};
+		parseAnswer<AuthLoginResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36296,14 +37021,12 @@ inline void retained_auth_login(void* user_data, const char* result_json, const 
 inline void oneshot_auth_login(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthLoginCallback*>(user_data);
 	try {
-		std::optional<AuthLoginResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthLoginResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthLoginResult> result_v{};
+		parseAnswer<AuthLoginResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36315,14 +37038,12 @@ inline void oneshot_auth_login(void* user_data, const char* result_json, const c
 inline void retained_auth_login_with_password(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthLoginWithPasswordCallback*>(user_data);
 	try {
-		std::optional<AuthLoginWithPasswordResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthLoginWithPasswordResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthLoginWithPasswordResult> result_v{};
+		parseAnswer<AuthLoginWithPasswordResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36332,14 +37053,12 @@ inline void retained_auth_login_with_password(void* user_data, const char* resul
 inline void oneshot_auth_login_with_password(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthLoginWithPasswordCallback*>(user_data);
 	try {
-		std::optional<AuthLoginWithPasswordResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthLoginWithPasswordResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthLoginWithPasswordResult> result_v{};
+		parseAnswer<AuthLoginWithPasswordResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36391,14 +37110,12 @@ inline void oneshot_auth_logout(void* user_data) {
 inline void retained_auth_network_client(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthNetworkClientCallback*>(user_data);
 	try {
-		std::optional<AuthNetworkClientResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthNetworkClientResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthNetworkClientResult> result_v{};
+		parseAnswer<AuthNetworkClientResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36408,14 +37125,12 @@ inline void retained_auth_network_client(void* user_data, const char* result_jso
 inline void oneshot_auth_network_client(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthNetworkClientCallback*>(user_data);
 	try {
-		std::optional<AuthNetworkClientResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthNetworkClientResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthNetworkClientResult> result_v{};
+		parseAnswer<AuthNetworkClientResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36427,14 +37142,12 @@ inline void oneshot_auth_network_client(void* user_data, const char* result_json
 inline void retained_auth_password_reset(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthPasswordResetCallback*>(user_data);
 	try {
-		std::optional<AuthPasswordResetResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthPasswordResetResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthPasswordResetResult> result_v{};
+		parseAnswer<AuthPasswordResetResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36444,14 +37157,12 @@ inline void retained_auth_password_reset(void* user_data, const char* result_jso
 inline void oneshot_auth_password_reset(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthPasswordResetCallback*>(user_data);
 	try {
-		std::optional<AuthPasswordResetResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthPasswordResetResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthPasswordResetResult> result_v{};
+		parseAnswer<AuthPasswordResetResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36463,14 +37174,12 @@ inline void oneshot_auth_password_reset(void* user_data, const char* result_json
 inline void retained_auth_verify(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthVerifyCallback*>(user_data);
 	try {
-		std::optional<AuthVerifyResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthVerifyResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthVerifyResult> result_v{};
+		parseAnswer<AuthVerifyResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36480,14 +37189,12 @@ inline void retained_auth_verify(void* user_data, const char* result_json, const
 inline void oneshot_auth_verify(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthVerifyCallback*>(user_data);
 	try {
-		std::optional<AuthVerifyResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthVerifyResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthVerifyResult> result_v{};
+		parseAnswer<AuthVerifyResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36499,14 +37206,12 @@ inline void oneshot_auth_verify(void* user_data, const char* result_json, const 
 inline void retained_auth_verify_send(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthVerifySendCallback*>(user_data);
 	try {
-		std::optional<AuthVerifySendResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthVerifySendResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthVerifySendResult> result_v{};
+		parseAnswer<AuthVerifySendResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36516,14 +37221,12 @@ inline void retained_auth_verify_send(void* user_data, const char* result_json, 
 inline void oneshot_auth_verify_send(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthVerifySendCallback*>(user_data);
 	try {
-		std::optional<AuthVerifySendResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthVerifySendResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthVerifySendResult> result_v{};
+		parseAnswer<AuthVerifySendResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36535,14 +37238,12 @@ inline void oneshot_auth_verify_send(void* user_data, const char* result_json, c
 inline void retained_auth_wallet_challenge(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthWalletChallengeCallback*>(user_data);
 	try {
-		std::optional<AuthWalletChallengeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthWalletChallengeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthWalletChallengeResult> result_v{};
+		parseAnswer<AuthWalletChallengeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36552,14 +37253,12 @@ inline void retained_auth_wallet_challenge(void* user_data, const char* result_j
 inline void oneshot_auth_wallet_challenge(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AuthWalletChallengeCallback*>(user_data);
 	try {
-		std::optional<AuthWalletChallengeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AuthWalletChallengeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AuthWalletChallengeResult> result_v{};
+		parseAnswer<AuthWalletChallengeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36571,14 +37270,12 @@ inline void oneshot_auth_wallet_challenge(void* user_data, const char* result_js
 inline void retained_bittensor_convert_estimate(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<BittensorConvertEstimateCallback*>(user_data);
 	try {
-		std::optional<BittensorConvertEstimateResult> result_v;
-		if (result_json) {
-			result_v = parseJson<BittensorConvertEstimateResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<BittensorConvertEstimateResult> result_v{};
+		parseAnswer<BittensorConvertEstimateResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36588,14 +37285,12 @@ inline void retained_bittensor_convert_estimate(void* user_data, const char* res
 inline void oneshot_bittensor_convert_estimate(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<BittensorConvertEstimateCallback*>(user_data);
 	try {
-		std::optional<BittensorConvertEstimateResult> result_v;
-		if (result_json) {
-			result_v = parseJson<BittensorConvertEstimateResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<BittensorConvertEstimateResult> result_v{};
+		parseAnswer<BittensorConvertEstimateResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36635,14 +37330,12 @@ inline void oneshot_bittensor_convert(void* user_data, const char* snapshot_json
 inline void retained_bittensor_convert_receipt(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<BittensorConvertReceiptCallback*>(user_data);
 	try {
-		std::optional<BittensorConvertReceipt> result_v;
-		if (result_json) {
-			result_v = parseJson<BittensorConvertReceipt>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<BittensorConvertReceipt> result_v{};
+		parseAnswer<BittensorConvertReceipt>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36652,14 +37345,12 @@ inline void retained_bittensor_convert_receipt(void* user_data, const char* resu
 inline void oneshot_bittensor_convert_receipt(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<BittensorConvertReceiptCallback*>(user_data);
 	try {
-		std::optional<BittensorConvertReceipt> result_v;
-		if (result_json) {
-			result_v = parseJson<BittensorConvertReceipt>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<BittensorConvertReceipt> result_v{};
+		parseAnswer<BittensorConvertReceipt>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36671,14 +37362,12 @@ inline void oneshot_bittensor_convert_receipt(void* user_data, const char* resul
 inline void retained_bittensor_convert_submit(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<BittensorConvertSubmitCallback*>(user_data);
 	try {
-		std::optional<BittensorConvertSubmission> result_v;
-		if (result_json) {
-			result_v = parseJson<BittensorConvertSubmission>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<BittensorConvertSubmission> result_v{};
+		parseAnswer<BittensorConvertSubmission>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -36688,14 +37377,12 @@ inline void retained_bittensor_convert_submit(void* user_data, const char* resul
 inline void oneshot_bittensor_convert_submit(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<BittensorConvertSubmitCallback*>(user_data);
 	try {
-		std::optional<BittensorConvertSubmission> result_v;
-		if (result_json) {
-			result_v = parseJson<BittensorConvertSubmission>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<BittensorConvertSubmission> result_v{};
+		parseAnswer<BittensorConvertSubmission>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37028,14 +37715,12 @@ inline void oneshot_can_show_rating_dialog_change(void* user_data, bool can_show
 inline void retained_change_network_name(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<ChangeNetworkNameCallback*>(user_data);
 	try {
-		std::optional<ChangeNetworkNameResult> result_v;
-		if (result_json) {
-			result_v = parseJson<ChangeNetworkNameResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<ChangeNetworkNameResult> result_v{};
+		parseAnswer<ChangeNetworkNameResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37045,14 +37730,12 @@ inline void retained_change_network_name(void* user_data, const char* result_jso
 inline void oneshot_change_network_name(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<ChangeNetworkNameCallback*>(user_data);
 	try {
-		std::optional<ChangeNetworkNameResult> result_v;
-		if (result_json) {
-			result_v = parseJson<ChangeNetworkNameResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<ChangeNetworkNameResult> result_v{};
+		parseAnswer<ChangeNetworkNameResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37064,14 +37747,12 @@ inline void oneshot_change_network_name(void* user_data, const char* result_json
 inline void retained_check_balance_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CheckBalanceCodeCallback*>(user_data);
 	try {
-		std::optional<CheckBalanceCodeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CheckBalanceCodeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CheckBalanceCodeResult> result_v{};
+		parseAnswer<CheckBalanceCodeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37081,14 +37762,12 @@ inline void retained_check_balance_code(void* user_data, const char* result_json
 inline void oneshot_check_balance_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CheckBalanceCodeCallback*>(user_data);
 	try {
-		std::optional<CheckBalanceCodeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CheckBalanceCodeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CheckBalanceCodeResult> result_v{};
+		parseAnswer<CheckBalanceCodeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37100,14 +37779,12 @@ inline void oneshot_check_balance_code(void* user_data, const char* result_json,
 inline void retained_claim_network_name(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<ClaimNetworkNameCallback*>(user_data);
 	try {
-		std::optional<ClaimNetworkNameResult> result_v;
-		if (result_json) {
-			result_v = parseJson<ClaimNetworkNameResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<ClaimNetworkNameResult> result_v{};
+		parseAnswer<ClaimNetworkNameResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37117,14 +37794,12 @@ inline void retained_claim_network_name(void* user_data, const char* result_json
 inline void oneshot_claim_network_name(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<ClaimNetworkNameCallback*>(user_data);
 	try {
-		std::optional<ClaimNetworkNameResult> result_v;
-		if (result_json) {
-			result_v = parseJson<ClaimNetworkNameResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<ClaimNetworkNameResult> result_v{};
+		parseAnswer<ClaimNetworkNameResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37136,14 +37811,12 @@ inline void oneshot_claim_network_name(void* user_data, const char* result_json,
 inline void retained_client_events_send(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<ClientEventsSendCallback*>(user_data);
 	try {
-		std::optional<ClientEventsSendResult> result_v;
-		if (result_json) {
-			result_v = parseJson<ClientEventsSendResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<ClientEventsSendResult> result_v{};
+		parseAnswer<ClientEventsSendResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37153,14 +37826,12 @@ inline void retained_client_events_send(void* user_data, const char* result_json
 inline void oneshot_client_events_send(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<ClientEventsSendCallback*>(user_data);
 	try {
-		std::optional<ClientEventsSendResult> result_v;
-		if (result_json) {
-			result_v = parseJson<ClientEventsSendResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<ClientEventsSendResult> result_v{};
+		parseAnswer<ClientEventsSendResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37604,14 +38275,12 @@ inline void oneshot_crash_report(void* user_data, const char* snapshot_json) {
 inline void retained_create_account_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CreateAccountWalletCallback*>(user_data);
 	try {
-		std::optional<CreateAccountWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CreateAccountWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CreateAccountWalletResult> result_v{};
+		parseAnswer<CreateAccountWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37621,14 +38290,12 @@ inline void retained_create_account_wallet(void* user_data, const char* result_j
 inline void oneshot_create_account_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CreateAccountWalletCallback*>(user_data);
 	try {
-		std::optional<CreateAccountWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CreateAccountWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CreateAccountWalletResult> result_v{};
+		parseAnswer<CreateAccountWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37640,14 +38307,12 @@ inline void oneshot_create_account_wallet(void* user_data, const char* result_js
 inline void retained_create_api_key(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CreateApiKeyCallback*>(user_data);
 	try {
-		std::optional<CreateApiKeyResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CreateApiKeyResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CreateApiKeyResult> result_v{};
+		parseAnswer<CreateApiKeyResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37657,14 +38322,12 @@ inline void retained_create_api_key(void* user_data, const char* result_json, co
 inline void oneshot_create_api_key(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CreateApiKeyCallback*>(user_data);
 	try {
-		std::optional<CreateApiKeyResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CreateApiKeyResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CreateApiKeyResult> result_v{};
+		parseAnswer<CreateApiKeyResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37676,14 +38339,12 @@ inline void oneshot_create_api_key(void* user_data, const char* result_json, con
 inline void retained_create_proxy_open_vpn_profile(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CreateProxyOpenVpnProfileCallback*>(user_data);
 	try {
-		std::optional<CreateProxyOpenVpnProfileResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CreateProxyOpenVpnProfileResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CreateProxyOpenVpnProfileResult> result_v{};
+		parseAnswer<CreateProxyOpenVpnProfileResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37693,14 +38354,12 @@ inline void retained_create_proxy_open_vpn_profile(void* user_data, const char* 
 inline void oneshot_create_proxy_open_vpn_profile(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CreateProxyOpenVpnProfileCallback*>(user_data);
 	try {
-		std::optional<CreateProxyOpenVpnProfileResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CreateProxyOpenVpnProfileResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CreateProxyOpenVpnProfileResult> result_v{};
+		parseAnswer<CreateProxyOpenVpnProfileResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37712,14 +38371,12 @@ inline void oneshot_create_proxy_open_vpn_profile(void* user_data, const char* r
 inline void retained_create_proxy_wg_config(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CreateProxyWgConfigCallback*>(user_data);
 	try {
-		std::optional<CreateProxyWgConfigResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CreateProxyWgConfigResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CreateProxyWgConfigResult> result_v{};
+		parseAnswer<CreateProxyWgConfigResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37729,14 +38386,12 @@ inline void retained_create_proxy_wg_config(void* user_data, const char* result_
 inline void oneshot_create_proxy_wg_config(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CreateProxyWgConfigCallback*>(user_data);
 	try {
-		std::optional<CreateProxyWgConfigResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CreateProxyWgConfigResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CreateProxyWgConfigResult> result_v{};
+		parseAnswer<CreateProxyWgConfigResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37768,14 +38423,12 @@ inline void oneshot_crypto_invoice(void* user_data) {
 inline void retained_crypto_payment_assets(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CryptoPaymentAssetsCallback*>(user_data);
 	try {
-		std::optional<CryptoPaymentAssetsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CryptoPaymentAssetsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CryptoPaymentAssetsResult> result_v{};
+		parseAnswer<CryptoPaymentAssetsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37785,14 +38438,12 @@ inline void retained_crypto_payment_assets(void* user_data, const char* result_j
 inline void oneshot_crypto_payment_assets(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CryptoPaymentAssetsCallback*>(user_data);
 	try {
-		std::optional<CryptoPaymentAssetsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CryptoPaymentAssetsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CryptoPaymentAssetsResult> result_v{};
+		parseAnswer<CryptoPaymentAssetsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37804,14 +38455,12 @@ inline void oneshot_crypto_payment_assets(void* user_data, const char* result_js
 inline void retained_crypto_payment_intent(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CryptoPaymentIntentCallback*>(user_data);
 	try {
-		std::optional<CryptoPaymentIntentResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CryptoPaymentIntentResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CryptoPaymentIntentResult> result_v{};
+		parseAnswer<CryptoPaymentIntentResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37821,14 +38470,12 @@ inline void retained_crypto_payment_intent(void* user_data, const char* result_j
 inline void oneshot_crypto_payment_intent(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CryptoPaymentIntentCallback*>(user_data);
 	try {
-		std::optional<CryptoPaymentIntentResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CryptoPaymentIntentResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CryptoPaymentIntentResult> result_v{};
+		parseAnswer<CryptoPaymentIntentResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37840,14 +38487,12 @@ inline void oneshot_crypto_payment_intent(void* user_data, const char* result_js
 inline void retained_crypto_payment_status(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CryptoPaymentStatusCallback*>(user_data);
 	try {
-		std::optional<CryptoPaymentStatusResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CryptoPaymentStatusResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CryptoPaymentStatusResult> result_v{};
+		parseAnswer<CryptoPaymentStatusResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37857,14 +38502,12 @@ inline void retained_crypto_payment_status(void* user_data, const char* result_j
 inline void oneshot_crypto_payment_status(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CryptoPaymentStatusCallback*>(user_data);
 	try {
-		std::optional<CryptoPaymentStatusResult> result_v;
-		if (result_json) {
-			result_v = parseJson<CryptoPaymentStatusResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<CryptoPaymentStatusResult> result_v{};
+		parseAnswer<CryptoPaymentStatusResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37924,14 +38567,12 @@ inline void oneshot_default_location_change(void* user_data, const char* locatio
 inline void retained_delete_api_key(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<DeleteApiKeyCallback*>(user_data);
 	try {
-		std::optional<DeleteApiKeyResult> result_v;
-		if (result_json) {
-			result_v = parseJson<DeleteApiKeyResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<DeleteApiKeyResult> result_v{};
+		parseAnswer<DeleteApiKeyResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -37941,14 +38582,12 @@ inline void retained_delete_api_key(void* user_data, const char* result_json, co
 inline void oneshot_delete_api_key(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<DeleteApiKeyCallback*>(user_data);
 	try {
-		std::optional<DeleteApiKeyResult> result_v;
-		if (result_json) {
-			result_v = parseJson<DeleteApiKeyResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<DeleteApiKeyResult> result_v{};
+		parseAnswer<DeleteApiKeyResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38000,14 +38639,12 @@ inline void oneshot_device_recreated(void* user_data) {
 inline void retained_device_set_name(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<DeviceSetNameCallback*>(user_data);
 	try {
-		std::optional<DeviceSetNameResult> result_v;
-		if (result_json) {
-			result_v = parseJson<DeviceSetNameResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<DeviceSetNameResult> result_v{};
+		parseAnswer<DeviceSetNameResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38017,14 +38654,12 @@ inline void retained_device_set_name(void* user_data, const char* result_json, c
 inline void oneshot_device_set_name(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<DeviceSetNameCallback*>(user_data);
 	try {
-		std::optional<DeviceSetNameResult> result_v;
-		if (result_json) {
-			result_v = parseJson<DeviceSetNameResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<DeviceSetNameResult> result_v{};
+		parseAnswer<DeviceSetNameResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38168,14 +38803,12 @@ inline void oneshot_earnings_email_view(void* user_data, const char* view_json, 
 inline void retained_epoch_earnings_email_get(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<EpochEarningsEmailGetCallback*>(user_data);
 	try {
-		std::optional<EpochEarningsEmailResult> result_v;
-		if (result_json) {
-			result_v = parseJson<EpochEarningsEmailResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<EpochEarningsEmailResult> result_v{};
+		parseAnswer<EpochEarningsEmailResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38185,14 +38818,12 @@ inline void retained_epoch_earnings_email_get(void* user_data, const char* resul
 inline void oneshot_epoch_earnings_email_get(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<EpochEarningsEmailGetCallback*>(user_data);
 	try {
-		std::optional<EpochEarningsEmailResult> result_v;
-		if (result_json) {
-			result_v = parseJson<EpochEarningsEmailResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<EpochEarningsEmailResult> result_v{};
+		parseAnswer<EpochEarningsEmailResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38204,14 +38835,12 @@ inline void oneshot_epoch_earnings_email_get(void* user_data, const char* result
 inline void retained_epoch_earnings_email_set(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<EpochEarningsEmailSetCallback*>(user_data);
 	try {
-		std::optional<EpochEarningsEmailSetResult> result_v;
-		if (result_json) {
-			result_v = parseJson<EpochEarningsEmailSetResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<EpochEarningsEmailSetResult> result_v{};
+		parseAnswer<EpochEarningsEmailSetResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38221,14 +38850,12 @@ inline void retained_epoch_earnings_email_set(void* user_data, const char* resul
 inline void oneshot_epoch_earnings_email_set(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<EpochEarningsEmailSetCallback*>(user_data);
 	try {
-		std::optional<EpochEarningsEmailSetResult> result_v;
-		if (result_json) {
-			result_v = parseJson<EpochEarningsEmailSetResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<EpochEarningsEmailSetResult> result_v{};
+		parseAnswer<EpochEarningsEmailSetResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38412,14 +39039,12 @@ inline void oneshot_filtered_locations(void* user_data, const char* locations_js
 inline void retained_find_locations(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<FindLocationsCallback*>(user_data);
 	try {
-		std::optional<FindLocationsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<FindLocationsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<FindLocationsResult> result_v{};
+		parseAnswer<FindLocationsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38429,14 +39054,12 @@ inline void retained_find_locations(void* user_data, const char* result_json, co
 inline void oneshot_find_locations(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<FindLocationsCallback*>(user_data);
 	try {
-		std::optional<FindLocationsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<FindLocationsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<FindLocationsResult> result_v{};
+		parseAnswer<FindLocationsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38448,14 +39071,12 @@ inline void oneshot_find_locations(void* user_data, const char* result_json, con
 inline void retained_find_provider_carriers(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<FindProviderCarriersCallback*>(user_data);
 	try {
-		std::optional<FindProviderCarriersResult> result_v;
-		if (result_json) {
-			result_v = parseJson<FindProviderCarriersResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<FindProviderCarriersResult> result_v{};
+		parseAnswer<FindProviderCarriersResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38465,14 +39086,12 @@ inline void retained_find_provider_carriers(void* user_data, const char* result_
 inline void oneshot_find_provider_carriers(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<FindProviderCarriersCallback*>(user_data);
 	try {
-		std::optional<FindProviderCarriersResult> result_v;
-		if (result_json) {
-			result_v = parseJson<FindProviderCarriersResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<FindProviderCarriersResult> result_v{};
+		parseAnswer<FindProviderCarriersResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38484,14 +39103,12 @@ inline void oneshot_find_provider_carriers(void* user_data, const char* result_j
 inline void retained_find_providers2(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<FindProviders2Callback*>(user_data);
 	try {
-		std::optional<FindProviders2Result> result_v;
-		if (result_json) {
-			result_v = parseJson<FindProviders2Result>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<FindProviders2Result> result_v{};
+		parseAnswer<FindProviders2Result>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38501,14 +39118,12 @@ inline void retained_find_providers2(void* user_data, const char* result_json, c
 inline void oneshot_find_providers2(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<FindProviders2Callback*>(user_data);
 	try {
-		std::optional<FindProviders2Result> result_v;
-		if (result_json) {
-			result_v = parseJson<FindProviders2Result>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<FindProviders2Result> result_v{};
+		parseAnswer<FindProviders2Result>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38520,14 +39135,12 @@ inline void oneshot_find_providers2(void* user_data, const char* result_json, co
 inline void retained_find_providers(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<FindProvidersCallback*>(user_data);
 	try {
-		std::optional<FindProvidersResult> result_v;
-		if (result_json) {
-			result_v = parseJson<FindProvidersResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<FindProvidersResult> result_v{};
+		parseAnswer<FindProvidersResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38537,14 +39150,12 @@ inline void retained_find_providers(void* user_data, const char* result_json, co
 inline void oneshot_find_providers(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<FindProvidersCallback*>(user_data);
 	try {
-		std::optional<FindProvidersResult> result_v;
-		if (result_json) {
-			result_v = parseJson<FindProvidersResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<FindProvidersResult> result_v{};
+		parseAnswer<FindProvidersResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38580,14 +39191,12 @@ inline char* oneshot_flow_owner_lookup(void* user_data, int64_t version, int64_t
 inline void retained_generate_seedphrase(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GenerateSeedphraseCallback*>(user_data);
 	try {
-		std::optional<GenerateSeedphraseResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GenerateSeedphraseResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GenerateSeedphraseResult> result_v{};
+		parseAnswer<GenerateSeedphraseResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38597,14 +39206,12 @@ inline void retained_generate_seedphrase(void* user_data, const char* result_jso
 inline void oneshot_generate_seedphrase(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GenerateSeedphraseCallback*>(user_data);
 	try {
-		std::optional<GenerateSeedphraseResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GenerateSeedphraseResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GenerateSeedphraseResult> result_v{};
+		parseAnswer<GenerateSeedphraseResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38616,14 +39223,12 @@ inline void oneshot_generate_seedphrase(void* user_data, const char* result_json
 inline void retained_get_account_payments(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetAccountPaymentsCallback*>(user_data);
 	try {
-		std::optional<GetNetworkAccountPaymentsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkAccountPaymentsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkAccountPaymentsResult> result_v{};
+		parseAnswer<GetNetworkAccountPaymentsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38633,14 +39238,12 @@ inline void retained_get_account_payments(void* user_data, const char* result_js
 inline void oneshot_get_account_payments(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetAccountPaymentsCallback*>(user_data);
 	try {
-		std::optional<GetNetworkAccountPaymentsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkAccountPaymentsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkAccountPaymentsResult> result_v{};
+		parseAnswer<GetNetworkAccountPaymentsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38652,14 +39255,12 @@ inline void oneshot_get_account_payments(void* user_data, const char* result_jso
 inline void retained_get_account_points(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetAccountPointsCallback*>(user_data);
 	try {
-		std::optional<AccountPointsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AccountPointsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AccountPointsResult> result_v{};
+		parseAnswer<AccountPointsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38669,14 +39270,12 @@ inline void retained_get_account_points(void* user_data, const char* result_json
 inline void oneshot_get_account_points(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetAccountPointsCallback*>(user_data);
 	try {
-		std::optional<AccountPointsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<AccountPointsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<AccountPointsResult> result_v{};
+		parseAnswer<AccountPointsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38688,14 +39287,12 @@ inline void oneshot_get_account_points(void* user_data, const char* result_json,
 inline void retained_get_account_wallets(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetAccountWalletsCallback*>(user_data);
 	try {
-		std::optional<GetAccountWalletsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetAccountWalletsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetAccountWalletsResult> result_v{};
+		parseAnswer<GetAccountWalletsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38705,14 +39302,12 @@ inline void retained_get_account_wallets(void* user_data, const char* result_jso
 inline void oneshot_get_account_wallets(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetAccountWalletsCallback*>(user_data);
 	try {
-		std::optional<GetAccountWalletsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetAccountWalletsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetAccountWalletsResult> result_v{};
+		parseAnswer<GetAccountWalletsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38724,14 +39319,12 @@ inline void oneshot_get_account_wallets(void* user_data, const char* result_json
 inline void retained_get_api_key_usage(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetApiKeyUsageCallback*>(user_data);
 	try {
-		std::optional<GetApiKeyUsageResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetApiKeyUsageResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetApiKeyUsageResult> result_v{};
+		parseAnswer<GetApiKeyUsageResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38741,14 +39334,12 @@ inline void retained_get_api_key_usage(void* user_data, const char* result_json,
 inline void oneshot_get_api_key_usage(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetApiKeyUsageCallback*>(user_data);
 	try {
-		std::optional<GetApiKeyUsageResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetApiKeyUsageResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetApiKeyUsageResult> result_v{};
+		parseAnswer<GetApiKeyUsageResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38820,14 +39411,12 @@ inline void oneshot_get_instance_id(void* user_data, const char* result, bool ok
 inline void retained_get_leaderboard(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetLeaderboardCallback*>(user_data);
 	try {
-		std::optional<LeaderboardResult> result_v;
-		if (result_json) {
-			result_v = parseJson<LeaderboardResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<LeaderboardResult> result_v{};
+		parseAnswer<LeaderboardResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38837,14 +39426,12 @@ inline void retained_get_leaderboard(void* user_data, const char* result_json, c
 inline void oneshot_get_leaderboard(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetLeaderboardCallback*>(user_data);
 	try {
-		std::optional<LeaderboardResult> result_v;
-		if (result_json) {
-			result_v = parseJson<LeaderboardResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<LeaderboardResult> result_v{};
+		parseAnswer<LeaderboardResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38856,14 +39443,12 @@ inline void oneshot_get_leaderboard(void* user_data, const char* result_json, co
 inline void retained_get_network_blocked_locations(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkBlockedLocationsCallback*>(user_data);
 	try {
-		std::optional<GetNetworkBlockedLocationsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkBlockedLocationsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkBlockedLocationsResult> result_v{};
+		parseAnswer<GetNetworkBlockedLocationsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38873,14 +39458,12 @@ inline void retained_get_network_blocked_locations(void* user_data, const char* 
 inline void oneshot_get_network_blocked_locations(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkBlockedLocationsCallback*>(user_data);
 	try {
-		std::optional<GetNetworkBlockedLocationsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkBlockedLocationsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkBlockedLocationsResult> result_v{};
+		parseAnswer<GetNetworkBlockedLocationsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38892,14 +39475,12 @@ inline void oneshot_get_network_blocked_locations(void* user_data, const char* r
 inline void retained_get_network_clients(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkClientsCallback*>(user_data);
 	try {
-		std::optional<NetworkClientsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkClientsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkClientsResult> result_v{};
+		parseAnswer<NetworkClientsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38909,14 +39490,12 @@ inline void retained_get_network_clients(void* user_data, const char* result_jso
 inline void oneshot_get_network_clients(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkClientsCallback*>(user_data);
 	try {
-		std::optional<NetworkClientsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkClientsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkClientsResult> result_v{};
+		parseAnswer<NetworkClientsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38928,14 +39507,12 @@ inline void oneshot_get_network_clients(void* user_data, const char* result_json
 inline void retained_get_network_leaderboard_ranking(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkLeaderboardRankingCallback*>(user_data);
 	try {
-		std::optional<GetNetworkRankingResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkRankingResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkRankingResult> result_v{};
+		parseAnswer<GetNetworkRankingResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38945,14 +39522,12 @@ inline void retained_get_network_leaderboard_ranking(void* user_data, const char
 inline void oneshot_get_network_leaderboard_ranking(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkLeaderboardRankingCallback*>(user_data);
 	try {
-		std::optional<GetNetworkRankingResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkRankingResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkRankingResult> result_v{};
+		parseAnswer<GetNetworkRankingResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38964,14 +39539,12 @@ inline void oneshot_get_network_leaderboard_ranking(void* user_data, const char*
 inline void retained_get_network_redeemed_balance_codes(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkRedeemedBalanceCodesCallback*>(user_data);
 	try {
-		std::optional<GetNetworkRedeemedBalanceCodesResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkRedeemedBalanceCodesResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkRedeemedBalanceCodesResult> result_v{};
+		parseAnswer<GetNetworkRedeemedBalanceCodesResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -38981,14 +39554,12 @@ inline void retained_get_network_redeemed_balance_codes(void* user_data, const c
 inline void oneshot_get_network_redeemed_balance_codes(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkRedeemedBalanceCodesCallback*>(user_data);
 	try {
-		std::optional<GetNetworkRedeemedBalanceCodesResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkRedeemedBalanceCodesResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkRedeemedBalanceCodesResult> result_v{};
+		parseAnswer<GetNetworkRedeemedBalanceCodesResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39000,14 +39571,12 @@ inline void oneshot_get_network_redeemed_balance_codes(void* user_data, const ch
 inline void retained_get_network_referral_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkReferralCodeCallback*>(user_data);
 	try {
-		std::optional<GetNetworkReferralCodeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkReferralCodeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkReferralCodeResult> result_v{};
+		parseAnswer<GetNetworkReferralCodeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39017,14 +39586,12 @@ inline void retained_get_network_referral_code(void* user_data, const char* resu
 inline void oneshot_get_network_referral_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkReferralCodeCallback*>(user_data);
 	try {
-		std::optional<GetNetworkReferralCodeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkReferralCodeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkReferralCodeResult> result_v{};
+		parseAnswer<GetNetworkReferralCodeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39036,14 +39603,12 @@ inline void oneshot_get_network_referral_code(void* user_data, const char* resul
 inline void retained_get_network_reliability(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkReliabilityCallback*>(user_data);
 	try {
-		std::optional<GetNetworkReliabilityResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkReliabilityResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkReliabilityResult> result_v{};
+		parseAnswer<GetNetworkReliabilityResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39053,14 +39618,12 @@ inline void retained_get_network_reliability(void* user_data, const char* result
 inline void oneshot_get_network_reliability(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkReliabilityCallback*>(user_data);
 	try {
-		std::optional<GetNetworkReliabilityResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkReliabilityResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkReliabilityResult> result_v{};
+		parseAnswer<GetNetworkReliabilityResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39072,11 +39635,11 @@ inline void oneshot_get_network_reliability(void* user_data, const char* result_
 inline void retained_get_network_sessions(void* user_data, uint64_t result, const char* err_param) {
 	auto* f = static_cast<GetNetworkSessionsCallback*>(user_data);
 	try {
-		NetworkSessionsResult result_v(result);
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		NetworkSessionsResult result_v(result);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39086,11 +39649,11 @@ inline void retained_get_network_sessions(void* user_data, uint64_t result, cons
 inline void oneshot_get_network_sessions(void* user_data, uint64_t result, const char* err_param) {
 	auto* f = static_cast<GetNetworkSessionsCallback*>(user_data);
 	try {
-		NetworkSessionsResult result_v(result);
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		NetworkSessionsResult result_v(result);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39102,14 +39665,12 @@ inline void oneshot_get_network_sessions(void* user_data, uint64_t result, const
 inline void retained_get_network_user(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkUserCallback*>(user_data);
 	try {
-		std::optional<GetNetworkUserResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkUserResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkUserResult> result_v{};
+		parseAnswer<GetNetworkUserResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39119,14 +39680,12 @@ inline void retained_get_network_user(void* user_data, const char* result_json, 
 inline void oneshot_get_network_user(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetNetworkUserCallback*>(user_data);
 	try {
-		std::optional<GetNetworkUserResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetNetworkUserResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetNetworkUserResult> result_v{};
+		parseAnswer<GetNetworkUserResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39138,14 +39697,12 @@ inline void oneshot_get_network_user(void* user_data, const char* result_json, c
 inline void retained_get_points_leaderboard(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetPointsLeaderboardCallback*>(user_data);
 	try {
-		std::optional<PointsLeaderboardResult> result_v;
-		if (result_json) {
-			result_v = parseJson<PointsLeaderboardResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<PointsLeaderboardResult> result_v{};
+		parseAnswer<PointsLeaderboardResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39155,14 +39712,12 @@ inline void retained_get_points_leaderboard(void* user_data, const char* result_
 inline void oneshot_get_points_leaderboard(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetPointsLeaderboardCallback*>(user_data);
 	try {
-		std::optional<PointsLeaderboardResult> result_v;
-		if (result_json) {
-			result_v = parseJson<PointsLeaderboardResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<PointsLeaderboardResult> result_v{};
+		parseAnswer<PointsLeaderboardResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39174,14 +39729,12 @@ inline void oneshot_get_points_leaderboard(void* user_data, const char* result_j
 inline void retained_get_provider_status(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetProviderStatusCallback*>(user_data);
 	try {
-		std::optional<GetProviderStatusResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetProviderStatusResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetProviderStatusResult> result_v{};
+		parseAnswer<GetProviderStatusResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39191,14 +39744,12 @@ inline void retained_get_provider_status(void* user_data, const char* result_jso
 inline void oneshot_get_provider_status(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetProviderStatusCallback*>(user_data);
 	try {
-		std::optional<GetProviderStatusResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetProviderStatusResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetProviderStatusResult> result_v{};
+		parseAnswer<GetProviderStatusResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39210,14 +39761,12 @@ inline void oneshot_get_provider_status(void* user_data, const char* result_json
 inline void retained_get_referral_network(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetReferralNetworkCallback*>(user_data);
 	try {
-		std::optional<GetReferralNetworkResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetReferralNetworkResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetReferralNetworkResult> result_v{};
+		parseAnswer<GetReferralNetworkResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39227,14 +39776,12 @@ inline void retained_get_referral_network(void* user_data, const char* result_js
 inline void oneshot_get_referral_network(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetReferralNetworkCallback*>(user_data);
 	try {
-		std::optional<GetReferralNetworkResult> result_v;
-		if (result_json) {
-			result_v = parseJson<GetReferralNetworkResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<GetReferralNetworkResult> result_v{};
+		parseAnswer<GetReferralNetworkResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39246,14 +39793,12 @@ inline void oneshot_get_referral_network(void* user_data, const char* result_jso
 inline void retained_get_sign_in_methods(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetSignInMethodsCallback*>(user_data);
 	try {
-		std::optional<SignInMethodsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SignInMethodsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SignInMethodsResult> result_v{};
+		parseAnswer<SignInMethodsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39263,14 +39808,12 @@ inline void retained_get_sign_in_methods(void* user_data, const char* result_jso
 inline void oneshot_get_sign_in_methods(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetSignInMethodsCallback*>(user_data);
 	try {
-		std::optional<SignInMethodsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SignInMethodsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SignInMethodsResult> result_v{};
+		parseAnswer<SignInMethodsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39282,14 +39825,12 @@ inline void oneshot_get_sign_in_methods(void* user_data, const char* result_json
 inline void retained_get_transfer_stats(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetTransferStatsCallback*>(user_data);
 	try {
-		std::optional<TransferStatsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<TransferStatsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<TransferStatsResult> result_v{};
+		parseAnswer<TransferStatsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39299,14 +39840,12 @@ inline void retained_get_transfer_stats(void* user_data, const char* result_json
 inline void oneshot_get_transfer_stats(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetTransferStatsCallback*>(user_data);
 	try {
-		std::optional<TransferStatsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<TransferStatsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<TransferStatsResult> result_v{};
+		parseAnswer<TransferStatsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39556,14 +40095,12 @@ inline void oneshot_kill_switch_notice(void* user_data) {
 inline void retained_list_api_keys(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<ListApiKeysCallback*>(user_data);
 	try {
-		std::optional<ListApiKeysResult> result_v;
-		if (result_json) {
-			result_v = parseJson<ListApiKeysResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<ListApiKeysResult> result_v{};
+		parseAnswer<ListApiKeysResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39573,14 +40110,12 @@ inline void retained_list_api_keys(void* user_data, const char* result_json, con
 inline void oneshot_list_api_keys(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<ListApiKeysCallback*>(user_data);
 	try {
-		std::optional<ListApiKeysResult> result_v;
-		if (result_json) {
-			result_v = parseJson<ListApiKeysResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<ListApiKeysResult> result_v{};
+		parseAnswer<ListApiKeysResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39702,14 +40237,12 @@ inline void oneshot_manage_devices_sign_in_retry(void* user_data) {
 inline void retained_network_block_location(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkBlockLocationCallback*>(user_data);
 	try {
-		std::optional<NetworkBlockLocationResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkBlockLocationResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkBlockLocationResult> result_v{};
+		parseAnswer<NetworkBlockLocationResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39719,14 +40252,12 @@ inline void retained_network_block_location(void* user_data, const char* result_
 inline void oneshot_network_block_location(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkBlockLocationCallback*>(user_data);
 	try {
-		std::optional<NetworkBlockLocationResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkBlockLocationResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkBlockLocationResult> result_v{};
+		parseAnswer<NetworkBlockLocationResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39738,14 +40269,12 @@ inline void oneshot_network_block_location(void* user_data, const char* result_j
 inline void retained_network_check(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkCheckCallback*>(user_data);
 	try {
-		std::optional<NetworkCheckResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkCheckResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkCheckResult> result_v{};
+		parseAnswer<NetworkCheckResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39755,14 +40284,12 @@ inline void retained_network_check(void* user_data, const char* result_json, con
 inline void oneshot_network_check(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkCheckCallback*>(user_data);
 	try {
-		std::optional<NetworkCheckResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkCheckResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkCheckResult> result_v{};
+		parseAnswer<NetworkCheckResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39802,14 +40329,12 @@ inline void oneshot_network_clients(void* user_data, const char* network_clients
 inline void retained_network_create(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkCreateCallback*>(user_data);
 	try {
-		std::optional<NetworkCreateResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkCreateResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkCreateResult> result_v{};
+		parseAnswer<NetworkCreateResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39819,14 +40344,12 @@ inline void retained_network_create(void* user_data, const char* result_json, co
 inline void oneshot_network_create(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkCreateCallback*>(user_data);
 	try {
-		std::optional<NetworkCreateResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkCreateResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkCreateResult> result_v{};
+		parseAnswer<NetworkCreateResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39838,14 +40361,12 @@ inline void oneshot_network_create(void* user_data, const char* result_json, con
 inline void retained_network_delete(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkDeleteCallback*>(user_data);
 	try {
-		std::optional<NetworkDeleteResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkDeleteResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkDeleteResult> result_v{};
+		parseAnswer<NetworkDeleteResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -39855,14 +40376,12 @@ inline void retained_network_delete(void* user_data, const char* result_json, co
 inline void oneshot_network_delete(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkDeleteCallback*>(user_data);
 	try {
-		std::optional<NetworkDeleteResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkDeleteResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkDeleteResult> result_v{};
+		parseAnswer<NetworkDeleteResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -40028,14 +40547,12 @@ inline void oneshot_network_spaces_change(void* user_data) {
 inline void retained_network_unblock_location(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkUnblockLocationCallback*>(user_data);
 	try {
-		std::optional<NetworkUnblockLocationResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkUnblockLocationResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkUnblockLocationResult> result_v{};
+		parseAnswer<NetworkUnblockLocationResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -40045,14 +40562,12 @@ inline void retained_network_unblock_location(void* user_data, const char* resul
 inline void oneshot_network_unblock_location(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkUnblockLocationCallback*>(user_data);
 	try {
-		std::optional<NetworkUnblockLocationResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkUnblockLocationResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkUnblockLocationResult> result_v{};
+		parseAnswer<NetworkUnblockLocationResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -40084,14 +40599,12 @@ inline void oneshot_network_user(void* user_data) {
 inline void retained_network_user_update(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkUserUpdateCallback*>(user_data);
 	try {
-		std::optional<NetworkUserUpdateResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkUserUpdateResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkUserUpdateResult> result_v{};
+		parseAnswer<NetworkUserUpdateResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -40101,14 +40614,12 @@ inline void retained_network_user_update(void* user_data, const char* result_jso
 inline void oneshot_network_user_update(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<NetworkUserUpdateCallback*>(user_data);
 	try {
-		std::optional<NetworkUserUpdateResult> result_v;
-		if (result_json) {
-			result_v = parseJson<NetworkUserUpdateResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<NetworkUserUpdateResult> result_v{};
+		parseAnswer<NetworkUserUpdateResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -40180,14 +40691,12 @@ inline void oneshot_offline_change(void* user_data, bool offline, bool vpn_inter
 inline void retained_onboarding_click(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<OnboardingClickCallback*>(user_data);
 	try {
-		std::optional<OnboardingClickResult> result_v;
-		if (result_json) {
-			result_v = parseJson<OnboardingClickResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<OnboardingClickResult> result_v{};
+		parseAnswer<OnboardingClickResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -40197,14 +40706,12 @@ inline void retained_onboarding_click(void* user_data, const char* result_json, 
 inline void oneshot_onboarding_click(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<OnboardingClickCallback*>(user_data);
 	try {
-		std::optional<OnboardingClickResult> result_v;
-		if (result_json) {
-			result_v = parseJson<OnboardingClickResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<OnboardingClickResult> result_v{};
+		parseAnswer<OnboardingClickResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -40216,14 +40723,12 @@ inline void oneshot_onboarding_click(void* user_data, const char* result_json, c
 inline void retained_onboarding_feedback_token(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<OnboardingFeedbackTokenCallback*>(user_data);
 	try {
-		std::optional<OnboardingFeedbackTokenResult> result_v;
-		if (result_json) {
-			result_v = parseJson<OnboardingFeedbackTokenResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<OnboardingFeedbackTokenResult> result_v{};
+		parseAnswer<OnboardingFeedbackTokenResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -40233,14 +40738,12 @@ inline void retained_onboarding_feedback_token(void* user_data, const char* resu
 inline void oneshot_onboarding_feedback_token(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<OnboardingFeedbackTokenCallback*>(user_data);
 	try {
-		std::optional<OnboardingFeedbackTokenResult> result_v;
-		if (result_json) {
-			result_v = parseJson<OnboardingFeedbackTokenResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<OnboardingFeedbackTokenResult> result_v{};
+		parseAnswer<OnboardingFeedbackTokenResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -40252,14 +40755,12 @@ inline void oneshot_onboarding_feedback_token(void* user_data, const char* resul
 inline void retained_onboarding_offer_issue(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<OnboardingOfferIssueCallback*>(user_data);
 	try {
-		std::optional<OnboardingOfferIssueResult> result_v;
-		if (result_json) {
-			result_v = parseJson<OnboardingOfferIssueResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<OnboardingOfferIssueResult> result_v{};
+		parseAnswer<OnboardingOfferIssueResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -40269,15 +40770,69 @@ inline void retained_onboarding_offer_issue(void* user_data, const char* result_
 inline void oneshot_onboarding_offer_issue(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<OnboardingOfferIssueCallback*>(user_data);
 	try {
-		std::optional<OnboardingOfferIssueResult> result_v;
-		if (result_json) {
-			result_v = parseJson<OnboardingOfferIssueResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<OnboardingOfferIssueResult> result_v{};
+		parseAnswer<OnboardingOfferIssueResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_optimize(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<OptimizeListener*>(user_data);
+	try {
+		std::optional<OptimizeSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<OptimizeSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_optimize(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<OptimizeListener*>(user_data);
+	try {
+		std::optional<OptimizeSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<OptimizeSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_optimize_status_change(void* user_data, const char* status_json) {
+	auto* f = static_cast<OptimizeStatusChangeListener*>(user_data);
+	try {
+		std::optional<OptimizeStatus> status_v;
+		if (status_json) {
+			status_v = parseJson<OptimizeStatus>(status_json);
+		}
+		(*f)(std::move(status_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_optimize_status_change(void* user_data, const char* status_json) {
+	auto* f = static_cast<OptimizeStatusChangeListener*>(user_data);
+	try {
+		std::optional<OptimizeStatus> status_v;
+		if (status_json) {
+			status_v = parseJson<OptimizeStatus>(status_json);
+		}
+		(*f)(std::move(status_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -41010,14 +41565,12 @@ inline void oneshot_receive_packets(void* user_data, uint64_t packet_batch) {
 inline void retained_redeem_balance_code_and_classify(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RedeemBalanceCodeAndClassifyCallback*>(user_data);
 	try {
-		std::optional<BalanceCodeRedeemClassification> result_v;
-		if (result_json) {
-			result_v = parseJson<BalanceCodeRedeemClassification>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<BalanceCodeRedeemClassification> result_v{};
+		parseAnswer<BalanceCodeRedeemClassification>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41027,14 +41580,12 @@ inline void retained_redeem_balance_code_and_classify(void* user_data, const cha
 inline void oneshot_redeem_balance_code_and_classify(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RedeemBalanceCodeAndClassifyCallback*>(user_data);
 	try {
-		std::optional<BalanceCodeRedeemClassification> result_v;
-		if (result_json) {
-			result_v = parseJson<BalanceCodeRedeemClassification>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<BalanceCodeRedeemClassification> result_v{};
+		parseAnswer<BalanceCodeRedeemClassification>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41046,14 +41597,12 @@ inline void oneshot_redeem_balance_code_and_classify(void* user_data, const char
 inline void retained_redeem_balance_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RedeemBalanceCodeCallback*>(user_data);
 	try {
-		std::optional<RedeemBalanceCodeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RedeemBalanceCodeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RedeemBalanceCodeResult> result_v{};
+		parseAnswer<RedeemBalanceCodeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41063,14 +41612,12 @@ inline void retained_redeem_balance_code(void* user_data, const char* result_jso
 inline void oneshot_redeem_balance_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RedeemBalanceCodeCallback*>(user_data);
 	try {
-		std::optional<RedeemBalanceCodeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RedeemBalanceCodeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RedeemBalanceCodeResult> result_v{};
+		parseAnswer<RedeemBalanceCodeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41198,14 +41745,12 @@ inline void oneshot_referral_snapshot(void* user_data, const char* snapshot_json
 inline void retained_refresh_jwt(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RefreshJwtCallback*>(user_data);
 	try {
-		std::optional<RefreshJwtResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RefreshJwtResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RefreshJwtResult> result_v{};
+		parseAnswer<RefreshJwtResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41215,14 +41760,12 @@ inline void retained_refresh_jwt(void* user_data, const char* result_json, const
 inline void oneshot_refresh_jwt(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RefreshJwtCallback*>(user_data);
 	try {
-		std::optional<RefreshJwtResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RefreshJwtResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RefreshJwtResult> result_v{};
+		parseAnswer<RefreshJwtResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41234,14 +41777,12 @@ inline void oneshot_refresh_jwt(void* user_data, const char* result_json, const 
 inline void retained_regenerate_seedphrase(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RegenerateSeedphraseCallback*>(user_data);
 	try {
-		std::optional<RegenerateSeedphraseResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RegenerateSeedphraseResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RegenerateSeedphraseResult> result_v{};
+		parseAnswer<RegenerateSeedphraseResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41251,14 +41792,12 @@ inline void retained_regenerate_seedphrase(void* user_data, const char* result_j
 inline void oneshot_regenerate_seedphrase(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RegenerateSeedphraseCallback*>(user_data);
 	try {
-		std::optional<RegenerateSeedphraseResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RegenerateSeedphraseResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RegenerateSeedphraseResult> result_v{};
+		parseAnswer<RegenerateSeedphraseResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41290,14 +41829,12 @@ inline void oneshot_remote_change(void* user_data, bool remote_connected) {
 inline void retained_remove_auth(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RemoveAuthCallback*>(user_data);
 	try {
-		std::optional<RemoveAuthResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RemoveAuthResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RemoveAuthResult> result_v{};
+		parseAnswer<RemoveAuthResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41307,14 +41844,12 @@ inline void retained_remove_auth(void* user_data, const char* result_json, const
 inline void oneshot_remove_auth(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RemoveAuthCallback*>(user_data);
 	try {
-		std::optional<RemoveAuthResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RemoveAuthResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RemoveAuthResult> result_v{};
+		parseAnswer<RemoveAuthResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41326,14 +41861,12 @@ inline void oneshot_remove_auth(void* user_data, const char* result_json, const 
 inline void retained_remove_network_client(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RemoveNetworkClientCallback*>(user_data);
 	try {
-		std::optional<RemoveNetworkClientResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RemoveNetworkClientResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RemoveNetworkClientResult> result_v{};
+		parseAnswer<RemoveNetworkClientResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41343,14 +41876,12 @@ inline void retained_remove_network_client(void* user_data, const char* result_j
 inline void oneshot_remove_network_client(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RemoveNetworkClientCallback*>(user_data);
 	try {
-		std::optional<RemoveNetworkClientResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RemoveNetworkClientResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RemoveNetworkClientResult> result_v{};
+		parseAnswer<RemoveNetworkClientResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41362,14 +41893,12 @@ inline void oneshot_remove_network_client(void* user_data, const char* result_js
 inline void retained_remove_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RemoveWalletCallback*>(user_data);
 	try {
-		std::optional<RemoveWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RemoveWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RemoveWalletResult> result_v{};
+		parseAnswer<RemoveWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41379,14 +41908,12 @@ inline void retained_remove_wallet(void* user_data, const char* result_json, con
 inline void oneshot_remove_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RemoveWalletCallback*>(user_data);
 	try {
-		std::optional<RemoveWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RemoveWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RemoveWalletResult> result_v{};
+		parseAnswer<RemoveWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41398,14 +41925,12 @@ inline void oneshot_remove_wallet(void* user_data, const char* result_json, cons
 inline void retained_revoke_api_key(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RevokeApiKeyCallback*>(user_data);
 	try {
-		std::optional<RevokeApiKeyResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RevokeApiKeyResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RevokeApiKeyResult> result_v{};
+		parseAnswer<RevokeApiKeyResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41415,14 +41940,12 @@ inline void retained_revoke_api_key(void* user_data, const char* result_json, co
 inline void oneshot_revoke_api_key(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RevokeApiKeyCallback*>(user_data);
 	try {
-		std::optional<RevokeApiKeyResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RevokeApiKeyResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RevokeApiKeyResult> result_v{};
+		parseAnswer<RevokeApiKeyResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41434,14 +41957,12 @@ inline void oneshot_revoke_api_key(void* user_data, const char* result_json, con
 inline void retained_revoke_proxy_open_vpn_profiles(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RevokeProxyOpenVpnProfilesCallback*>(user_data);
 	try {
-		std::optional<RevokeProxyOpenVpnProfilesResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RevokeProxyOpenVpnProfilesResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RevokeProxyOpenVpnProfilesResult> result_v{};
+		parseAnswer<RevokeProxyOpenVpnProfilesResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41451,14 +41972,12 @@ inline void retained_revoke_proxy_open_vpn_profiles(void* user_data, const char*
 inline void oneshot_revoke_proxy_open_vpn_profiles(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RevokeProxyOpenVpnProfilesCallback*>(user_data);
 	try {
-		std::optional<RevokeProxyOpenVpnProfilesResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RevokeProxyOpenVpnProfilesResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RevokeProxyOpenVpnProfilesResult> result_v{};
+		parseAnswer<RevokeProxyOpenVpnProfilesResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41470,14 +41989,12 @@ inline void oneshot_revoke_proxy_open_vpn_profiles(void* user_data, const char* 
 inline void retained_rotate_proxy_exit(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RotateProxyExitCallback*>(user_data);
 	try {
-		std::optional<RotateProxyExitResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RotateProxyExitResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RotateProxyExitResult> result_v{};
+		parseAnswer<RotateProxyExitResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41487,14 +42004,12 @@ inline void retained_rotate_proxy_exit(void* user_data, const char* result_json,
 inline void oneshot_rotate_proxy_exit(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RotateProxyExitCallback*>(user_data);
 	try {
-		std::optional<RotateProxyExitResult> result_v;
-		if (result_json) {
-			result_v = parseJson<RotateProxyExitResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<RotateProxyExitResult> result_v{};
+		parseAnswer<RotateProxyExitResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41574,14 +42089,12 @@ inline void oneshot_selected_provider_location_change(void* user_data) {
 inline void retained_send_feedback(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SendFeedbackCallback*>(user_data);
 	try {
-		std::optional<FeedbackSendResult> result_v;
-		if (result_json) {
-			result_v = parseJson<FeedbackSendResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<FeedbackSendResult> result_v{};
+		parseAnswer<FeedbackSendResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41591,14 +42104,12 @@ inline void retained_send_feedback(void* user_data, const char* result_json, con
 inline void oneshot_send_feedback(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SendFeedbackCallback*>(user_data);
 	try {
-		std::optional<FeedbackSendResult> result_v;
-		if (result_json) {
-			result_v = parseJson<FeedbackSendResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<FeedbackSendResult> result_v{};
+		parseAnswer<FeedbackSendResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41610,11 +42121,11 @@ inline void oneshot_send_feedback(void* user_data, const char* result_json, cons
 inline void retained_session_operation(void* user_data, uint64_t result, const char* err_param) {
 	auto* f = static_cast<SessionOperationCallback*>(user_data);
 	try {
-		SessionOperationResult result_v(result);
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		SessionOperationResult result_v(result);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41624,11 +42135,11 @@ inline void retained_session_operation(void* user_data, uint64_t result, const c
 inline void oneshot_session_operation(void* user_data, uint64_t result, const char* err_param) {
 	auto* f = static_cast<SessionOperationCallback*>(user_data);
 	try {
-		SessionOperationResult result_v(result);
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		SessionOperationResult result_v(result);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41640,11 +42151,11 @@ inline void oneshot_session_operation(void* user_data, uint64_t result, const ch
 inline void retained_session_sign_out(void* user_data, uint64_t p0, const char* p1) {
 	auto* f = static_cast<SessionSignOutCallback*>(user_data);
 	try {
-		SessionSignOutResult p0_v(p0);
 		std::optional<std::string> p1_v;
 		if (p1) {
 			p1_v = std::string(p1);
 		}
+		SessionSignOutResult p0_v(p0);
 		(*f)(std::move(p0_v), std::move(p1_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41654,11 +42165,11 @@ inline void retained_session_sign_out(void* user_data, uint64_t p0, const char* 
 inline void oneshot_session_sign_out(void* user_data, uint64_t p0, const char* p1) {
 	auto* f = static_cast<SessionSignOutCallback*>(user_data);
 	try {
-		SessionSignOutResult p0_v(p0);
 		std::optional<std::string> p1_v;
 		if (p1) {
 			p1_v = std::string(p1);
 		}
+		SessionSignOutResult p0_v(p0);
 		(*f)(std::move(p0_v), std::move(p1_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41670,14 +42181,12 @@ inline void oneshot_session_sign_out(void* user_data, uint64_t p0, const char* p
 inline void retained_set_api_key_policy(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SetApiKeyPolicyCallback*>(user_data);
 	try {
-		std::optional<SetApiKeyPolicyResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SetApiKeyPolicyResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SetApiKeyPolicyResult> result_v{};
+		parseAnswer<SetApiKeyPolicyResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41687,14 +42196,12 @@ inline void retained_set_api_key_policy(void* user_data, const char* result_json
 inline void oneshot_set_api_key_policy(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SetApiKeyPolicyCallback*>(user_data);
 	try {
-		std::optional<SetApiKeyPolicyResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SetApiKeyPolicyResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SetApiKeyPolicyResult> result_v{};
+		parseAnswer<SetApiKeyPolicyResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41706,14 +42213,12 @@ inline void oneshot_set_api_key_policy(void* user_data, const char* result_json,
 inline void retained_set_emoji_tag(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SetEmojiTagCallback*>(user_data);
 	try {
-		std::optional<SetEmojiTagResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SetEmojiTagResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SetEmojiTagResult> result_v{};
+		parseAnswer<SetEmojiTagResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41723,14 +42228,12 @@ inline void retained_set_emoji_tag(void* user_data, const char* result_json, con
 inline void oneshot_set_emoji_tag(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SetEmojiTagCallback*>(user_data);
 	try {
-		std::optional<SetEmojiTagResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SetEmojiTagResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SetEmojiTagResult> result_v{};
+		parseAnswer<SetEmojiTagResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41742,14 +42245,12 @@ inline void oneshot_set_emoji_tag(void* user_data, const char* result_json, cons
 inline void retained_set_network_leaderboard_public(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SetNetworkLeaderboardPublicCallback*>(user_data);
 	try {
-		std::optional<SetNetworkRankingPublicResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SetNetworkRankingPublicResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SetNetworkRankingPublicResult> result_v{};
+		parseAnswer<SetNetworkRankingPublicResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41759,14 +42260,12 @@ inline void retained_set_network_leaderboard_public(void* user_data, const char*
 inline void oneshot_set_network_leaderboard_public(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SetNetworkLeaderboardPublicCallback*>(user_data);
 	try {
-		std::optional<SetNetworkRankingPublicResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SetNetworkRankingPublicResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SetNetworkRankingPublicResult> result_v{};
+		parseAnswer<SetNetworkRankingPublicResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41778,14 +42277,12 @@ inline void oneshot_set_network_leaderboard_public(void* user_data, const char* 
 inline void retained_set_network_referral(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SetNetworkReferralCallback*>(user_data);
 	try {
-		std::optional<SetNetworkReferralResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SetNetworkReferralResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SetNetworkReferralResult> result_v{};
+		parseAnswer<SetNetworkReferralResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41795,14 +42292,12 @@ inline void retained_set_network_referral(void* user_data, const char* result_js
 inline void oneshot_set_network_referral(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SetNetworkReferralCallback*>(user_data);
 	try {
-		std::optional<SetNetworkReferralResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SetNetworkReferralResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SetNetworkReferralResult> result_v{};
+		parseAnswer<SetNetworkReferralResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41814,14 +42309,12 @@ inline void oneshot_set_network_referral(void* user_data, const char* result_jso
 inline void retained_set_points_leaderboard_public(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SetPointsLeaderboardPublicCallback*>(user_data);
 	try {
-		std::optional<SetPointsLeaderboardPublicResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SetPointsLeaderboardPublicResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SetPointsLeaderboardPublicResult> result_v{};
+		parseAnswer<SetPointsLeaderboardPublicResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41831,14 +42324,12 @@ inline void retained_set_points_leaderboard_public(void* user_data, const char* 
 inline void oneshot_set_points_leaderboard_public(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SetPointsLeaderboardPublicCallback*>(user_data);
 	try {
-		std::optional<SetPointsLeaderboardPublicResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SetPointsLeaderboardPublicResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SetPointsLeaderboardPublicResult> result_v{};
+		parseAnswer<SetPointsLeaderboardPublicResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41879,6 +42370,34 @@ inline bool oneshot_setup_new_device(void* user_data, uint64_t device, const cha
 	}
 	delete f;
 	return r;
+}
+
+inline void retained_sign_in_methods(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<SignInMethodsListener*>(user_data);
+	try {
+		std::optional<SignInMethodsSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<SignInMethodsSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sign_in_methods(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<SignInMethodsListener*>(user_data);
+	try {
+		std::optional<SignInMethodsSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<SignInMethodsSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
 }
 
 inline void retained_sn_claim_confirmed(void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao) {
@@ -41929,14 +42448,12 @@ inline void retained_sn_claim_sent(void* user_data, int64_t epoch, const char* t
 inline void retained_sn_claim_now(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnClaimNowCallback*>(user_data);
 	try {
-		std::optional<SnClaimNowResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnClaimNowResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnClaimNowResult> result_v{};
+		parseAnswer<SnClaimNowResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41946,14 +42463,12 @@ inline void retained_sn_claim_now(void* user_data, const char* result_json, cons
 inline void oneshot_sn_claim_now(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnClaimNowCallback*>(user_data);
 	try {
-		std::optional<SnClaimNowResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnClaimNowResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnClaimNowResult> result_v{};
+		parseAnswer<SnClaimNowResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41965,14 +42480,12 @@ inline void oneshot_sn_claim_now(void* user_data, const char* result_json, const
 inline void retained_sn_claim_relay(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnClaimRelayCallback*>(user_data);
 	try {
-		std::optional<SnClaimRelayResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnClaimRelayResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnClaimRelayResult> result_v{};
+		parseAnswer<SnClaimRelayResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -41982,14 +42495,12 @@ inline void retained_sn_claim_relay(void* user_data, const char* result_json, co
 inline void oneshot_sn_claim_relay(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnClaimRelayCallback*>(user_data);
 	try {
-		std::optional<SnClaimRelayResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnClaimRelayResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnClaimRelayResult> result_v{};
+		parseAnswer<SnClaimRelayResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42001,14 +42512,12 @@ inline void oneshot_sn_claim_relay(void* user_data, const char* result_json, con
 inline void retained_sn_claim_relay_claim_now(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnClaimRelayClaimNowCallback*>(user_data);
 	try {
-		std::optional<SnClaimRelayClaimNowResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnClaimRelayClaimNowResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnClaimRelayClaimNowResult> result_v{};
+		parseAnswer<SnClaimRelayClaimNowResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42018,14 +42527,12 @@ inline void retained_sn_claim_relay_claim_now(void* user_data, const char* resul
 inline void oneshot_sn_claim_relay_claim_now(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnClaimRelayClaimNowCallback*>(user_data);
 	try {
-		std::optional<SnClaimRelayClaimNowResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnClaimRelayClaimNowResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnClaimRelayClaimNowResult> result_v{};
+		parseAnswer<SnClaimRelayClaimNowResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42037,14 +42544,12 @@ inline void oneshot_sn_claim_relay_claim_now(void* user_data, const char* result
 inline void retained_sn_claim_status(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnClaimStatusCallback*>(user_data);
 	try {
-		std::optional<SnClaimStatusResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnClaimStatusResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnClaimStatusResult> result_v{};
+		parseAnswer<SnClaimStatusResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42054,14 +42559,12 @@ inline void retained_sn_claim_status(void* user_data, const char* result_json, c
 inline void oneshot_sn_claim_status(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnClaimStatusCallback*>(user_data);
 	try {
-		std::optional<SnClaimStatusResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnClaimStatusResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnClaimStatusResult> result_v{};
+		parseAnswer<SnClaimStatusResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42073,14 +42576,12 @@ inline void oneshot_sn_claim_status(void* user_data, const char* result_json, co
 inline void retained_sn_claims(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnClaimsCallback*>(user_data);
 	try {
-		std::optional<SnClaimsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnClaimsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnClaimsResult> result_v{};
+		parseAnswer<SnClaimsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42090,14 +42591,12 @@ inline void retained_sn_claims(void* user_data, const char* result_json, const c
 inline void oneshot_sn_claims(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnClaimsCallback*>(user_data);
 	try {
-		std::optional<SnClaimsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnClaimsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnClaimsResult> result_v{};
+		parseAnswer<SnClaimsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42109,14 +42608,12 @@ inline void oneshot_sn_claims(void* user_data, const char* result_json, const ch
 inline void retained_sn_connect_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnConnectWalletCallback*>(user_data);
 	try {
-		std::optional<SnConnectWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnConnectWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnConnectWalletResult> result_v{};
+		parseAnswer<SnConnectWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42126,14 +42623,12 @@ inline void retained_sn_connect_wallet(void* user_data, const char* result_json,
 inline void oneshot_sn_connect_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnConnectWalletCallback*>(user_data);
 	try {
-		std::optional<SnConnectWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnConnectWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnConnectWalletResult> result_v{};
+		parseAnswer<SnConnectWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42145,14 +42640,12 @@ inline void oneshot_sn_connect_wallet(void* user_data, const char* result_json, 
 inline void retained_sn_ctf_client(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnCtfClientCallback*>(user_data);
 	try {
-		std::optional<SnCtfClientResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnCtfClientResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnCtfClientResult> result_v{};
+		parseAnswer<SnCtfClientResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42162,14 +42655,12 @@ inline void retained_sn_ctf_client(void* user_data, const char* result_json, con
 inline void oneshot_sn_ctf_client(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnCtfClientCallback*>(user_data);
 	try {
-		std::optional<SnCtfClientResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnCtfClientResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnCtfClientResult> result_v{};
+		parseAnswer<SnCtfClientResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42181,14 +42672,12 @@ inline void oneshot_sn_ctf_client(void* user_data, const char* result_json, cons
 inline void retained_sn_epoch(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnEpochCallback*>(user_data);
 	try {
-		std::optional<SnEpochResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnEpochResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnEpochResult> result_v{};
+		parseAnswer<SnEpochResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42198,14 +42687,12 @@ inline void retained_sn_epoch(void* user_data, const char* result_json, const ch
 inline void oneshot_sn_epoch(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnEpochCallback*>(user_data);
 	try {
-		std::optional<SnEpochResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnEpochResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnEpochResult> result_v{};
+		parseAnswer<SnEpochResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42217,14 +42704,12 @@ inline void oneshot_sn_epoch(void* user_data, const char* result_json, const cha
 inline void retained_sn_fleet_claim(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnFleetClaimCallback*>(user_data);
 	try {
-		std::optional<SnFleetClaimState> result_v;
-		if (result_json) {
-			result_v = parseJson<SnFleetClaimState>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnFleetClaimState> result_v{};
+		parseAnswer<SnFleetClaimState>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42234,14 +42719,12 @@ inline void retained_sn_fleet_claim(void* user_data, const char* result_json, co
 inline void oneshot_sn_fleet_claim(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnFleetClaimCallback*>(user_data);
 	try {
-		std::optional<SnFleetClaimState> result_v;
-		if (result_json) {
-			result_v = parseJson<SnFleetClaimState>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnFleetClaimState> result_v{};
+		parseAnswer<SnFleetClaimState>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42321,14 +42804,12 @@ inline bool retained_sn_fleet_claim_store_save_sn_fleet_hotkey_seed(void* user_d
 inline void retained_sn_fleet_device_check(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnFleetDeviceCheckCallback*>(user_data);
 	try {
-		std::optional<SnFleetDeviceCheckResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnFleetDeviceCheckResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnFleetDeviceCheckResult> result_v{};
+		parseAnswer<SnFleetDeviceCheckResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42338,14 +42819,12 @@ inline void retained_sn_fleet_device_check(void* user_data, const char* result_j
 inline void oneshot_sn_fleet_device_check(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnFleetDeviceCheckCallback*>(user_data);
 	try {
-		std::optional<SnFleetDeviceCheckResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnFleetDeviceCheckResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnFleetDeviceCheckResult> result_v{};
+		parseAnswer<SnFleetDeviceCheckResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42357,14 +42836,12 @@ inline void oneshot_sn_fleet_device_check(void* user_data, const char* result_js
 inline void retained_sn_fleet_device_leave(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnFleetDeviceLeaveCallback*>(user_data);
 	try {
-		std::optional<SnFleetDeviceLeaveOutcome> result_v;
-		if (result_json) {
-			result_v = parseJson<SnFleetDeviceLeaveOutcome>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnFleetDeviceLeaveOutcome> result_v{};
+		parseAnswer<SnFleetDeviceLeaveOutcome>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42374,14 +42851,12 @@ inline void retained_sn_fleet_device_leave(void* user_data, const char* result_j
 inline void oneshot_sn_fleet_device_leave(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnFleetDeviceLeaveCallback*>(user_data);
 	try {
-		std::optional<SnFleetDeviceLeaveOutcome> result_v;
-		if (result_json) {
-			result_v = parseJson<SnFleetDeviceLeaveOutcome>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnFleetDeviceLeaveOutcome> result_v{};
+		parseAnswer<SnFleetDeviceLeaveOutcome>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42448,14 +42923,12 @@ inline bool retained_sn_fleet_device_store_save_sn_fleet_device_state(void* user
 inline void retained_sn_gas_balance(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnGasBalanceCallback*>(user_data);
 	try {
-		std::optional<SnGasBalanceResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnGasBalanceResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnGasBalanceResult> result_v{};
+		parseAnswer<SnGasBalanceResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42465,14 +42938,12 @@ inline void retained_sn_gas_balance(void* user_data, const char* result_json, co
 inline void oneshot_sn_gas_balance(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnGasBalanceCallback*>(user_data);
 	try {
-		std::optional<SnGasBalanceResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnGasBalanceResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnGasBalanceResult> result_v{};
+		parseAnswer<SnGasBalanceResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42484,14 +42955,12 @@ inline void oneshot_sn_gas_balance(void* user_data, const char* result_json, con
 inline void retained_sn_get_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnGetWalletCallback*>(user_data);
 	try {
-		std::optional<SnGetWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnGetWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnGetWalletResult> result_v{};
+		parseAnswer<SnGetWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42501,14 +42970,12 @@ inline void retained_sn_get_wallet(void* user_data, const char* result_json, con
 inline void oneshot_sn_get_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnGetWalletCallback*>(user_data);
 	try {
-		std::optional<SnGetWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnGetWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnGetWalletResult> result_v{};
+		parseAnswer<SnGetWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42520,14 +42987,12 @@ inline void oneshot_sn_get_wallet(void* user_data, const char* result_json, cons
 inline void retained_sn_head(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnHeadCallback*>(user_data);
 	try {
-		std::optional<SnHeadResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnHeadResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnHeadResult> result_v{};
+		parseAnswer<SnHeadResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42537,14 +43002,12 @@ inline void retained_sn_head(void* user_data, const char* result_json, const cha
 inline void oneshot_sn_head(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnHeadCallback*>(user_data);
 	try {
-		std::optional<SnHeadResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnHeadResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnHeadResult> result_v{};
+		parseAnswer<SnHeadResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42556,14 +43019,12 @@ inline void oneshot_sn_head(void* user_data, const char* result_json, const char
 inline void retained_sn_ledger_accounts(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnLedgerAccountsCallback*>(user_data);
 	try {
-		std::optional<SnLedgerAccountsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnLedgerAccountsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnLedgerAccountsResult> result_v{};
+		parseAnswer<SnLedgerAccountsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42573,14 +43034,12 @@ inline void retained_sn_ledger_accounts(void* user_data, const char* result_json
 inline void oneshot_sn_ledger_accounts(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnLedgerAccountsCallback*>(user_data);
 	try {
-		std::optional<SnLedgerAccountsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnLedgerAccountsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnLedgerAccountsResult> result_v{};
+		parseAnswer<SnLedgerAccountsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42637,14 +43096,12 @@ inline void retained_sn_ledger_claim_sent(void* user_data, int64_t no_id, int64_
 inline void retained_sn_network_consent_challenge(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnNetworkConsentChallengeCallback*>(user_data);
 	try {
-		std::optional<SnNetworkConsentChallengeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnNetworkConsentChallengeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnNetworkConsentChallengeResult> result_v{};
+		parseAnswer<SnNetworkConsentChallengeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42654,14 +43111,12 @@ inline void retained_sn_network_consent_challenge(void* user_data, const char* r
 inline void oneshot_sn_network_consent_challenge(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnNetworkConsentChallengeCallback*>(user_data);
 	try {
-		std::optional<SnNetworkConsentChallengeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnNetworkConsentChallengeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnNetworkConsentChallengeResult> result_v{};
+		parseAnswer<SnNetworkConsentChallengeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42673,14 +43128,12 @@ inline void oneshot_sn_network_consent_challenge(void* user_data, const char* re
 inline void retained_sn_network_consent_status(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnNetworkConsentStatusCallback*>(user_data);
 	try {
-		std::optional<SnNetworkConsentStatus> result_v;
-		if (result_json) {
-			result_v = parseJson<SnNetworkConsentStatus>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnNetworkConsentStatus> result_v{};
+		parseAnswer<SnNetworkConsentStatus>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42690,14 +43143,12 @@ inline void retained_sn_network_consent_status(void* user_data, const char* resu
 inline void oneshot_sn_network_consent_status(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnNetworkConsentStatusCallback*>(user_data);
 	try {
-		std::optional<SnNetworkConsentStatus> result_v;
-		if (result_json) {
-			result_v = parseJson<SnNetworkConsentStatus>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnNetworkConsentStatus> result_v{};
+		parseAnswer<SnNetworkConsentStatus>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42709,14 +43160,12 @@ inline void oneshot_sn_network_consent_status(void* user_data, const char* resul
 inline void retained_sn_set_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnSetWalletCallback*>(user_data);
 	try {
-		std::optional<SnSetWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnSetWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnSetWalletResult> result_v{};
+		parseAnswer<SnSetWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42726,14 +43175,12 @@ inline void retained_sn_set_wallet(void* user_data, const char* result_json, con
 inline void oneshot_sn_set_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnSetWalletCallback*>(user_data);
 	try {
-		std::optional<SnSetWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnSetWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnSetWalletResult> result_v{};
+		parseAnswer<SnSetWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42745,14 +43192,12 @@ inline void oneshot_sn_set_wallet(void* user_data, const char* result_json, cons
 inline void retained_sn_top(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnTopCallback*>(user_data);
 	try {
-		std::optional<SnTopResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnTopResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnTopResult> result_v{};
+		parseAnswer<SnTopResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42762,14 +43207,12 @@ inline void retained_sn_top(void* user_data, const char* result_json, const char
 inline void oneshot_sn_top(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnTopCallback*>(user_data);
 	try {
-		std::optional<SnTopResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnTopResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnTopResult> result_v{};
+		parseAnswer<SnTopResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42781,14 +43224,12 @@ inline void oneshot_sn_top(void* user_data, const char* result_json, const char*
 inline void retained_sn_top_me(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnTopMeCallback*>(user_data);
 	try {
-		std::optional<SnTopMeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnTopMeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnTopMeResult> result_v{};
+		parseAnswer<SnTopMeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42798,14 +43239,12 @@ inline void retained_sn_top_me(void* user_data, const char* result_json, const c
 inline void oneshot_sn_top_me(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnTopMeCallback*>(user_data);
 	try {
-		std::optional<SnTopMeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnTopMeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnTopMeResult> result_v{};
+		parseAnswer<SnTopMeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42817,14 +43256,12 @@ inline void oneshot_sn_top_me(void* user_data, const char* result_json, const ch
 inline void retained_sn_validate_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnValidateWalletCallback*>(user_data);
 	try {
-		std::optional<SnValidateWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnValidateWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnValidateWalletResult> result_v{};
+		parseAnswer<SnValidateWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42834,14 +43271,12 @@ inline void retained_sn_validate_wallet(void* user_data, const char* result_json
 inline void oneshot_sn_validate_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnValidateWalletCallback*>(user_data);
 	try {
-		std::optional<SnValidateWalletResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnValidateWalletResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnValidateWalletResult> result_v{};
+		parseAnswer<SnValidateWalletResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42881,14 +43316,12 @@ inline void oneshot_sn_wallet_change(void* user_data, const char* wallet_json) {
 inline void retained_sn_wallet_disconnect(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnWalletDisconnectCallback*>(user_data);
 	try {
-		std::optional<SnWalletDisconnectResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnWalletDisconnectResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnWalletDisconnectResult> result_v{};
+		parseAnswer<SnWalletDisconnectResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42898,14 +43331,12 @@ inline void retained_sn_wallet_disconnect(void* user_data, const char* result_js
 inline void oneshot_sn_wallet_disconnect(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnWalletDisconnectCallback*>(user_data);
 	try {
-		std::optional<SnWalletDisconnectResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnWalletDisconnectResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnWalletDisconnectResult> result_v{};
+		parseAnswer<SnWalletDisconnectResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42917,14 +43348,12 @@ inline void oneshot_sn_wallet_disconnect(void* user_data, const char* result_jso
 inline void retained_sn_wallet_disconnect_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnWalletDisconnectCodeCallback*>(user_data);
 	try {
-		std::optional<SnWalletDisconnectCodeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnWalletDisconnectCodeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnWalletDisconnectCodeResult> result_v{};
+		parseAnswer<SnWalletDisconnectCodeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42934,14 +43363,12 @@ inline void retained_sn_wallet_disconnect_code(void* user_data, const char* resu
 inline void oneshot_sn_wallet_disconnect_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnWalletDisconnectCodeCallback*>(user_data);
 	try {
-		std::optional<SnWalletDisconnectCodeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SnWalletDisconnectCodeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnWalletDisconnectCodeResult> result_v{};
+		parseAnswer<SnWalletDisconnectCodeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42953,14 +43380,12 @@ inline void oneshot_sn_wallet_disconnect_code(void* user_data, const char* resul
 inline void retained_sn_wallet_disconnect_recheck(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnWalletDisconnectRecheckCallback*>(user_data);
 	try {
-		std::optional<SnWalletDisconnectRecheck> result_v;
-		if (result_json) {
-			result_v = parseJson<SnWalletDisconnectRecheck>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnWalletDisconnectRecheck> result_v{};
+		parseAnswer<SnWalletDisconnectRecheck>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42970,14 +43395,12 @@ inline void retained_sn_wallet_disconnect_recheck(void* user_data, const char* r
 inline void oneshot_sn_wallet_disconnect_recheck(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnWalletDisconnectRecheckCallback*>(user_data);
 	try {
-		std::optional<SnWalletDisconnectRecheck> result_v;
-		if (result_json) {
-			result_v = parseJson<SnWalletDisconnectRecheck>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SnWalletDisconnectRecheck> result_v{};
+		parseAnswer<SnWalletDisconnectRecheck>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -42989,14 +43412,12 @@ inline void oneshot_sn_wallet_disconnect_recheck(void* user_data, const char* re
 inline void retained_solana_payment_intent(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SolanaPaymentIntentCallback*>(user_data);
 	try {
-		std::optional<SolanaPaymentIntentResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SolanaPaymentIntentResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SolanaPaymentIntentResult> result_v{};
+		parseAnswer<SolanaPaymentIntentResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43006,14 +43427,12 @@ inline void retained_solana_payment_intent(void* user_data, const char* result_j
 inline void oneshot_solana_payment_intent(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SolanaPaymentIntentCallback*>(user_data);
 	try {
-		std::optional<SolanaPaymentIntentResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SolanaPaymentIntentResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SolanaPaymentIntentResult> result_v{};
+		parseAnswer<SolanaPaymentIntentResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43081,14 +43500,12 @@ inline void oneshot_split_tunnel_adapter(void* user_data, const char* plan_json)
 inline void retained_stripe_create_checkout_session(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripeCreateCheckoutSessionCallback*>(user_data);
 	try {
-		std::optional<StripeCreateCheckoutSessionResult> result_v;
-		if (result_json) {
-			result_v = parseJson<StripeCreateCheckoutSessionResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<StripeCreateCheckoutSessionResult> result_v{};
+		parseAnswer<StripeCreateCheckoutSessionResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43098,14 +43515,12 @@ inline void retained_stripe_create_checkout_session(void* user_data, const char*
 inline void oneshot_stripe_create_checkout_session(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripeCreateCheckoutSessionCallback*>(user_data);
 	try {
-		std::optional<StripeCreateCheckoutSessionResult> result_v;
-		if (result_json) {
-			result_v = parseJson<StripeCreateCheckoutSessionResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<StripeCreateCheckoutSessionResult> result_v{};
+		parseAnswer<StripeCreateCheckoutSessionResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43117,14 +43532,12 @@ inline void oneshot_stripe_create_checkout_session(void* user_data, const char* 
 inline void retained_stripe_create_customer_portal(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripeCreateCustomerPortalCallback*>(user_data);
 	try {
-		std::optional<StripeCreateCustomerPortalResult> result_v;
-		if (result_json) {
-			result_v = parseJson<StripeCreateCustomerPortalResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<StripeCreateCustomerPortalResult> result_v{};
+		parseAnswer<StripeCreateCustomerPortalResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43134,14 +43547,12 @@ inline void retained_stripe_create_customer_portal(void* user_data, const char* 
 inline void oneshot_stripe_create_customer_portal(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripeCreateCustomerPortalCallback*>(user_data);
 	try {
-		std::optional<StripeCreateCustomerPortalResult> result_v;
-		if (result_json) {
-			result_v = parseJson<StripeCreateCustomerPortalResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<StripeCreateCustomerPortalResult> result_v{};
+		parseAnswer<StripeCreateCustomerPortalResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43153,14 +43564,12 @@ inline void oneshot_stripe_create_customer_portal(void* user_data, const char* r
 inline void retained_stripe_payment_intent(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripePaymentIntentCallback*>(user_data);
 	try {
-		std::optional<StripeCreatePaymentIntentResult> result_v;
-		if (result_json) {
-			result_v = parseJson<StripeCreatePaymentIntentResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<StripeCreatePaymentIntentResult> result_v{};
+		parseAnswer<StripeCreatePaymentIntentResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43170,14 +43579,12 @@ inline void retained_stripe_payment_intent(void* user_data, const char* result_j
 inline void oneshot_stripe_payment_intent(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripePaymentIntentCallback*>(user_data);
 	try {
-		std::optional<StripeCreatePaymentIntentResult> result_v;
-		if (result_json) {
-			result_v = parseJson<StripeCreatePaymentIntentResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<StripeCreatePaymentIntentResult> result_v{};
+		parseAnswer<StripeCreatePaymentIntentResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43189,14 +43596,12 @@ inline void oneshot_stripe_payment_intent(void* user_data, const char* result_js
 inline void retained_stripe_payment_sheet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripePaymentSheetCallback*>(user_data);
 	try {
-		std::optional<StripePaymentSheetResult> result_v;
-		if (result_json) {
-			result_v = parseJson<StripePaymentSheetResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<StripePaymentSheetResult> result_v{};
+		parseAnswer<StripePaymentSheetResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43206,14 +43611,12 @@ inline void retained_stripe_payment_sheet(void* user_data, const char* result_js
 inline void oneshot_stripe_payment_sheet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripePaymentSheetCallback*>(user_data);
 	try {
-		std::optional<StripePaymentSheetResult> result_v;
-		if (result_json) {
-			result_v = parseJson<StripePaymentSheetResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<StripePaymentSheetResult> result_v{};
+		parseAnswer<StripePaymentSheetResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43225,9 +43628,41 @@ inline void oneshot_stripe_payment_sheet(void* user_data, const char* result_jso
 inline void retained_stripe_prices(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<StripePricesCallback*>(user_data);
 	try {
-		std::optional<StripePricesResult> result_v;
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		std::optional<StripePricesResult> result_v{};
+		parseAnswer<StripePricesResult>(result_json, result_v, err_param_v);
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_stripe_prices(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<StripePricesCallback*>(user_data);
+	try {
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		std::optional<StripePricesResult> result_v{};
+		parseAnswer<StripePricesResult>(result_json, result_v, err_param_v);
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_stripe_trial_answer(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<StripeTrialAnswerCallback*>(user_data);
+	try {
+		std::optional<StripeTrialAnswerResult> result_v;
 		if (result_json) {
-			result_v = parseJson<StripePricesResult>(result_json);
+			result_v = parseJson<StripeTrialAnswerResult>(result_json);
 		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
@@ -43239,12 +43674,12 @@ inline void retained_stripe_prices(void* user_data, const char* result_json, con
 	} catch (...) {
 	}
 }
-inline void oneshot_stripe_prices(void* user_data, const char* result_json, const char* err_param) {
-	auto* f = static_cast<StripePricesCallback*>(user_data);
+inline void oneshot_stripe_trial_answer(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<StripeTrialAnswerCallback*>(user_data);
 	try {
-		std::optional<StripePricesResult> result_v;
+		std::optional<StripeTrialAnswerResult> result_v;
 		if (result_json) {
-			result_v = parseJson<StripePricesResult>(result_json);
+			result_v = parseJson<StripeTrialAnswerResult>(result_json);
 		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
@@ -43309,14 +43744,12 @@ inline void oneshot_subprotocols_query(void* user_data, const char* subprotocol_
 inline void retained_subscription_balance(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SubscriptionBalanceCallback*>(user_data);
 	try {
-		std::optional<SubscriptionBalanceResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SubscriptionBalanceResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SubscriptionBalanceResult> result_v{};
+		parseAnswer<SubscriptionBalanceResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43326,14 +43759,12 @@ inline void retained_subscription_balance(void* user_data, const char* result_js
 inline void oneshot_subscription_balance(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SubscriptionBalanceCallback*>(user_data);
 	try {
-		std::optional<SubscriptionBalanceResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SubscriptionBalanceResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SubscriptionBalanceResult> result_v{};
+		parseAnswer<SubscriptionBalanceResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43405,14 +43836,12 @@ inline void oneshot_subscription_balance_refresh(void* user_data, bool ok_param)
 inline void retained_subscription_create_payment_id(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SubscriptionCreatePaymentIdCallback*>(user_data);
 	try {
-		std::optional<SubscriptionCreatePaymentIdResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SubscriptionCreatePaymentIdResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SubscriptionCreatePaymentIdResult> result_v{};
+		parseAnswer<SubscriptionCreatePaymentIdResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43422,14 +43851,12 @@ inline void retained_subscription_create_payment_id(void* user_data, const char*
 inline void oneshot_subscription_create_payment_id(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SubscriptionCreatePaymentIdCallback*>(user_data);
 	try {
-		std::optional<SubscriptionCreatePaymentIdResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SubscriptionCreatePaymentIdResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SubscriptionCreatePaymentIdResult> result_v{};
+		parseAnswer<SubscriptionCreatePaymentIdResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43441,14 +43868,12 @@ inline void oneshot_subscription_create_payment_id(void* user_data, const char* 
 inline void retained_subscription_details(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SubscriptionDetailsCallback*>(user_data);
 	try {
-		std::optional<SubscriptionDetailsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SubscriptionDetailsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SubscriptionDetailsResult> result_v{};
+		parseAnswer<SubscriptionDetailsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43458,14 +43883,12 @@ inline void retained_subscription_details(void* user_data, const char* result_js
 inline void oneshot_subscription_details(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SubscriptionDetailsCallback*>(user_data);
 	try {
-		std::optional<SubscriptionDetailsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SubscriptionDetailsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SubscriptionDetailsResult> result_v{};
+		parseAnswer<SubscriptionDetailsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43497,14 +43920,12 @@ inline void oneshot_subscription_jwt_out_of_sync(void* user_data, bool server_is
 inline void retained_subscription_plan_change(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SubscriptionPlanChangeCallback*>(user_data);
 	try {
-		std::optional<SubscriptionPlanChangeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SubscriptionPlanChangeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SubscriptionPlanChangeResult> result_v{};
+		parseAnswer<SubscriptionPlanChangeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43514,14 +43935,12 @@ inline void retained_subscription_plan_change(void* user_data, const char* resul
 inline void oneshot_subscription_plan_change(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SubscriptionPlanChangeCallback*>(user_data);
 	try {
-		std::optional<SubscriptionPlanChangeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SubscriptionPlanChangeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SubscriptionPlanChangeResult> result_v{};
+		parseAnswer<SubscriptionPlanChangeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43533,14 +43952,12 @@ inline void oneshot_subscription_plan_change(void* user_data, const char* result
 inline void retained_subscription_plan_change_preview(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SubscriptionPlanChangePreviewCallback*>(user_data);
 	try {
-		std::optional<SubscriptionPlanChangePreviewResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SubscriptionPlanChangePreviewResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SubscriptionPlanChangePreviewResult> result_v{};
+		parseAnswer<SubscriptionPlanChangePreviewResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43550,14 +43967,12 @@ inline void retained_subscription_plan_change_preview(void* user_data, const cha
 inline void oneshot_subscription_plan_change_preview(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SubscriptionPlanChangePreviewCallback*>(user_data);
 	try {
-		std::optional<SubscriptionPlanChangePreviewResult> result_v;
-		if (result_json) {
-			result_v = parseJson<SubscriptionPlanChangePreviewResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<SubscriptionPlanChangePreviewResult> result_v{};
+		parseAnswer<SubscriptionPlanChangePreviewResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43710,6 +44125,26 @@ inline void oneshot_transport_status_change(void* user_data, const char* transpo
 	delete f;
 }
 
+inline void retained_trial_question(void* user_data) {
+	auto* f = static_cast<TrialQuestionListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_trial_question(void* user_data) {
+	auto* f = static_cast<TrialQuestionListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_tunnel_change(void* user_data, bool tunnel_started) {
 	auto* f = static_cast<TunnelChangeListener*>(user_data);
 	try {
@@ -43730,17 +44165,35 @@ inline void oneshot_tunnel_change(void* user_data, bool tunnel_started) {
 	delete f;
 }
 
+inline void retained_unique_ip_rotation_state_change(void* user_data, const char* unique_ip_rotation_state) {
+	auto* f = static_cast<UniqueIpRotationStateChangeListener*>(user_data);
+	try {
+		(*f)(std::string(unique_ip_rotation_state ? unique_ip_rotation_state : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_unique_ip_rotation_state_change(void* user_data, const char* unique_ip_rotation_state) {
+	auto* f = static_cast<UniqueIpRotationStateChangeListener*>(user_data);
+	try {
+		(*f)(std::string(unique_ip_rotation_state ? unique_ip_rotation_state : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_unlink_referral_network(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<UnlinkReferralNetworkCallback*>(user_data);
 	try {
-		std::optional<UnlinkReferralNetworkResult> result_v;
-		if (result_json) {
-			result_v = parseJson<UnlinkReferralNetworkResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<UnlinkReferralNetworkResult> result_v{};
+		parseAnswer<UnlinkReferralNetworkResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43750,14 +44203,12 @@ inline void retained_unlink_referral_network(void* user_data, const char* result
 inline void oneshot_unlink_referral_network(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<UnlinkReferralNetworkCallback*>(user_data);
 	try {
-		std::optional<UnlinkReferralNetworkResult> result_v;
-		if (result_json) {
-			result_v = parseJson<UnlinkReferralNetworkResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<UnlinkReferralNetworkResult> result_v{};
+		parseAnswer<UnlinkReferralNetworkResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43789,14 +44240,12 @@ inline void oneshot_unpaid_byte_count(void* user_data, int64_t p0) {
 inline void retained_upgrade_guest(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<UpgradeGuestCallback*>(user_data);
 	try {
-		std::optional<UpgradeGuestResult> result_v;
-		if (result_json) {
-			result_v = parseJson<UpgradeGuestResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<UpgradeGuestResult> result_v{};
+		parseAnswer<UpgradeGuestResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43806,14 +44255,12 @@ inline void retained_upgrade_guest(void* user_data, const char* result_json, con
 inline void oneshot_upgrade_guest(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<UpgradeGuestCallback*>(user_data);
 	try {
-		std::optional<UpgradeGuestResult> result_v;
-		if (result_json) {
-			result_v = parseJson<UpgradeGuestResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<UpgradeGuestResult> result_v{};
+		parseAnswer<UpgradeGuestResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43825,14 +44272,12 @@ inline void oneshot_upgrade_guest(void* user_data, const char* result_json, cons
 inline void retained_upgrade_guest_existing(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<UpgradeGuestExistingCallback*>(user_data);
 	try {
-		std::optional<UpgradeGuestExistingResult> result_v;
-		if (result_json) {
-			result_v = parseJson<UpgradeGuestExistingResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<UpgradeGuestExistingResult> result_v{};
+		parseAnswer<UpgradeGuestExistingResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43842,14 +44287,12 @@ inline void retained_upgrade_guest_existing(void* user_data, const char* result_
 inline void oneshot_upgrade_guest_existing(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<UpgradeGuestExistingCallback*>(user_data);
 	try {
-		std::optional<UpgradeGuestExistingResult> result_v;
-		if (result_json) {
-			result_v = parseJson<UpgradeGuestExistingResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<UpgradeGuestExistingResult> result_v{};
+		parseAnswer<UpgradeGuestExistingResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43861,14 +44304,12 @@ inline void oneshot_upgrade_guest_existing(void* user_data, const char* result_j
 inline void retained_upload_logs(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<UploadLogsCallback*>(user_data);
 	try {
-		std::optional<UploadLogsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<UploadLogsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<UploadLogsResult> result_v{};
+		parseAnswer<UploadLogsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43878,14 +44319,12 @@ inline void retained_upload_logs(void* user_data, const char* result_json, const
 inline void oneshot_upload_logs(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<UploadLogsCallback*>(user_data);
 	try {
-		std::optional<UploadLogsResult> result_v;
-		if (result_json) {
-			result_v = parseJson<UploadLogsResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<UploadLogsResult> result_v{};
+		parseAnswer<UploadLogsResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43917,14 +44356,12 @@ inline void oneshot_validate_address(void* user_data, bool valid) {
 inline void retained_validate_referral_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<ValidateReferralCodeCallback*>(user_data);
 	try {
-		std::optional<ValidateReferralCodeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<ValidateReferralCodeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<ValidateReferralCodeResult> result_v{};
+		parseAnswer<ValidateReferralCodeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43934,14 +44371,12 @@ inline void retained_validate_referral_code(void* user_data, const char* result_
 inline void oneshot_validate_referral_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<ValidateReferralCodeCallback*>(user_data);
 	try {
-		std::optional<ValidateReferralCodeResult> result_v;
-		if (result_json) {
-			result_v = parseJson<ValidateReferralCodeResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<ValidateReferralCodeResult> result_v{};
+		parseAnswer<ValidateReferralCodeResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43953,14 +44388,12 @@ inline void oneshot_validate_referral_code(void* user_data, const char* result_j
 inline void retained_verify_apple_transaction(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<VerifyAppleTransactionCallback*>(user_data);
 	try {
-		std::optional<VerifyStorePurchaseResult> result_v;
-		if (result_json) {
-			result_v = parseJson<VerifyStorePurchaseResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<VerifyStorePurchaseResult> result_v{};
+		parseAnswer<VerifyStorePurchaseResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43970,14 +44403,12 @@ inline void retained_verify_apple_transaction(void* user_data, const char* resul
 inline void oneshot_verify_apple_transaction(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<VerifyAppleTransactionCallback*>(user_data);
 	try {
-		std::optional<VerifyStorePurchaseResult> result_v;
-		if (result_json) {
-			result_v = parseJson<VerifyStorePurchaseResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<VerifyStorePurchaseResult> result_v{};
+		parseAnswer<VerifyStorePurchaseResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -43989,14 +44420,12 @@ inline void oneshot_verify_apple_transaction(void* user_data, const char* result
 inline void retained_verify_play_purchase(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<VerifyPlayPurchaseCallback*>(user_data);
 	try {
-		std::optional<VerifyStorePurchaseResult> result_v;
-		if (result_json) {
-			result_v = parseJson<VerifyStorePurchaseResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<VerifyStorePurchaseResult> result_v{};
+		parseAnswer<VerifyStorePurchaseResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44006,14 +44435,12 @@ inline void retained_verify_play_purchase(void* user_data, const char* result_js
 inline void oneshot_verify_play_purchase(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<VerifyPlayPurchaseCallback*>(user_data);
 	try {
-		std::optional<VerifyStorePurchaseResult> result_v;
-		if (result_json) {
-			result_v = parseJson<VerifyStorePurchaseResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<VerifyStorePurchaseResult> result_v{};
+		parseAnswer<VerifyStorePurchaseResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44025,14 +44452,12 @@ inline void oneshot_verify_play_purchase(void* user_data, const char* result_jso
 inline void retained_verify_seeker_nft_holder(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<VerifySeekerNftHolderCallback*>(user_data);
 	try {
-		std::optional<VerifySeekerNftHolderResult> result_v;
-		if (result_json) {
-			result_v = parseJson<VerifySeekerNftHolderResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<VerifySeekerNftHolderResult> result_v{};
+		parseAnswer<VerifySeekerNftHolderResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44042,14 +44467,12 @@ inline void retained_verify_seeker_nft_holder(void* user_data, const char* resul
 inline void oneshot_verify_seeker_nft_holder(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<VerifySeekerNftHolderCallback*>(user_data);
 	try {
-		std::optional<VerifySeekerNftHolderResult> result_v;
-		if (result_json) {
-			result_v = parseJson<VerifySeekerNftHolderResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<VerifySeekerNftHolderResult> result_v{};
+		parseAnswer<VerifySeekerNftHolderResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44061,14 +44484,12 @@ inline void oneshot_verify_seeker_nft_holder(void* user_data, const char* result
 inline void retained_verify_stripe_checkout(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<VerifyStripeCheckoutCallback*>(user_data);
 	try {
-		std::optional<VerifyStorePurchaseResult> result_v;
-		if (result_json) {
-			result_v = parseJson<VerifyStorePurchaseResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<VerifyStorePurchaseResult> result_v{};
+		parseAnswer<VerifyStorePurchaseResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44078,14 +44499,12 @@ inline void retained_verify_stripe_checkout(void* user_data, const char* result_
 inline void oneshot_verify_stripe_checkout(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<VerifyStripeCheckoutCallback*>(user_data);
 	try {
-		std::optional<VerifyStorePurchaseResult> result_v;
-		if (result_json) {
-			result_v = parseJson<VerifyStorePurchaseResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<VerifyStorePurchaseResult> result_v{};
+		parseAnswer<VerifyStorePurchaseResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44151,14 +44570,12 @@ inline void oneshot_vpn_interface_while_offline_change(void* user_data, bool vpn
 inline void retained_wallet_balance(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<WalletBalanceCallback*>(user_data);
 	try {
-		std::optional<WalletBalanceResult> result_v;
-		if (result_json) {
-			result_v = parseJson<WalletBalanceResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<WalletBalanceResult> result_v{};
+		parseAnswer<WalletBalanceResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44168,14 +44585,12 @@ inline void retained_wallet_balance(void* user_data, const char* result_json, co
 inline void oneshot_wallet_balance(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<WalletBalanceCallback*>(user_data);
 	try {
-		std::optional<WalletBalanceResult> result_v;
-		if (result_json) {
-			result_v = parseJson<WalletBalanceResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<WalletBalanceResult> result_v{};
+		parseAnswer<WalletBalanceResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44187,14 +44602,12 @@ inline void oneshot_wallet_balance(void* user_data, const char* result_json, con
 inline void retained_wallet_circle_init(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<WalletCircleInitCallback*>(user_data);
 	try {
-		std::optional<WalletCircleInitResult> result_v;
-		if (result_json) {
-			result_v = parseJson<WalletCircleInitResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<WalletCircleInitResult> result_v{};
+		parseAnswer<WalletCircleInitResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44204,14 +44617,12 @@ inline void retained_wallet_circle_init(void* user_data, const char* result_json
 inline void oneshot_wallet_circle_init(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<WalletCircleInitCallback*>(user_data);
 	try {
-		std::optional<WalletCircleInitResult> result_v;
-		if (result_json) {
-			result_v = parseJson<WalletCircleInitResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<WalletCircleInitResult> result_v{};
+		parseAnswer<WalletCircleInitResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44223,14 +44634,12 @@ inline void oneshot_wallet_circle_init(void* user_data, const char* result_json,
 inline void retained_wallet_circle_transfer_out(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<WalletCircleTransferOutCallback*>(user_data);
 	try {
-		std::optional<WalletCircleTransferOutResult> result_v;
-		if (result_json) {
-			result_v = parseJson<WalletCircleTransferOutResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<WalletCircleTransferOutResult> result_v{};
+		parseAnswer<WalletCircleTransferOutResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44240,14 +44649,12 @@ inline void retained_wallet_circle_transfer_out(void* user_data, const char* res
 inline void oneshot_wallet_circle_transfer_out(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<WalletCircleTransferOutCallback*>(user_data);
 	try {
-		std::optional<WalletCircleTransferOutResult> result_v;
-		if (result_json) {
-			result_v = parseJson<WalletCircleTransferOutResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<WalletCircleTransferOutResult> result_v{};
+		parseAnswer<WalletCircleTransferOutResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44259,14 +44666,12 @@ inline void oneshot_wallet_circle_transfer_out(void* user_data, const char* resu
 inline void retained_wallet_validate_address(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<WalletValidateAddressCallback*>(user_data);
 	try {
-		std::optional<WalletValidateAddressResult> result_v;
-		if (result_json) {
-			result_v = parseJson<WalletValidateAddressResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<WalletValidateAddressResult> result_v{};
+		parseAnswer<WalletValidateAddressResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44276,14 +44681,12 @@ inline void retained_wallet_validate_address(void* user_data, const char* result
 inline void oneshot_wallet_validate_address(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<WalletValidateAddressCallback*>(user_data);
 	try {
-		std::optional<WalletValidateAddressResult> result_v;
-		if (result_json) {
-			result_v = parseJson<WalletValidateAddressResult>(result_json);
-		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
 			err_param_v = std::string(err_param);
 		}
+		std::optional<WalletValidateAddressResult> result_v{};
+		parseAnswer<WalletValidateAddressResult>(result_json, result_v, err_param_v);
 		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
@@ -44677,6 +45080,17 @@ inline Sub Device::addOfflineChangeListener(OfflineChangeListener listener) cons
 	}
 	return r;
 }
+inline Sub Device::addOptimizeStatusChangeListener(OptimizeStatusChangeListener listener) const {
+	std::shared_ptr<OptimizeStatusChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<OptimizeStatusChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_optimize_status_change_listener(handle(), listener_fn ? &detail::retained_optimize_status_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub Device::addPacketStatsChangeListener(PacketStatsChangeListener listener) const {
 	std::shared_ptr<PacketStatsChangeListener> listener_fn;
 	if (listener) {
@@ -44930,6 +45344,17 @@ inline Sub Device::addTunnelChangeListener(TunnelChangeListener listener) const 
 	}
 	return r;
 }
+inline Sub Device::addUniqueIpRotationStateChangeListener(UniqueIpRotationStateChangeListener listener) const {
+	std::shared_ptr<UniqueIpRotationStateChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<UniqueIpRotationStateChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_unique_ip_rotation_state_change_listener(handle(), listener_fn ? &detail::retained_unique_ip_rotation_state_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub Device::addVpnInterfaceWhileOfflineChangeListener(VpnInterfaceWhileOfflineChangeListener listener) const {
 	std::shared_ptr<VpnInterfaceWhileOfflineChangeListener> listener_fn;
 	if (listener) {
@@ -44986,6 +45411,10 @@ inline Api Device::getApi() const {
 inline std::string Device::getAuthLogoutCause() const {
 	char* r_c = urnet_device_get_auth_logout_cause(handle());
 	return detail::takeString(r_c);
+}
+inline bool Device::getAutomaticOptimize() const {
+	bool r = urnet_device_get_automatic_optimize(handle());
+	return r;
 }
 inline std::optional<BlockActionOverrideList> Device::getBlockActionOverrides() const {
 	char* r_c = urnet_device_get_block_action_overrides(handle());
@@ -45235,6 +45664,14 @@ inline bool Device::getOffline() const {
 	bool r = urnet_device_get_offline(handle());
 	return r;
 }
+inline std::optional<OptimizeStatus> Device::getOptimizeStatus() const {
+	char* r_c = urnet_device_get_optimize_status(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<OptimizeStatus>(r_s->c_str());
+}
 inline std::optional<PacketStats> Device::getPacketStats() const {
 	char* r_c = urnet_device_get_packet_stats(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -45423,6 +45860,10 @@ inline bool Device::getTunnelStarted() const {
 	bool r = urnet_device_get_tunnel_started(handle());
 	return r;
 }
+inline std::string Device::getUniqueIpRotationState() const {
+	char* r_c = urnet_device_get_unique_ip_rotation_state(handle());
+	return detail::takeString(r_c);
+}
 inline bool Device::getVpnInterfaceWhileOffline() const {
 	bool r = urnet_device_get_vpn_interface_while_offline(handle());
 	return r;
@@ -45460,6 +45901,9 @@ inline Socket Device::openSocket(const std::string& network, const std::string& 
 		detail::throwError(err_c);
 	}
 	return r;
+}
+inline void Device::optimize() const {
+	urnet_device_optimize(handle());
 }
 inline void Device::reconnect(const std::optional<ConnectLocation>& location) const {
 	std::string location_json;
@@ -45512,6 +45956,9 @@ inline void Device::setAllowForeground(bool allow_foreground) const {
 }
 inline void Device::setAlwaysUseExtenders(bool always_use_extenders) const {
 	urnet_device_set_always_use_extenders(handle(), always_use_extenders);
+}
+inline void Device::setAutomaticOptimize(bool automatic_optimize) const {
+	urnet_device_set_automatic_optimize(handle(), automatic_optimize);
 }
 inline void Device::setBlockActionOverrides(const std::optional<BlockActionOverrideList>& overrides) const {
 	std::string overrides_json;
@@ -45889,6 +46336,9 @@ inline void AdvancedSettingsViewController::removeProvider(const std::string& cl
 inline void AdvancedSettingsViewController::removeSlowProviders() const {
 	urnet_advanced_settings_view_controller_remove_slow_providers(handle());
 }
+inline void AdvancedSettingsViewController::requestNewAddress() const {
+	urnet_advanced_settings_view_controller_request_new_address(handle());
+}
 inline void AdvancedSettingsViewController::resetToDefaults() const {
 	urnet_advanced_settings_view_controller_reset_to_defaults(handle());
 }
@@ -45913,11 +46363,17 @@ inline void AdvancedSettingsViewController::setMaxProviders(int64_t max_provider
 inline void AdvancedSettingsViewController::setMinProviders(int64_t min_providers) const {
 	urnet_advanced_settings_view_controller_set_min_providers(handle(), min_providers);
 }
+inline void AdvancedSettingsViewController::setPostQuantumEncryption(bool post_quantum_encryption) const {
+	urnet_advanced_settings_view_controller_set_post_quantum_encryption(handle(), post_quantum_encryption);
+}
 inline void AdvancedSettingsViewController::setResidentialOnly(bool residential_only) const {
 	urnet_advanced_settings_view_controller_set_residential_only(handle(), residential_only);
 }
 inline void AdvancedSettingsViewController::setUniqueIp(bool unique_ip) const {
 	urnet_advanced_settings_view_controller_set_unique_ip(handle(), unique_ip);
+}
+inline void AdvancedSettingsViewController::setUseNearbyLocations(bool use_nearby_locations) const {
+	urnet_advanced_settings_view_controller_set_use_nearby_locations(handle(), use_nearby_locations);
 }
 inline void AdvancedSettingsViewController::start() const {
 	urnet_advanced_settings_view_controller_start(handle());
@@ -46145,7 +46601,7 @@ inline std::optional<AuthNetworkClientResult> Api::authNetworkClientSync(const s
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<AuthNetworkClientResult>(r_s->c_str());
+	return detail::parseResult<AuthNetworkClientResult>(r_s->c_str());
 }
 inline void Api::authPasswordReset(const std::optional<AuthPasswordResetArgs>& auth_password_reset, AuthPasswordResetCallback callback) const {
 	std::string auth_password_reset_json;
@@ -46203,7 +46659,7 @@ inline std::optional<AuthWalletChallengeResult> Api::authWalletChallengeSync(con
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<AuthWalletChallengeResult>(r_s->c_str());
+	return detail::parseResult<AuthWalletChallengeResult>(r_s->c_str());
 }
 inline void Api::changeNetworkName(const std::optional<ChangeNetworkNameArgs>& args, ChangeNetworkNameCallback callback) const {
 	std::string args_json;
@@ -46314,7 +46770,7 @@ inline std::optional<CreateProxyOpenVpnProfileResult> Api::createProxyOpenVpnPro
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<CreateProxyOpenVpnProfileResult>(r_s->c_str());
+	return detail::parseResult<CreateProxyOpenVpnProfileResult>(r_s->c_str());
 }
 inline void Api::createProxyWgConfig(const std::optional<CreateProxyWgConfigArgs>& args, CreateProxyWgConfigCallback callback) const {
 	std::string args_json;
@@ -46342,7 +46798,7 @@ inline std::optional<CreateProxyWgConfigResult> Api::createProxyWgConfigSync(con
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<CreateProxyWgConfigResult>(r_s->c_str());
+	return detail::parseResult<CreateProxyWgConfigResult>(r_s->c_str());
 }
 inline void Api::createSolanaPaymentIntent(const std::optional<SolanaPaymentIntentArgs>& args, SolanaPaymentIntentCallback callback) const {
 	std::string args_json;
@@ -46743,6 +47199,10 @@ inline AccountPreferencesViewController Api::openAccountPreferencesViewControlle
 	AccountPreferencesViewController r(urnet_api_open_account_preferences_view_controller(handle()));
 	return r;
 }
+inline AdvancedSettingsViewController Api::openAdvancedSettingsViewController(const LocalState& local_state) const {
+	AdvancedSettingsViewController r(urnet_api_open_advanced_settings_view_controller(handle(), local_state.handle()));
+	return r;
+}
 inline BlockedLocationsViewController Api::openBlockedLocationsViewController() const {
 	BlockedLocationsViewController r(urnet_api_open_blocked_locations_view_controller(handle()));
 	return r;
@@ -46815,7 +47275,7 @@ inline std::optional<RefreshJwtResult> Api::refreshJwtSync() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<RefreshJwtResult>(r_s->c_str());
+	return detail::parseResult<RefreshJwtResult>(r_s->c_str());
 }
 inline void Api::regenerateSeedphrase(const std::optional<RegenerateSeedphraseArgs>& args, RegenerateSeedphraseCallback callback) const {
 	std::string args_json;
@@ -46863,7 +47323,7 @@ inline std::optional<RemoveNetworkClientResult> Api::removeNetworkClientSync(con
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<RemoveNetworkClientResult>(r_s->c_str());
+	return detail::parseResult<RemoveNetworkClientResult>(r_s->c_str());
 }
 inline void Api::removeWallet(const std::optional<RemoveWalletArgs>& remove_wallet, RemoveWalletCallback callback) const {
 	std::string remove_wallet_json;
@@ -46954,7 +47414,7 @@ inline std::optional<RevokeProxyOpenVpnProfilesResult> Api::revokeProxyOpenVpnPr
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<RevokeProxyOpenVpnProfilesResult>(r_s->c_str());
+	return detail::parseResult<RevokeProxyOpenVpnProfilesResult>(r_s->c_str());
 }
 inline void Api::rotateProxyExit(const std::optional<RotateProxyExitArgs>& args, RotateProxyExitCallback callback) const {
 	std::string args_json;
@@ -46982,7 +47442,7 @@ inline std::optional<RotateProxyExitResult> Api::rotateProxyExitSync(const std::
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<RotateProxyExitResult>(r_s->c_str());
+	return detail::parseResult<RotateProxyExitResult>(r_s->c_str());
 }
 inline void Api::sendFeedback(const std::optional<FeedbackSendArgs>& send_feedback, SendFeedbackCallback callback) const {
 	std::string send_feedback_json;
@@ -47100,7 +47560,7 @@ inline std::optional<SnEpochResult> Api::snEpochSync() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnEpochResult>(r_s->c_str());
+	return detail::parseResult<SnEpochResult>(r_s->c_str());
 }
 inline void Api::snGetWallet(SnGetWalletCallback callback) const {
 	auto* callback_fn = callback ? new SnGetWalletCallback(std::move(callback)) : nullptr;
@@ -47124,7 +47584,7 @@ inline std::optional<SnNetworkConsentChallengeResult> Api::snNetworkConsentChall
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnNetworkConsentChallengeResult>(r_s->c_str());
+	return detail::parseResult<SnNetworkConsentChallengeResult>(r_s->c_str());
 }
 inline void Api::snNetworkConsentStatus(SnNetworkConsentStatusCallback callback) const {
 	auto* callback_fn = callback ? new SnNetworkConsentStatusCallback(std::move(callback)) : nullptr;
@@ -47140,7 +47600,7 @@ inline std::optional<SnNetworkConsentStatus> Api::snNetworkConsentStatusSync() c
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnNetworkConsentStatus>(r_s->c_str());
+	return detail::parseResult<SnNetworkConsentStatus>(r_s->c_str());
 }
 inline void Api::snNetworkConsentSubmit(const std::string& coldkey_ss58, const std::string& message, const std::string& signature_hex, SnSetWalletCallback callback) const {
 	auto* callback_fn = callback ? new SnSetWalletCallback(std::move(callback)) : nullptr;
@@ -47156,7 +47616,7 @@ inline std::optional<SnSetWalletResult> Api::snNetworkConsentSubmitSync(const st
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnSetWalletResult>(r_s->c_str());
+	return detail::parseResult<SnSetWalletResult>(r_s->c_str());
 }
 inline std::optional<SnWalletMappingChallengeResult> Api::snNetworkWalletMappingChallengeSync(const std::optional<SnNetworkWalletMappingChallengeArgs>& args) const {
 	std::string args_json;
@@ -47174,7 +47634,7 @@ inline std::optional<SnWalletMappingChallengeResult> Api::snNetworkWalletMapping
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnWalletMappingChallengeResult>(r_s->c_str());
+	return detail::parseResult<SnWalletMappingChallengeResult>(r_s->c_str());
 }
 inline std::optional<SnPoolClaimResult> Api::snPoolClaimSync(const std::optional<SnPoolClaimArgs>& args) const {
 	std::string args_json;
@@ -47192,7 +47652,7 @@ inline std::optional<SnPoolClaimResult> Api::snPoolClaimSync(const std::optional
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnPoolClaimResult>(r_s->c_str());
+	return detail::parseResult<SnPoolClaimResult>(r_s->c_str());
 }
 inline void Api::snSetWallet(const std::optional<SnSetWalletArgs>& args, SnSetWalletCallback callback) const {
 	std::string args_json;
@@ -47220,7 +47680,7 @@ inline std::optional<SnSetWalletResult> Api::snSetWalletSync(const std::optional
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnSetWalletResult>(r_s->c_str());
+	return detail::parseResult<SnSetWalletResult>(r_s->c_str());
 }
 inline void Api::snTop(const std::optional<SnTopArgs>& args, SnTopCallback callback) const {
 	std::string args_json;
@@ -47268,7 +47728,7 @@ inline std::optional<SnWalletMappingChallengeResult> Api::snWalletMappingChallen
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnWalletMappingChallengeResult>(r_s->c_str());
+	return detail::parseResult<SnWalletMappingChallengeResult>(r_s->c_str());
 }
 inline void Api::startJwtRefresh() const {
 	urnet_api_start_jwt_refresh(handle());
@@ -47296,6 +47756,16 @@ inline void Api::stripePaymentSheet(const std::optional<StripePaymentSheetArgs>&
 inline void Api::stripePrices(const std::string& storefront_country, StripePricesCallback callback) const {
 	auto* callback_fn = callback ? new StripePricesCallback(std::move(callback)) : nullptr;
 	urnet_api_stripe_prices(handle(), storefront_country.c_str(), callback_fn ? &detail::oneshot_stripe_prices : nullptr, callback_fn);
+}
+inline void Api::stripeTrialAnswer(const std::optional<StripeTrialAnswerArgs>& args, StripeTrialAnswerCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new StripeTrialAnswerCallback(std::move(callback)) : nullptr;
+	urnet_api_stripe_trial_answer(handle(), args_c, callback_fn ? &detail::oneshot_stripe_trial_answer : nullptr, callback_fn);
 }
 inline void Api::subscriptionBalance(SubscriptionBalanceCallback callback) const {
 	auto* callback_fn = callback ? new SubscriptionBalanceCallback(std::move(callback)) : nullptr;
@@ -47410,7 +47880,7 @@ inline std::optional<VerifyStorePurchaseResult> Api::verifyAppleTransactionSync(
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<VerifyStorePurchaseResult>(r_s->c_str());
+	return detail::parseResult<VerifyStorePurchaseResult>(r_s->c_str());
 }
 inline std::optional<VerifyKeysResult> Api::verifyKeysSync() const {
 	char* err_c = nullptr;
@@ -47422,7 +47892,7 @@ inline std::optional<VerifyKeysResult> Api::verifyKeysSync() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<VerifyKeysResult>(r_s->c_str());
+	return detail::parseResult<VerifyKeysResult>(r_s->c_str());
 }
 inline void Api::verifyPlayPurchase(const std::optional<VerifyPlayPurchaseArgs>& args, VerifyPlayPurchaseCallback callback) const {
 	std::string args_json;
@@ -47450,7 +47920,7 @@ inline std::optional<VerifyStorePurchaseResult> Api::verifyPlayPurchaseSync(cons
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<VerifyStorePurchaseResult>(r_s->c_str());
+	return detail::parseResult<VerifyStorePurchaseResult>(r_s->c_str());
 }
 inline void Api::verifySeekerHolder(const std::optional<VerifySeekerNftHolderArgs>& verify, VerifySeekerNftHolderCallback callback) const {
 	std::string verify_json;
@@ -47900,7 +48370,7 @@ inline std::optional<BittensorSignRequest> BittensorWalletSession::signRequest()
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<BittensorSignRequest>(r_s->c_str());
+	return detail::parseResult<BittensorSignRequest>(r_s->c_str());
 }
 inline std::string BittensorWalletSession::state() const {
 	char* r_c = urnet_bittensor_wallet_session_state(handle());
@@ -48839,6 +49309,20 @@ inline void ContractViewController::start() const {
 inline void ContractViewController::stop() const {
 	urnet_contract_view_controller_stop(handle());
 }
+inline int64_t CrashReportStore::addNativeCrash(int64_t time_millis, int64_t signal) const {
+	int64_t r = urnet_crash_report_store_add_native_crash(handle(), time_millis, signal);
+	return r;
+}
+inline int64_t CrashReportStore::takeCrashFiles(const std::string& log_dir, const std::optional<CrashReportFacts>& facts) const {
+	std::string facts_json;
+	const char* facts_c = nullptr;
+	if (facts) {
+		facts_json = nlohmann::json(*facts).dump();
+		facts_c = facts_json.c_str();
+	}
+	int64_t r = urnet_crash_report_store_take_crash_files(handle(), log_dir.c_str(), facts_c);
+	return r;
+}
 inline Sub CrashReportViewController::addCrashReportListener(CrashReportListener listener) const {
 	std::shared_ptr<CrashReportListener> listener_fn;
 	if (listener) {
@@ -49028,7 +49512,7 @@ inline std::optional<MemoryTeardownObservation> DeviceLocal::beginMemoryTeardown
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<MemoryTeardownObservation>(r_s->c_str());
+	return detail::parseResult<MemoryTeardownObservation>(r_s->c_str());
 }
 inline void DeviceLocal::clearSnWalletCache() const {
 	urnet_device_local_clear_sn_wallet_cache(handle());
@@ -49095,6 +49579,9 @@ inline void DeviceLocal::closeReferralCodeViewController(const ReferralCodeViewC
 }
 inline void DeviceLocal::closeRpcServer() const {
 	urnet_device_local_close_rpc_server(handle());
+}
+inline void DeviceLocal::closeTrialQuestionViewController(const TrialQuestionViewController& vc) const {
+	urnet_device_local_close_trial_question_view_controller(handle(), vc.handle());
 }
 inline void DeviceLocal::closeViewController(ViewController vc) const {
 	std::shared_ptr<ViewController> vc_fn;
@@ -49288,6 +49775,16 @@ inline DeviceLocalLoadResult DeviceLocal::load() const {
 	}
 	return r;
 }
+inline void DeviceLocal::loadPerformanceProfile() const {
+	char* err_c = nullptr;
+	bool ok = urnet_device_local_load_performance_profile(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_device_local_load_performance_profile failed");
+	}
+}
 inline std::optional<DeviceLocalMemoryUsage> DeviceLocal::memoryUsed() const {
 	char* r_c = urnet_device_local_memory_used(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -49389,6 +49886,10 @@ inline NetworkUserViewController DeviceLocal::openNetworkUserViewController() co
 	NetworkUserViewController r(urnet_device_local_open_network_user_view_controller(handle()));
 	return r;
 }
+inline OptimizeViewController DeviceLocal::openOptimizeViewController() const {
+	OptimizeViewController r(urnet_device_local_open_optimize_view_controller(handle()));
+	return r;
+}
 inline PeerViewController DeviceLocal::openPeerViewController() const {
 	PeerViewController r(urnet_device_local_open_peer_view_controller(handle()));
 	return r;
@@ -49443,6 +49944,10 @@ inline SplitTunnelEnforcement DeviceLocal::openSplitTunnelEnforcement() const {
 }
 inline SubscriptionBalanceViewController DeviceLocal::openSubscriptionBalanceViewController() const {
 	SubscriptionBalanceViewController r(urnet_device_local_open_subscription_balance_view_controller(handle()));
+	return r;
+}
+inline TrialQuestionViewController DeviceLocal::openTrialQuestionViewController() const {
+	TrialQuestionViewController r(urnet_device_local_open_trial_question_view_controller(handle()));
 	return r;
 }
 inline WalletViewController DeviceLocal::openWalletViewController() const {
@@ -49716,7 +50221,7 @@ inline std::optional<SnUnsignedTxList> DeviceLocal::snClaimTransactions(const st
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnUnsignedTxList>(r_s->c_str());
 }
 inline void DeviceLocal::snClaims(SnClaimsCallback callback) const {
 	auto* callback_fn = callback ? new SnClaimsCallback(std::move(callback)) : nullptr;
@@ -49754,7 +50259,7 @@ inline std::optional<SnLedgerUnsignedTxList> DeviceLocal::snLedgerClaimTransacti
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnLedgerUnsignedTxList>(r_s->c_str());
 }
 inline std::optional<SnLedgerClaimTransactionsResult> DeviceLocal::snLedgerClaimTransactionsForPayer(const std::string& payer_address) const {
 	char* err_c = nullptr;
@@ -49766,7 +50271,7 @@ inline std::optional<SnLedgerClaimTransactionsResult> DeviceLocal::snLedgerClaim
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerClaimTransactionsResult>(r_s->c_str());
+	return detail::parseResult<SnLedgerClaimTransactionsResult>(r_s->c_str());
 }
 inline bool DeviceLocal::stallExit(const std::string& client_id, bool stalled) const {
 	bool r = urnet_device_local_stall_exit(handle(), client_id.c_str(), stalled);
@@ -50057,6 +50562,9 @@ inline void DeviceRemote::closeProxyViewController(const ProxyViewController& vc
 inline void DeviceRemote::closeReferralCodeViewController(const ReferralCodeViewController& vc) const {
 	urnet_device_remote_close_referral_code_view_controller(handle(), vc.handle());
 }
+inline void DeviceRemote::closeTrialQuestionViewController(const TrialQuestionViewController& vc) const {
+	urnet_device_remote_close_trial_question_view_controller(handle(), vc.handle());
+}
 inline void DeviceRemote::closeViewController(ViewController vc) const {
 	std::shared_ptr<ViewController> vc_fn;
 	if ((static_cast<bool>(vc.close) || static_cast<bool>(vc.start) || static_cast<bool>(vc.stop))) {
@@ -50089,7 +50597,7 @@ inline std::optional<ConnectLocation> DeviceRemote::getConnectLocationChecked() 
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ConnectLocation>(r_s->c_str());
+	return detail::parseResult<ConnectLocation>(r_s->c_str());
 }
 inline std::optional<DestinationExitList> DeviceRemote::getDestinationExits() const {
 	char* r_c = urnet_device_remote_get_destination_exits(handle());
@@ -50255,6 +50763,10 @@ inline NetworkUserViewController DeviceRemote::openNetworkUserViewController() c
 	NetworkUserViewController r(urnet_device_remote_open_network_user_view_controller(handle()));
 	return r;
 }
+inline OptimizeViewController DeviceRemote::openOptimizeViewController() const {
+	OptimizeViewController r(urnet_device_remote_open_optimize_view_controller(handle()));
+	return r;
+}
 inline PeerViewController DeviceRemote::openPeerViewController() const {
 	PeerViewController r(urnet_device_remote_open_peer_view_controller(handle()));
 	return r;
@@ -50309,6 +50821,10 @@ inline SplitTunnelEnforcement DeviceRemote::openSplitTunnelEnforcement() const {
 }
 inline SubscriptionBalanceViewController DeviceRemote::openSubscriptionBalanceViewController() const {
 	SubscriptionBalanceViewController r(urnet_device_remote_open_subscription_balance_view_controller(handle()));
+	return r;
+}
+inline TrialQuestionViewController DeviceRemote::openTrialQuestionViewController() const {
+	TrialQuestionViewController r(urnet_device_remote_open_trial_question_view_controller(handle()));
 	return r;
 }
 inline WalletViewController DeviceRemote::openWalletViewController() const {
@@ -50426,7 +50942,7 @@ inline std::optional<SnUnsignedTxList> DeviceRemote::snClaimTransactions(const s
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnUnsignedTxList>(r_s->c_str());
 }
 inline void DeviceRemote::snClaims(SnClaimsCallback callback) const {
 	auto* callback_fn = callback ? new SnClaimsCallback(std::move(callback)) : nullptr;
@@ -50464,7 +50980,7 @@ inline std::optional<SnLedgerUnsignedTxList> DeviceRemote::snLedgerClaimTransact
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnLedgerUnsignedTxList>(r_s->c_str());
 }
 inline std::optional<SnLedgerClaimTransactionsResult> DeviceRemote::snLedgerClaimTransactionsForPayer(const std::string& payer_address) const {
 	char* err_c = nullptr;
@@ -50476,7 +50992,7 @@ inline std::optional<SnLedgerClaimTransactionsResult> DeviceRemote::snLedgerClai
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerClaimTransactionsResult>(r_s->c_str());
+	return detail::parseResult<SnLedgerClaimTransactionsResult>(r_s->c_str());
 }
 inline bool DeviceRemote::stallExit(const std::string& exit_client_id, bool stalled) const {
 	bool r = urnet_device_remote_stall_exit(handle(), exit_client_id.c_str(), stalled);
@@ -50866,7 +51382,7 @@ inline std::optional<ConnectLocation> LocalAuthStateSnapshot::loadConnectLocatio
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ConnectLocation>(r_s->c_str());
+	return detail::parseResult<ConnectLocation>(r_s->c_str());
 }
 inline std::optional<ConnectLocation> LocalAuthStateSnapshot::loadDefaultLocation() const {
 	char* err_c = nullptr;
@@ -50878,7 +51394,7 @@ inline std::optional<ConnectLocation> LocalAuthStateSnapshot::loadDefaultLocatio
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ConnectLocation>(r_s->c_str());
+	return detail::parseResult<ConnectLocation>(r_s->c_str());
 }
 inline std::optional<ByJwt> LocalAuthStateSnapshot::parseByJwt() const {
 	char* err_c = nullptr;
@@ -50890,7 +51406,7 @@ inline std::optional<ByJwt> LocalAuthStateSnapshot::parseByJwt() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ByJwt>(r_s->c_str());
+	return detail::parseResult<ByJwt>(r_s->c_str());
 }
 inline LocalStateLocationReadResult LocalAuthStateSnapshot::readConnectLocation() const {
 	char* err_c = nullptr;
@@ -51193,6 +51709,10 @@ inline std::optional<PerformanceProfile> LocalState::getPerformanceProfile() con
 	}
 	return detail::parseJson<PerformanceProfile>(r_s->c_str());
 }
+inline bool LocalState::getPostQuantumEncryption() const {
+	bool r = urnet_local_state_get_post_quantum_encryption(handle());
+	return r;
+}
 inline std::string LocalState::getProvideControlMode() const {
 	char* r_c = urnet_local_state_get_provide_control_mode(handle());
 	return detail::takeString(r_c);
@@ -51269,6 +51789,10 @@ inline bool LocalState::getUniqueIp() const {
 	bool r = urnet_local_state_get_unique_ip(handle());
 	return r;
 }
+inline bool LocalState::getUseNearbyLocations() const {
+	bool r = urnet_local_state_get_use_nearby_locations(handle());
+	return r;
+}
 inline bool LocalState::getVpnInterfaceWhileOffline() const {
 	bool r = urnet_local_state_get_vpn_interface_while_offline(handle());
 	return r;
@@ -51303,7 +51827,7 @@ inline std::optional<ConnectLocation> LocalState::loadConnectLocation() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ConnectLocation>(r_s->c_str());
+	return detail::parseResult<ConnectLocation>(r_s->c_str());
 }
 inline std::optional<ConnectLocation> LocalState::loadDefaultLocation() const {
 	char* err_c = nullptr;
@@ -51315,7 +51839,7 @@ inline std::optional<ConnectLocation> LocalState::loadDefaultLocation() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ConnectLocation>(r_s->c_str());
+	return detail::parseResult<ConnectLocation>(r_s->c_str());
 }
 inline DeviceLocalKeyMaterial LocalState::loadDeviceLocalKeyMaterial() const {
 	char* err_c = nullptr;
@@ -51335,7 +51859,7 @@ inline std::optional<ProvideSecretKeyList> LocalState::loadProvideSecretKeys() c
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ProvideSecretKeyList>(r_s->c_str());
+	return detail::parseResult<ProvideSecretKeyList>(r_s->c_str());
 }
 inline void LocalState::logout() const {
 	char* err_c = nullptr;
@@ -51387,7 +51911,7 @@ inline std::optional<ByJwt> LocalState::parseByJwt() const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ByJwt>(r_s->c_str());
+	return detail::parseResult<ByJwt>(r_s->c_str());
 }
 inline LocalStateLocationReadResult LocalState::readConnectLocation() const {
 	char* err_c = nullptr;
@@ -51454,6 +51978,18 @@ inline void LocalState::resetAdvancedToDefaults() const {
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_reset_advanced_to_defaults failed");
 	}
+}
+inline std::optional<PerformanceProfile> LocalState::saveConnectOptionsPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_local_state_save_connect_options_performance_profile(handle(), window_type.c_str(), fixed_ip, allow_direct, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PerformanceProfile>(r_s->c_str());
 }
 inline std::string LocalState::selectClientJwtForInstance(const std::string& by_client_jwt, const std::string& instance_id) const {
 	char* err_c = nullptr;
@@ -51791,6 +52327,16 @@ inline void LocalState::setPerformanceProfile(const std::optional<PerformancePro
 		throw Error("urnet: urnet_local_state_set_performance_profile failed");
 	}
 }
+inline void LocalState::setPostQuantumEncryption(bool post_quantum_encryption) const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_post_quantum_encryption(handle(), post_quantum_encryption, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_post_quantum_encryption failed");
+	}
+}
 inline void LocalState::setProvideControlMode(const std::string& mode) const {
 	char* err_c = nullptr;
 	bool ok = urnet_local_state_set_provide_control_mode(handle(), mode.c_str(), &err_c);
@@ -51961,6 +52507,16 @@ inline void LocalState::setUniqueIp(bool unique_ip) const {
 		throw Error("urnet: urnet_local_state_set_unique_ip failed");
 	}
 }
+inline void LocalState::setUseNearbyLocations(bool use_nearby_locations) const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_use_nearby_locations(handle(), use_nearby_locations, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_use_nearby_locations failed");
+	}
+}
 inline void LocalState::setVpnInterfaceWhileOffline(bool vpn_interface_while_offline) const {
 	char* err_c = nullptr;
 	bool ok = urnet_local_state_set_vpn_interface_while_offline(handle(), vpn_interface_while_offline, &err_c);
@@ -52105,7 +52661,7 @@ inline std::optional<MicrosoftSignInResult> MicrosoftSignInAttempt::finish(const
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<MicrosoftSignInResult>(r_s->c_str());
+	return detail::parseResult<MicrosoftSignInResult>(r_s->c_str());
 }
 inline std::string MicrosoftSignInAttempt::getNonce() const {
 	char* r_c = urnet_microsoft_sign_in_attempt_get_nonce(handle());
@@ -52557,6 +53113,16 @@ inline std::optional<ExtenderSeedImportResult> NetworkSpace::importExtenderSeedF
 	}
 	return detail::parseJson<ExtenderSeedImportResult>(r_s->c_str());
 }
+inline SignInMethodsViewController NetworkSpace::openSignInMethodsViewController(const std::optional<StringList>& build_methods) const {
+	std::string build_methods_json;
+	const char* build_methods_c = nullptr;
+	if (build_methods) {
+		build_methods_json = nlohmann::json(*build_methods).dump();
+		build_methods_c = build_methods_json.c_str();
+	}
+	SignInMethodsViewController r(urnet_network_space_open_sign_in_methods_view_controller(handle(), build_methods_c));
+	return r;
+}
 inline std::string NetworkSpace::resetExtenders() const {
 	char* r_c = urnet_network_space_reset_extenders(handle());
 	return detail::takeString(r_c);
@@ -52807,6 +53373,37 @@ inline void NetworkUserViewController::stop() const {
 }
 inline void NetworkUserViewController::updateNetworkUser(const std::string& network_name) const {
 	urnet_network_user_view_controller_update_network_user(handle(), network_name.c_str());
+}
+inline Sub OptimizeViewController::addListener(OptimizeListener listener) const {
+	std::shared_ptr<OptimizeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<OptimizeListener>(std::move(listener));
+	}
+	Sub r(urnet_optimize_view_controller_add_listener(handle(), listener_fn ? &detail::retained_optimize : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void OptimizeViewController::close() const {
+	urnet_optimize_view_controller_close(handle());
+}
+inline std::optional<OptimizeSnapshot> OptimizeViewController::getSnapshot() const {
+	char* r_c = urnet_optimize_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<OptimizeSnapshot>(r_s->c_str());
+}
+inline void OptimizeViewController::optimize() const {
+	urnet_optimize_view_controller_optimize(handle());
+}
+inline void OptimizeViewController::start() const {
+	urnet_optimize_view_controller_start(handle());
+}
+inline void OptimizeViewController::stop() const {
+	urnet_optimize_view_controller_stop(handle());
 }
 inline int64_t PacketBatch::ipProtocol(int64_t index) const {
 	int64_t r = urnet_packet_batch_ip_protocol(handle(), index);
@@ -53888,6 +54485,34 @@ inline bool SessionSignOutResult::getRevocationConfirmed() const {
 	bool r = urnet_session_sign_out_result_get_revocation_confirmed(handle());
 	return r;
 }
+inline Sub SignInMethodsViewController::addSignInMethodsListener(SignInMethodsListener listener) const {
+	std::shared_ptr<SignInMethodsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SignInMethodsListener>(std::move(listener));
+	}
+	Sub r(urnet_sign_in_methods_view_controller_add_sign_in_methods_listener(handle(), listener_fn ? &detail::retained_sign_in_methods : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SignInMethodsViewController::close() const {
+	urnet_sign_in_methods_view_controller_close(handle());
+}
+inline std::optional<SignInMethodsSnapshot> SignInMethodsViewController::getSnapshot() const {
+	char* r_c = urnet_sign_in_methods_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SignInMethodsSnapshot>(r_s->c_str());
+}
+inline void SignInMethodsViewController::start() const {
+	urnet_sign_in_methods_view_controller_start(handle());
+}
+inline void SignInMethodsViewController::stop() const {
+	urnet_sign_in_methods_view_controller_stop(handle());
+}
 inline void SnFleetClaim::advance(SnFleetClaimCallback callback) const {
 	auto* callback_fn = callback ? new SnFleetClaimCallback(std::move(callback)) : nullptr;
 	urnet_sn_fleet_claim_advance(handle(), callback_fn ? &detail::oneshot_sn_fleet_claim : nullptr, callback_fn);
@@ -54039,7 +54664,7 @@ inline std::optional<SocketRead> Socket::read(int64_t max_bytes) const {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SocketRead>(r_s->c_str());
+	return detail::parseResult<SocketRead>(r_s->c_str());
 }
 inline void Socket::setDeadlineMillis(int64_t t) const {
 	char* err_c = nullptr;
@@ -54588,6 +55213,53 @@ inline void SubscriptionStateTracker::updateBalance(const std::optional<Subscrip
 	}
 	urnet_subscription_state_tracker_update_balance(handle(), balance_c);
 }
+inline Sub TrialQuestionViewController::addTrialQuestionListener(TrialQuestionListener listener) const {
+	std::shared_ptr<TrialQuestionListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<TrialQuestionListener>(std::move(listener));
+	}
+	Sub r(urnet_trial_question_view_controller_add_trial_question_listener(handle(), listener_fn ? &detail::retained_trial_question : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void TrialQuestionViewController::close() const {
+	urnet_trial_question_view_controller_close(handle());
+}
+inline std::optional<TrialQuestionState> TrialQuestionViewController::getState() const {
+	char* r_c = urnet_trial_question_view_controller_get_state(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<TrialQuestionState>(r_s->c_str());
+}
+inline void TrialQuestionViewController::notNow() const {
+	urnet_trial_question_view_controller_not_now(handle());
+}
+inline bool TrialQuestionViewController::open(const std::optional<VerifyStorePurchaseResult>& report) const {
+	std::string report_json;
+	const char* report_c = nullptr;
+	if (report) {
+		report_json = nlohmann::json(*report).dump();
+		report_c = report_json.c_str();
+	}
+	bool r = urnet_trial_question_view_controller_open(handle(), report_c);
+	return r;
+}
+inline void TrialQuestionViewController::start() const {
+	urnet_trial_question_view_controller_start(handle());
+}
+inline void TrialQuestionViewController::stop() const {
+	urnet_trial_question_view_controller_stop(handle());
+}
+inline void TrialQuestionViewController::subscribe() const {
+	urnet_trial_question_view_controller_subscribe(handle());
+}
+inline void TrialQuestionViewController::takeOtherWay() const {
+	urnet_trial_question_view_controller_take_other_way(handle());
+}
 inline void Tunnel::cancel() const {
 	urnet_tunnel_cancel(handle());
 }
@@ -54775,7 +55447,7 @@ inline std::optional<XSignInResult> XSignInAttempt::finish(const std::string& re
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<XSignInResult>(r_s->c_str());
+	return detail::parseResult<XSignInResult>(r_s->c_str());
 }
 inline std::string XSignInAttempt::getNonce() const {
 	char* r_c = urnet_x_sign_in_attempt_get_nonce(handle());
@@ -54944,7 +55616,7 @@ inline std::optional<BittensorLocalKey> bittensorLocalKeyGenerate() {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<BittensorLocalKey>(r_s->c_str());
+	return detail::parseResult<BittensorLocalKey>(r_s->c_str());
 }
 inline std::string bittensorLocalKeySign(const std::string& mnemonic, const std::string& message) {
 	char* err_c = nullptr;
@@ -55124,7 +55796,7 @@ inline std::optional<ReleaseSignatureCheck> checkReleaseSignatures(const std::st
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ReleaseSignatureCheck>(r_s->c_str());
+	return detail::parseResult<ReleaseSignatureCheck>(r_s->c_str());
 }
 inline std::string classifyBalanceCodeRedeem(const std::optional<RedeemBalanceCodeResult>& result, const std::optional<RedeemedBalanceCodeList>& redeemed_codes, const std::string& secret) {
 	std::string result_json;
@@ -55759,7 +56431,7 @@ inline std::optional<ExportResult> exportDiagnosticBundle(const std::string& des
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ExportResult>(r_s->c_str());
+	return detail::parseResult<ExportResult>(r_s->c_str());
 }
 inline std::optional<ExportResult> exportUploadLogs(const std::string& dest_path) {
 	char* err_c = nullptr;
@@ -55771,7 +56443,7 @@ inline std::optional<ExportResult> exportUploadLogs(const std::string& dest_path
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ExportResult>(r_s->c_str());
+	return detail::parseResult<ExportResult>(r_s->c_str());
 }
 inline std::string extenderDnsName(const std::optional<NetworkSpaceKey>& key, const std::optional<NetworkSpaceValues>& values) {
 	std::string key_json;
@@ -55933,7 +56605,7 @@ inline std::optional<WalletKeyPair> generateWalletKeyPair() {
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<WalletKeyPair>(r_s->c_str());
+	return detail::parseResult<WalletKeyPair>(r_s->c_str());
 }
 inline std::string getColorHex(const std::string& code) {
 	char* r_c = urnet_get_color_hex(code.c_str());
@@ -57058,6 +57730,10 @@ inline std::optional<TransferPath> newTransferPath(const std::string& source_id,
 	}
 	return detail::parseJson<TransferPath>(r_s->c_str());
 }
+inline TrialQuestionViewController newTrialQuestionViewController(const Api& api) {
+	TrialQuestionViewController r(urnet_new_trial_question_view_controller(api.handle()));
+	return r;
+}
 inline Tunnel newTunnel() {
 	Tunnel r(urnet_new_tunnel());
 	return r;
@@ -57198,7 +57874,7 @@ inline std::optional<BittensorChallengeMessage> parseBittensorChallengeMessage(c
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<BittensorChallengeMessage>(r_s->c_str());
+	return detail::parseResult<BittensorChallengeMessage>(r_s->c_str());
 }
 inline std::optional<BittensorWalletReturn> parseBittensorWalletReturn(const std::string& uri, const std::string& redirect_link) {
 	char* err_c = nullptr;
@@ -57210,7 +57886,7 @@ inline std::optional<BittensorWalletReturn> parseBittensorWalletReturn(const std
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<BittensorWalletReturn>(r_s->c_str());
+	return detail::parseResult<BittensorWalletReturn>(r_s->c_str());
 }
 inline std::optional<CheckoutRedirect> parseCheckoutRedirect(const std::string& uri) {
 	char* err_c = nullptr;
@@ -57222,7 +57898,7 @@ inline std::optional<CheckoutRedirect> parseCheckoutRedirect(const std::string& 
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<CheckoutRedirect>(r_s->c_str());
+	return detail::parseResult<CheckoutRedirect>(r_s->c_str());
 }
 inline std::optional<ClientEventList> parseClientEventsJson(const std::string& events_json) {
 	char* err_c = nullptr;
@@ -57234,7 +57910,7 @@ inline std::optional<ClientEventList> parseClientEventsJson(const std::string& e
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<ClientEventList>(r_s->c_str());
+	return detail::parseResult<ClientEventList>(r_s->c_str());
 }
 inline std::optional<HotspotProxyDevicesLinkTarget> parseHotspotProxyDevicesLink(const std::string& link) {
 	char* r_c = urnet_parse_hotspot_proxy_devices_link(link.c_str());
@@ -57724,7 +58400,7 @@ inline std::optional<SnUnsignedTxList> snClaimTransactionsFor(const std::optiona
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnUnsignedTxList>(r_s->c_str());
 }
 inline void snClaimsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, int64_t from_epoch, SnClaimsCallback callback) {
 	std::string settings_json;
@@ -57834,7 +58510,7 @@ inline std::optional<SnLedgerClaimOutcomeList> snLedgerClaimOutcomesFor(const st
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerClaimOutcomeList>(r_s->c_str());
+	return detail::parseResult<SnLedgerClaimOutcomeList>(r_s->c_str());
 }
 inline std::optional<SnLedgerClaimOutcomeList> snLedgerClaimOutcomesOf(const std::optional<SnLedgerUnsignedTx>& tx, const std::string& receipt_json) {
 	std::string tx_json;
@@ -57852,7 +58528,7 @@ inline std::optional<SnLedgerClaimOutcomeList> snLedgerClaimOutcomesOf(const std
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerClaimOutcomeList>(r_s->c_str());
+	return detail::parseResult<SnLedgerClaimOutcomeList>(r_s->c_str());
 }
 inline std::optional<SnLedgerUnsignedTxList> snLedgerClaimTransactionsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58) {
 	std::string settings_json;
@@ -57870,7 +58546,7 @@ inline std::optional<SnLedgerUnsignedTxList> snLedgerClaimTransactionsFor(const 
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerUnsignedTxList>(r_s->c_str());
+	return detail::parseResult<SnLedgerUnsignedTxList>(r_s->c_str());
 }
 inline std::optional<SnLedgerClaimTransactionsResult> snLedgerClaimTransactionsForPayer(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, const std::string& payer_address) {
 	std::string settings_json;
@@ -57888,7 +58564,7 @@ inline std::optional<SnLedgerClaimTransactionsResult> snLedgerClaimTransactionsF
 	if (!r_s) {
 		return std::nullopt;
 	}
-	return detail::parseJson<SnLedgerClaimTransactionsResult>(r_s->c_str());
+	return detail::parseResult<SnLedgerClaimTransactionsResult>(r_s->c_str());
 }
 inline std::string snPayoutLeafHex(const std::string& coldkey_ss58, int64_t share_bps) {
 	char* r_c = urnet_sn_payout_leaf_hex(coldkey_ss58.c_str(), share_bps);
@@ -58034,6 +58710,36 @@ inline std::optional<StringList> splitTunnelDefaultBypassApps(const std::string&
 }
 inline std::string storePaywallFor(bool billing_unavailable, bool product_unavailable, const std::string& billing_country) {
 	char* r_c = urnet_store_paywall_for(billing_unavailable, product_unavailable, billing_country.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string stripeSkipTrialButton(const std::optional<StripePricesResult>& prices, const std::string& plan, bool pay_by_card) {
+	std::string prices_json;
+	const char* prices_c = nullptr;
+	if (prices) {
+		prices_json = nlohmann::json(*prices).dump();
+		prices_c = prices_json.c_str();
+	}
+	char* r_c = urnet_stripe_skip_trial_button(prices_c, plan.c_str(), pay_by_card);
+	return detail::takeString(r_c);
+}
+inline std::string stripeTrialNoteKey(const std::optional<StripePricesResult>& prices) {
+	std::string prices_json;
+	const char* prices_c = nullptr;
+	if (prices) {
+		prices_json = nlohmann::json(*prices).dump();
+		prices_c = prices_json.c_str();
+	}
+	char* r_c = urnet_stripe_trial_note_key(prices_c);
+	return detail::takeString(r_c);
+}
+inline std::string stripeTrialRefusalKey(const std::optional<VerifyStorePurchaseResult>& report) {
+	std::string report_json;
+	const char* report_c = nullptr;
+	if (report) {
+		report_json = nlohmann::json(*report).dump();
+		report_c = report_json.c_str();
+	}
+	char* r_c = urnet_stripe_trial_refusal_key(report_c);
 	return detail::takeString(r_c);
 }
 inline int64_t stripeYearlyTrialDays(const std::optional<StripePricesResult>& prices) {

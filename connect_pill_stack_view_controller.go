@@ -347,14 +347,17 @@ type ConnectPillStackViewController struct {
 
 	stateLock sync.Mutex
 	inputs    connectPillStackInputs
-	// whether a listener call has given the profile, which a read made before
-	// it never replaces
-	profileHeard bool
-	toastKey     string
-	toastId      int64
-	stopToast    func() bool
-	snapshot     *ConnectPillStackSnapshot
-	versions     snapshotVersions
+	// a profile the listener heard is never replaced by a read made before it,
+	// nor a connect status by an earlier read's
+	profileRead  openingRead
+	connectReads numberedReads
+	// Immutable test hook, called between a connect read and its use.
+	testingConnectRead func()
+	toastKey           string
+	toastId            int64
+	stopToast          func() bool
+	snapshot           *ConnectPillStackSnapshot
+	versions           snapshotVersions
 
 	listeners *connect.CallbackList[ConnectPillStackListener]
 }
@@ -579,11 +582,8 @@ func (self *ConnectPillStackViewController) toastEnded(toastId int64) {
 // device's: auto, without post-quantum encryption.
 func (self *ConnectPillStackViewController) setPerformanceProfile(performanceProfile *PerformanceProfile, fromListener bool) {
 	self.update(func() {
-		if !fromListener && self.profileHeard {
+		if !self.profileRead.applies(fromListener) {
 			return
-		}
-		if fromListener {
-			self.profileHeard = true
 		}
 		self.inputs.profileKnown = true
 		if performanceProfile == nil {
@@ -600,10 +600,22 @@ func (self *ConnectPillStackViewController) setPerformanceProfile(performancePro
 // rule (KillSwitchNoticeVisible, SystemStopNoticeVisible), outside this
 // controller's lock.
 func (self *ConnectPillStackViewController) connectChanged() {
+	read := func() uint64 {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.connectReads.begin()
+	}()
 	connected := self.connectViewController.GetConnectionStatus() == Connected
 	systemStopNotice := self.connectViewController.GetSystemStopNoticeVisible()
 	killSwitchNotice := self.connectViewController.GetKillSwitchNoticeVisible()
+	if self.testingConnectRead != nil {
+		self.testingConnectRead()
+	}
 	self.update(func() {
+		// two callbacks can read at once; the later read's answers stay
+		if !self.connectReads.stores(read) {
+			return
+		}
 		self.inputs.connected = connected
 		self.inputs.systemStopNotice = systemStopNotice
 		self.inputs.killSwitchNotice = killSwitchNotice

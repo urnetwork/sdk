@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall/js"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sdk"
 )
 
@@ -486,6 +487,18 @@ func jsDeviceRemote(device *sdk.DeviceRemote) js.Value {
 		}
 		return jsSub(device.AddPerformanceProfileChangeListener(&jsPerformanceProfileChangeListener{cb: cb}))
 	})
+	// what the server said about the profile's exit filter, one of the
+	// sdk.ExitFilterStatus values, "" for nothing (sdk.Device.GetExitFilterStatus)
+	m["getExitFilterStatus"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return js.ValueOf(device.GetExitFilterStatus())
+	})
+	m["addExitFilterStatusChangeListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(device.AddExitFilterStatusChangeListener(&jsExitFilterStatusChangeListener{cb: cb}))
+	})
 
 	// transport policy (over the device-rpc): one carrier or Auto over the
 	// enabled carriers. see sdk.TransportSettings. A hosted device (the web's
@@ -625,6 +638,42 @@ func jsDeviceRemote(device *sdk.DeviceRemote) js.Value {
 	m["openPostQuantumIdentityViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		vc := device.OpenPostQuantumIdentityViewController()
 		return jsPostQuantumIdentityViewController(vc, func() {
+			device.CloseViewController(vc)
+		})
+	})
+	// Optimize (over the device-rpc): one run tests the connected providers and
+	// replaces the slow ones (sdk.Device.Optimize). A hosted device starts a run
+	// by itself only while a page listens to its status
+	m["optimize"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		// the call waits for the device's answer, which the page's event loop
+		// brings
+		go connect.HandleError(device.Optimize)
+		return js.Null()
+	})
+	m["getOptimizeStatus"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return jsOptimizeStatus(device.GetOptimizeStatus())
+	})
+	m["addOptimizeStatusChangeListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(device.AddOptimizeStatusChangeListener(&jsOptimizeStatusChangeListener{cb}))
+	})
+	m["getAutomaticOptimize"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return js.ValueOf(device.GetAutomaticOptimize())
+	})
+	m["setAutomaticOptimize"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		if 0 < len(args) && args[0].Type() == js.TypeBoolean {
+			device.SetAutomaticOptimize(args[0].Bool())
+			device.Sync()
+		}
+		return js.Null()
+	})
+	// the connect screen's Optimize control over that run (optimize.go)
+	m["openOptimizeViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc := device.OpenOptimizeViewController()
+		return jsOptimizeViewController(vc, func() {
 			device.CloseViewController(vc)
 		})
 	})
@@ -816,6 +865,13 @@ type jsDnsResolverStatusChangeListener struct{ cb js.Value }
 
 func (self *jsDnsResolverStatusChangeListener) DnsResolverStatusChanged(status *sdk.DnsResolverStatus) {
 	self.cb.Invoke(jsDnsResolverStatus(status))
+}
+
+// Calls the page with the exit filter status.
+type jsExitFilterStatusChangeListener struct{ cb js.Value }
+
+func (self *jsExitFilterStatusChangeListener) ExitFilterStatusChanged(exitFilterStatus string) {
+	self.cb.Invoke(exitFilterStatus)
 }
 
 // Calls the page with the client limit status, as jsClientLimitStatus renders it.
@@ -1171,15 +1227,17 @@ func jsPerformanceProfile(performanceProfile *sdk.PerformanceProfile) js.Value {
 		"windowSize":            windowSize,
 		"allowDirect":           performanceProfile.AllowDirect,
 		"postQuantumEncryption": performanceProfile.PostQuantumEncryption,
+		"strictLocation":        performanceProfile.StrictLocation,
 	})
 }
 
 // Reads a profile from a JS object ({windowType, windowSize: {windowSizeMin,
-// windowSizeMax, ...} | null, allowDirect, postQuantumEncryption}); null reads
-// as nil, the sdk's auto profile. As in the sdk, a window with min == max is a
-// fixed window of that many exits (the apps' Fixed IP is 1..1). A window the
-// multi client would refuse (a negative size, or max below min) is rejected
-// (ok false) instead of reaching the device
+// windowSizeMax, ...} | null, allowDirect, postQuantumEncryption,
+// strictLocation}); null reads as nil, the sdk's auto profile. strictLocation is
+// the opt-out of nearby locations, and an object without it leaves them on. As
+// in the sdk, a window with min == max is a fixed window of that many exits (the
+// apps' Fixed IP is 1..1). A window the multi client would refuse (a negative
+// size, or max below min) is rejected (ok false) instead of reaching the device
 func parsePerformanceProfile(v js.Value) (*sdk.PerformanceProfile, bool) {
 	if v.IsNull() || v.IsUndefined() {
 		return nil, true
@@ -1198,6 +1256,9 @@ func parsePerformanceProfile(v js.Value) (*sdk.PerformanceProfile, bool) {
 	}
 	if x := v.Get("postQuantumEncryption"); x.Type() == js.TypeBoolean {
 		performanceProfile.PostQuantumEncryption = x.Bool()
+	}
+	if x := v.Get("strictLocation"); x.Type() == js.TypeBoolean {
+		performanceProfile.StrictLocation = x.Bool()
 	}
 	if w := v.Get("windowSize"); w.Type() == js.TypeObject {
 		intValue := func(key string) int {

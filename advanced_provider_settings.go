@@ -23,15 +23,23 @@ package sdk
 //     showed for it. A request filter only: no app shows an exit's carrier.
 //   - Fixed IP backup: none, or the exit or place Fixed IP falls back to when
 //     its own exit goes offline.
+//   - Nearby locations, on by default (owner, 2026-12-29): while the chosen city
+//     or region has no provider available, connect through one in the same
+//     region, then the same country. The record keeps the opt-out, so one saved
+//     before the option, and no record at all, read as on.
+//   - Post-quantum encryption, on by default. It is kept where it always was,
+//     in the saved performance profile, and not in this record: the getter and
+//     the setter below read and write that one field.
 //
 // The excluded exit locations are their own list (exit_location_preferences.go);
 // the summary only counts them.
 //
 // The settings reach the connection through the performance profile: every app
-// builds the profile it sets on its device and saves with BuildPerformanceProfile
-// from the connect drawer's options, and builds it again when the listener
-// fires. A sign-out removes the record with the account's other settings, and
-// a write while signed out is dropped, as the profile's is (writeSignedIn).
+// builds and saves the profile it sets on its device with
+// SaveConnectOptionsPerformanceProfile from the connect drawer's options, and
+// again when the listener fires. A sign-out removes the record with the
+// account's other settings, and a write while signed out is dropped, as the
+// profile's is (writeSignedIn).
 
 import (
 	"bytes"
@@ -56,10 +64,11 @@ const (
 	fixedIpWindowSize = 1
 )
 
-// fires on each change of the advanced provider settings, and of anything their
-// summary reads (the excluded exit locations), made in this process, and when a
-// sign-out removes them. Signal only: re-read the getters and the summary.
-// Called with no lock held.
+// fires on each change of the advanced provider settings, post-quantum
+// encryption with them (SetPostQuantumEncryption), and of the excluded exit
+// locations their summary counts, made in this process, and when a sign-out
+// removes them. Signal only: re-read the getters and the summary. Called with
+// no lock held.
 type AdvancedProviderSettingsChangeListener interface {
 	AdvancedProviderSettingsChanged()
 }
@@ -116,6 +125,8 @@ type advancedProviderSettings struct {
 	CarrierId       string           `json:"carrier_id,omitempty"`
 	CarrierName     string           `json:"carrier_name,omitempty"`
 	FixedIpBackup   *ConnectLocation `json:"fixed_ip_backup,omitempty"`
+	// the opt-out of nearby locations (GetUseNearbyLocations)
+	NearbyLocationsOff bool `json:"nearby_locations_off,omitempty"`
 }
 
 // Brings a record inside the bounds: a chosen count outside them is moved to
@@ -221,42 +232,54 @@ func (self *LocalState) loadAdvancedProviderSettings() advancedProviderSettings 
 	return self.loadAdvancedProviderSettingsWithLock()
 }
 
-// Applies change to the stored record and saves it, while signed in. The
-// listeners hear of an actual change, with no lock held. All defaults remove
-// the record.
-func (self *LocalState) changeAdvancedProviderSettings(change func(*advancedProviderSettings)) error {
-	settings := defaultAdvancedProviderSettingsSettings()
+// Runs changeWithLock while signed in. The listeners hear of an actual change,
+// with no lock held.
+func (self *LocalState) changeAdvanced(changeWithLock func() (bool, error)) error {
 	changed := false
 	err := self.writeSignedIn(func() error {
-		current := self.loadAdvancedProviderSettingsWithLock()
-		next := current
-		change(&next)
-		next = next.normal(settings)
-		currentBytes, err := json.Marshal(current)
-		if err != nil {
-			return err
-		}
-		nextBytes, err := json.Marshal(next)
-		if err != nil {
-			return err
-		}
-		if bytes.Equal(currentBytes, nextBytes) {
-			return nil
-		}
-		var data []byte
-		if !bytes.Equal(nextBytes, []byte("{}")) {
-			data = nextBytes
-		}
-		if err := self.writePreferenceBytesWithLock(advancedProviderSettingsFileName, data); err != nil {
-			return err
-		}
-		changed = true
-		return nil
+		var err error
+		changed, err = changeWithLock()
+		return err
 	})
 	if changed {
 		self.advancedProviderSettingsChanged()
 	}
 	return err
+}
+
+// Applies change to the stored record and saves it, while signed in.
+func (self *LocalState) changeAdvancedProviderSettings(change func(*advancedProviderSettings)) error {
+	return self.changeAdvanced(func() (bool, error) {
+		return self.changeAdvancedProviderSettingsWithLock(change)
+	})
+}
+
+// Whether the change changed the record. All defaults remove the record. The
+// caller holds authStateLock.
+func (self *LocalState) changeAdvancedProviderSettingsWithLock(change func(*advancedProviderSettings)) (bool, error) {
+	current := self.loadAdvancedProviderSettingsWithLock()
+	next := current
+	change(&next)
+	next = next.normal(defaultAdvancedProviderSettingsSettings())
+	currentBytes, err := json.Marshal(current)
+	if err != nil {
+		return false, err
+	}
+	nextBytes, err := json.Marshal(next)
+	if err != nil {
+		return false, err
+	}
+	if bytes.Equal(currentBytes, nextBytes) {
+		return false, nil
+	}
+	var data []byte
+	if !bytes.Equal(nextBytes, []byte("{}")) {
+		data = nextBytes
+	}
+	if err := self.writePreferenceBytesWithLock(advancedProviderSettingsFileName, data); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // The fewest providers Web and Streaming keep: the user's choice, else the
@@ -379,11 +402,62 @@ func (self *LocalState) SetFixedIpBackup(location *ConnectLocation) error {
 	})
 }
 
-// Puts every advanced provider setting back to its default. The excluded exit
-// locations are their own list and stay.
-func (self *LocalState) ResetAdvancedToDefaults() error {
+// Whether the connection may use a provider in the same region, then the same
+// country, while the chosen city or region has none available. On until the user
+// turns it off.
+func (self *LocalState) GetUseNearbyLocations() bool {
+	return !self.loadAdvancedProviderSettings().NearbyLocationsOff
+}
+
+func (self *LocalState) SetUseNearbyLocations(useNearbyLocations bool) error {
 	return self.changeAdvancedProviderSettings(func(advanced *advancedProviderSettings) {
-		*advanced = advancedProviderSettings{}
+		advanced.NearbyLocationsOff = !useNearbyLocations
+	})
+}
+
+// Whether connections require post-quantum encryption, as the saved performance
+// profile has it (GetPerformanceProfile). On by default.
+func (self *LocalState) GetPostQuantumEncryption() bool {
+	self.authStateLock.Lock()
+	defer self.authStateLock.Unlock()
+	return self.GetPerformanceProfile().PostQuantumEncryption
+}
+
+// Changes post-quantum encryption in the saved performance profile and leaves
+// the rest of the profile as it is.
+func (self *LocalState) SetPostQuantumEncryption(postQuantumEncryption bool) error {
+	return self.changeAdvanced(func() (bool, error) {
+		return self.setPostQuantumEncryptionWithLock(postQuantumEncryption)
+	})
+}
+
+// Whether the saved profile changed. The caller holds authStateLock.
+func (self *LocalState) setPostQuantumEncryptionWithLock(postQuantumEncryption bool) (bool, error) {
+	performanceProfile := self.GetPerformanceProfile()
+	if performanceProfile.PostQuantumEncryption == postQuantumEncryption {
+		return false, nil
+	}
+	performanceProfile.PostQuantumEncryption = postQuantumEncryption
+	data, err := encodePerformanceProfileRecord(performanceProfile)
+	if err != nil {
+		return false, err
+	}
+	if err := self.writePreferenceBytesWithLock(performanceProfileFileName, data); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// Puts every advanced provider setting back to its default, post-quantum
+// encryption with them, in one change. The excluded exit locations are their
+// own list and stay, and so do the profile's other options.
+func (self *LocalState) ResetAdvancedToDefaults() error {
+	return self.changeAdvanced(func() (bool, error) {
+		advancedChanged, advancedErr := self.changeAdvancedProviderSettingsWithLock(func(advanced *advancedProviderSettings) {
+			*advanced = advancedProviderSettings{}
+		})
+		postQuantumChanged, postQuantumErr := self.setPostQuantumEncryptionWithLock(DefaultPostQuantumEncryption)
+		return advancedChanged || postQuantumChanged, errors.Join(advancedErr, postQuantumErr)
 	})
 }
 
@@ -423,6 +497,8 @@ func (self *LocalState) advancedProviderSettingsChanged() {
 //     carries its backup (FixedIpBackup).
 //   - Any other window type is Auto without Fixed IP (CanUseFixedIp).
 //   - Residential exits only and the carrier, in every mode.
+//   - The opt-out of nearby locations, in every mode
+//     (PerformanceProfile.StrictLocation).
 //   - Unique IP, in every mode (PerformanceProfile.UniqueIp): the device
 //     exits through its unique exit, and Fixed IP's backup does not apply.
 //
@@ -433,6 +509,27 @@ func (self *LocalState) BuildPerformanceProfile(windowType string, fixedIp bool,
 		windowType, fixedIp, allowDirect, postQuantumEncryption,
 		self.loadAdvancedProviderSettings(), defaultAdvancedProviderSettingsSettings(),
 	)
+}
+
+// Builds the profile of the options the connect drawer itself has, with the
+// saved post-quantum encryption (GetPostQuantumEncryption) and the other
+// Advanced settings, saves it, and returns it for the device. Every app writes
+// its options with this one. The build reads and the save writes under one hold
+// of the lock, so a change of the Advanced settings is in the profile or comes
+// after it, never undone by it. An app that shares the device's local state
+// applies it with DeviceLocal.LoadPerformanceProfile. The save is dropped while
+// signed out, as SetPerformanceProfile's.
+func (self *LocalState) SaveConnectOptionsPerformanceProfile(windowType string, fixedIp bool, allowDirect bool) (*PerformanceProfile, error) {
+	return self.savePerformanceProfile(func() *PerformanceProfile {
+		performanceProfile := buildPerformanceProfile(
+			windowType, fixedIp, allowDirect, self.GetPerformanceProfile().PostQuantumEncryption,
+			self.loadAdvancedProviderSettingsWithLock(), defaultAdvancedProviderSettingsSettings(),
+		)
+		if self.testingAfterConnectOptionsBuild != nil {
+			self.testingAfterConnectOptionsBuild()
+		}
+		return performanceProfile
+	})
 }
 
 func buildPerformanceProfile(
@@ -450,6 +547,7 @@ func buildPerformanceProfile(
 		ResidentialOnly:       advanced.ResidentialOnly,
 		CarrierId:             advanced.CarrierId,
 		UniqueIp:              advanced.UniqueIp,
+		StrictLocation:        advanced.NearbyLocationsOff,
 	}
 	switch windowType {
 	case WindowTypeQuality, WindowTypeSpeed:

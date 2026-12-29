@@ -237,10 +237,6 @@ type deviceLocalProvider struct {
 	// on a provider built without one (a test seam), which never notifies
 	platformTransportMonitor *connect.Monitor
 
-	// whether the provider builds its family group while it does not provide
-	// for discovery (DeviceLocalSettings.ProviderFamilyTransportsWhileNotProviding).
-	// False builds one carrier then. Immutable after construction.
-	familyTransportsWhileNotProviding bool
 	// the device's carrier budget, from which the claims of the family group's
 	// pinned carriers are withheld while the installed generation is one
 	// carrier (setFamilyCarriersWithheld). Nil withholds nothing, as on a
@@ -278,7 +274,7 @@ func newDeviceLocalProviderWithOverrides(
 	dnsPumpHost string,
 	transferMemory *deviceLocalTransferMemory,
 	moveDecline func() bool,
-	familyTransportsWhileNotProviding bool,
+	schedulerPauseDetector *connect.SchedulerPauseDetector,
 	carrierRebuildRetryTimeout time.Duration,
 	carrierRebuildRetryMaxTimeout time.Duration,
 	sessionApis ...*Api,
@@ -349,6 +345,8 @@ func newDeviceLocalProviderWithOverrides(
 		clientSettings.Log,
 		localDialContextSettings,
 	)
+	// its flows are the device's own, whose apps are on this host
+	localUserNatSettings.TcpBufferSettings.WindowFitsQueue = true
 	if transferMemory != nil {
 		localUserNatSettings.MemoryBudget = transferMemory.nat
 	}
@@ -392,6 +390,9 @@ func newDeviceLocalProviderWithOverrides(
 	// one at a time over the backstop's line
 	platformTransportSettings.DialMemoryBudget = transferMemory.dialBudget()
 	platformTransportSettings.MemoryBackstop = transferMemory.memoryBackstop()
+	// a host that naps keeps its connections (connect
+	// PlatformTransportSettings.HostSleepPingTimeout)
+	platformTransportSettings.SchedulerPauseDetector = schedulerPauseDetector
 	platformTransportSettings.AuthorizationClosed = func(cause connect.AuthorizationCloseCause) {
 		if cause != connect.AuthorizationCloseUnavailable {
 			providerApi.RequestJwtRefresh()
@@ -446,16 +447,14 @@ func newDeviceLocalProviderWithOverrides(
 		receiveQueueBudget:        receiveQueueBudget,
 		platformTransportMonitor:  connect.NewMonitor(),
 	}
-	provider.familyTransportsWhileNotProviding = familyTransportsWhileNotProviding
 	provider.platformTransportBudget = platformTransportBudget
 	provider.carrierRebuildRetryTimeout = carrierRebuildRetryTimeout
 	provider.carrierRebuildRetryMaxTimeout = carrierRebuildRetryMaxTimeout
 	// a providing provider proves both address families through its
 	// family-pinned transports (IPV6.md A1, A4); it starts at provide mode
-	// none, so with one carrier unless it builds the group whatever the mode,
-	// and the pinned carriers' claims are withheld meanwhile. Nothing else
-	// runs on the provider yet, so the transport is installed without the
-	// lock
+	// none, so with one carrier, and the pinned carriers' claims are withheld
+	// meanwhile. Nothing else runs on the provider yet, so the transport is
+	// installed without the lock
 	platformTransportSettings.H1ConnectionStats = &provider.h1ConnectionStats
 	family := provider.familyTransportsWanted()
 	provider.platformTransport = provider.newProviderPlatformTransportWithFamily(
@@ -592,8 +591,8 @@ func (self *deviceLocalProvider) setProvideMode(provideMode ProvideMode) {
 }
 
 // Whether the provider wants its family transport group now: it has family
-// urls, and it provides for discovery or builds the group whatever the mode
-// (familyTransportsWhileNotProviding). One carrier otherwise.
+// urls and provides for discovery (provideModeProvidesForDiscovery). One
+// carrier otherwise.
 func (self *deviceLocalProvider) familyTransportsWanted() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -604,7 +603,7 @@ func (self *deviceLocalProvider) familyTransportsWantedWithLock() bool {
 	if self.platformUrlV4 == "" && self.platformUrlV6 == "" {
 		return false
 	}
-	return self.familyTransportsWhileNotProviding || provideModeProvidesForDiscovery(self.provideMode)
+	return provideModeProvidesForDiscovery(self.provideMode)
 }
 
 // The claims of the family group's pinned carriers under the provider's
@@ -639,7 +638,7 @@ func (self *deviceLocalProvider) familyCarrierClaims() (connect.ByteCount, int) 
 // releases them before it builds the group and withholds them again once a
 // generation of one carrier is settled as the installed one, so the claims the
 // group would take are free for it while it starts, and taken by nothing while
-// the provider runs one carrier (DeviceLocalSettings.ProviderFamilyTransportsWhileNotProviding).
+// the provider runs one carrier (provideModeProvidesForDiscovery).
 func (self *deviceLocalProvider) setFamilyCarriersWithheld(withheld bool) {
 	if self.platformTransportBudget == nil {
 		return
@@ -903,19 +902,23 @@ func configureDeviceLocalProviderMemory(
 	}
 
 	// Half the provider share is the transfer pair, split 3:4 send:receive,
-	// the resend budget keeping its whole part (send's
-	// ResendQueueBudgetFraction, none by default) and following the root's
-	// live limit (deviceLocalResendBudgetWithParent); egress NAT flow caps own
-	// the other half.
+	// the resend budget keeping its whole part and following the root's live
+	// limit (deviceLocalResendBudgetWithParent); egress NAT flow caps own the
+	// other half.
 	pairTarget := memoryTargetByteCount / 2
-	parented := 0 < len(parents) && parents[0] != nil
 	resendQueueBudget = deviceLocalResendBudgetWithParent(
-		clientSettings.SendBufferSettings.ResendQueueBudgetByteCount(max(byteCountFraction(pairTarget, 3, 7), 256*1024), parented),
+		max(byteCountFraction(pairTarget, 3, 7), 256*1024),
 		parents...,
 	)
 	receiveQueueBudget = deviceLocalTransferBudgetWithParent(max(byteCountFraction(pairTarget, 4, 7), 384*1024), parents...)
 	clientSettings.SendBufferSettings.ResendQueueBudget = resendQueueBudget
 	clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = receiveQueueBudget
+	if parented := 0 < len(parents) && parents[0] != nil; !parented {
+		// This receive pool is a tree of its own. The device's budget for
+		// waiting messages would only limit them a second time here, on top
+		// of connect's limit for each connection, which the provider keeps.
+		clientSettings.ReceiveBufferSettings.PackQueueBudget = nil
+	}
 	// A provider's distinct RX parent cannot inherit the consumer-only child.
 	clientSettings.ReceiveBufferSettings.ReceiveHeadRecoveryBudget = nil
 	clientSettings.ReceiveBufferSettings.AdvertisedReceiveWindowBudgetScaleNumerator = 0

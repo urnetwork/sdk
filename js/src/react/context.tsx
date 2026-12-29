@@ -27,7 +27,7 @@ export interface URNetworkAPIProviderProps {
  *
  * @example
  * ```tsx
- * import { URNetworkAPIProvider } from '@urnetwork/sdk/react';
+ * import { URNetworkAPIProvider } from 'urnetwork/react';
  *
  * function App() {
  *   return (

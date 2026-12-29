@@ -195,7 +195,10 @@ func TestPlanChangeNothingCharged(t *testing.T) {
 // yearly the screen is done.
 func TestPlanChangeUnknownOutcomeThatWentThrough(t *testing.T) {
 	for name, answer := range map[string]func(callback SubscriptionPlanChangeCallback){
-		"no answer":     func(callback SubscriptionPlanChangeCallback) { callback.Result(nil, errors.New("timeout")) },
+		"no answer": func(callback SubscriptionPlanChangeCallback) { callback.Result(nil, errors.New("timeout")) },
+		"unreadable": func(callback SubscriptionPlanChangeCallback) {
+			callback.Result(nil, testingApiAnswerError(`{"count":"synthetic"}`))
+		},
 		"nothing in it": func(callback SubscriptionPlanChangeCallback) { callback.Result(&SubscriptionPlanChangeResult{}, nil) },
 		"another refusal": func(callback SubscriptionPlanChangeCallback) {
 			callback.Result(&SubscriptionPlanChangeResult{Error: planChangeTestRefusal("a_new_code", "")}, nil)
@@ -215,6 +218,9 @@ func TestPlanChangeUnknownOutcomeThatWentThrough(t *testing.T) {
 		fake.details[1].Result(planChangeTestDetails(SubscriptionCadenceYearly), nil)
 		if state := vc.GetState(); state.Phase != PlanChangePhaseChanged {
 			t.Fatalf("%s: %+v", name, state)
+		}
+		if len(fake.changes) != 1 {
+			t.Fatalf("%s: the payment was sent %d times", name, len(fake.changes))
 		}
 	}
 }

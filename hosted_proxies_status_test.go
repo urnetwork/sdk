@@ -73,7 +73,7 @@ func TestHostedProxiesConstants(t *testing.T) {
 		"HostedProxiesEntryUnchanged":               {HostedProxiesEntryUnchanged, ""},
 		"HostedProxiesEntrySite":                    {HostedProxiesEntrySite, "site"},
 		"HostedProxiesEntryUpgrade":                 {HostedProxiesEntryUpgrade, "upgrade"},
-		"HostedProxiesEmbedAddress":                 {HostedProxiesEmbedAddress, "ur.io/embed"},
+		"HostedProxiesEmbedAddress":                 {HostedProxiesEmbedAddress, "support@ur.io"},
 		"AuthNetworkClientReasonProxyProRequired":   {AuthNetworkClientReasonProxyProRequired, "proxy_pro_required"},
 		"ProFeaturesPromptStoppedGrace":             {ProFeaturesPromptStoppedGrace, "stopped_grace"},
 		"ProFeaturesPromptHostedProxiesGrace":       {ProFeaturesPromptHostedProxiesGrace, "hosted_proxies_grace"},

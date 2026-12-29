@@ -191,7 +191,7 @@ func TestSpeedDownloadExits(t *testing.T) {
 		return client, nil
 	}
 
-	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, settings, testingStepClock(100*time.Millisecond), nil, nil)
+	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, settings, testingStepClock(100*time.Millisecond), nil, nil, nil, nil)
 	// three counted chunks over three steps of the clock
 	if want := float64(3*32*1024) / 0.3; len(speeds) != 1 || speeds[fast] < want*0.999 || want*1.001 < speeds[fast] {
 		t.Fatalf("speeds %v, want %v for the first exit", speeds, want)
@@ -215,7 +215,7 @@ func TestSpeedDownloadExits(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	pins = nil
-	if speeds := speedDownloadExits(ctx, measurements, pin, dial, settings, time.Now, nil, nil); len(speeds) != 0 || len(pins) != 0 {
+	if speeds := speedDownloadExits(ctx, measurements, pin, dial, settings, time.Now, nil, nil, nil, nil); len(speeds) != 0 || len(pins) != 0 {
 		t.Fatalf("a done pass downloaded: %v %v", speeds, pins)
 	}
 }
@@ -309,7 +309,7 @@ func TestSpeedDownloadExitsSkipsARemovedProvider(t *testing.T) {
 		return nil, ctx.Err()
 	}
 	pin := func(netip.Addr, connect.Id) func() { return func() {} }
-	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, defaultSpeedDownloadSettings(), time.Now, nil, speedCheck)
+	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, defaultSpeedDownloadSettings(), time.Now, nil, speedCheck, nil, nil)
 	if len(speeds) != 0 {
 		t.Fatalf("a skipped download kept %v", speeds)
 	}
@@ -442,7 +442,7 @@ func TestSpeedDownloadExitsLogHowTheirDownloadsEnded(t *testing.T) {
 	}
 
 	logger := &testingSpeedLogLogger{}
-	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, settings, testingStepClock(100*time.Millisecond), logger, speedCheck)
+	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, settings, testingStepClock(100*time.Millisecond), logger, speedCheck, nil, nil)
 	if len(speeds) != 1 || speeds[measured] <= 0 {
 		t.Fatalf("speeds %v: only the first exit measures", speeds)
 	}
@@ -455,7 +455,7 @@ func TestSpeedDownloadExitsLogHowTheirDownloadsEnded(t *testing.T) {
 	logger = &testingSpeedLogLogger{}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	speedDownloadExits(ctx, measurements, pin, dial, settings, time.Now, logger, nil)
+	speedDownloadExits(ctx, measurements, pin, dial, settings, time.Now, logger, nil, nil, nil)
 	if lines := logger.all(); len(lines) != 0 {
 		t.Fatalf("a pass with no download logged %q", lines)
 	}

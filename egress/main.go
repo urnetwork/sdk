@@ -1,7 +1,7 @@
 // Command egress is URnetwork's one-line local egress for agents
 // (DESIGN-COMPUTE §51.13, D-AG-20): signed in with an agent key, it starts an
 // HTTP proxy and a SOCKS5 proxy on localhost whose connections leave through
-// URnetwork at the key's location and under its caps.
+// URnetwork.
 //
 //	UR_AGENT_KEY=… egress                       # HTTP on 127.0.0.1:8080, SOCKS5 on 127.0.0.1:1080
 //	egress --key-file ~/.config/ur/agent-key --country de

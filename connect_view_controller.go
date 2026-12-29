@@ -126,6 +126,7 @@ type ConnectViewController struct {
 	closed    bool
 
 	connectLocationChangedSub Sub
+	connectLocationRead       openingRead
 
 	// this is set when the client is connected
 	connected        bool
@@ -158,24 +159,24 @@ type ConnectViewController struct {
 
 	// The device's notice that the selected location has no post-quantum
 	// exits, mirrored (connect_view_controller_post_quantum.go): the last value
-	// the device gave, whether a listener call has given one yet, the device's
-	// post-quantum setting as known off, and the notice the listeners last
+	// the device gave and its opening read, the device's post-quantum setting
+	// as known off and its opening read, and the notice the listeners last
 	// heard.
-	devicePostQuantumUnavailable      *PostQuantumUnavailable
-	devicePostQuantumUnavailableHeard bool
-	postQuantumEncryptionOff          bool
-	notifiedPostQuantumUnavailable    *PostQuantumUnavailable
-	performanceProfileChangedSub      Sub
-	postQuantumUnavailableChangedSub  Sub
-	postQuantumUnavailableListeners   *connect.CallbackList[PostQuantumUnavailableListener]
+	devicePostQuantumUnavailable     *PostQuantumUnavailable
+	devicePostQuantumUnavailableRead openingRead
+	postQuantumEncryptionOff         bool
+	postQuantumEncryptionRead        openingRead
+	notifiedPostQuantumUnavailable   *PostQuantumUnavailable
+	performanceProfileChangedSub     Sub
+	postQuantumUnavailableChangedSub Sub
+	postQuantumUnavailableListeners  *connect.CallbackList[PostQuantumUnavailableListener]
 
 	// The device's kill switch (route local off), mirrored for the kill
 	// switch notice (connect_view_controller_kill_switch.go): the last value
 	// the device gave, off until it gives one, so the zero value is the
-	// default; whether a listener call has given one yet; and the notice the
-	// listeners last heard.
+	// default; its opening read; and the notice the listeners last heard.
 	killSwitch                      bool
-	routeLocalHeard                 bool
+	routeLocalRead                  openingRead
 	notifiedKillSwitchNoticeVisible bool
 	routeLocalChangedSub            Sub
 	killSwitchNoticeListeners       *connect.CallbackList[KillSwitchNoticeListener]
@@ -268,11 +269,11 @@ func newConnectViewControllerWithSettings(
 	// the device's notice that the selection has no post-quantum exits
 	vc.listenToPostQuantumUnavailable()
 
-	connectedLocation := device.GetConnectLocation()
-	vc.ConnectLocationChanged(connectedLocation)
-
-	if connectedLocation == nil {
-		vc.setSelectedLocation(device.GetDefaultLocation())
+	// a change that lands during the read arrives through the listener, and a
+	// listener's value wins over a read made before it
+	vc.setConnectLocation(device.GetConnectLocation(), false)
+	if vc.GetSelectedLocation() == nil {
+		vc.selectDefaultLocation(device.GetDefaultLocation())
 	}
 	// the kill switch notice, once the status above describes the device
 	vc.listenToKillSwitch()
@@ -285,12 +286,23 @@ func newConnectViewControllerWithSettings(
 
 // ConnectLocationChangeListener
 func (self *ConnectViewController) ConnectLocationChanged(location *ConnectLocation) {
+	self.setConnectLocation(location, true)
+}
+
+// Takes the device's connect location, from the listener or from the opening
+// read.
+func (self *ConnectViewController) setConnectLocation(location *ConnectLocation, heard bool) {
+	applies := false
 	retainRemoteGrid := false
 	selectedLocationChanged := false
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 
+		applies = self.connectLocationRead.applies(heard)
+		if !applies {
+			return
+		}
 		if location == nil {
 			self.connected = false
 			self.updateSnapshotWithLock()
@@ -325,6 +337,9 @@ func (self *ConnectViewController) ConnectLocationChanged(location *ConnectLocat
 		selectedLocationChanged = true
 		self.updateSnapshotWithLock()
 	}()
+	if !applies {
+		return
+	}
 	// before the device's contract status for the new destination reaches
 	// the gate
 	self.reportStartGate()
@@ -452,12 +467,21 @@ func (self *ConnectViewController) AddSelectedLocationListener(listener Selected
 	})
 }
 
-func (self *ConnectViewController) setSelectedLocation(location *ConnectLocation) {
+// Selects the default location of a controller that opened with no location to
+// show, unless a connection has selected one since.
+func (self *ConnectViewController) selectDefaultLocation(location *ConnectLocation) {
+	selected := false
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		self.selectedLocation = location
+		if self.selectedLocation == nil {
+			self.selectedLocation = location
+			selected = true
+		}
 	}()
+	if !selected {
+		return
+	}
 	self.selectedLocationChanged(location)
 	self.postQuantumUnavailableUpdated()
 }
