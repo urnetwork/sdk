@@ -255,7 +255,7 @@ func TestDeviceLocalStartupFlowOpenerFloodIsAdmittedAtTheTargetRate(t *testing.T
 		return
 	}
 	settings := defaultDeviceLocalSettingsForPlatformPolicy("ios", false)
-	debug.SetMemoryLimit(settings.RuntimeSoftLimitByteCount)
+	debug.SetMemoryLimit(int64(settings.RuntimeSoftLimitByteCount))
 	// the message pools start their process-long stats worker on first use,
 	// which must not be the bubble's
 	connect.MessagePoolReturn(connect.MessagePoolCopy([]byte{0}))
@@ -783,7 +783,7 @@ func TestDeviceLocalStartupDnsFloodIsBoundedByTheUpgradeMux(t *testing.T) {
 	const quicCount = 200
 	const dnsCount = 600
 	settings := defaultDeviceLocalSettingsForPlatformPolicy("ios", false)
-	debug.SetMemoryLimit(settings.RuntimeSoftLimitByteCount)
+	debug.SetMemoryLimit(int64(settings.RuntimeSoftLimitByteCount))
 	muxSettings := connect.DefaultUpgradeMuxSettings()
 	dnsShareByteCount, _, _, _ := deviceMemoryShares(settings)
 	muxSettings.Dns.MemoryTarget = connect.NewMemoryTarget(dnsShareByteCount)

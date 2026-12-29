@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js && !sidecar_http
+//go:build !ios_extension && !js && !sidecar_http && !ios && !android
 
 package sdk
 
