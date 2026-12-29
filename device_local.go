@@ -1314,6 +1314,18 @@ type DeviceLocalSettings struct {
 	// its hosted devices, many of which are opened and never carry a byte.
 	//gomobile:noexport Go-only host traffic reader.
 	UserTrafficCarried func() bool `json:"-"`
+	// The exits that the host's held devices may add between them when a
+	// device's first connection gets no answer
+	// (`connect.MultiClientSettings.SilentExitHedgeBudget`). Nil, as apps keep
+	// it, adds none. Out of the settings json; only the proxy service sets it,
+	// one for all of its devices.
+	//gomobile:noexport a pointer to another package's struct. Go hosts only.
+	SilentExitHedgeBudget *connect.SilentExitHedgeBudget `json:"-"`
+	// Counts how the devices that share it start
+	// (`connect.MultiClientSettings.ColdStartStats`). Nil, as apps keep it,
+	// counts nothing. Out of the settings json; only the proxy service sets it.
+	//gomobile:noexport a pointer to another package's struct. Go hosts only.
+	ColdStartStats *connect.ColdStartStats `json:"-"`
 	// The capabilities the device's normal windows ask find-providers2 for
 	// (`connect.MultiClientSettings.NormalWindowSelectors`). Nil keeps
 	// connect's default, dualstack and dualproto, which apps keep. The proxy
@@ -3919,6 +3931,8 @@ func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings,
 	settings.IdleRefillHold = deviceLocalSettings.IdleRefillHold
 	settings.UserActivitySince = deviceLocalSettings.UserActivitySince
 	settings.UserTrafficCarried = deviceLocalSettings.UserTrafficCarried
+	settings.SilentExitHedgeBudget = deviceLocalSettings.SilentExitHedgeBudget
+	settings.ColdStartStats = deviceLocalSettings.ColdStartStats
 	if deviceLocalSettings.NormalWindowSelectors != nil {
 		settings.NormalWindowSelectors = *deviceLocalSettings.NormalWindowSelectors
 	}
