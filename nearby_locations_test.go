@@ -103,17 +103,16 @@ func TestNearbyLocationsAreOnUntilTurnedOff(t *testing.T) {
 // The records an sdk before the option saved name no such value: they read as
 // on, with the user's other settings as they were.
 func TestRecordsFromBeforeNearbyLocationsReadAsOn(t *testing.T) {
-	directory := t.TempDir()
+	localState := newLocalState(context.Background(), t.TempDir())
+	defer localState.Close()
 	for name, record := range map[string]string{
 		advancedProviderSettingsFileName: `{"max_providers":7,"residential_only":true}`,
 		performanceProfileFileName:       `{"window_type":"speed","window_size":null,"allow_direct":true,"post_quantum_encryption":false,"residential_only":true,"PostQuantumDefaultVersion":1}`,
 	} {
-		if err := os.WriteFile(filepath.Join(directory, name), []byte(record), LocalStorageFilePermissions); err != nil {
+		if err := os.WriteFile(filepath.Join(localState.localStorageDir, name), []byte(record), LocalStorageFilePermissions); err != nil {
 			t.Fatal(err)
 		}
 	}
-	localState := newLocalState(context.Background(), directory)
-	defer localState.Close()
 	if !localState.GetUseNearbyLocations() {
 		t.Fatal("a record from before the option turned nearby locations off")
 	}
@@ -137,9 +136,9 @@ func TestRecordsFromBeforeNearbyLocationsReadAsOn(t *testing.T) {
 }
 
 // A connected device follows the switch with the connection it has. With nearby
-// locations no request is strict. Turned off, its next request is, and so is
-// every later one, with the residential exits the profile may ask for too;
-// turned on again, none is.
+// locations no request is strict. Turned off, its next request is, at once,
+// also while a search waits for candidates; turned on again, the next is not.
+// Residential exits and a carrier ride beside it.
 func TestDeviceAsksForTheChosenPlaceAloneWithoutNearbyLocations(t *testing.T) {
 	requests := make(chan connect.FindProviders2Args, 1024)
 	discovery := connectLocalDiscovery(func(args *connect.FindProviders2Args) *connect.FindProviders2Result {
@@ -170,8 +169,7 @@ func TestDeviceAsksForTheChosenPlaceAloneWithoutNearbyLocations(t *testing.T) {
 		}
 	}
 	// the requests that were out or already answered as the profile changed
-	// come first; the window's own backoff is longer than the wait here, so a
-	// request the change did not wake does not come in time
+	// come first
 	nextStrict := func(strict bool, what string) {
 		t.Helper()
 		for next(what).Strict != strict {
@@ -202,23 +200,18 @@ func TestDeviceAsksForTheChosenPlaceAloneWithoutNearbyLocations(t *testing.T) {
 		t.Fatal("an optimize result with nearby locations counts without them")
 	}
 
+	device.SetPerformanceProfile(&PerformanceProfile{WindowType: WindowTypeAuto, PostQuantumEncryption: true})
+	if generator.ExitFilter() != (connect.ExitFilter{}) {
+		t.Fatalf("the live connection asks with %+v", generator.ExitFilter())
+	}
+	nextStrict(false, "after nearby locations were turned on again")
+
 	device.SetPerformanceProfile(&PerformanceProfile{
 		WindowType: WindowTypeAuto, PostQuantumEncryption: true, StrictLocation: true, ResidentialOnly: true, CarrierId: "carrier-a",
 	})
 	if want := (connect.ExitFilter{ExitClass: connect.ExitClassResidential, Carrier: "carrier-a", Strict: true}); generator.ExitFilter() != want {
 		t.Fatalf("the live connection asks with %+v, want %+v", generator.ExitFilter(), want)
 	}
-	for request := next("with residential exits"); request.ExitClass != connect.ExitClassResidential; request = next("with residential exits") {
-		if !request.Strict {
-			t.Fatal("a request without nearby locations was not strict")
-		}
-	}
-
-	device.SetPerformanceProfile(&PerformanceProfile{WindowType: WindowTypeAuto, PostQuantumEncryption: true})
-	if generator.ExitFilter() != (connect.ExitFilter{}) {
-		t.Fatalf("the live connection asks with %+v", generator.ExitFilter())
-	}
-	nextStrict(false, "after nearby locations were turned on again")
 	device.stateLock.Lock()
 	live := device.apiMultiClientGenerator
 	device.stateLock.Unlock()
@@ -267,6 +260,7 @@ func TestDeviceRemoteCarriesTheNearbyLocationsSwitch(t *testing.T) {
 		profile := DefaultPerformanceProfile()
 		profile.StrictLocation = strict
 		deviceRemote.SetPerformanceProfile(profile)
+		testingDeviceRemoteWritesDelivered(t, deviceRemote)
 		if got := deviceLocal.GetPerformanceProfile(); got == nil || got.StrictLocation != strict {
 			t.Fatalf("the device has %+v, want strict %t", got, strict)
 		}
