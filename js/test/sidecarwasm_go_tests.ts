@@ -13,11 +13,16 @@ const jsDirectory = fileURLToPath(new URL("..", import.meta.url));
 const goCommand = process.env.GO ?? "go";
 
 export function runSidecarWasmGoTests(names: string[], tags: string[] = [], leg: "sidecar_http" | "sidecar_page" = "sidecar_http"): {status: number | null, output: string, passed: Map<string, boolean>} {
-  const directory = mkdtempSync(join(tmpdir(), "sidecarwasm-go-tests-"));
+  return runWasmGoTests(jsDirectory, ["./cmd/sidecarwasm"], names, [leg, ...tags]);
+}
+
+// The same for the tests of what, a package or the files of one, as go test takes them in directory.
+export function runWasmGoTests(directory: string, what: string[], names: string[], tags: string[]): {status: number | null, output: string, passed: Map<string, boolean>} {
+  const buildDirectory = mkdtempSync(join(tmpdir(), "sidecarwasm-go-tests-"));
   try {
-    const wasmPath = join(directory, "sidecarwasm.test.wasm");
-    execFileSync(goCommand, ["test", "-c", "-tags", [leg, ...tags].join(","), "-o", wasmPath, "./cmd/sidecarwasm"], {
-      cwd: jsDirectory,
+    const wasmPath = join(buildDirectory, "sidecarwasm.test.wasm");
+    execFileSync(goCommand, ["test", "-c", "-tags", tags.join(","), "-o", wasmPath, ...what], {
+      cwd: directory,
       env: {...process.env, GOOS: "js", GOARCH: "wasm", CGO_ENABLED: "0"},
       stdio: ["ignore", "inherit", "inherit"],
     });
@@ -33,6 +38,6 @@ export function runSidecarWasmGoTests(names: string[], tags: string[] = [], leg:
     const passed = new Map(names.map((name) => [name, output.includes(`--- PASS: ${name} `)]));
     return {status: run.status, output, passed};
   } finally {
-    rmSync(directory, {recursive: true, force: true});
+    rmSync(buildDirectory, {recursive: true, force: true});
   }
 }
