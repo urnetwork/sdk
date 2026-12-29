@@ -56,6 +56,15 @@ check_views:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	go run gen_views.go -check;
 
+# What the core in ur.io's page can ask the person to confirm, from sidecar's and the sdk's source
+generate_saves:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	go run gen_saves.go;
+
+check_saves:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	go run gen_saves.go -check;
+
 # Generate the vectors that hold src/lag's own crypto to Go's
 generate_crypto_parity:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
@@ -65,7 +74,7 @@ check_crypto_parity:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	go run gen_crypto_parity.go -check;
 
-check_generated: check_openapi check_types check_lag check_views check_crypto_parity
+check_generated: check_openapi check_types check_lag check_views check_saves check_crypto_parity
 
 # Build the WASM binary and the Go JS runtime support file.
 #
@@ -236,7 +245,7 @@ build_checked: check_generated
 test_page_go:
 	node --test test/sdk_page_go.test.ts
 
-.PHONY: test_page_go package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views generate_crypto_parity check_crypto_parity check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm build_sidecar_proof_wasm build_sidecar_tuning_wasm build_sidecar_whole_wasm build_sidecar_cloud_wasm
+.PHONY: test_page_go package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views generate_saves check_saves generate_crypto_parity check_crypto_parity check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm build_sidecar_proof_wasm build_sidecar_tuning_wasm build_sidecar_whole_wasm build_sidecar_cloud_wasm
 package: build
 	go -C ../packaging run . npm package
 check-package:
