@@ -182,6 +182,22 @@ func testNetworkReading(change func(status *SidecarStorageStatus)) *sidecarStora
 	return &sidecarStorageReading{status: testNetworkStatus(change)}
 }
 
+// "This phone's storage came back from its backup, but its keys didn't" shows where the core
+// says so, and never on a phone in place whose recovery code opens its backup.
+func TestSidecarStorageViewSaysThatTheKeysAreMissing(t *testing.T) {
+	testStoragePageShown(t, nil, func(t *testing.T, page *testStoragePage) {
+		inPlace := testIslandReading()
+		inPlace.status.BackupRecovery = true
+		page.source.show(inPlace, nil)
+		connect.AssertEqual(t, page.settled().KeysMissing, false)
+
+		restored := testIslandReading()
+		restored.keysMissing = true
+		page.source.show(restored, nil)
+		connect.AssertEqual(t, page.settled().KeysMissing, true)
+	})
+}
+
 func TestSidecarStorageViewShows(t *testing.T) {
 	testStoragePageShown(t, nil, func(t *testing.T, page *testStoragePage) {
 		connect.AssertEqual(t, page.settled().Read.State, SidecarReadLoading)
