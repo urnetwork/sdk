@@ -6189,6 +6189,7 @@ inline constexpr const char* SidecarThreadFailedModelRefused = "model_refused";
 inline constexpr const char* SidecarThreadFailedPaused = "paused";
 inline constexpr const char* SidecarThreadFailedPlanLimit = "plan_limit";
 inline constexpr const char* SidecarThreadFailedPlanNotAllowed = "plan_not_allowed";
+inline constexpr const char* SidecarThreadFailedServiceModel = "service_model";
 inline constexpr const char* SidecarThreadFailedTeeUnverified = "tee_unverified";
 inline constexpr const char* SidecarThreadGone = "gone";
 inline constexpr const char* SidecarThreadGoneAway = "away";

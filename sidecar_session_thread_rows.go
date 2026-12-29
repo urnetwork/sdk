@@ -727,6 +727,8 @@ const (
 	SidecarThreadFailedEgressUnavailable = "egress_unavailable"
 	// who sees what is sent to this model has not been read and accepted yet
 	SidecarThreadFailedDisclosureRequired = "disclosure_required"
+	// the session read a Google calendar, and this model may not get that
+	SidecarThreadFailedServiceModel = "service_model"
 	// the machine of this model didn't prove what it runs, so nothing was sent
 	SidecarThreadFailedTeeUnverified = "tee_unverified"
 )
@@ -760,6 +762,8 @@ func sidecarThreadFailedId(text string) string {
 		return SidecarThreadFailedEgressUnavailable
 	case sidecar.InferErrorDisclosureRequired:
 		return SidecarThreadFailedDisclosureRequired
+	case sidecar.InferErrorServiceModel:
+		return SidecarThreadFailedServiceModel
 	case sidecar.InferErrorTeeUnverified:
 		return SidecarThreadFailedTeeUnverified
 	}
