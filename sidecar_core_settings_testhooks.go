@@ -104,6 +104,18 @@ func NewSidecarEvsForTest(t testing.TB, client *sidecar.EvsClient) *SidecarEvs {
 	return evs
 }
 
+// NewSidecarMailForTest gives a hosted test the mail an app reads over a device's own client, as GetMail does. The caller
+// owns the client, which outlives the test's use of the accessor.
+func NewSidecarMailForTest(t testing.TB, client *sidecar.MailClient) *SidecarMail {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarMailForTest runs only in a test binary")
+	}
+	mail := newSidecarMail(t.Context(), &sidecarMailCoreBackend{client: client}, defaultSidecarMailSettings())
+	t.Cleanup(mail.close)
+	return mail
+}
+
 // NewSidecarModelsForTest gives a hosted test the Settings > Models an app reads over a core it runs itself, as the
 // phones do. The caller owns the core, which outlives the test's use of the accessor.
 func NewSidecarModelsForTest(t testing.TB, core *sidecar.Sidecar) *SidecarModels {
