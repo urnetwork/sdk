@@ -125,21 +125,29 @@ func (self *heldDestinationDevice) holdReconnect(t *testing.T) (release func(), 
 func TestDeviceLocalHotGettersAnswerWhileADestinationChangeHoldsStateLock(t *testing.T) {
 	held := newHeldDestinationDevice(t)
 	device := held.device
+	firstGeneration := device.GetWindowStatus().ConnectionGeneration
 	release, reconnectDone := held.holdReconnect(t)
 
 	type hotState struct {
-		connectEnabled bool
-		provideEnabled bool
-		tunnelStarted  bool
-		contractStatus *ContractStatus
+		connectEnabled  bool
+		provideEnabled  bool
+		tunnelStarted   bool
+		contractStatus  *ContractStatus
+		windowStatus    *WindowStatus
+		connectLocation *ConnectLocation
 	}
 	answered := make(chan hotState, 1)
 	go func() {
+		// a change of the measured clock compares the window's status too, and
+		// a reader must not wait behind it
+		device.deviceClockChanged()
 		answered <- hotState{
-			connectEnabled: device.GetConnectEnabled(),
-			provideEnabled: device.GetProvideEnabled(),
-			tunnelStarted:  device.GetTunnelStarted(),
-			contractStatus: device.GetContractStatus(),
+			connectEnabled:  device.GetConnectEnabled(),
+			provideEnabled:  device.GetProvideEnabled(),
+			tunnelStarted:   device.GetTunnelStarted(),
+			contractStatus:  device.GetContractStatus(),
+			windowStatus:    device.GetWindowStatus(),
+			connectLocation: device.GetConnectLocation(),
 		}
 	}()
 	select {
@@ -158,6 +166,14 @@ func TestDeviceLocalHotGettersAnswerWhileADestinationChangeHoldsStateLock(t *tes
 		if state.contractStatus == nil {
 			t.Fatal("contract status read nil while the destination was rebuilt")
 		}
+		// the window of the connection being built, which has no provider yet
+		if windowStatus := state.windowStatus; windowStatus.ConnectionGeneration != firstGeneration+1 ||
+			windowStatus.ProviderStateAdded != 0 {
+			t.Fatalf("the window status while the destination was rebuilt: %+v", *windowStatus)
+		}
+		if !connectLocationValuesEqual(state.connectLocation, held.location) {
+			t.Fatalf("the connect location while the destination was rebuilt: %+v", state.connectLocation)
+		}
 	case <-time.After(hotGetterTestGuardTimeout):
 		t.Fatal("the hot getters waited on stateLock while a destination change held it")
 	}
@@ -174,6 +190,73 @@ func TestDeviceLocalHotGettersAnswerWhileADestinationChangeHoldsStateLock(t *tes
 	device.RemoveDestination()
 	if device.GetConnectEnabled() {
 		t.Fatal("connect enabled read true after the destination was removed")
+	}
+	if location := device.GetConnectLocation(); location != nil {
+		t.Fatalf("the connect location after the destination was removed: %+v", location)
+	}
+	if generation := device.GetWindowStatus().ConnectionGeneration; generation != firstGeneration+2 {
+		t.Fatalf("the window's generation after the destination was removed is %d, want %d", generation, firstGeneration+2)
+	}
+}
+
+// The settings a host reads with the connection, for its vpn service, its
+// provider card and its network callbacks. A read during a change answers the
+// last finished write, and each later write is read at once.
+func TestDeviceLocalHostSettingsAnswerWhileADestinationChangeHoldsStateLock(t *testing.T) {
+	held := newHeldDestinationDeviceWithProvider(t, true)
+	device := held.device
+	type hostSettings struct {
+		routeLocal         bool
+		provideMode        ProvideMode
+		provideControlMode ProvideControlMode
+		provideNetworkMode ProvideNetworkMode
+	}
+	read := func() hostSettings {
+		return hostSettings{
+			routeLocal:         device.GetRouteLocal(),
+			provideMode:        device.GetProvideMode(),
+			provideControlMode: device.GetProvideControlMode(),
+			provideNetworkMode: device.GetProvideNetworkMode(),
+		}
+	}
+	for _, want := range []hostSettings{
+		{routeLocal: true, provideMode: ProvideModePublic, provideControlMode: ProvideControlModeAlways, provideNetworkMode: ProvideNetworkModeAll},
+		{routeLocal: false, provideMode: ProvideModeNetwork, provideControlMode: ProvideControlModeNetwork, provideNetworkMode: ProvideNetworkModeWiFi},
+	} {
+		device.SetRouteLocal(want.routeLocal)
+		device.SetProvideControlMode(want.provideControlMode)
+		device.SetProvideNetworkMode(want.provideNetworkMode)
+		if settings := read(); settings != want {
+			t.Fatalf("the device reads %+v after the writes, want %+v", settings, want)
+		}
+	}
+	// the provide mode on its own, which the manual control mode leaves as set
+	device.SetProvideControlMode(ProvideControlModeManual)
+	device.SetProvideMode(ProvideModeFriendsAndFamily)
+	want := hostSettings{
+		routeLocal:         false,
+		provideMode:        ProvideModeFriendsAndFamily,
+		provideControlMode: ProvideControlModeManual,
+		provideNetworkMode: ProvideNetworkModeWiFi,
+	}
+
+	release, reconnectDone := held.holdReconnect(t)
+	answered := make(chan hostSettings, 1)
+	go func() {
+		answered <- read()
+	}()
+	select {
+	case settings := <-answered:
+		if settings != want {
+			t.Fatalf("the settings while the destination was rebuilt: %+v, want %+v", settings, want)
+		}
+	case <-time.After(hotGetterTestGuardTimeout):
+		t.Fatal("the settings waited on stateLock while a destination change held it")
+	}
+	release()
+	<-reconnectDone
+	if settings := read(); settings != want {
+		t.Fatalf("the settings after the reconnect: %+v, want %+v", settings, want)
 	}
 }
 

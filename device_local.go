@@ -1598,8 +1598,12 @@ type DeviceLocal struct {
 	lifecycleDone     chan struct{}
 	// stateLockGoid atomic.Int64
 
-	connectLocation *ConnectLocation // reconnects when launched
-	defaultLocation *ConnectLocation // persisting the location after the client has disconnected
+	// reconnects when launched. Replaced, never changed in place, under
+	// stateLock (setConnectLocationWithLock)
+	connectLocation *ConnectLocation
+	// connectLocation for GetConnectLocation, which reads it without stateLock
+	connectLocationValue atomic.Pointer[ConnectLocation]
+	defaultLocation      *ConnectLocation // persisting the location after the client has disconnected
 	// SetDestination is also used by app/extension state synchronization.
 	// Keep the installed transport identity so an equivalent sync does not
 	// close and recreate the entire mux + multi-client provider window.
@@ -1841,6 +1845,10 @@ type DeviceLocal struct {
 	provideMode        ProvideMode
 	provideControlMode ProvideControlMode // auto, always, network, never
 	provideNetworkMode ProvideNetworkMode // wifi, cellular
+	// routeLocal and the provide modes for their getters, which read them
+	// without stateLock. Set under stateLock whenever one of them changes
+	// (updateHostSettingsWithLock).
+	hostSettings atomic.Pointer[deviceLocalHostSettings]
 	// The host's own state, reported from its ui thread, which must not wait on
 	// stateLock: a destination change holds it while it builds its window.
 	// Read and written without it.
@@ -1900,10 +1908,15 @@ type DeviceLocal struct {
 	// listeners were last told. gated on what they were told alone, the emit
 	// left that reader waiting for a change that had come. guarded by
 	// windowStatusLock, which spans the read of the window and the compare, so
-	// an event after a reader's answer is judged against it. windowStatusLock
-	// orders before stateLock and is held across no listener call
+	// an event after a reader's answer is judged against it. stateLock is
+	// never taken under windowStatusLock, so a reader doesn't wait for a
+	// destination change, and it is held across no listener call
 	windowStatusLock sync.Mutex
 	lastWindowStatus *WindowStatus
+	// The window a WindowStatus is read from, and its connection's generation,
+	// read together without stateLock. Set under stateLock whenever either
+	// changes (updateWindowSourceWithLock).
+	windowSource atomic.Pointer[deviceLocalWindowSource]
 	// The device's measure of the platform's clock (connect platform_clock.go):
 	// the provider client, every window client and their control answers
 	// measure into it, and every one of them judges signed deadlines on it, so
@@ -2886,6 +2899,8 @@ func newDeviceLocalWithOverridesForPlatform(
 		providerIngressContractDetailsChangeListeners: connect.NewCallbackList[ContractDetailsChangeListener](),
 	}
 	deviceLocal.currentProvider.Store(provider)
+	// not published yet, so no reader and no lock
+	deviceLocal.updateHostSettingsWithLock()
 	// the default profile's post quantum setting until Load or a setter
 	// replaces it (applyPerformanceProfileWithLock), which the mux settings
 	// carry from here, as every later mux settings do
@@ -4896,9 +4911,35 @@ func (self *DeviceLocal) applyCanPromptIntroFunnelWithLock(canPrompt bool) (func
  * for example, auto, always, never
  */
 func (self *DeviceLocal) GetProvideControlMode() ProvideControlMode {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.provideControlMode
+	return self.readHostSettings().provideControlMode
+}
+
+// The settings a host reads from its ui thread, at each change of the
+// connection or the network. stateLock is held across a destination change, so
+// their getters never wait on it. While a change runs they answer the last
+// finished write.
+type deviceLocalHostSettings struct {
+	routeLocal         bool
+	provideMode        ProvideMode
+	provideControlMode ProvideControlMode
+	provideNetworkMode ProvideNetworkMode
+}
+
+func (self *DeviceLocal) readHostSettings() deviceLocalHostSettings {
+	if hostSettings := self.hostSettings.Load(); hostSettings != nil {
+		return *hostSettings
+	}
+	return deviceLocalHostSettings{}
+}
+
+// must be called with `stateLock`, in the same hold as the write
+func (self *DeviceLocal) updateHostSettingsWithLock() {
+	self.hostSettings.Store(&deviceLocalHostSettings{
+		routeLocal:         self.routeLocal,
+		provideMode:        self.provideMode,
+		provideControlMode: self.provideControlMode,
+		provideNetworkMode: self.provideNetworkMode,
+	})
 }
 
 /**
@@ -4921,6 +4962,7 @@ func (self *DeviceLocal) applyProvideControlModeWithLock(provideControlMode Prov
 		defer self.stateLock.Unlock()
 		if self.provideControlMode != provideControlMode {
 			self.provideControlMode = provideControlMode
+			self.updateHostSettingsWithLock()
 			provideControlModeChanged = true
 		}
 
@@ -4969,9 +5011,7 @@ func (self *DeviceLocal) applyProvideControlModeWithLock(provideControlMode Prov
  * for example, wifi, cellular
  */
 func (self *DeviceLocal) GetProvideNetworkMode() ProvideNetworkMode {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.provideNetworkMode
+	return self.readHostSettings().provideNetworkMode
 }
 
 func (self *DeviceLocal) SetProvideNetworkMode(mode ProvideNetworkMode) {
@@ -4990,6 +5030,7 @@ func (self *DeviceLocal) applyProvideNetworkModeWithLock(mode ProvideNetworkMode
 
 		if self.provideNetworkMode != mode {
 			self.provideNetworkMode = mode
+			self.updateHostSettingsWithLock()
 			set = true
 		}
 	}()
@@ -5085,6 +5126,7 @@ func (self *DeviceLocal) applyRouteLocalWithLock(routeLocal bool) (func(), error
 
 		if self.routeLocal != routeLocal {
 			self.routeLocal = routeLocal
+			self.updateHostSettingsWithLock()
 			set = true
 
 			if self.remoteUserNatClient != nil {
@@ -5101,10 +5143,7 @@ func (self *DeviceLocal) applyRouteLocalWithLock(routeLocal bool) (func(), error
 }
 
 func (self *DeviceLocal) GetRouteLocal() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	return self.routeLocal
+	return self.readHostSettings().routeLocal
 }
 
 func (self *DeviceLocal) SetBlockerEnabled(blockerEnabled bool) {
@@ -6294,6 +6333,7 @@ func (self *DeviceLocal) setProvideModeWithLock(provideMode ProvideMode) (change
 	if client := self.providerClient(); client != nil {
 		if self.provideMode != provideMode {
 			self.provideMode = provideMode
+			self.updateHostSettingsWithLock()
 			changed = true
 			self.updateMobilePacketPerformanceModeWithLock()
 
@@ -6351,9 +6391,7 @@ func provideModeProvidesForDiscovery(provideMode ProvideMode) bool {
 }
 
 func (self *DeviceLocal) GetProvideMode() ProvideMode {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.provideMode
+	return self.readHostSettings().provideMode
 }
 
 // Without a provider there is nothing to pause, and the write is dropped with
@@ -6637,7 +6675,7 @@ func (self *DeviceLocal) applyDestination(
 			self.destinationSpecsFingerprint == specsFingerprint &&
 			connectLocationTransportEqual(self.connectLocation, location) {
 			locationChanged = !connectLocationValuesEqual(self.connectLocation, location)
-			self.connectLocation = location
+			self.setConnectLocationWithLock(location)
 			self.destinationUserSpecs = userSpecs
 			self.destinationUserFingerprint = userSpecsFingerprint
 			sameTransport = true
@@ -6645,9 +6683,11 @@ func (self *DeviceLocal) applyDestination(
 		}
 
 		self.connectionGeneration += 1
+		// the new connection has no window until it is built below
+		self.updateWindowSourceWithLock(nil)
 		self.destinationInitialized = true
 		self.destinationSpecsFingerprint = specsFingerprint
-		self.connectLocation = location
+		self.setConnectLocationWithLock(location)
 		self.destinationUserSpecs = userSpecs
 		self.destinationUserFingerprint = userSpecsFingerprint
 		// the removed providers were the old connection's, and so was what
@@ -7052,6 +7092,7 @@ func (self *DeviceLocal) applyDestination(
 			self.contractStatusSub = multi.AddContractStatusCallback(self.updateContractStatus)
 			self.peerIdentitySub = multi.AddPeerIdentityChangeCallback(self.providerIdentitiesChanged)
 			self.remoteUserNatClient = multi
+			self.updateWindowSourceWithLock(multi)
 			self.activityMultiClient.Store(multi)
 			// whether this generation's window carries traffic: some exit is
 			// added. The mux reads it on its own paths, so it is a plain atomic
@@ -7102,13 +7143,12 @@ func (self *DeviceLocal) applyDestination(
 					windowStatus.ConnectionGeneration = connectionGeneration
 					setWindowStatusDeviceClock(windowStatus, self.platformClock)
 
-					self.stateLock.Lock()
-					defer self.stateLock.Unlock()
 					// A monitor callback can already be in flight when a destination
 					// replacement unsubscribes and closes its old window. Never let
 					// that retired generation overwrite or emit the current status.
-					if self.connectionGeneration != connectionGeneration ||
-						self.remoteUserNatClient != multi {
+					if source := self.windowSource.Load(); source == nil ||
+						source.connectionGeneration != connectionGeneration ||
+						source.remoteUserNatClient != multi {
 						return
 					}
 					current = true
@@ -7232,6 +7272,10 @@ func (self *DeviceLocal) applyDestination(
 // The window's status as it is now. A listener that reads it while it waits
 // for a change is told of every status after this one, also one equal to the
 // last the listeners heard (lastWindowStatus).
+//
+// Never waits on stateLock: a host reads it from its ui thread, and stateLock
+// is held across a destination change. While a change runs it reads the new
+// connection, with no provider until its window is built.
 func (self *DeviceLocal) GetWindowStatus() *WindowStatus {
 	self.windowStatusLock.Lock()
 	defer self.windowStatusLock.Unlock()
@@ -7242,17 +7286,31 @@ func (self *DeviceLocal) GetWindowStatus() *WindowStatus {
 	return windowStatus
 }
 
-// The client and its generation are read together under the state lock, and
-// the client is asked for its status after the lock is released.
+// The window a device's status is read from. See `DeviceLocal.windowSource`.
+type deviceLocalWindowSource struct {
+	// nil while the connection has no window
+	remoteUserNatClient  connect.UserNatClient
+	connectionGeneration int64
+}
+
+// must be called with `stateLock`, with the client of the current generation,
+// or nil when it has none
+func (self *DeviceLocal) updateWindowSourceWithLock(remoteUserNatClient connect.UserNatClient) {
+	self.windowSource.Store(&deviceLocalWindowSource{
+		remoteUserNatClient:  remoteUserNatClient,
+		connectionGeneration: self.connectionGeneration,
+	})
+}
+
+// The client and its generation are read together, and the client is asked for
+// its status with stateLock not held.
 func (self *DeviceLocal) readWindowStatus() *WindowStatus {
 	var remoteUserNatClient connect.UserNatClient
 	var connectionGeneration int64
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		remoteUserNatClient = self.remoteUserNatClient
-		connectionGeneration = self.connectionGeneration
-	}()
+	if source := self.windowSource.Load(); source != nil {
+		remoteUserNatClient = source.remoteUserNatClient
+		connectionGeneration = source.connectionGeneration
+	}
 
 	var windowStatus *WindowStatus
 	switch v := remoteUserNatClient.(type) {
@@ -7333,10 +7391,17 @@ func (self *DeviceLocal) setConnectLocation(location *ConnectLocation, rebuild b
 	_ = self.setConnectLocationChecked(location, rebuild)
 }
 
+// Never waits on stateLock: a host reads it from its ui thread, and stateLock
+// is held across a destination change. While a change runs it reads the
+// location being connected to.
 func (self *DeviceLocal) GetConnectLocation() *ConnectLocation {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return cloneConnectLocation(self.connectLocation)
+	return cloneConnectLocation(self.connectLocationValue.Load())
+}
+
+// must be called with `stateLock`
+func (self *DeviceLocal) setConnectLocationWithLock(location *ConnectLocation) {
+	self.connectLocation = location
+	self.connectLocationValue.Store(location)
 }
 
 func (self *DeviceLocal) GetDefaultLocation() *ConnectLocation {
@@ -8639,6 +8704,7 @@ func (self *DeviceLocal) closeRemoteUserNatClientWithLock() {
 	}
 	remoteUserNatClient := self.remoteUserNatClient
 	self.remoteUserNatClient = nil
+	self.updateWindowSourceWithLock(nil)
 	self.activityMultiClient.Store(nil)
 	if remoteUserNatClient != nil {
 		if multi, ok := remoteUserNatClient.(*connect.RemoteUserNatMultiClient); ok {
