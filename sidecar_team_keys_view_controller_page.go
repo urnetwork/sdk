@@ -55,6 +55,18 @@ type SidecarTeamKeyKnownList struct {
 	exportedList[*SidecarTeamKeyKnown]
 }
 
+// A role of the access policy that this person can give the devices of a key, which wait for a person all the same.
+type SidecarTeamKeyTag struct {
+	// what the page's own Team makes the key with (its SetKeyTag)
+	TagId string `json:"tag_id"`
+	// a person's text
+	Name string `json:"name"`
+}
+
+type SidecarTeamKeyTagList struct {
+	exportedList[*SidecarTeamKeyTag]
+}
+
 // The keys as this device knows them now.
 type SidecarTeamKeysSnapshot struct {
 	Version int64 `json:"version"`
@@ -62,6 +74,9 @@ type SidecarTeamKeysSnapshot struct {
 	Ready   bool                     `json:"ready"`
 	ErrorId string                   `json:"error_id"`
 	Keys    *SidecarTeamKeyKnownList `json:"keys"`
+	// any role for an Owner or Admin, and for everybody else the ones they own, by the policy that this device verified. The
+	// server decides again as the key is made
+	Tags *SidecarTeamKeyTagList `json:"tags"`
 	// why this person can make none that lets devices in, "" where they can (OpenTeamKeySheetViewController): a
 	// SidecarTeamNot* value or SidecarTeamKeyNoStorage
 	MakeReasonId string `json:"make_reason_id"`
@@ -78,6 +93,7 @@ type sidecarTeamKeysState struct {
 
 type sidecarTeamKeysRead struct {
 	keys       []*SidecarTeamKeyKnown
+	tags       []*SidecarTeamKeyTag
 	makeReason string
 }
 
@@ -144,6 +160,10 @@ func sidecarTeamKeysOf(core *sidecar.Sidecar) (*sidecarTeamKeysRead, error) {
 			continue
 		}
 		roles[role.TagId] = (&sidecarTeamKeyRole{key: role.Key, name: role.Name}).choice()
+		// only an Owner or Admin has rights to give
+		if role.MayApply || len(access.MayGiveRights) != 0 {
+			read.tags = append(read.tags, &SidecarTeamKeyTag{TagId: role.TagId, Name: sidecarViewLine(role.Name)})
+		}
 		if tagId, err := sidecarTeamKeyTagId(role.TagId); err == nil && core.PreApprovalRefusal([]sidecar.Id{tagId}) == nil {
 			read.makeReason = ""
 		}
@@ -240,12 +260,13 @@ func (self *SidecarTeamKeysViewController) setEnd(key string, step string, error
 // The snapshot now.
 func (self *SidecarTeamKeysViewController) GetSnapshot() *SidecarTeamKeysSnapshot {
 	state, version, _ := self.since(0)
-	snapshot := &SidecarTeamKeysSnapshot{Version: version, Ready: state.ready, Keys: &SidecarTeamKeyKnownList{}}
+	snapshot := &SidecarTeamKeysSnapshot{Version: version, Ready: state.ready, Keys: &SidecarTeamKeyKnownList{}, Tags: &SidecarTeamKeyTagList{}}
 	if state.err != nil {
 		snapshot.ErrorId = state.err.code
 	}
 	if state.read != nil {
 		snapshot.MakeReasonId = state.read.makeReason
+		snapshot.Tags.addAll(state.read.tags...)
 		for _, held := range state.read.keys {
 			row := *held
 			if row.EndStateId = state.ending[row.Key]; state.failed[row.Key] != "" {
