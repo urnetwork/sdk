@@ -18,14 +18,14 @@ var testSidecarTeamRoles = []string{
 func TestSidecarTeamRightsByRole(t *testing.T) {
 	admin := []sidecarTeamAct{
 		sidecarTeamActReadPeople, sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActApproveDevices,
-		sidecarTeamActOwnKeys, sidecarTeamActManageKeys, sidecarTeamActTagKeys, sidecarTeamActNameKeys, sidecarTeamActReadSettings, sidecarTeamActReadmit, sidecarTeamActReadAudit,
+		sidecarTeamActOwnKeys, sidecarTeamActManageKeys, sidecarTeamActTagKeys, sidecarTeamActLettingKeys, sidecarTeamActNameKeys, sidecarTeamActReadSettings, sidecarTeamActReadmit, sidecarTeamActReadAudit,
 		sidecarTeamActReadRules, sidecarTeamActEditRules,
 	}
 	offered := map[string][]sidecarTeamAct{
 		SidecarTeamRoleOwner: append(slices.Clone(admin), sidecarTeamActManageSignIn, sidecarTeamActManageDomains,
 			sidecarTeamActManageWebhooks, sidecarTeamActReadDecided, sidecarTeamActBuySeats, sidecarTeamActDelete),
 		SidecarTeamRoleAdmin:        admin,
-		SidecarTeamRoleNetworkAdmin: {sidecarTeamActOwnKeys, sidecarTeamActTagKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules, sidecarTeamActEditRules},
+		SidecarTeamRoleNetworkAdmin: {sidecarTeamActOwnKeys, sidecarTeamActTagKeys, sidecarTeamActLettingKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules, sidecarTeamActEditRules},
 		SidecarTeamRoleItAdmin:      {sidecarTeamActApproveDevices, sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules},
 		SidecarTeamRoleBillingAdmin: {sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules, sidecarTeamActBuySeats},
 		SidecarTeamRoleAuditor:      {sidecarTeamActOwnKeys, sidecarTeamActReadAudit, sidecarTeamActReadRules},
@@ -110,6 +110,9 @@ func TestSidecarTeamRightsSayWhyNot(t *testing.T) {
 		{"a browser invites nobody, whom it could not let in, and says so", browser(SidecarTeamRoleAdmin), sidecarTeamActInvite, SidecarTeamNotHere, true},
 		{"a browser reads no rules", browser(SidecarTeamRoleOwner), sidecarTeamActReadRules, SidecarTeamNotHere, false},
 		{"a browser makes keys", browser(SidecarTeamRoleMember), sidecarTeamActOwnKeys, "", true},
+		{"a browser gives a key a role", browser(SidecarTeamRoleNetworkAdmin), sidecarTeamActTagKeys, "", true},
+		{"a browser gives a Member's key none", browser(SidecarTeamRoleMember), sidecarTeamActTagKeys, SidecarTeamNotRole, false},
+		{"a browser makes no key that lets devices in", browser(SidecarTeamRoleOwner), sidecarTeamActLettingKeys, SidecarTeamNotHere, false},
 		{"a browser reads who bills", browser(SidecarTeamRoleBillingAdmin), sidecarTeamActBuySeats, "", true},
 		{"a browser deletes no team", browser(SidecarTeamRoleOwner), sidecarTeamActDelete, SidecarTeamNotUnsigned, false},
 	} {

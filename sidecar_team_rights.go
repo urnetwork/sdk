@@ -60,8 +60,11 @@ const (
 	sidecarTeamActOwnKeys
 	// everyone's keys, and OAuth clients
 	sidecarTeamActManageKeys
-	// a key with the tags the person owns
+	// a key with the tags the person owns, which the server decides
 	sidecarTeamActTagKeys
+	// a key that lets devices in without a question, made and ended: a device of
+	// an owner of its tag signs it
+	sidecarTeamActLettingKeys
 	// what the Team calls a key, which its encrypted settings keep
 	sidecarTeamActNameKeys
 	sidecarTeamActReadSettings
@@ -91,7 +94,7 @@ func sidecarTeamRoleHas(role string, act sidecarTeamAct) bool {
 	case sidecarTeamActReadPeople, sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActManageKeys,
 		sidecarTeamActNameKeys, sidecarTeamActReadSettings, sidecarTeamActReadmit:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin
-	case sidecarTeamActTagKeys, sidecarTeamActEditRules:
+	case sidecarTeamActTagKeys, sidecarTeamActLettingKeys, sidecarTeamActEditRules:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin || role == SidecarTeamRoleNetworkAdmin
 	case sidecarTeamActApproveDevices:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin || role == SidecarTeamRoleItAdmin
@@ -111,7 +114,7 @@ func sidecarTeamRoleHas(role string, act sidecarTeamAct) bool {
 func sidecarTeamActNeedsDevice(act sidecarTeamAct) bool {
 	switch act {
 	case sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActApproveDevices, sidecarTeamActReadRules, sidecarTeamActEditRules,
-		sidecarTeamActTagKeys, sidecarTeamActNameKeys, sidecarTeamActReadDecided:
+		sidecarTeamActLettingKeys, sidecarTeamActNameKeys, sidecarTeamActReadDecided:
 		return true
 	}
 	return false

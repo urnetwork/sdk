@@ -472,7 +472,8 @@ func TestSidecarDaemonHelpReason(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hold.apply(&sidecarDaemonLook{attached: &sidecarDaemonAttached{owner: owner, backend: backend, identity: identity}})
+	hold.apply(&sidecarDaemonLook{readableSignIns: NewSidecarDaemonReadableSignInList(),
+		attached: &sidecarDaemonAttached{owner: owner, backend: backend, identity: identity}})
 	if snapshot := hold.GetSnapshot(); snapshot.HelpReasonId != "" || snapshot.Generation != 1 {
 		t.Fatalf("with a sidecar: %+v", snapshot)
 	}
