@@ -32,6 +32,8 @@ var sidecarApprovalEventKinds = []string{
 	string(sidecar.SidecarEventAccessRequest),
 	string(sidecar.SidecarEventAccessDecided),
 	string(sidecar.SidecarEventPresenceKeys),
+	// the line that opens a request can be here now
+	string(sidecar.SidecarEventComputePolicyChanged),
 }
 
 var (

@@ -211,6 +211,33 @@ func TestSidecarAgentApprovalsAChangedRequestIsAnother(t *testing.T) {
 	})
 }
 
+// A request that only lacked a disclosure's line is the same one as the line comes: its card says nothing of a change, and
+// takes an approval of what it shows then. A tap on what was shown before decides nothing.
+func TestSidecarAgentApprovalsADisclosureThatComesOpensTheRequest(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		request := func(disclosed bool) *sidecarAgentApprovalCard {
+			card := testAgentApprovalCard("a", "one", 1000, "a cloud computer")
+			testApprovalDisclosed(card.sidecarApprovalCard, disclosed)
+			return card
+		}
+		screen := openTestAgentApprovals(t, ownerCtx, request(false))
+		waiting := screen.shows("read", "a").Approvals.Get(0)
+		if waiting.Detail.CanApprove || !waiting.Detail.CanDeny {
+			t.Fatalf("without the line it is %+v", *waiting.Detail)
+		}
+		screen.source.set(func(source *testAgentApprovalsSource) { source.cards = []*sidecarAgentApprovalCard{request(true)} })
+		screen.source.tell()
+		now := screen.shows("read", "a").Approvals.Get(0)
+		if !now.Detail.CanApprove || now.Version == waiting.Version {
+			t.Fatalf("with the line it is %+v", *now.Detail)
+		}
+		screen.Decide("a", waiting.Version, "approve")
+		screen.shows("", "a")
+		screen.Decide("a", now.Version, "approve")
+		screen.shows(`approve a "a cloud computer", read`, "")
+	})
+}
+
 // An agent's message with a picture takes no approval until the picture was drawn, and is the same request before and after.
 func TestSidecarAgentApprovalsWaitForEachFileToBeSeen(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

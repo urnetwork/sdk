@@ -411,6 +411,8 @@ type sidecarApprovalCard struct {
 	eventIndexes []int64
 	// what the source decides it by
 	proof any
+	// a request's stored bytes, by their hash; "" for any other item and for a request that did not read
+	requestSha256 string
 	// for how many hours the access goes, 0 for as long as was asked. In the card
 	// of a decision alone
 	accessHours int64
@@ -601,9 +603,21 @@ func (self *SidecarApprovalDetail) asksSame(other *SidecarApprovalDetail) bool {
 	return reflect.DeepEqual(a, b)
 }
 
+// Whether the card is of the very request that held is of, which this device could only have denied before for want of a
+// disclosure's line, and reads otherwise now that a newer policy is here (sidecar's approval_compute_disclosure.go).
+func (self *sidecarApprovalCard) disclosesMore(held *sidecarApprovalCard) bool {
+	return self.requestSha256 != "" && self.requestSha256 == held.requestSha256 && self.detail.Key == held.detail.Key &&
+		!held.detail.CanApprove && !reflect.DeepEqual(self.detail.Reasons, held.detail.Reasons) &&
+		slices.ContainsFunc(held.detail.Reasons.getAll(), func(reason *SidecarApprovalNote) bool {
+			return reason.Id == SidecarApprovalNoteDisclosureMissing
+		})
+}
+
 // The items as they were read. One that is open and is not the same any more
 // closes: what the person reads is what they decide. A device's name that came
-// later is shown, and what was compared stays so.
+// later is shown, and what was compared stays so. One that lacked a disclosure's
+// line is the same request once it has it: it stays open, whole, under another
+// Version, so that a decision on what was shown before is not taken.
 func (self *sidecarApprovalsViewState) setCards(cards map[string]*sidecarApprovalCard) {
 	self.cards = cards
 	self.openWanted()
@@ -619,9 +633,14 @@ func (self *sidecarApprovalsViewState) setCards(cards map[string]*sidecarApprova
 		self.open = now
 		return
 	}
-	if self.decidingId == "" {
-		self.close(SidecarApprovalsClosedChanged)
+	if self.decidingId != "" {
+		return
 	}
+	if now != nil && now.disclosesMore(self.open) {
+		self.show(now)
+		return
+	}
+	self.close(SidecarApprovalsClosedChanged)
 }
 
 func (self *sidecarApprovalsViewState) openWanted() {
