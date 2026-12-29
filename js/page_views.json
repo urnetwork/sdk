@@ -602,6 +602,13 @@
       "removeHost": "the page does it", "removeKey": "the page does it", "removeRepository": "the page does it", "setPerson": "the page does it"
     }
   },
+  "secretSaveSheet": {
+    "opener": "OpenSecretSaveSheetViewController",
+    "frame_only": "a password, key or token is typed in the key origin's own sheet alone, and the address that may get it is chosen there, which the passkey confirms",
+    "left_out": {
+      "refresh": "it reads the services as it opens"
+    }
+  },
   "loginSheet": {
     "opener": "OpenLoginSheetViewController",
     "frame_only": "a password, a key for codes and a login's notes are shown and changed in the key origin's own sheet alone, after the passkey",
