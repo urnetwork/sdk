@@ -68,7 +68,7 @@ type SidecarMentorSuggestion struct {
 	// projected beside it until it was measured
 	Tag       string `json:"tag"`
 	Projected bool   `json:"projected"`
-	// why, and what no check shows of the machines the model runs on; and the
+	// why, and what is true of the GPUs of the machines the model runs on; and the
 	// pair's figures where it was measured. All in the core's words
 	Reason string `json:"reason"`
 	Tests  string `json:"tests"`
@@ -108,7 +108,7 @@ type SidecarMentorSnapshot struct {
 	Mentor string `json:"mentor"`
 	// the member's default, "none" for none
 	DefaultMentor string `json:"default"`
-	// what no check shows of the machines that the mentor in force runs on, the
+	// what is true of the GPUs of the machines that the mentor in force runs on, the
 	// default where the agent follows it, for a line under its name. "" for none
 	MentorNote string `json:"mentor_note"`
 	// nil for no suggestion, and where it is the mentor already
@@ -366,7 +366,7 @@ func (self *sidecarMentorRead) candidate(model string) *sidecar.InferPickerRow {
 	return row
 }
 
-// What no check shows of the machines that the mentor in force runs on.
+// What is true of the GPUs of the machines that the mentor in force runs on.
 func (self *sidecarMentorRead) mentorNote() string {
 	model := self.mentor()
 	if model == "" {

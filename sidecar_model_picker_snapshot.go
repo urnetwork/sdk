@@ -155,8 +155,8 @@ type SidecarModelRow struct {
 	// a SidecarModelTier* value, a pair's the lower of its two, "" where nothing
 	// says one
 	TierId string `json:"tier_id"`
-	// who holds the machine it runs on, as far as anyone vouches, and what its
-	// check can't show of the GPUs, "" for none
+	// who holds the machine it runs on, as far as anyone vouches, and what is
+	// true of its GPUs, "" for none
 	Holder string `json:"holder"`
 	// what it costs and who sees the work, in the catalog's words, and the
 	// prices of a million tokens of the model, -1 for none

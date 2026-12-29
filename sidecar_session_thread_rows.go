@@ -455,7 +455,7 @@ type SidecarThreadStatusView struct {
 	// where nothing says one, as for an answer of an older version
 	TierId string `json:"tier_id"`
 	// who ran the model, and who holds the machine, as far as anyone vouches, with
-	// what its check couldn't show of the GPUs
+	// what is true of its GPUs
 	ProviderName string `json:"provider_name"`
 	HolderText   string `json:"holder_text"`
 	// this answer's calls, and the run up to it
