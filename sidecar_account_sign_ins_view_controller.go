@@ -6,9 +6,11 @@ package sdk
 // with the account (DESIGN 7.5's "Delete my account", DESIGN-COMPUTE §25.7's Leave).
 // Their credentials are on the person's own devices alone, so no server can end one and
 // nothing can once the account is gone. The question before the deletion lists them, and
-// the app ends them by the person's own Leave before it asks for the deletion. One that
-// its company did not end is named, and the deletion waits until the person tries again
-// or goes on without it. A browser ends what it holds a copy of; the others it names, as a device does.
+// the app ends them by the person's own Leave before it asks for the deletion. Before that
+// it asks our servers whether they refuse the deletion, as they do for the last Owner of a
+// Team: then none ends. One that its company did not end is named, and the deletion waits
+// until the person tries again or goes on without it. A browser ends what it holds a copy
+// of; the others it names, as a device does.
 
 import (
 	"context"
@@ -88,6 +90,9 @@ type sidecarAccountSignInsRead struct {
 // The person's connections. Safe for concurrent use.
 type sidecarAccountSignInsSource interface {
 	sidecarViewMember
+	// whether our servers refuse the deletion now, or can't be asked. The app's next request for it answers that, and
+	// deletes nothing
+	refused(ctx context.Context) bool
 	leavePlan() (string, error)
 	leave(planJson string, anyway bool) (string, error)
 }
@@ -137,8 +142,9 @@ func (self *SidecarAccountSignInsViewController) Refresh() {
 
 // Ends the sign-ins that the question lists, as the person pressed Delete, and answers whether the account may be deleted
 // now: none stands, or the person goes on without them (anyway, which counts only where CanDeleteAnyway offers it). One
-// that was not on the list ends nothing and is shown first, whatever the person pressed. The callback comes at most once,
-// and never after a Stop or a Close: nothing is deleted without it.
+// that was not on the list ends nothing and is shown first, whatever the person pressed. Where the deletion is refused
+// anyhow, or can't be asked for, none is ended and the answer is true: the deletion that the app then asks for says why the
+// account stays. The callback comes at most once, and never after a Stop or a Close: nothing is deleted without it.
 func (self *SidecarAccountSignInsViewController) End(anyway bool, callback SidecarAccountSignInsCallback) {
 	answer := func(mayDelete bool) {
 		if callback != nil {
@@ -159,7 +165,7 @@ func (self *SidecarAccountSignInsViewController) End(anyway bool, callback Sidec
 			// what is read now was never shown, so it is shown before it is ended
 			self.ask(answer)
 		case SidecarAccountSignInsListed, SidecarAccountSignInsNotEnded:
-			self.end(state.read, anyway, answer)
+			self.end(state.stateId, state.read, anyway, answer)
 		default:
 			answer(false)
 		}
@@ -203,13 +209,18 @@ func (self *SidecarAccountSignInsViewController) ask(answer func(mayDelete bool)
 	})
 }
 
-func (self *SidecarAccountSignInsViewController) end(shown sidecarAccountSignInsRead, anyway bool, answer func(mayDelete bool)) {
+// Ends shown, the sign-ins that stood as shownId.
+func (self *SidecarAccountSignInsViewController) end(shownId string, shown sidecarAccountSignInsRead, anyway bool, answer func(mayDelete bool)) {
 	self.show(SidecarAccountSignInsEnding, shown)
 	type ended struct {
 		stateId string
 		read    sidecarAccountSignInsRead
+		refused bool
 	}
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (ended, error) {
+		if self.source.refused(ctx) {
+			return ended{stateId: shownId, read: shown, refused: true}, nil
+		}
 		answerJson, err := self.source.leave(shown.planJson, anyway)
 		if err == nil && sidecarAccountSignInsEnded(answerJson) {
 			return ended{stateId: SidecarAccountSignInsNone}, nil
@@ -234,7 +245,7 @@ func (self *SidecarAccountSignInsViewController) end(shown sidecarAccountSignIns
 			return
 		}
 		self.show(now.stateId, now.read)
-		answer(now.stateId == SidecarAccountSignInsNone || anyway && now.stateId == SidecarAccountSignInsNotEnded)
+		answer(now.refused || now.stateId == SidecarAccountSignInsNone || anyway && now.stateId == SidecarAccountSignInsNotEnded)
 	})
 }
 
