@@ -275,8 +275,13 @@ func TestAnOpenPageOffersAServiceOfANewerList(t *testing.T) {
 				defaultSidecarCalendarsSettings())
 			view.AddListener(hears)
 			view.Start()
-			view.OpenAdd()
+			pressed := false
 			return func() bool {
+				if !pressed && view.GetSnapshot().CanAdd {
+					// a person can add a calendar once the list of them is read, and not before
+					pressed = true
+					view.OpenAdd()
+				}
 				add := view.GetSnapshot().Add
 				return add != nil && slices.Contains(add.FormIds.getAll(), SidecarCalendarFormGoogle)
 			}, view.Close
