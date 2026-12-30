@@ -221,6 +221,34 @@ func TestALoginIsFilledAfterAnUnlock(t *testing.T) {
 	}
 }
 
+// A copy that the app last checked more than a day ago fills no login below the root of networks' names, whose address may be
+// another network's by now, and the rest as before. What the person saved here since is for the site as it is.
+func TestAnOldCopyFillsNothingBelowTheRoot(t *testing.T) {
+	const below, outside = "https://ravenwood.root.example", "https://shop.example"
+	world := newTestWorld(t)
+	write := func(checked time.Time) {
+		world.write(&fill.Copy{Made: 1, Root: "root.example", Checked: checked.UnixMilli(), Logins: []*fill.Login{
+			{Id: fill.Id{1}, Title: "Shop", Username: "pat", Origins: []string{below, outside}, HasPassword: true, Updated: 3, Secrets: &fill.Secrets{Password: "synthetic shop"}},
+		}})
+	}
+	rows := func(url string) []string {
+		return testRowsOf(world.open(siteRequest(RequestLogins, url)).until("answer", func(now *Snapshot) bool {
+			return now.StateId == StateList && (0 < now.Rows.Len() || now.EmptyId == EmptyNothing)
+		}))
+	}
+	write(time.Now().Add(-time.Hour))
+	if got := rows(below); !slices.Equal(got, []string{"password Shop"}) {
+		t.Fatalf("checked an hour ago: %q", got)
+	}
+	write(time.Now().Add(-fill.CheckedMaxAge - time.Hour))
+	if got := rows(below); len(got) != 0 {
+		t.Fatalf("checked more than a day ago: %q", got)
+	}
+	if got := rows(outside); !slices.Equal(got, []string{"password Shop"}) {
+		t.Fatalf("elsewhere: %q", got)
+	}
+}
+
 func TestWhatCannotBeFilledSaysWhy(t *testing.T) {
 	world := newTestWorld(t)
 	if now := world.open(siteRequest(RequestLogins, "https://shop.example")).state(StateNotSetUp); now.Unlocking {
