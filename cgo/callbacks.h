@@ -642,6 +642,8 @@ typedef void (*urnet_sidecar_harness_work_cb)(void* user_data, const char* state
 typedef void (*urnet_sidecar_harness_work_release_cb)(void* user_data);
 typedef void (*urnet_sidecar_harnesses_cb)(void* user_data);
 void urnet_invoke_sidecar_harnesses(urnet_sidecar_harnesses_cb cb, void* user_data);
+typedef void (*urnet_sidecar_hidden_texts_view_cb)(void* user_data);
+void urnet_invoke_sidecar_hidden_texts_view(urnet_sidecar_hidden_texts_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_history_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_history(urnet_sidecar_history_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_human_input_cb)(void* user_data);
@@ -846,6 +848,8 @@ typedef void (*urnet_sidecar_run_requests_cb)(void* user_data);
 void urnet_invoke_sidecar_run_requests(urnet_sidecar_run_requests_cb cb, void* user_data);
 typedef void (*urnet_sidecar_search_cb)(void* user_data, const char* hits_json, const char* progress_json, bool done);
 void urnet_invoke_sidecar_search(urnet_sidecar_search_cb cb, void* user_data, const char* hits_json, const char* progress_json, bool done);
+typedef void (*urnet_sidecar_secret_save_cb)(void* user_data);
+void urnet_invoke_sidecar_secret_save(urnet_sidecar_secret_save_cb cb, void* user_data);
 typedef void (*urnet_sidecar_send_check_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_send_check(urnet_sidecar_send_check_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_send_result_cb)(void* user_data, const char* result_json, const char* err_param);

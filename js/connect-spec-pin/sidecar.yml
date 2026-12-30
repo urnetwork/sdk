@@ -290,10 +290,8 @@ paths:
             of an Embed network, of a client an agent key opened, of an adopted
             device and of a child client, API keys, JWTs carrying API-key
             provenance, and credentials without the required role. The refusal
-            is plain text: the example is a refused client JWT's.
-
-            An agent key is refused with 403 too, with the plain text
-            message of `AgentKeyRefused`.
+            is plain text: the example is a refused client JWT's, and an agent
+            key's is the message of `AgentKeyRefused`.
           content:
             text/plain:
               schema:
@@ -476,6 +474,54 @@ paths:
                     type: string
         "409":
           $ref: "#/components/responses/SidecarIdentityRefused"
+
+  /sidecar/storage-holder:
+    post:
+      tags:
+        - Devices
+      summary: Say which device has the network's storage
+      description: |
+        For a network whose storage is on one of its own devices. Each of the
+        network's devices may keep a full copy, and one of them may go on in
+        the place of a lost holder (`storage_to` of
+        `POST /network/remove-client`). So that no second one goes on beside
+        the device that has the storage, the server keeps which device that
+        is. An Owner's device says it here before the storage changes hands.
+        Nobody is signed out by it.
+
+        `from` names the devices, and the enclaves by their tags, that the
+        storage may come from as the caller knows it. While another active
+        device has it, the call is refused with that device's id. Without
+        `from` the call counts only where nothing was said yet. The device
+        that has the storage already may be named again, which changes nothing.
+
+        The caller is an active, untagged device of an Owner's. In a Team, and
+        where it came by an auth key, the network must have let it in
+        (`POST /sidecar/let-in`).
+
+        A refusal is a 200 with `error`, whose `code` is `bad_request`,
+        `caller_refused`, `signed_invalid`, `forbidden` (not an Owner's
+        device), `not_let_in`, `not_local` (the storage is with the server),
+        `storage_to` (the device named is no active one of the network's) or
+        `storage_taken` (another device has the storage: `successor_id`).
+      operationId: sidecarStorageHolder
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SidecarStorageHolderArgs"
+      responses:
+        "200":
+          description: OK, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SidecarStorageHolderResult"
+        "403":
+          $ref: "#/components/responses/AgentKeyRefused"
 
   /sidecar/let-in:
     post:
@@ -1303,9 +1349,10 @@ paths:
           description: The token doesn't verify, or is for another request.
         "403":
           description: |
-            The caller is not `ur` with this command allowed. A client JWT is
-            refused as `ClientJwtRefused` says, in the plain text below, and an
-            agent key with the plain text message of `AgentKeyRefused`.
+            The caller is not `ur` with this command allowed.
+
+            A client JWT is refused with 403 too, with the plain text below, and
+            an agent key with the plain text message of `AgentKeyRefused`.
           content:
             text/plain:
               schema:
@@ -1889,7 +1936,8 @@ paths:
         (`/network/config/adopt`). The caller is an untagged, lasting
         top-level client whose sidecar the log admits as an Owner's at the
         tip, neither read_only nor paired. The same call again answers the
-        same pin.
+        same pin. The server keeps the caller's device as the one that has the
+        network's storage from then on (`/sidecar/storage-holder`).
       operationId: networkConfigRelease
       security:
         - BearerAuth: []
@@ -1920,7 +1968,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/NetworkConfigRefusal"
         "409":
-          description: A network whose plan keeps its log at the server (`config_adopted`).
+          description: |
+            A network whose plan keeps its log at the server
+            (`config_adopted`), or another of its devices took the storage
+            home already (`storage_taken`).
           content:
             application/json:
               schema:
@@ -14568,6 +14619,48 @@ components:
     SidecarLetInResult:
       type: object
 
+    SidecarStorageHolderArgs:
+      type: object
+      required:
+        - signed
+      properties:
+        signed:
+          description: |
+            A marshalled `Signed` `IndexerSet` of the caller's sidecar, base64:
+            the device that has the storage, `store` set, the scope the
+            network's, and in `enclave_id` the enclave's tag where the device
+            is one of its starts. Its purpose is `storage-holder`, so the
+            network's log never takes it.
+          type: string
+          format: byte
+        from:
+          description: |
+            The devices, and the enclaves by their tags, that the storage may
+            come from.
+          type: array
+          maxItems: 8
+          items:
+            description: udid
+            type: string
+
+    SidecarStorageHolderResult:
+      type: object
+      properties:
+        error:
+          type: object
+          required:
+            - message
+            - code
+          properties:
+            message:
+              type: string
+            code:
+              type: string
+            successor_id:
+              description: |
+                With `storage_taken`: the device that has the storage. udid
+              type: string
+
     SidecarPushTokenArgs:
       type: object
       required:
@@ -17050,6 +17143,13 @@ components:
                 again. Absent otherwise.
               type: integer
               format: int64
+            storage_offered:
+              description: |
+                Whether the network's plan has storage on URnetwork's servers while
+                the network's own devices still hold what it has, as after a compute
+                plan was bought. The apps offer the move then. Absent reads false,
+                on Community and on Pro without a compute plan among others.
+              type: boolean
     TeamSeatRoom:
       description: |
         A Team's paid seats, answered to `team_seats=true`. Absent without it,

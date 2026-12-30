@@ -879,6 +879,7 @@ var accountControllerTable = []accountControllerOpener{
 			{"setExpireDays", accountControllerParams{{"id", accountControllerArgInteger}, {"days", accountControllerArgInteger}}},
 			{"setExpireSeconds", accountControllerParams{{"id", accountControllerArgInteger}, {"seconds", accountControllerArgInteger}}},
 			{"setKeyName", accountControllerParams{{"id", accountControllerArgInteger}, {"name", accountControllerArgText}}},
+			{"setKeyTag", accountControllerParams{{"id", accountControllerArgInteger}, {"tag_id", accountControllerArgText}, {"name", accountControllerArgText}}},
 			{"setPreApproved", accountControllerParams{{"id", accountControllerArgInteger}, {"pre_approved", accountControllerArgBool}}},
 			{"setRole", accountControllerParams{{"id", accountControllerArgInteger}, {"role_id", accountControllerArgText}}},
 			{"setScope", accountControllerParams{{"id", accountControllerArgInteger}, {"scope", accountControllerArgText}, {"chosen", accountControllerArgBool}}},
@@ -927,6 +928,8 @@ var accountControllerTable = []accountControllerOpener{
 						controller.SetExpireSeconds(args.integer("id"), args.integer("seconds"))
 					case "setKeyName":
 						controller.SetKeyName(args.integer("id"), args.text("name"))
+					case "setKeyTag":
+						controller.SetKeyTag(args.integer("id"), args.text("tag_id"), args.text("name"))
 					case "setPreApproved":
 						controller.SetPreApproved(args.integer("id"), args.bool("pre_approved"))
 					case "setRole":

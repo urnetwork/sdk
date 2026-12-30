@@ -537,6 +537,18 @@
     }
    ]
   },
+  "private_value": {
+   "alone": [
+    {
+     "private_value": [
+      "act",
+      "private_name",
+      "service",
+      "url"
+     ]
+    }
+   ]
+  },
   "program": {
    "alone": [
     {
@@ -549,6 +561,25 @@
       "program_version",
       "provider",
       "reviewer"
+     ]
+    }
+   ]
+  },
+  "program_refine": {
+   "alone": [
+    {
+     "refine_off": [
+      "act",
+      "program"
+     ]
+    },
+    {
+     "refine_on": [
+      "act",
+      "disclosure",
+      "model",
+      "program",
+      "provider"
      ]
     }
    ]
@@ -643,6 +674,29 @@
      "agent"
     ]
    }
+  },
+  "support": {
+   "alone": [
+    {
+     "support_agents_on": [
+      "act",
+      "agent"
+     ]
+    },
+    {
+     "support_logs_on": [
+      "act",
+      "agent"
+     ]
+    },
+    {
+     "support_reports_on": [
+      "act",
+      "agent",
+      "until"
+     ]
+    }
+   ]
   },
   "takeout": {
    "alone": [
@@ -1346,6 +1400,7 @@
   "practice",
   "preview",
   "price_per_hour",
+  "private_name",
   "program",
   "program_changed",
   "program_version",
@@ -1591,6 +1646,7 @@
   "picture",
   "policy_changed",
   "praise",
+  "private_value",
   "program_not_trusted",
   "program_part",
   "program_whole",
@@ -1614,6 +1670,8 @@
   "ref_moves",
   "ref_new",
   "ref_replaces",
+  "refine_off",
+  "refine_on",
   "repository_shown",
   "request_rule_added",
   "review",
@@ -1644,6 +1702,9 @@
   "signed_link",
   "ssh_key_revoked",
   "sunday",
+  "support_agents_on",
+  "support_logs_on",
+  "support_reports_on",
   "team_deleted",
   "team_record",
   "tee_platform",
@@ -1718,6 +1779,7 @@
   "does_assistants_open",
   "does_assistants_provider",
   "does_attached_task",
+  "does_calendar_session",
   "does_call_service",
   "does_create_address",
   "does_create_enclave",
@@ -1755,6 +1817,7 @@
   "does_push",
   "does_push_again",
   "does_raise_budget",
+  "does_receive_mail",
   "does_recover_ask",
   "does_recover_cosign",
   "does_recover_from",
@@ -1802,7 +1865,9 @@
   "import_reads_all",
   "import_reads_repos",
   "indexer_reads_mail",
+  "instead_budget",
   "instead_git_list",
+  "instead_rules_file",
   "link_host",
   "link_unknown",
   "request_hidden",
@@ -1848,10 +1913,13 @@
   "parallel_defaults",
   "policy",
   "private_input",
+  "private_value",
   "program",
+  "program_refine",
   "provider_key",
   "reviewer",
   "settings",
+  "support",
   "takeout",
   "team_auth_key",
   "team_change",

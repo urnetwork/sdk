@@ -3608,7 +3608,7 @@ entries:
     version: v2.0.0-beta.9
     kind: software
     origin: go
-    apps: [windows, linux]
+    apps: [apple, windows, linux]
     url: https://github.com/emersion/go-imap
     spdx: MIT
     copyright: |-
@@ -3749,7 +3749,7 @@ entries:
     version: v0.4.3
     kind: software
     origin: go
-    apps: [windows, linux]
+    apps: [apple, windows, linux]
     url: https://github.com/google/jsonschema-go
     spdx: MIT
     copyright: Copyright (c) 2025 JSON Schema Go Project Authors
@@ -4022,7 +4022,7 @@ entries:
     version: v1.9.0
     kind: software
     origin: go
-    apps: [windows, linux]
+    apps: [apple, windows, linux]
     url: https://github.com/modelcontextprotocol/go-sdk
     spdx: Apache-2.0 AND MIT
     copyright: Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.
@@ -4356,7 +4356,7 @@ entries:
     version: v1.2.1
     kind: software
     origin: go
-    apps: [windows, linux]
+    apps: [apple, windows, linux]
     url: https://github.com/segmentio/asm
     spdx: MIT
     copyright: Copyright 2023 Segment
@@ -4365,7 +4365,7 @@ entries:
     version: v0.5.4
     kind: software
     origin: go
-    apps: [windows, linux]
+    apps: [apple, windows, linux]
     url: https://github.com/segmentio/encoding
     spdx: MIT
     copyright: Copyright (c) 2019 Segment.io, Inc.
@@ -4512,7 +4512,7 @@ entries:
     version: v3.0.2
     kind: software
     origin: go
-    apps: [windows, linux]
+    apps: [apple, windows, linux]
     url: https://github.com/yosida95/uritemplate
     spdx: BSD-3-Clause
     text: 0761aadfb192
@@ -4616,7 +4616,7 @@ entries:
     version: v0.38.0
     kind: software
     origin: go
-    apps: [windows, linux]
+    apps: [apple, windows, linux]
     url: https://pkg.go.dev/golang.org/x/oauth2
     spdx: BSD-3-Clause
     copyright: Copyright 2009 The Go Authors.
