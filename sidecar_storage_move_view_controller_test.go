@@ -601,6 +601,52 @@ func TestSidecarStorageMoveAsksOnTheSecondDevice(t *testing.T) {
 	}, asked)
 }
 
+// The yes to an enclave names the last day of a storage there, and that it becomes an
+// admin. With another day, or once it would become one, it is another yes, whether the
+// change was shown or not.
+func TestSidecarStorageMoveAsksAgainForAnotherLastDay(t *testing.T) {
+	enclaveId := NewId()
+	offered := func(endsMillis int64, joinsAdmins bool) *SidecarMigration {
+		return testMigration("", func(migration *SidecarMigration) {
+			migration.MigrationId = nil
+			migration.PartId, migration.Direction = sidecarMigrationPartOffer, SidecarStorageMoveDirectionEnclave
+			migration.Destination, migration.Repos = "", NewSidecarMigrationRepoList()
+			migration.places = []*sidecarMigrationPlace{{ClientId: enclaveId, Name: "indexer", Enclave: true, EndsMs: endsMillis, JoinsAdmins: joinsAdmins}}
+		})
+	}
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		page.ChoosePlace(enclaveId.String())
+		move := page.settled().Move
+		connect.AssertEqual(t, []any{move.StepId, move.CanStart, move.To.EndsAtMillis}, []any{SidecarStorageMoveStepOffer, true, int64(100)})
+
+		// the day changed behind the page: Start shows the new one, and starts nothing
+		page.source.set(func() {
+			page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{offered(200, false)}}
+		})
+		page.StartMove(move.PlanVersion, enclaveId.String())
+		second := page.settled().Move
+		connect.AssertEqual(t, len(page.source.acts), 0)
+		connect.AssertEqual(t, []any{second.PlanVersion, second.To.EndsAtMillis}, []any{move.PlanVersion + 1, int64(200)})
+
+		// the page showed the change while its question named the day before
+		page.source.show(offered(0, false))
+		third := page.settled().Move
+		page.StartMove(second.PlanVersion, enclaveId.String())
+		page.settled()
+		connect.AssertEqual(t, []any{len(page.source.acts), third.PlanVersion, third.To.EndsAtMillis}, []any{0, second.PlanVersion + 1, int64(0)})
+
+		page.source.show(offered(0, true))
+		fourth := page.settled().Move
+		page.StartMove(third.PlanVersion, enclaveId.String())
+		page.settled()
+		connect.AssertEqual(t, []any{len(page.source.acts), fourth.PlanVersion, fourth.To.JoinsAdmins}, []any{0, third.PlanVersion + 1, true})
+
+		page.StartMove(fourth.PlanVersion, enclaveId.String())
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 1)
+	}, offered(100, false))
+}
+
 // The ask that comes once more names who can read the device's folders, and the yes to
 // one that didn't name them is none.
 func TestSidecarStorageMoveAsksAgainForReaders(t *testing.T) {
