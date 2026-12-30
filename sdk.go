@@ -1,5 +1,11 @@
 //go:build !sidecar_page
 
+// Package sdk is URnetwork's client: the network, the device and the account, and Sidecar's mail, files and agents, for
+// the apps and for Go programs.
+//
+// A Go program that requires this module doesn't receive mail itself: its device ends each incoming mail session before
+// it answers, no mail is taken, and the sending server tries again. The apps and ur receive it. The reason is that Go
+// ignores the replace lines of a required module (sidecar's third_party/go-smtp/URNETWORK.md).
 package sdk
 
 import (
