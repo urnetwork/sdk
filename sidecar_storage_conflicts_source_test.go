@@ -123,7 +123,8 @@ func TestSidecarStorageConflictsOverTheDaemon(t *testing.T) {
 	for code, want := range map[string]string{
 		sidecar.StorageRefusalConflictMoved: SidecarStorageConflictErrorMoved, sidecar.StorageRefusalConflictSettled: sidecarStorageConflictSettled,
 		sidecar.StorageRefusalConflictWaits: SidecarStorageConflictErrorWaits, sidecar.StorageRefusalHolderOffline: SidecarStorageConflictErrorHolderOffline,
-		sidecar.StorageRefusalFolder: SidecarStorageConflictErrorFolder, "newer": SidecarStorageConflictErrorFailed,
+		sidecar.StorageRefusalFolder: SidecarStorageConflictErrorFolder, sidecar.StorageRefusalNoRoom: SidecarStorageConflictErrorNoRoom,
+		"newer": SidecarStorageConflictErrorFailed,
 	} {
 		daemon.answers(&sidecar.DaemonStorageConflictsReply{Refusal: &sidecar.DaemonStorageRefusal{Code: code}}, nil)
 		if _, err := source.settle(t.Context(), queueId, SidecarStorageConflictTakeDelete, nil); sidecarStorageConflictErrorOf(err, "lost") != want {

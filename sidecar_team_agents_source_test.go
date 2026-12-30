@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 	"sync/atomic"
@@ -415,6 +416,68 @@ func TestSidecarTeamAgentsUseOfADeviceThatIsAwayKeepsTheYes(t *testing.T) {
 	}
 }
 
+// A lock of the daemon's keys ends the person's yes, so the next call asks them anew. Leaving the page takes that prompt off
+// their screen as it does the first one, also where the app hears of the lock only once they are asked.
+func TestSidecarTeamAgentsPromptAfterALockGoesWithItsPage(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		t.Run(fmt.Sprintf("late=%t", late), func(t *testing.T) {
+			ref := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+			owner, daemon := testProjectsOverADaemon(t, func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+				if request.Method != sidecar.DaemonMethodTeamAgentUse {
+					return nil, nil, false
+				}
+				return &sidecar.TeamAgentUse{TeamAgentRef: ref, Work: sidecar.TeamAgentWaits, Opened: true}, nil, true
+			})
+			var asks atomic.Bool
+			prompts, answered := make(chan struct{}, 1), make(chan struct{})
+			daemon.beforeAnswer = func(request testRemoteDaemonRequest, _ net.Conn) {
+				if request.Method == sidecar.DaemonMethodTeamAgentUse && asks.Load() {
+					prompts <- struct{}{}
+					select {
+					case <-answered:
+					case <-t.Context().Done():
+					}
+				}
+			}
+			source := &sidecarTeamAgentsCoreSource{owner: owner, settings: defaultSidecarTeamAgentsSourceSettings()}
+			if fact, err := source.use(t.Context(), ref.String()); err != nil || fact.stateId != SidecarAgentUseWaits {
+				t.Fatalf("a session that waits: %+v, %v", fact, err)
+			}
+			backend := owner.remote.(*sidecarRemoteBackend)
+			lock := func() {
+				backend.stateLock.Lock()
+				defer backend.stateLock.Unlock()
+				backend.noteIdleWithLock(sidecarRemoteStateLocked, true)
+			}
+			if !late {
+				lock()
+			}
+			asks.Store(true)
+			ctx, leave := context.WithCancel(t.Context())
+			left := make(chan error, 1)
+			go func() {
+				_, err := source.use(ctx, ref.String())
+				left <- err
+			}()
+			<-prompts
+			if late {
+				lock()
+			}
+			leave()
+			select {
+			case err := <-left:
+				if !errors.Is(err, context.Canceled) {
+					t.Errorf("a page left: %v", err)
+				}
+			case <-time.After(testingScaled(5 * time.Second)):
+				t.Error("the prompt stands after its page was left")
+				close(answered)
+				<-left
+			}
+		})
+	}
+}
+
 // A yes that ended is asked for anew on a way that was open. The list and the answers on Pending approvals are read meanwhile
 // on the app's own session, and after a no the way isn't open any more.
 func TestSidecarTeamAgentsReadBesideAPromptAskedAnew(t *testing.T) {
@@ -541,6 +604,31 @@ func TestSidecarTeamAgentsNoAnswersWhatWaitsBehindThePrompt(t *testing.T) {
 	}
 }
 
+// The person's no to this computer's unlock is told as what it is and not as a failure, for which they would try again: the
+// task was not sent. A way that stayed shut for another reason is none of their doing.
+func TestSidecarTeamAgentsNoToThePromptIsToldAsOne(t *testing.T) {
+	ref := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+	for reason, want := range map[string]string{
+		"unlock_declined":    SidecarTeamProjectErrorNotConfirmed,
+		"unlock_timed_out":   SidecarTeamProjectErrorNotConfirmed,
+		"unlock_unsupported": SidecarTeamProjectErrorFailed,
+		"personal":           SidecarTeamProjectErrorFailed,
+	} {
+		owner, _ := testProjectsOverADaemon(t, func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+			if request.Method != sidecar.DaemonMethodTeamAgentTask && request.Method != sidecar.DaemonMethodTeamAgentStop {
+				return nil, nil, false
+			}
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: (&sidecar.HarnessLinkRefusal{Reason: reason}).Error()}, true
+		})
+		source := &sidecarTeamAgentsCoreSource{owner: owner, settings: defaultSidecarTeamAgentsSourceSettings()}
+		for act, err := range map[string]error{"a task": source.task(t.Context(), ref.String(), "fix it"), "a stop": source.stop(t.Context(), ref.String())} {
+			if id := sidecarTeamProjectErrorIdOf(err); id != want || !errors.Is(err, errSidecarTeamAgentNotOpened) {
+				t.Errorf("%s, %s: told as %q, not %q: %v", reason, act, id, want, err)
+			}
+		}
+	}
+}
+
 // ur daemon as calls about teammates' sessions reach it: a session waits, and every act is done.
 type testTeamAgentsWaits struct {
 	sidecarBackend
@@ -561,8 +649,8 @@ func (self *testTeamAgentsWaits) call(ctx context.Context, _ string, _ any, _ bo
 	return nil
 }
 
-// A yes to the computer's unlock ends with a lock and after some hours, which the app doesn't hear. So every call about a
-// teammate's session leaves the person the time to answer, one on a way that was open too.
+// A yes to the computer's unlock ends after some hours, which the app doesn't hear, and with a lock, which it can hear of too
+// late. So every call about a teammate's session leaves the person the time to answer, one on a way that was open too.
 func TestSidecarTeamAgentsUseLeavesTimeToAnswerAgain(t *testing.T) {
 	ref := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
 	remote := &testTeamAgentsWaits{}

@@ -105,6 +105,8 @@ func sidecarStorageConflictErrorOfCode(code string) string {
 		return SidecarStorageConflictErrorWaits
 	case sidecar.StorageRefusalHolderOffline:
 		return SidecarStorageConflictErrorHolderOffline
+	case sidecar.StorageRefusalNoRoom:
+		return SidecarStorageConflictErrorNoRoom
 	case sidecar.StorageRefusalFolder:
 		return SidecarStorageConflictErrorFolder
 	}

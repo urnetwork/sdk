@@ -364,6 +364,8 @@ func (self *sidecarMoveWriter) runs() {
 	switch move.WaitsForId {
 	case SidecarStorageMoveWaitsForPayment:
 		self.button(SidecarStorageActionOpenPayment, "storage_move_unpaid_action", true, true)
+		// a plan that has ended keeps nobody from their own things (DESIGN.md, owner decision 1497)
+		self.button(SidecarStorageActionOpenTakeout, "takeout_title", false, true)
 	case SidecarStorageMoveWaitsForCredit:
 		self.button(SidecarStorageActionOpenCredit, "account_compute_balance", true, true)
 	case SidecarStorageMoveWaitsForEnclave:
