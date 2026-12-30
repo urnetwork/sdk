@@ -1090,7 +1090,8 @@ func (self *sidecarRemoteBackend) network() string {
 }
 
 // See sidecarBackend. While the events long-poll carries the state, a read from here moves the sidecar_id and the
-// networks and leaves the state to the events, so an answer that crossed an event cannot undo it.
+// networks and leaves the state to the events, so an answer that crossed an event cannot undo it. One at a generation
+// that no event has told of yet, as right after a pairing, is newer than all of them and moves the state too.
 func (self *sidecarRemoteBackend) refresh(ctx context.Context) error {
 	_, err := self.refreshStatus(ctx)
 	return err
@@ -1382,7 +1383,9 @@ func (self *sidecarRemoteBackend) waitForPairIdentity(ctx context.Context, pair 
 	}
 }
 
-// Captures a revision only while this Pair still owns the selected network.
+// Captures a revision only while this Pair still owns the selected network, and whether this backend is at the pair's
+// sidecar and generation. What opens once the pairing ended belongs to that enrollment: at the one before, a view would
+// be over with the new client's first event.
 func (self *sidecarRemoteBackend) pairIdentityState(pair *sidecarControlPairReply, sidecarId *Id) (uint64, bool, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -1393,7 +1396,8 @@ func (self *sidecarRemoteBackend) pairIdentityState(pair *sidecarControlPairRepl
 		self.generationFloor > pair.Generation || sidecarControlSameId(self.loggedOutSidecarId, sidecarId) {
 		return 0, false, errSidecarRemotePairSuperseded
 	}
-	return self.identityRevision, sidecarControlSameId(self.status.sidecarId, sidecarId), nil
+	ready := sidecarControlSameId(self.status.sidecarId, sidecarId) && self.status.generation == pair.Generation
+	return self.identityRevision, ready, nil
 }
 
 // Relays forwarding's setup for the app's VPN component (§18.6; BRIDGE-M8-06): the component's public keys out and
@@ -1595,8 +1599,8 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 		if sameSidecar && next.sidecarId == nil {
 			next.sidecarId = current.sidecarId
 		}
-		if self.eventsCarryState && !fromEvents && sameNetwork {
-			// the events move the state; this read names the sidecar alone
+		if self.eventsCarryState && !fromEvents && sameNetwork && next.generation == current.generation {
+			// the events move the state of the generation that this backend is at; this read names the sidecar alone
 			if !sidecarControlSameId(current.sidecarId, next.sidecarId) {
 				self.identityRevision++
 			}

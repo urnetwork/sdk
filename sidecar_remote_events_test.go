@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -898,5 +899,70 @@ func TestRemoteStateIsReadThoughAnotherReadCrossesIt(t *testing.T) {
 	}
 	if want := []string{"unenrolled " + string(sidecar.SidecarReasonNetworkDeleted)}; !reflect.DeepEqual(emitted, want) || reads != 2 {
 		t.Fatalf("after %d reads the state was told as %q, want %q", reads, emitted, want)
+	}
+}
+
+// A pairing ends with this app at the enrollment that it made, whose generation the events may tell only later, so a view
+// that the app opens next stands as they come: it isn't one of the enrollment before, which would be over with them.
+func TestRemotePairingEndsAtItsOwnEnrollment(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	networkId, err := sidecar.ParseId(credentialTestNetworkId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	daemon.networkId = networkId
+	daemon.set("online", "", 1)
+	daemon.start()
+	device := newTestBoundRemoteDeviceApi(t, daemon)
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	if err := backend.refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// from here the events alone move the state, and those of the new client are under way as the pairing ends
+	backend.setEventsCarry(true)
+	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); err != nil {
+		t.Fatal(err)
+	}
+	if enrollment, ok := sidecarViewEnrollmentOf(remote); !ok || enrollment.generation != 2 {
+		t.Errorf("the pairing of generation 2 ended with the app at %+v, enrolled %t", enrollment, ok)
+	}
+	_, accountApi := newTestApi(t, http.NotFoundHandler())
+	accountApi.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	source := newTestBridgeSource(testBridgeList(testBridgeOwn("")))
+	source.text = testBridgeText(2)
+	page := newSidecarBridgeViewController(t.Context(), source, newSidecarViewMember(remote, accountApi), defaultSidecarBridgeSettings())
+	defer page.Close()
+	changed := make(chan struct{}, 1)
+	page.AddListener(testBridgeListener(func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	}))
+	page.Start()
+	for _, state := range []string{"offline", "online"} {
+		backend.applyEvents([]*sidecarControlEvent{{
+			Kind: sidecarControlEventKindState, State: state, Generation: 2,
+			NetworkId: newId([16]byte(networkId)), OriginSidecarId: newId([16]byte(daemon.sidecarId)),
+		}})
+	}
+	timeout := time.After(testSidecarTimeout)
+	for {
+		snapshot := page.GetSnapshot()
+		if snapshot.Live.StateId == SidecarBridgeLiveReview {
+			break
+		}
+		if snapshot.Read.ErrorId == SidecarViewNotReady {
+			t.Fatalf("the page opened after the pairing left it: %+v, and what it tells others is %+v", snapshot.Read, snapshot.Live)
+		}
+		select {
+		case <-changed:
+		case <-timeout:
+			t.Fatalf("the page opened after the pairing says %+v of what it tells others", snapshot.Live)
+		}
+	}
+	if state := remote.GetState(); state != "online" {
+		t.Fatalf("after the new client's events the state is %s", state)
 	}
 }
