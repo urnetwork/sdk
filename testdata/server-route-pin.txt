@@ -3,7 +3,7 @@
 # tab, and its credential class. The sdk's route tests read this pin, not a
 # server checkout. Written by go run ./tools/serverroutepin update <server
 # commit>; do not edit it by hand (AUTHZ-CLIENT.md, "The server route pin").
-server 743c9f33720fd41f9533c8686fea8400442c688c
+server ba7bc6ef6d1887c731ffdce5fb819a88c8ef0651
 DELETE /mail/direct-mx	Network
 DELETE /network/bridge/share/([^/]+)	Client
 DELETE /scim/v2/([^/]+)/Groups/([^/]+)	Public

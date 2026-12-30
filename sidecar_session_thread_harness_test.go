@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/urnetwork/sidecar"
 )
 
 const (
@@ -43,7 +45,10 @@ type sidecarTestThread struct {
 	// entries whose text is with evs alone
 	awayEntryIds map[string]bool
 	unsynced     bool
-	offline      bool
+	// the run was recorded elsewhere since this device last read the vault: a page of
+	// what is here refuses it, and a read with the network brings it
+	unheard bool
+	offline bool
 	// a daemon from an earlier version
 	noRecord bool
 	// the agent is not here
@@ -172,6 +177,10 @@ func (self *sidecarTestThread) page(ctx context.Context, request *sidecarThreadR
 		if self.offline {
 			return nil, errSidecarTestThreadOffline
 		}
+		self.unheard = false
+	}
+	if self.unheard {
+		return nil, fmt.Errorf("%w: %s", sidecar.ErrSessionRunUnknown, request.runId)
 	}
 	nodes := self.runNodes[request.runId]
 	at := len(nodes)

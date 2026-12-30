@@ -203,8 +203,10 @@ func TestManageDevicesRefreshKeepsTheWindow(t *testing.T) {
 	connect.AssertEqual(t, refreshed.TotalCount, 1000)
 
 	pages.vc.RemoveDevice(devices[350].ClientId)
+	// the removal's own snapshot, and then the end of the refresh that it starts: left unread, that end would stand for the
+	// next refresh's below
 	pages.listener.until(t, "the removal never ended", func(s *ManageDevicesSnapshot) bool { return s.TotalCount == 999 && !s.Loading })
-	removed := pages.vc.GetSnapshot()
+	removed := pages.settled("the list never reloaded")
 	connect.AssertEqual(t, *removed.Devices.Get(0).ClientId, *devices[300].ClientId)
 	connect.AssertEqual(t, slices.Contains(testingManagedClientIds(removed.Devices), *devices[350].ClientId), false)
 	connect.AssertEqual(t, removed.HasBefore, true)

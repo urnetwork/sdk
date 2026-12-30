@@ -41,6 +41,7 @@ func TestMemoryBoundScratchDeviceMemoryBrakeSampleIos(t *testing.T) {
 		brake := newMemoryBrake(settings, connect.NewNoopLogger(), root, func(byteCount int64) {
 			recordMobilePhysicalFootprint(byteCount)
 		})
+		memoryBrakeTestNoSoftLimit(brake)
 		source := &memoryBrakeTestSource{}
 		source.byteCount.Store(30 * memoryBrakeTestMib)
 		brake.setSource(source)

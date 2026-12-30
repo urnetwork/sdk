@@ -796,7 +796,9 @@ func newSidecarBridgeViewController(ctx context.Context, source sidecarBridgeSou
 	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), sidecarBridgeState{holdings: &sidecarBridgeHoldings{}}, sidecarViewHooks[sidecarBridgeState]{
 		member: member,
 		left: func(state *sidecarBridgeState) {
-			state.read.fail(&sidecarReadError{state: SidecarReadUnavailable, id: SidecarViewNotReady}, time.Time{})
+			left := &sidecarReadError{state: SidecarReadUnavailable, id: SidecarViewNotReady}
+			state.read.fail(left, time.Time{})
+			state.live.read.fail(left, time.Time{})
 		},
 		start: self.start,
 		stop: func() {
@@ -981,7 +983,7 @@ func (self *SidecarBridgeViewController) readDisclosure() {
 	self.change(func(state *sidecarBridgeState) {
 		state.live.read.begin(false)
 	})
-	sidecarViewAsk(self.sidecarView, &self.disclosureAsks, func(ctx context.Context) (*read, error) {
+	sidecarViewAskShown(self.sidecarView, &self.disclosureAsks, func(ctx context.Context) (*read, error) {
 		text, person, err := self.source.disclosure(ctx)
 		return &read{text: text, person: person}, err
 	}, func(answer *read, err error) {

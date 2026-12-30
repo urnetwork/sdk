@@ -571,6 +571,9 @@ func TestForeignRevocationWaitsForConfirm(t *testing.T) {
 	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupForeignRevocation}
 	channel := &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}}
 	local := testingSetupSidecar(t, core, channel)
+	// Only the test feeds these events. The app's own core, which is not enrolled, says so in an event of generation 0
+	// whenever its opening comes to it, and an alarm behind that one is of generation 0 too.
+	local.events = newSidecarEventDispatch(local.ctx, defaultSidecarEventSettings())
 	received := make(chan *SidecarEvent, 16)
 	local.AddEventListener(&testSidecarListener{events: received})
 	// an enrolled app has heard of its generation already, which the sdk's own alarm must not fall behind
@@ -588,7 +591,7 @@ func TestForeignRevocationWaitsForConfirm(t *testing.T) {
 				continue
 			}
 			if event.BridgeAlarm != SidecarBridgeAlarmForwardingRevoked || event.Generation != 7 {
-				t.Errorf("event %+v", event)
+				t.Errorf("the alarm is %q of generation %d, not %q of 7", event.BridgeAlarm, event.Generation, SidecarBridgeAlarmForwardingRevoked)
 			}
 			alarmed = true
 		case <-time.After(testSidecarTimeout):

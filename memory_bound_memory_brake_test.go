@@ -62,6 +62,7 @@ func TestMemoryBoundMemoryBrakeSamplesAtFourHertzWithAFixedState(t *testing.T) {
 		brake := newMemoryBrake(settings, connect.NewNoopLogger(), root, func(int64) {
 			recorded.Add(1)
 		})
+		memoryBrakeTestNoSoftLimit(brake)
 		source := &memoryBrakeTestSource{}
 		source.byteCount.Store(30 * memoryBrakeTestMib)
 		brake.setSource(source)

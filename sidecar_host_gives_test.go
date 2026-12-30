@@ -53,6 +53,7 @@ var sidecarHostGoesWithout = map[string]string{
 	"call NewCloudGcpAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
 	"set LocalSettings.EgressOnly":                                     "a cloud computer's own daemon",
 	"set Enclave.AlwaysOn":                                             "no service manager keeps an app running, so it keeps no enclave (DESIGN-COMPUTE §11.7)",
+	"set Evs.GitLocalOnly":                                             "true for the daemon in the Linux app alone, which gets it: only Linux' VPN lets out the programs that the app starts, so their git may ask no remote (DESIGN §18.4). None of these cores starts the computer's git",
 	"set Enclave.UnitInstalled":                                        "the service unit of ur's daemon, which only a keeper of an enclave asks about",
 }
 

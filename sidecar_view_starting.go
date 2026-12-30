@@ -90,7 +90,7 @@ func (self *sidecarViewStart) note(err error) {
 		return
 	}
 	met := sidecarStartOfRefusal(err)
-	if self.core != nil && !sidecarStartAnswered(err) {
+	if met == sidecarStartNone && self.core != nil && !sidecarStartAnswered(err) {
 		met = self.core.of(err)
 	}
 	self.stateLock.Lock()
