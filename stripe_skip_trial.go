@@ -4,7 +4,8 @@ package sdk
 // second button "Skip the trial and pay now" of every plan screen that Stripe
 // bills. The purchase it starts carries SkipTrial (StripePaymentSheetArgs,
 // StripeCreateCheckoutSessionArgs): it is charged now, with any way to pay that
-// Stripe offers, and the account keeps its trial.
+// Stripe offers, and the account keeps its trial. After a trial that the server refused to
+// start, the button asks first (Api.StripePayNowQuestion, stripe_refused_start.go).
 
 // What a plan screen shows of the button (StripeSkipTrialButton).
 const (
