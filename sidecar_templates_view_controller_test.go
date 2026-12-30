@@ -81,7 +81,8 @@ func testTemplateDraftsPlan() map[string]any {
 // own pictures.
 func testTemplateTeachPlan(library string) map[string]any {
 	return map[string]any{"library": library, "skill": "widgetkit", "paths": []string{".agents/skills/widgetkit/SKILL.md"}, "mined": 22, "own": 2, "tasks_path": ".ur/evals/tasks",
-		"drafted_from": 6, "measured_on": 18, "needed": 9, "runs": 126, "nano_usd": 90, "asks_over_nano_usd": 50}
+		"drafted_from": 6, "measured_on": 18, "needed": 9, "runs": 126, "nano_usd": 90, "asks_over_nano_usd": 50,
+		"unread_tasks": []string{".ur/evals/tasks/notes.yaml", ".ur/evals/tasks/two\nlines.yml"}}
 }
 
 // The page of the program an update or a change is of.
@@ -590,6 +591,7 @@ func TestTemplateTeachesALibrary(t *testing.T) {
 		connect.AssertEqual(t, "", snapshot.Plan.Blocked)
 		connect.AssertEqual(t, "github.com/acme/widgetkit", teach.Library)
 		connect.AssertEqual(t, []int{22, 2, 6, 18, 9, 126}, []int{teach.MinedCount, teach.OwnCount, teach.DraftedFromCount, teach.MeasuredOnCount, teach.NeededCount, teach.RunCount})
+		connect.AssertEqual(t, []string{".ur/evals/tasks/notes.yaml", ".ur/evals/tasks/two lines.yml"}, teach.UnreadTasks.getAll())
 		connect.AssertEqual(t, []int64{90, 50}, []int64{teach.CostNanoUsd, teach.AsksOverNanoUsd})
 		connect.AssertEqual(t, []string{".agents/skills/widgetkit/SKILL.md"}, teach.SkillPaths.getAll())
 

@@ -40,6 +40,8 @@ type testConnectionsSource struct {
 	lost     []*SidecarConnectionReplace
 	lostErr  error
 	followed func()
+	// tells of a newer list of services, nil while nobody hears it
+	relisted func()
 }
 
 func (self *testConnectionsSource) set(change func()) {
@@ -59,6 +61,11 @@ func (self *testConnectionsSource) connections(ctx context.Context) (connections
 func (self *testConnectionsSource) services(ctx context.Context) (services []*SidecarConnectService, err error) {
 	self.set(func() { services = slices.Clone(self.listed) })
 	return
+}
+
+func (self *testConnectionsSource) listenServices(changed func()) Sub {
+	self.set(func() { self.relisted = changed })
+	return newSub(func() { self.set(func() { self.relisted = nil }) })
 }
 
 func (self *testConnectionsSource) connects() (connects bool) {
@@ -217,6 +224,27 @@ func TestSidecarConnectionsRows(t *testing.T) {
 		connect.AssertEqual(t, page.row(t, "desk").StateId, SidecarConnectionElsewhere)
 		connect.AssertEqual(t, page.row(t, "desk").Features.Len(), 1)
 		connect.AssertEqual(t, page.row(t, "old").StateId, SidecarConnectionRejected)
+	})
+}
+
+// A service that came with a newer signed list is on the open page by itself, and a page that has closed hears of none.
+func TestSidecarConnectionsShowAServiceOfANewerList(t *testing.T) {
+	testConnectionsPageShown(t, func(t *testing.T, page *testConnectionsPage) {
+		var relisted func()
+		page.source.set(func() {
+			page.source.listed = append(page.source.listed, testConnectService("google", "calendar"))
+			relisted = page.source.relisted
+		})
+		connect.AssertEqual(t, page.settled().Services.Len(), 2)
+		relisted()
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.Services.Len(), 3)
+		connect.AssertEqual(t, snapshot.Services.Get(2).Id, "google")
+		connect.AssertEqual(t, snapshot.ServicesRead.State, SidecarReadContent)
+		page.Close()
+		sidecarViewSettle()
+		page.source.set(func() { relisted = page.source.relisted })
+		connect.AssertEqual(t, relisted == nil, true)
 	})
 }
 

@@ -600,13 +600,18 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 
 // What starts a network, and the recovery words, shown or typed, are the frame's alone. Only the set-up, a restore from
 // an export, which the person can stop and take off this browser again, asking to be let in with the wait for an
-// approver, and what a page that is too old says open before the admission, and only the erase after a deletion. After
+// approver, what a clock that is wrong and a page that is too old say open before the admission, and only the erase after a
+// deletion. After
 // the admission the frame has what the page must not hold: what a person types for an agent, what reaches a calendar
 // (B18) and a link to a file (decision 1433).
 func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 	early := map[string][2][]string{
-		"setUp":          {{"later", "setUp", "words", "wroteDown"}, {"createCode", "setOffline"}},
-		"storageRestore": {{"goOn", "restore"}, {"cancel", "check", "giveUp", "refresh"}},
+		// a clock that is wrong can be why this browser isn't let in, and the page asks nothing of it
+		"deviceClock": {nil, nil},
+		"setUp":       {{"later", "setUp", "words", "wroteDown"}, {"createCode", "setOffline"}},
+		// the page answers the question about another device that has the storage. A yes counts only for the device that the
+		// question names, and only after the words that the frame took
+		"storageRestore": {{"goOn", "restore"}, {"cancel", "cancelHolderLost", "check", "confirmHolderLost", "giveUp", "refresh"}},
 		"teamAsk":        {nil, {"ask", "refresh", "setInvite"}},
 		"update":         {nil, {"refresh"}},
 		"waiting":        {{"enterWords"}, {"lookAgain", "setOffline"}},
@@ -622,7 +627,9 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 	// what else the frame's sheets alone ask of a controller that the page has open
 	framed := map[string][]string{
 		"calendars": {"enter"},
-		"fileLinks": {"getMadeLink", "openLink"},
+		// the yes to losing what may be the last copy: a page's word erases nothing
+		"deletedNetwork": {"erase"},
+		"fileLinks":      {"getMadeLink", "openLink"},
 		// what the person types for an agent
 		"humanInput": {"decline", "enter"},
 		// an invite's code (decision 1434)

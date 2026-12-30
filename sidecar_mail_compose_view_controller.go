@@ -275,6 +275,9 @@ type SidecarMailComposeSnapshot struct {
 	// Refused: what keeps the network's mail inside, as a new network's first days
 	// do, to be shown in place of ErrorId; nil for none
 	Limit *SidecarLimitText `json:"limit"`
+	// Refused: this same message was sent before, at this time, and was not sent
+	// now; 0 otherwise. SendAnyway sends it all the same
+	SentBeforeMillis int64 `json:"sent_before_ms"`
 	// an earlier Send may have sent it all the same
 	MaybeSent bool `json:"maybe_sent"`
 	// SendAgain filled it in, and it surely was not sent since: it could arrive twice,
@@ -703,6 +706,17 @@ func (self *SidecarMailComposeViewController) SetSendWhenApproved(on bool) {
 // Send, and Send again once another device approved it. The approval sends it by
 // itself only with the snapshot's SendWhenApproved.
 func (self *SidecarMailComposeViewController) Send() {
+	self.sendForm(false)
+}
+
+// The second, plain act for a message that wasn't sent because it was sent before
+// (SidecarMailComposeSnapshot.SentBeforeMillis): sends it all the same. Changed
+// since, it is another message, and this does nothing.
+func (self *SidecarMailComposeViewController) SendAnyway() {
+	self.sendForm(true)
+}
+
+func (self *SidecarMailComposeViewController) sendForm(anyway bool) {
 	self.act(func() {
 		if self.form == nil {
 			return
@@ -717,6 +731,19 @@ func (self *SidecarMailComposeViewController) Send() {
 		}
 		draft.key = self.key
 		send := self.kept()
+		// what the person chose holds for the very message they chose it for, so
+		// Send after an approval keeps it
+		held := self.send
+		same := held != nil && held.form.sends(send.form)
+		if anyway && (!same || held.sentBeforeMillis == 0) {
+			return
+		}
+		if same {
+			send.againMillis = held.againMillis
+		}
+		if anyway {
+			send.againMillis = held.sentBeforeMillis
+		}
 		if draft.equal(self.checkedDraft) && !self.checkFailed {
 			send.outside = []string{}
 			for _, check := range self.checked {
@@ -996,6 +1023,12 @@ func (self *SidecarMailComposeViewController) categoryBlocked() string {
 	return self.desk.current().book.categoryReplyBlocked(self.message.mail.category())
 }
 
+// An answer to a category's mail, while nothing says yet whether that category is
+// paused or deleted: categoryBlocked cannot tell, so no form is filled in.
+func (self *SidecarMailComposeViewController) categoryUnread() bool {
+	return self.kind == SidecarMailComposeReply && self.message != nil && self.message.mail.category() != "" && self.desk.current().book == nil
+}
+
 // Fills the form in, once, when what it needs is there.
 func (self *SidecarMailComposeViewController) startForm() {
 	if self.target == nil || self.form != nil {
@@ -1021,7 +1054,7 @@ func (self *SidecarMailComposeViewController) startForm() {
 			self.linkMessage = nil
 		}
 	case SidecarMailComposeReply, SidecarMailComposeForward:
-		if self.message == nil || self.quoteLine == "" || self.categoryBlocked() != "" {
+		if self.message == nil || self.quoteLine == "" || self.categoryUnread() || self.categoryBlocked() != "" {
 			return
 		}
 		if self.kind == SidecarMailComposeReply {
@@ -1290,7 +1323,7 @@ func (self *SidecarMailComposeViewController) fill(texts [sidecarMailFieldCount]
 func (self *SidecarMailComposeViewController) shown() *SidecarMailComposeSnapshot {
 	desk := self.desk.current()
 	read := &desk.bookRead
-	if self.form == nil && self.target != nil && self.target.messageId != "" && self.linkMessage == nil && (read.hidden == "" || self.messageRead.answered) {
+	if self.form == nil && self.target != nil && self.target.messageId != "" && self.linkMessage == nil && !self.categoryUnread() && (read.hidden == "" || self.messageRead.answered) {
 		read = &self.messageRead
 	}
 	snapshot := newSidecarMailComposeSnapshot(read)
@@ -1373,6 +1406,10 @@ func (self *SidecarMailComposeViewController) showForm(snapshot *SidecarMailComp
 		case SidecarMailOutboxNotSent:
 			snapshot.Refused = true
 			snapshot.ErrorId, snapshot.Limit = self.send.errorId, self.send.limit
+			// of the very message on the screen only
+			if self.form != nil && self.send.form.sends(self.form) {
+				snapshot.SentBeforeMillis = self.send.sentBeforeMillis
+			}
 		}
 	}
 	if !snapshot.Sending {

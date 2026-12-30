@@ -51,6 +51,9 @@ const (
 // Why a row has no text (SidecarThreadRow.Gone).
 const (
 	SidecarThreadGoneErased = "erased"
+	// a device that was removed since erased it, and no device can check that it might (GoneDevice): the text is kept and
+	// not shown, until the person erases it for good
+	SidecarThreadGoneHidden = "hidden"
 	// dropped to keep within the storage's limit
 	SidecarThreadGoneExpired = "expired"
 	// it is not on this device, and could not be fetched: Refresh asks again
@@ -180,6 +183,12 @@ type SidecarThreadRow struct {
 	Untrusted bool `json:"untrusted"`
 	// a SidecarThreadGone* reason for a row with no text, else ""
 	Gone string `json:"gone"`
+	// with SidecarThreadGoneHidden the device that erased it, by its name or the start of its id, else "".
+	// SidecarHiddenTextsViewController has both answers to it
+	GoneDevice string `json:"gone_device"`
+	// it is from a device that was removed before any device of the person had checked it. SidecarThreadSnapshot's
+	// NotChecked says so once for all of them: an app marks no row
+	NotChecked bool `json:"not_checked"`
 	// the files that a finished answer names, in its order and each once, for
 	// FileEditorViewController's Show; nil for none. Untrusted: the text stays
 	// text, and a person opens one by a row of its own
@@ -204,7 +213,9 @@ type SidecarThreadRow struct {
 	output sidecarThreadNodeRef
 	// the message a mail_read read
 	mail sidecarThreadMailRef
-	text sidecarText
+	// GoneDevice's id
+	goneDeviceId string
+	text         sidecarText
 }
 
 func (self *SidecarThreadRow) rowKey() string {
@@ -444,7 +455,7 @@ type SidecarThreadStatusView struct {
 	// where nothing says one, as for an answer of an older version
 	TierId string `json:"tier_id"`
 	// who ran the model, and who holds the machine, as far as anyone vouches, with
-	// what its check couldn't show of the GPUs
+	// what is true of its GPUs
 	ProviderName string `json:"provider_name"`
 	HolderText   string `json:"holder_text"`
 	// this answer's calls, and the run up to it
@@ -716,6 +727,8 @@ const (
 	SidecarThreadFailedEgressUnavailable = "egress_unavailable"
 	// who sees what is sent to this model has not been read and accepted yet
 	SidecarThreadFailedDisclosureRequired = "disclosure_required"
+	// the session read a Google calendar, and this model may not get that
+	SidecarThreadFailedServiceModel = "service_model"
 	// the machine of this model didn't prove what it runs, so nothing was sent
 	SidecarThreadFailedTeeUnverified = "tee_unverified"
 )
@@ -749,6 +762,8 @@ func sidecarThreadFailedId(text string) string {
 		return SidecarThreadFailedEgressUnavailable
 	case sidecar.InferErrorDisclosureRequired:
 		return SidecarThreadFailedDisclosureRequired
+	case sidecar.InferErrorServiceModel:
+		return SidecarThreadFailedServiceModel
 	case sidecar.InferErrorTeeUnverified:
 		return SidecarThreadFailedTeeUnverified
 	}

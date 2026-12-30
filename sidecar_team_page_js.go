@@ -295,6 +295,11 @@ func (self *sidecarTeamCoreSource) saveOwnSessions(ctx context.Context, on bool,
 	return errSidecarTeamNotBuilt()
 }
 
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) seeRulesTaken(ctx context.Context, version uint64) error {
+	return errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamCoreSource) planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
@@ -369,9 +374,27 @@ func (self *sidecarTeamCoreSource) waitingChanges(ctx context.Context) (int64, e
 	return 0, errSidecarTeamNotBuilt()
 }
 
-// See sidecarTeamAddSource: a key's roles are the policy's tags.
+// See sidecarTeamAddSource: a key's roles are the policy's tags, which the page brings (SetKeyTag).
 func (self *sidecarTeamCoreSource) keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error) {
-	return nil, errSidecarTeamNotBuilt()
+	return []*sidecarTeamKeyRole{}, nil
+}
+
+// Before a tag's id: a role that the page brought, in the form's KeyRole.
+const sidecarTeamPageTagKey = "tag-id:"
+
+// The role of a key's devices, by the server's id of the policy's tag, as this browser's own device verified it (the page
+// Worker's teamKeys); tagId "" for the person's own devices. name is what the page draws. The server decides whether this
+// person may give it, and a device that is added with the key waits for a person like any other.
+func (self *SidecarTeamAddViewController) SetKeyTag(id int64, tagId string, name string) {
+	self.edit(id, func(form *sidecarTeamAddForm) {
+		switch {
+		case tagId == "":
+			form.asked.keyRole = nil
+		case sidecarTeamWayTakesRole(form.asked.way) && sidecarTeamTagIdValid(tagId):
+			// the browser's own device offers only what this person may give
+			form.asked.keyRole = &sidecarTeamKeyRole{key: sidecarTeamPageTagKey + tagId, name: name, tagId: tagId, owned: true}
+		}
+	})
 }
 
 // See sidecarTeamAddSource: only a device of the network signs what lets others in.
@@ -379,13 +402,12 @@ func (self *sidecarTeamCoreSource) letsInReason(ctx context.Context) string {
 	return SidecarTeamNotHere
 }
 
-// See sidecar_team_access_source.go: a key made here is for the person's own
-// devices.
+// See sidecar_team_access_source.go. The server knows a role by its tag's id.
 func (self *sidecarTeamCoreSource) keyTagIds(ctx context.Context, chosen *sidecarTeamKeyRole) ([]string, error) {
-	if chosen != nil {
-		return nil, errSidecarTeamNotBuilt()
+	if chosen == nil {
+		return nil, nil
 	}
-	return nil, nil
+	return []string{chosen.tagId}, nil
 }
 
 // See sidecarTeamAskSource: a browser asks for no device.

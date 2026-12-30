@@ -28,6 +28,8 @@ type sidecarTeamAccessCore interface {
 	// the same of the switch for approving with a computer's own unlock
 	planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error)
 	saveComputerUnlock(ctx context.Context, on bool, digest string) error
+	// the person looked at the rules taken as they were found, up to version
+	seeRulesTaken(ctx context.Context, version uint64) error
 	// a person's edits of the policy: what they change, and the save of the plan that
 	// digest names
 	planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error)
@@ -81,6 +83,10 @@ func (self *sidecarTeamLocalCore) saveComputerUnlock(ctx context.Context, on boo
 	return err
 }
 
+func (self *sidecarTeamLocalCore) seeRulesTaken(ctx context.Context, version uint64) error {
+	return self.local.SeeRulesTaken(ctx, version, sidecar.SidecarActConfirmed)
+}
+
 func (self *sidecarTeamLocalCore) planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error) {
 	return self.local.PlanAclPolicyEdits(ctx, editing)
 }
@@ -101,22 +107,28 @@ func (self *sidecarTeamLocalCore) turnRolesOn(ctx context.Context, digest string
 // The daemon's methods; TestSidecarTeamRemoteAccessMethods holds them and
 // their params to its source.
 const (
-	sidecarControlMethodTeamAccess       = "team.access"
-	sidecarControlMethodTeamAccessCheck  = "team.access.check"
-	sidecarControlMethodTeamSessionsPlan = "team.access.sessions.plan"
-	sidecarControlMethodTeamSessionsSave = "team.access.sessions.save"
-	sidecarControlMethodTeamUnlockPlan   = "approvals.unlock.policy"
-	sidecarControlMethodTeamUnlockSave   = "approvals.unlock.set"
-	sidecarControlMethodTeamRulesPlan    = "team.access.edit.plan"
-	sidecarControlMethodTeamRulesSave    = "team.access.edit.save"
-	sidecarControlMethodTeamRolesOnPlan  = "team.roles.on.plan"
-	sidecarControlMethodTeamRolesOn      = "team.roles.on"
+	sidecarControlMethodTeamAccess        = "team.access"
+	sidecarControlMethodTeamAccessCheck   = "team.access.check"
+	sidecarControlMethodTeamSessionsPlan  = "team.access.sessions.plan"
+	sidecarControlMethodTeamSessionsSave  = "team.access.sessions.save"
+	sidecarControlMethodTeamUnlockPlan    = "approvals.unlock.policy"
+	sidecarControlMethodTeamUnlockSave    = "approvals.unlock.set"
+	sidecarControlMethodTeamRulesPlan     = "team.access.edit.plan"
+	sidecarControlMethodTeamRulesSave     = "team.access.edit.save"
+	sidecarControlMethodTeamRolesOnPlan   = "team.roles.on.plan"
+	sidecarControlMethodTeamRolesOn       = "team.roles.on"
+	sidecarControlMethodTeamRulesTakenSee = "team.access.taken.see"
 )
 
 // Of both methods of turning own roles on; the second's has a digest.
 type sidecarControlTeamRolesOnParams struct {
 	Network string `json:"network,omitempty"`
 	Digest  string `json:"digest,omitempty"`
+}
+
+type sidecarControlTeamRulesTakenSeeParams struct {
+	Network string `json:"network,omitempty"`
+	Version uint64 `json:"version"`
 }
 
 // Of both methods of the rules' edits; the save's has a digest.
@@ -226,6 +238,12 @@ func (self *sidecarTeamRemoteCore) planComputerUnlock(ctx context.Context, on bo
 func (self *sidecarTeamRemoteCore) saveComputerUnlock(ctx context.Context, on bool, digest string) error {
 	params := &sidecarControlTeamUnlockParams{Network: self.network(), On: &on, Digest: digest}
 	return self.remote.call(ctx, sidecarControlMethodTeamUnlockSave, params, true, &struct{}{})
+}
+
+// The Confirm method, sent confirmed.
+func (self *sidecarTeamRemoteCore) seeRulesTaken(ctx context.Context, version uint64) error {
+	params := &sidecarControlTeamRulesTakenSeeParams{Network: self.network(), Version: version}
+	return self.remote.call(ctx, sidecarControlMethodTeamRulesTakenSee, params, true, &struct{}{})
 }
 
 func (self *sidecarTeamRemoteCore) planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error) {
@@ -389,6 +407,17 @@ func (self *sidecarTeamCoreSource) saveComputerUnlock(ctx context.Context, on bo
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
 	defer cancel()
 	return sidecarTeamRulesSaveError(core.saveComputerUnlock(ctx, on, digest))
+}
+
+// See sidecarTeamRulesWriter.
+func (self *sidecarTeamCoreSource) seeRulesTaken(ctx context.Context, version uint64) error {
+	core, err := self.accessCore()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
+	defer cancel()
+	return sidecarTeamRulesSaveError(core.seeRulesTaken(ctx, version))
 }
 
 // See sidecarTeamRulesWriter.

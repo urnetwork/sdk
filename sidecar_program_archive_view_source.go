@@ -83,15 +83,7 @@ func (self *sidecarProgramArchiveCoreSource) isImport(ctx context.Context, progr
 }
 
 func (self *sidecarProgramArchiveCoreSource) deviceNames(ctx context.Context) map[string]string {
-	names := map[string]string{}
-	if devices := sidecarProgramDevices(self.owner); devices != nil {
-		for _, device := range devices.getAll() {
-			if device.SidecarId != nil {
-				names[device.SidecarId.IdStr] = sidecarShownText(device.Name)
-			}
-		}
-	}
-	return names
+	return sidecarProgramDeviceNames(self.owner)
 }
 
 func (self *sidecarProgramArchiveCoreSource) close() {

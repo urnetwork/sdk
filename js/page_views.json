@@ -24,7 +24,7 @@
   },
   "harnessThread": {
     "unversioned": [
-      "answerDialog", "closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "say", "setAtNewest", "stopTurn"
+      "answerDialog", "closeOutput", "goToNewest", "loadNewer", "loadOlder", "readOutput", "refresh", "say", "setAtNewest", "stopJob", "stopTurn", "takeBack"
     ],
     "left_out": {
       "stopAskingAway": "a request's own card says it (agentApprovals): this thread shows none",
@@ -32,9 +32,7 @@
       "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
       "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
       "respondUi": "answerDialog says in the snapshot what became of it",
-      "steer": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
-      "stopJob": "a page stops no job and takes no message back in a session that runs elsewhere",
-      "takeBack": "a page stops no job and takes no message back in a session that runs elsewhere"
+      "steer": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived"
     }
   },
   "sessionThread": {
@@ -106,6 +104,9 @@
       "confirmEnclaveProviderKeys", "cancelEnclaveProviderKeys", "confirmEnclaveInternet", "cancelEnclaveInternet"
     ],
     "left_out": {
+      "setAccessHours": "access is for the device that asks, and a browser opens no port",
+      "askAccess": "access is for the device that asks, and a browser opens no port",
+      "cancelAccess": "access is for the device that asks, and a browser opens no port",
       "openDisclosure": "a browser tells the network nothing of itself",
       "acknowledgeDisclosure": "a browser tells the network nothing of itself",
       "setDeviceHidden": "a browser tells the network nothing of itself",
@@ -217,7 +218,7 @@
   "sessions": {
     "unversioned": [
       "retry", "loadOlder", "loadNewer", "setAtNewest", "setDays", "setCurrentAgent", "setDevice", "setQuery", "search",
-      "openRun", "openTaken", "chooseModel", "confirmSwitch", "dismissSwitch"
+      "openRun", "openTaken", "chooseModel", "confirmSwitch", "dismissSwitch", "planFromLastChecked"
     ],
     "left_out": {
       "sendToJoined": "the page opens such a session itself, as a whole thread (harnessThread)",
@@ -298,11 +299,8 @@
     "unversioned": [
       "refresh", "loadOlderRuns", "loadNewerRuns", "setAtNewestRun", "setGraphColumns", "openGraphFold", "setFavorite",
       "stopProgram", "unschedule", "revoke", "narrow", "setNotifies", "openRun", "setInput", "setDueAtMillis", "pickPlace", "startRun",
-      "reviewTrust", "closeSheet"
+      "reviewTrust", "reviewRefine", "closeSheet"
     ],
-    "left_out": {
-      "reviewRefine": "the change is signed with the member's own key, which a page has not"
-    },
     "lists": {"runs_list": "runs"}
   },
   "programPlan": {
@@ -497,6 +495,7 @@
     "unversioned": ["back", "check", "chooseAccount", "chooseForm", "chooseFound", "closeAdd", "confirmKey", "dismissNotice", "openAdd", "refresh", "remove", "save", "setAddDefault", "setAgain", "setDefault", "setName", "setTimeZone", "showLater"],
     "left_out": {
       "setAddress": "the frame's enter takes it with the password, which goes to no other server",
+      "setOwnConnection": "a browser has no connection of its own to choose: can_choose_connection is false there",
       "setSecret": "takes what was typed as bytes; the frame's enter is the page's",
       "setUsername": "the frame's enter takes it with the password"
     },
@@ -567,13 +566,14 @@
       "searchFiles",
       "showAsText",
       "showMessage",
+      "takePicture",
       "undo",
       "unsubscribeFrom"
     ],
     "left_out": {
       "dropFile": "a page's files come through file_take, not into a folder: saveFile",
       "readFile": "a page's files come through file_take, not into a folder: saveFile",
-      "readPicture": "its answer does not cross yet",
+      "readPicture": "its answer does not cross: takePicture has it as a file for the page to take",
       "unsubscribe": "a page that is behind shows another message: unsubscribeFrom names the one it is for"
     },
     "lists": {
@@ -617,6 +617,13 @@
       "removeHost": "the page does it", "removeKey": "the page does it", "removeRepository": "the page does it", "setPerson": "the page does it"
     }
   },
+  "secretSaveSheet": {
+    "opener": "OpenSecretSaveSheetViewController",
+    "frame_only": "a password, key or token is typed in the key origin's own sheet alone, and the address that may get it is chosen there, which the passkey confirms",
+    "left_out": {
+      "refresh": "it reads the services as it opens"
+    }
+  },
   "loginSheet": {
     "opener": "OpenLoginSheetViewController",
     "frame_only": "a password, a key for codes and a login's notes are shown and changed in the key origin's own sheet alone, after the passkey",
@@ -647,6 +654,7 @@
       "dismissTask",
       "hideUses",
       "loadMoreLogins",
+      "moveLogin",
       "openAddressRotation",
       "putBack",
       "refresh",
@@ -678,7 +686,6 @@
       "setPasswordRules": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
       "newPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
       "rotatePassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
-      "moveLogin": "a login is changed in the app, which can show what it holds",
       "reviewEnd": "the key origin's own sheet does it, with the passkey (loginSheet)",
       "endLogin": "the key origin's own sheet does it, with the passkey (loginSheet)",
       "closeEnd": "the key origin's own sheet does it, with the passkey (loginSheet)",
@@ -743,7 +750,7 @@
   "mailCompose": {
     "unversioned": [
       "attachExpected", "cancelSend", "checkAgain", "continue", "copyFilesAgain", "discard", "edit", "enterRecipients", "expectCopy", "forward",
-      "refresh", "removeFile", "removeRecipient", "reply", "retryOutcomes", "send", "sendAgain", "sendToAllowed", "setFrom", "setQuoteLine",
+      "refresh", "removeFile", "removeRecipient", "reply", "retryOutcomes", "send", "sendAgain", "sendAnyway", "sendToAllowed", "setFrom", "setQuoteLine",
       "setRecipientText", "setSendWhenApproved", "setSubject", "setText", "write", "writeFromLink"
     ],
     "left_out": {
@@ -817,9 +824,27 @@
   "removedDeletions": {
     "unversioned": ["refresh", "dismissNotice"],
     "left_out": {
-      "delete": "what goes for good goes in the app, once the person unlocked their device for it",
-      "unlocked": "what goes for good goes in the app, once the person unlocked their device for it",
-      "keep": "the person answers in the app, where they can also delete it"
+      "delete": "the key origin's own sheet does it, with the passkey (removedDeletionsSheet)",
+      "unlocked": "the key origin's own sheet does it, with the passkey (removedDeletionsSheet)",
+      "canUnlock": "the key origin's own sheet does it, with the passkey (removedDeletionsSheet)",
+      "askUnlock": "the key origin's own sheet does it, with the passkey (removedDeletionsSheet)"
+    }
+  },
+  "removedDeletionsSheet": {
+    "opener": "OpenRemovedDeletionsSheetViewController",
+    "frame_only": "what goes for good goes in the key origin's own sheet alone, which names it and has the passkey confirm it",
+    "left_out": {
+      "refresh": "it reads the list as it opens",
+      "dismissNotice": "a sheet is left",
+      "keep": "the page does it: nothing of it goes",
+      "unlocked": "the passkey says so (askUnlock)"
+    }
+  },
+  "hiddenTexts": {
+    "unversioned": ["refresh", "dismissNotice"],
+    "asked": {"keepErased": "review"},
+    "left_out": {
+      "showAgain": "a page approves nothing for its person, so no device takes its word on it: can_show is false there"
     }
   },
   "mailCleanup": {
@@ -985,10 +1010,26 @@
     "unversioned": [
       "addRule", "addRulePart", "cancelSign", "check", "closeChange", "closeRule", "confirmChange", "confirmSign", "discardDraft", "dropDeparted",
       "editRule", "keepConflict", "keepRule", "loadOlder", "moveRule", "moveRuleDown", "moveRuleUp", "namePerson", "openComputerUnlock",
-      "openOwnSessions", "openSign", "refresh", "removeCheck", "removeRule", "removeRulePart", "review", "setAsker", "setAskerQuery", "setChangeUnderstood", "setHost", "setHostQuery",
+      "openOwnSessions", "openSign", "refresh", "removeCheck", "removeRule", "removeRulePart", "review", "seeRulesTaken", "setAsker", "setAskerQuery", "setChangeUnderstood", "setHost", "setHostQuery",
       "setPort", "setProtocol", "setQuery", "setRole", "setRuleApproverCount", "setRuleChoices", "setRuleExpires", "setRuleMaxDuration", "setRuleName",
       "setRuleNote", "setRuleWay", "startPolicy", "undoRule"
     ]
+  },
+  "teamAudit": {
+    "unversioned": ["namePerson", "refresh"],
+    "left_out": {
+      "closeChange": "the log's webhooks are the page's own, over its sign-in (account_views.json)",
+      "confirmChange": "the log's webhooks are the page's own, over its sign-in (account_views.json)",
+      "leaveWebhookUrl": "the log's webhooks are the page's own, over its sign-in (account_views.json)",
+      "loadNewer": "the log is the page's own, over its sign-in (account_views.json)",
+      "loadOlder": "the log is the page's own, over its sign-in (account_views.json)",
+      "openAddWebhook": "the log's webhooks are the page's own, over its sign-in (account_views.json)",
+      "openNewest": "the log is the page's own, over its sign-in (account_views.json)",
+      "openRemoveWebhook": "the log's webhooks are the page's own, over its sign-in (account_views.json)",
+      "setAtNewest": "the log is the page's own, over its sign-in (account_views.json)",
+      "setTimeZone": "the log is the page's own, over its sign-in (account_views.json)",
+      "setWebhookUrl": "the log's webhooks are the page's own, over its sign-in (account_views.json)"
+    }
   },
   "teamGroupRoles": {
     "unversioned": [
@@ -1066,7 +1107,7 @@
       "copyCells", "copyRows", "cropPicture", "editRow", "editRows", "editTableCell", "export", "fillField", "find", "handOver", "history",
       "indentRow", "joinRow", "linkSelection", "markPicture", "moveCell", "openElsewhere", "pasteCells", "putPagePicture",
       "putPageWords", "readGridRows", "readPageRows", "removeAdded", "removeRow", "removeSheet", "renameSheet", "save", "search",
-      "searchMore", "selectRow", "setCell", "setRowKind", "show", "showLine", "showSource", "styleSelection", "takeFile", "takePicture",
+      "searchMore", "selectRow", "setCell", "setRowKind", "show", "showDraft", "showLine", "showSource", "styleSelection", "takeFile", "takePicture",
       "turnPicture", "type"
     ],
     "left_out": {
@@ -1082,8 +1123,7 @@
       "namedFiles": "the thread's own",
       "putPicture": "the page hands it over as a file (putPagePicture)",
       "putWords": "the page hands them over as a file (putPageWords)",
-      "setElsewhereFolder": "a page has no folder: the copy is a download",
-      "showDraft": "no page of ur.io lists drafts"
+      "setElsewhereFolder": "a page has no folder: the copy is a download"
     }
   },
   "goApp": {

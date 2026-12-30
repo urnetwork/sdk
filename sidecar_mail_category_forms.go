@@ -20,7 +20,12 @@ func sidecarMailSiteValid(site string) bool {
 
 // Logins can be added and changed now.
 func (self *sidecarMailCategoryState) canEditLogins() bool {
-	return self.category() != nil && self.current() && !self.busy() && self.vaultOpen() && self.book.secretsBlocked == ""
+	return self.canChangeLogins() && self.book.secretsBlocked == ""
+}
+
+// What no secret of a login is part of can be changed also where none may show: its address and its username.
+func (self *sidecarMailCategoryState) canChangeLogins() bool {
+	return self.category() != nil && self.current() && !self.busy() && self.vaultOpen()
 }
 
 // A new login is for the category's address now, or, among the logins with no
@@ -318,12 +323,12 @@ func (self *sidecarMailCategoryState) formOf() *SidecarMailLoginForm {
 }
 
 // Says that a login's site was given the category's address now: the login moves
-// to it, and its username with it where that was the address before.
+// to it, and its username with it where that was the address before. ur.io's page says so too: neither is a secret.
 func (self *SidecarMailCategoryViewController) MoveLogin(entryId string) {
 	self.do(func() {
 		state := self.current()
 		site := state.login(entryId)
-		if site == nil || !state.canAddLogin() || state.category().groupOf(site) != SidecarMailLoginEarlier {
+		if site == nil || !state.canChangeLogins() || !state.canManage() || state.category().groupOf(site) != SidecarMailLoginEarlier {
 			return
 		}
 		address := state.category().currentAddress

@@ -267,10 +267,10 @@ func TestMentorDefaultAsksForNoDisclosure(t *testing.T) {
 	})
 }
 
-// What no check shows of a mentor's machines stands beside it wherever the page
+// What is true of the GPUs of a mentor's machines stands beside it wherever the page
 // names it: suggested, chosen, or followed as the default.
-func TestMentorPageSaysWhatNoGpuCheckShows(t *testing.T) {
-	const sentence = "We can’t prove where the GPU is."
+func TestMentorPageSaysWhatIsTrueOfTheGpus(t *testing.T) {
+	const sentence = "Other customers may use other graphics cards in the same machine."
 	source := newTestMentorSource()
 	read := func(agentsOwn string, default_ string) *sidecarMentorRead {
 		mentors := &sidecar.HarnessMentors{Default: default_, Agents: map[string]string{}}
@@ -280,7 +280,7 @@ func TestMentorPageSaysWhatNoGpuCheckShows(t *testing.T) {
 		return &sidecarMentorRead{agent: source.session, mentors: mentors, picker: &sidecar.InferPicker{Rows: source.rows}}
 	}
 	connect.AssertEqual(t, "", read("large", "").mentorNote())
-	source.rows[2].Worker.GpuNotes = []sidecar.AttestGpuNote{{Key: sidecar.AttestGpuNoteKeyPlacement, Provider: "Chutes", Text: sentence}}
+	source.rows[2].Worker.GpuNotes = []sidecar.AttestGpuNote{{Key: sidecar.AttestGpuNoteKeyShared, Text: sentence}}
 
 	connect.AssertEqual(t, "Improve the result · "+sentence, read("", "").suggestion().Reason)
 	for _, test := range []struct {

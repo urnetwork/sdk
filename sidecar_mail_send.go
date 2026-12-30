@@ -554,7 +554,7 @@ func (self *sidecarMailCoreBackend) sendResult(ctx context.Context, sendId sidec
 // app, so no run and no agent (§16.6's spend step 1).
 func sidecarMailSendArgsOf(draft *SidecarDraft) *sidecar.MailSendArgs {
 	args := &sidecar.MailSendArgs{
-		From: draft.From, Category: draft.category, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject, DraftId: draft.filesId(), Files: draft.files,
+		From: draft.From, Category: draft.category, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject, DraftId: draft.filesId(), Files: draft.files, AgainMillis: draft.AgainMillis,
 	}
 	if draft.To != nil {
 		args.To = draft.To.getAll()
@@ -596,11 +596,13 @@ type sidecarControlMailDraftParams struct {
 
 	DraftId *sidecar.Id              `json:"draft_id,omitempty"`
 	Files   []*sidecar.MailDraftFile `json:"files,omitempty"`
+
+	AgainMillis int64 `json:"again_ms,omitempty"`
 }
 
 // The params of draft on network.
 func sidecarControlMailDraftOf(network string, draft *SidecarDraft) *sidecarControlMailDraftParams {
-	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Category: draft.category, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject}
+	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Category: draft.category, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject, AgainMillis: draft.AgainMillis}
 	if draftId := draft.filesId(); 0 < len(draft.files) {
 		params.DraftId, params.Files = &draftId, draft.files
 	}
@@ -718,6 +720,16 @@ type sidecarControlMailSendReply struct {
 	ApprovalId *sidecar.Id                        `json:"approval_id,omitempty"`
 	Recipients []*sidecarControlMailSendRecipient `json:"recipients,omitempty"`
 	SentCopy   bool                               `json:"sent_copy,omitempty"`
+	// nothing was sent now: when this same message was
+	SentBeforeMillis int64 `json:"sent_before_ms,omitempty"`
+}
+
+// sent_before_ms as a time, the zero one for none.
+func sidecarControlSentBefore(millis int64) time.Time {
+	if millis <= 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(millis)
 }
 
 // One recipient's outcome of a send (sidecar.DaemonMailSendRecipient).

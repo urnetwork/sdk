@@ -59,7 +59,8 @@ func TestDeviceLocalRpcCallAtRpcStartDoesNotRaceConstruction(t *testing.T) {
 	settings := testDeviceLocalSettingsRpc()
 	settings.DisableLogging = true
 	settings.AllowProvider = false
-	settings.testingAfterRpcStart = func(deviceLocal *DeviceLocal) {
+	settings.testingAfterRpcStart = func(device Device) {
+		deviceLocal := device.(*DeviceLocal)
 		go func() {
 			rpc := &DeviceLocalRpc{deviceLocal: deviceLocal, settings: &deviceRpcSettings{}}
 			err := rpc.SetTransportSettings(
@@ -110,7 +111,8 @@ func TestDeviceLocalRpcProvideModeAtRpcStartKeepsProvideShares(t *testing.T) {
 	var callErr error
 	settings := testDeviceLocalSettingsRpc()
 	settings.DisableLogging = true
-	settings.testingAfterRpcStart = func(deviceLocal *DeviceLocal) {
+	settings.testingAfterRpcStart = func(device Device) {
+		deviceLocal := device.(*DeviceLocal)
 		callDone := make(chan error, 1)
 		go func() {
 			rpc := &DeviceLocalRpc{deviceLocal: deviceLocal, settings: &deviceRpcSettings{}}

@@ -1080,6 +1080,12 @@ func (self *sidecarMoveReading) setPlan() {
 		add(place.StoreId)
 		add(place.Key)
 		add(place.Name)
+		// Start gives the core this day as the one that the person confirmed
+		count(place.EndsAtMillis)
+		if place.JoinsAdmins {
+			// for good, and a line says so
+			add("joins admins")
+		}
 	}
 	count(self.move.RoomByteCount)
 	if self.move.StepId == SidecarStorageMoveStepAsk {

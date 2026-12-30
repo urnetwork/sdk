@@ -195,6 +195,62 @@ func TestSidecarListenersRuleCallsAndTheirConfirmations(t *testing.T) {
 	}
 }
 
+// PlanAccess, AskAccess and CancelAccess on the remote backend: the plan reads unconfirmed, the two acts go as the
+// person's confirmed ones with the entry as List named it, a refusal keeps its meaning, and an entry no one can have
+// meant goes nowhere.
+func TestSidecarListenersAccessCallsAndTheirConfirmations(t *testing.T) {
+	answer := map[string]any{"v": 1, "state": "waiting", "deciders": []any{}, "roles": []any{"admin"}}
+	daemon := newTestingListenersDaemon(map[string]any{
+		sidecarControlMethodListenersPlanAccess:   answer,
+		sidecarControlMethodListenersAskAccess:    answer,
+		sidecarControlMethodListenersCancelAccess: answer,
+	})
+	listeners := newSidecarListeners(&sidecarComputeArgs{remote: daemon})
+	entry := `"sidecar": "` + sidecar.NewId().String() + `", "kind": "socket", "proto": "tcp", "port": 5432`
+	calls := []func(entry string) (string, error){
+		func(entry string) (string, error) { return listeners.PlanAccess(`{`+entry+`}`, 86_400_000) },
+		func(entry string) (string, error) {
+			return listeners.AskAccess(`{` + entry + `, "for_ms": 86400000, "reason": "the shop", "key": "k1"}`)
+		},
+		func(entry string) (string, error) { return listeners.CancelAccess(`{` + entry + `}`) },
+	}
+	for i, call := range calls {
+		if accessJson, err := call(entry); err != nil || !strings.Contains(accessJson, `"waiting"`) {
+			t.Fatalf("call %d: %s, %v", i, accessJson, err)
+		}
+	}
+	plans := testAgentsParams[sidecarControlListenersPlanAccessParams](t, daemon.testComputeDaemon, sidecarControlMethodListenersPlanAccess)
+	asks := testAgentsParams[sidecarControlListenersAskAccessParams](t, daemon.testComputeDaemon, sidecarControlMethodListenersAskAccess)
+	if len(plans) != 1 || plans[0].Port != 5432 || plans[0].ForMs != 86_400_000 || plans[0].Network != "the paired network" ||
+		len(asks) != 1 || asks[0].Port != 5432 || asks[0].ForMs != 86_400_000 || asks[0].Reason != "the shop" || asks[0].Key != "k1" {
+		t.Fatalf("the params: %+v, %+v", plans, asks)
+	}
+	confirmed := []bool{}
+	for _, call := range daemon.taken() {
+		confirmed = append(confirmed, call.confirmed)
+	}
+	if !slices.Equal(confirmed, []bool{false, true, true}) {
+		t.Errorf("confirmations %v", confirmed)
+	}
+	for i, call := range calls {
+		if _, err := call(`"sidecar": "not an id", "kind": "socket", "proto": "tcp", "port": 5432`); !errors.Is(err, errSidecarListenersRequest) {
+			t.Errorf("call %d with no device: %v", i, err)
+		}
+	}
+	if len(daemon.taken()) != 3 {
+		t.Fatal("a refused request reached the daemon")
+	}
+	for _, refusal := range []error{sidecar.ErrListenersAccessStale, sidecar.ErrListenersAccessNoRule, sidecar.ErrListenersAccessTooMany,
+		sidecar.ErrListenersAccessNotWaiting, sidecar.ErrListenersAccessUnavailable} {
+		daemon.handle = func(ctx context.Context, method string, params json.RawMessage, confirmed bool) (any, error) {
+			return nil, refusal
+		}
+		if _, err := calls[1](entry); !errors.Is(err, refusal) {
+			t.Errorf("%v came as %v", refusal, err)
+		}
+	}
+}
+
 // A VPN component reports a forward and a map; the sidecar role lists both from its status, the forward with where it
 // leads and the map with its target, an every-port map left out, and reads the component's VPN as able to send only
 // past legacy with its tunnel up (R-LSTN-9, §26.5's own state).

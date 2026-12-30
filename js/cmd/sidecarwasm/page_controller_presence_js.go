@@ -55,10 +55,10 @@ func pagePresenceNames(save string) bool {
 	switch sidecar.HarnessSave(save) {
 	case "", sidecar.HarnessSaveInstructions, sidecar.HarnessSaveMemoryText, sidecar.HarnessSaveMemoryOn,
 		sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline, sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer,
-		sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveSettings, sidecar.HarnessSaveDisclosure, sidecar.HarnessSavePolicy,
+		sidecar.HarnessSaveProgram, sidecar.HarnessSaveProgramRefine, sidecar.HarnessSaveModels, sidecar.HarnessSaveSettings, sidecar.HarnessSaveDisclosure, sidecar.HarnessSavePolicy,
 		sidecar.HarnessSaveAccessRule, sidecar.HarnessSaveAccessRules, sidecar.HarnessSaveTeamChange, sidecar.HarnessSaveTeamRoles, sidecar.HarnessSaveTeamDelete, sidecar.HarnessSaveTeamInvite, sidecar.HarnessSaveTeamAuthKey,
 		sidecar.HarnessSaveTeamRepository, sidecar.HarnessSaveTeamOwnKeys,
-		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppRunOn, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveProviderKey, sidecar.HarnessSaveGitHost, sidecar.HarnessSaveConnection, sidecar.HarnessSaveNetworkShare, sidecar.HarnessSaveOldVersions, sidecar.HarnessSaveApprovals, sidecar.HarnessSaveOwnCloud, sidecar.HarnessSaveTakeout, sidecar.HarnessSaveSupport,
+		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppRunOn, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveProviderKey, sidecar.HarnessSaveGitHost, sidecar.HarnessSavePrivateValue, sidecar.HarnessSaveConnection, sidecar.HarnessSaveNetworkShare, sidecar.HarnessSaveOldVersions, sidecar.HarnessSaveApprovals, sidecar.HarnessSaveOwnCloud, sidecar.HarnessSaveTakeout, sidecar.HarnessSaveSupport,
 		pagePresencePrivateInput:
 		return true
 	}

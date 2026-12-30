@@ -533,6 +533,25 @@ func TestProgramsRunAndStop(t *testing.T) {
 		t.Fatalf("favorite's params %s: %v", calls[2].params, err)
 	}
 
+	// so does the keeping of a text that nobody checked, with the plans that the person chose again
+	version := sidecar.NewId().String()
+	keeper := newTestComputeDaemon(map[string]any{sidecarControlMethodProgramKeep: map[string]any{"entry_id": sidecar.Id{}}})
+	keeping := newSidecarPrograms(&sidecarComputeArgs{ctx: context.Background(), remote: keeper})
+	if err := keeping.Keep(program.Id.String(), version, `{"writer":"example-model"}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := keeping.Keep(program.Id.String(), version, `["writer"]`); !errors.Is(err, errSidecarProgramsRequest) {
+		t.Errorf("plans that are no object: %v", err)
+	}
+	if err := keeping.Keep(program.Id.String(), "", ""); !errors.Is(err, errSidecarProgramsRequest) {
+		t.Errorf("no text: %v", err)
+	}
+	kept := &sidecarControlProgramKeepParams{}
+	if calls := keeper.taken(); len(calls) != 1 || !calls[0].confirmed || json.Unmarshal(calls[0].params, kept) != nil || kept.Program != program.Id.String() ||
+		kept.Version != version || kept.Network != "the paired network" || kept.PlanModels["writer"] != "example-model" {
+		t.Fatalf("keep's calls: %+v", calls)
+	}
+
 	// a refusal keeps its code: the daemon's error comes back as it wrote it
 	refusing := &testProgramsRefusingDaemon{testComputeDaemon: newTestComputeDaemon(nil),
 		refusal: &sidecarControlError{Code: -32000, Message: sidecar.ErrProgramTaggedSidecar.Error()}}

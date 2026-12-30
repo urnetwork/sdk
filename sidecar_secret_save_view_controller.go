@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
 
 package sdk
 
@@ -6,6 +6,8 @@ package sdk
 // owner decision 1653), as `ur secrets add` does: for an address of a service that the person connected, under a name
 // that their agents ask for it by. The value is redacted on this device for good before it is saved, and each run that
 // uses it is confirmed apart.
+//
+// On ur.io the key origin's own sheet draws it (sidecar_secret_save_sheet_js.go), and the passkey confirms the save.
 //
 //   - No snapshot, event or error has the value. It is held for the one call that saves it, and cleared after.
 //   - What came of a call whose answer was lost is what the list of saved secrets says, not what the call suggests.
@@ -133,8 +135,12 @@ type SidecarSecretSaveViewController struct {
 
 // Opens the sheet for the member signed in to api.
 func (self *Sidecar) OpenSecretSaveViewController(api *Api) *SidecarSecretSaveViewController {
-	source := &sidecarSecretSaveNetworkSource{sidecarNetworkMember: newSidecarNetworkMember(self, api), settings: defaultSidecarSecretSaveSettings()}
-	return newSidecarSecretSaveViewController(self.ctx, source, defaultSidecarViewSettings())
+	return self.openSecretSave(self.ctx, api, defaultSidecarSecretSaveSettings())
+}
+
+func (self *Sidecar) openSecretSave(ctx context.Context, api *Api, settings *sidecarSecretSaveSettings) *SidecarSecretSaveViewController {
+	source := &sidecarSecretSaveNetworkSource{sidecarNetworkMember: newSidecarNetworkMember(self, api), settings: settings}
+	return newSidecarSecretSaveViewController(ctx, source, defaultSidecarViewSettings())
 }
 
 func newSidecarSecretSaveViewController(ownerCtx context.Context, source sidecarSecretSaveSource, settings *sidecarViewSettings) *SidecarSecretSaveViewController {

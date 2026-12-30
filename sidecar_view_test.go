@@ -360,6 +360,15 @@ func TestSidecarViewSendAsksWhileItsScreenIsOpen(t *testing.T) {
 	if <-openCtx.Done(); openCtx.Err() == nil {
 		t.Fatal("the question outlives its caller")
 	}
+	// a screen that closed before its send came to ask has asked nobody
+	screen, closeScreen := context.WithCancel(t.Context())
+	closeScreen()
+	sent := context.WithValue(t.Context(), sidecarViewOpenKey{}, screen)
+	lateCtx, cancelLate := sidecarViewOpenCtx(sent)
+	defer cancelLate()
+	if lateCtx.Err() == nil || sent.Err() != nil {
+		t.Fatalf("a closed screen still asks: %v, and its send ended with %v", lateCtx.Err(), sent.Err())
+	}
 }
 
 // What forget clears is gone when Stop returns, and again after an action made

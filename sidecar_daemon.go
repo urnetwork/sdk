@@ -212,6 +212,9 @@ type SidecarDaemonSnapshot struct {
 	// The Reason that Support's form names to the URnetwork team: the one that keeps the person signed in now from
 	// their sidecar, also while it starts again. "" with one, before the first is known, and while nobody is signed in.
 	HelpReasonId string `json:"help_reason_id"`
+	// With a Sidecar: what else on this computer keeps the account's sign-in where other programs read it, one row each in
+	// every page's place for such news (sidecar_daemon_readable_sign_in.go). Empty for none; Retry looks again at once.
+	ReadableSignIns *SidecarDaemonReadableSignInList `json:"readable_sign_ins"`
 }
 
 // Told that the snapshot changed, on a Go thread, bursts told once.
@@ -250,6 +253,8 @@ type sidecarDaemonTuning struct {
 	// The pairings that nobody pressed, after a network start, and the least time between two. Retry begins them again.
 	ReturnMaxCount int
 	ReturnInterval time.Duration
+	// How often the daemon is asked again while a readable sign-in is shown, which nothing tells the end of.
+	ReadableSignInInterval time.Duration
 }
 
 func defaultSidecarDaemonTuning() *sidecarDaemonTuning {
@@ -267,6 +272,8 @@ func defaultSidecarDaemonTuning() *sidecarDaemonTuning {
 		UnlockTimeout:      2*time.Minute + 30*time.Second,
 		ReturnMaxCount:     3,
 		ReturnInterval:     time.Minute,
+
+		ReadableSignInInterval: 5 * time.Minute,
 	}
 }
 
@@ -385,6 +392,8 @@ type sidecarDaemonLook struct {
 	waiting      bool
 	waitingBy    string
 	logUnread    bool
+	// with attached: status' rows of readable sign-ins
+	readableSignIns *SidecarDaemonReadableSignInList
 }
 
 // Whether no process has the daemon, as far as the look could tell.
@@ -490,6 +499,8 @@ func newSidecarDaemon(api *Api, localState *LocalState, presenceSigner SidecarPr
 			Version:    1,
 			State:      SidecarDaemonStateStarting,
 			AppVersion: host.version(),
+
+			ReadableSignIns: NewSidecarDaemonReadableSignInList(),
 		},
 	}
 }
@@ -845,6 +856,7 @@ func (self *SidecarDaemonSnapshot) forget() {
 	self.Background, self.BackgroundError, self.ActionError, self.NetworkStart = SidecarDaemonBackgroundNone, "", "", ""
 	self.ActionLimit = nil
 	self.Waiting, self.WaitingBy, self.LogUnread = false, "", false
+	self.showReadableSignIns(NewSidecarDaemonReadableSignInList())
 }
 
 func (self *SidecarDaemon) lookNow() {
@@ -878,6 +890,9 @@ func (self *SidecarDaemon) run() {
 				if retryAfter := time.Duration(look.lock.retryAfterSeconds) * time.Second; 0 < retryAfter && (limit <= 0 || retryAfter < limit) {
 					// as below, for keys that the idle time locked
 					limit = retryAfter
+				}
+				if again := self.tuning.ReadableSignInInterval; 0 < look.readableSignIns.Len() && (limit <= 0 || again < limit) {
+					limit = again
 				}
 				self.rest(limit)
 				continue
@@ -1149,6 +1164,7 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 		look.waiting, look.waitingBy = row.waitsToBeLetIn()
 		look.logUnread = row.LogUnread
 	}
+	look.readableSignIns = sidecarDaemonReadableSignInsOf(status.CredentialStores)
 	look.attached = &sidecarDaemonAttached{owner: owner, backend: backend, identity: identity, sidecarId: backend.sidecarId()}
 	if row, _ := backend.statusOf(status, newId(identity.networkId)); row.idleLocked && (backend.idleShutNow() != nil || self.attachedShut()) {
 		look.lock = sidecarDaemonLockOf(status)
@@ -1586,9 +1602,11 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 		switch {
 		case self.attached == nil:
 			snapshot.NetworkStart, snapshot.Waiting, snapshot.WaitingBy, snapshot.LogUnread = "", false, "", false
+			snapshot.showReadableSignIns(NewSidecarDaemonReadableSignInList())
 		case look.attached != nil:
 			snapshot.NetworkStart, snapshot.LogUnread = look.networkStart, look.logUnread
 			snapshot.Waiting, snapshot.WaitingBy = look.waiting, look.waitingBy
+			snapshot.showReadableSignIns(look.readableSignIns)
 			if waitId := self.attached.restore.waitId(); waitId != "" {
 				snapshot.Waiting, snapshot.WaitingBy = true, waitId
 			}
@@ -1671,7 +1689,8 @@ func (self *SidecarDaemon) stateTold(state string) {
 	}
 }
 
-// Hands on each state that the daemon tells, and that its network's start or this computer's place in it moved.
+// Hands on each state that the daemon tells, and that its network's start or this computer's place in it moved, or that
+// it found a readable sign-in beside it.
 type sidecarDaemonWatch struct {
 	state        func(state string)
 	networkStart func()
@@ -1682,7 +1701,8 @@ func (self *sidecarDaemonWatch) SidecarEventReceived(event *SidecarEvent) {
 	case event == nil:
 	case event.Kind == sidecarControlEventKindState:
 		self.state(event.State)
-	case event.Kind == sidecarControlEventKindNetworkStart, event.Kind == string(sidecar.SidecarEventWaiting):
+	case event.Kind == sidecarControlEventKindNetworkStart, event.Kind == string(sidecar.SidecarEventWaiting),
+		event.Kind == string(sidecar.SidecarEventCredentialStore):
 		self.networkStart()
 	}
 }

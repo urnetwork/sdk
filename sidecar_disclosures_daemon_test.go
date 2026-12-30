@@ -48,9 +48,10 @@ func TestDisclosureControlWireMatchesTheDaemon(t *testing.T) {
 		decoder.DisallowUnknownFields()
 		return decoder.Decode(into)
 	}
-	listParams, _ := json.Marshal(&sidecarControlDisclosureListParams{Network: "acme", Locale: "de-AT"})
-	if err := strict(listParams, &sidecar.DaemonComputeDisclosureListParams{}); err != nil {
-		t.Errorf("the list's params: %v", err)
+	listParams, _ := json.Marshal(&sidecarControlDisclosureListParams{Network: "acme", Locale: "de-AT", Id: "inference:engy"})
+	daemonListParams := &sidecar.DaemonComputeDisclosureListParams{}
+	if err := strict(listParams, daemonListParams); err != nil || daemonListParams.Id != "inference:engy" || daemonListParams.Locale != "de-AT" {
+		t.Errorf("the list's params: %+v, %v", daemonListParams, err)
 	}
 	actParams, _ := json.Marshal(&sidecarControlDisclosureActParams{Network: "acme", Id: "inference:engy", Version: 2})
 	daemonParams := &sidecar.DaemonComputeDisclosureActParams{}

@@ -288,6 +288,9 @@ type SidecarTeamRulesSnapshot struct {
 	// has. A change leaves them as they are
 	KeptKeys  *StringList `json:"kept_keys"`
 	TestCount int64       `json:"test_count"`
+	// the rules that this device took as it found them after it was offline for very long,
+	// for a person who may change the rules. Null for none
+	Taken *SidecarTeamRulesTaken `json:"taken"`
 
 	Check *SidecarTeamAccessCheck `json:"check"`
 
@@ -349,6 +352,8 @@ type sidecarTeamRulesState struct {
 	change *sidecarTeamRulesChangeState
 	sign   *sidecarTeamSignState
 	laid   sidecarTeamRulesLaid
+
+	takenAct sidecarTeamRulesTakenAct
 }
 
 // The rules with a draft in them, and of which policy and draft. Immutable.
@@ -462,6 +467,7 @@ type SidecarTeamRulesViewController struct {
 	changes      *sidecarTeamRulesChanger[sidecarTeamRulesState]
 	nextEditorId int64
 	signSends    sidecarViewSends
+	takenSends   sidecarViewSends
 	// the groups that a change to sign is about, read as it is opened
 	groups     sidecarTeamGroupsSource
 	signAsks   sidecarViewAsks
@@ -1029,6 +1035,7 @@ func (self *SidecarTeamRulesViewController) GetSnapshotSince(version int64) *Sid
 		Draft:          sidecarTeamRulesDraftState(state.facts, state.book, &state.laid),
 		KeptKeys:       NewStringList(),
 		Sign:           state.sign.snapshot(),
+		Taken:          state.taken(),
 	}
 	if state.change != nil {
 		snapshot.Change = state.change.shown

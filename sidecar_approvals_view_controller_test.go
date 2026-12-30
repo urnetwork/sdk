@@ -361,6 +361,61 @@ func TestSidecarApprovalsViewARequestNobodyWaitsForStaysOpen(t *testing.T) {
 	})
 }
 
+// card of a request that a disclosure opens, as a device shows it without the disclosure's line, or with it.
+func testApprovalDisclosed(card *sidecarApprovalCard, disclosed bool) *sidecarApprovalCard {
+	card.requestSha256 = "the request " + card.detail.Key
+	card.detail.Reasons = NewSidecarApprovalNoteList()
+	card.detail.CanApprove = disclosed
+	if !disclosed {
+		card.detail.Reasons.Add(&SidecarApprovalNote{Id: SidecarApprovalNoteDisclosureMissing, Text: "no disclosure yet"})
+		card.detail.Text += ", no disclosure yet"
+	}
+	return card
+}
+
+// A request that only lacked a disclosure's line stays open as the line comes, and then takes an approval. A tap on what was
+// shown before decides nothing. Another request under the same key closes it, as any item that changed.
+func TestSidecarApprovalsViewADisclosureThatComesOpensTheRequest(t *testing.T) {
+	card := func(disclosed bool) *sidecarApprovalCard {
+		return testApprovalDisclosed(testApprovalCard("a", 1, 1, 0), disclosed)
+	}
+	testApprovalsShown(t, []*sidecarApprovalCard{card(false)}, func(t *testing.T, page *testApprovals) {
+		page.Open("a")
+		waiting := page.settled().Detail
+		connect.AssertEqual(t, []bool{waiting.CanApprove, waiting.CanDeny}, []bool{false, true})
+		page.Decide(waiting.Version, "approve")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.decided), 0)
+
+		page.source.say(func() { page.source.cards = []*sidecarApprovalCard{card(true)} })
+		snapshot := page.settled()
+		if snapshot.Detail == nil || snapshot.ClosedId != SidecarApprovalsClosedNone {
+			t.Fatalf("the item closed: %+v", snapshot)
+		}
+		connect.AssertEqual(t, []bool{snapshot.Detail.CanApprove, snapshot.Detail.Version != waiting.Version}, []bool{true, true})
+		page.Decide(waiting.Version, "approve")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.decided), 0)
+		page.Decide(snapshot.Detail.Version, "approve")
+		connect.AssertEqual(t, page.settled().OutcomeId, SidecarApprovalsOutcomeDone)
+		connect.AssertEqual(t, page.source.decided, []string{"a approve"})
+	})
+	testApprovalsShown(t, []*sidecarApprovalCard{card(false)}, func(t *testing.T, page *testApprovals) {
+		page.Open("a")
+		page.settled()
+		page.source.say(func() {
+			other := card(true)
+			other.requestSha256 = "another request"
+			page.source.cards = []*sidecarApprovalCard{other}
+		})
+		snapshot := page.settled()
+		if snapshot.Detail != nil {
+			t.Fatal("another request took the open one's place")
+		}
+		connect.AssertEqual(t, snapshot.ClosedId, SidecarApprovalsClosedChanged)
+	})
+}
+
 // The files of a message to support, the second one a picture that the app drew or didn't.
 func testApprovalFiles(drawn bool) *SidecarApprovalFiles {
 	files := sidecarApprovalFilesOf(&sidecar.SupportFileCards{Files: []*sidecar.SupportFileCard{

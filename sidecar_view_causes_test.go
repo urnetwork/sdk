@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && !js && !ios && !android
 
 package sdk
 
@@ -104,6 +104,8 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarRemoteError":                  sidecarRemoteError,
 		"sidecarRemoteKnown":                  func(err error) error { return sidecarRemoteKnown(err, sidecar.ErrThreadVaultUnavailable) },
 		"sidecarRemoteReviewError":            sidecarRemoteReviewError,
+		"sidecarSecretReadError":              sidecarSecretReadError,
+		"sidecarSessionContinueRefusal":       sidecarSessionContinueRefusal,
 		"sidecarSessionErrorOf":               sidecarSessionErrorOf,
 		"sidecarSetUpAppFailure":              sidecarSetUpAppFailure,
 		"sidecarSignOutError":                 sidecarSignOutError,
@@ -152,6 +154,8 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarAppUnlockErrOf":        "the system's own prompt failed, and no store of the person's",
 		"sidecarComputeRoomRefusal":    "nil for any error but the two refusals of a start's room, and what asked goes on with its own",
 		"sidecarSshRefusal":            "a refused review says no more than that it was refused, and nothing of a paired host's is passed on",
+		"sidecarSshUnlockRefusal":      "it says why the person's computer stayed locked, and nothing else of a paired host's is passed on",
+		"sidecarTeamSeatsError":        "nil for any error but the refusal of a paid seat, and what asked goes on with its own",
 		"sidecarTeamRemoteApprovalErr": "given the refusal it is, not an error that came: the words beside it are the daemon's own",
 	}
 

@@ -38,7 +38,7 @@ func (self *sidecarAgentApprovalsPageSource) follow(ctx context.Context, changed
 	}
 	context.AfterFunc(ctx, core.AddEventCallback(func(event sidecar.SidecarEvent) {
 		switch event.Kind {
-		case sidecar.SidecarEventState, sidecar.SidecarEventApprovalPending:
+		case sidecar.SidecarEventState, sidecar.SidecarEventApprovalPending, sidecar.SidecarEventComputePolicyChanged:
 			if ctx.Err() == nil {
 				changed()
 			}
@@ -122,7 +122,7 @@ func sidecarPageAgentApprovalCardOf(request *sidecar.SidecarRequestItem, names m
 		Events:        NewSidecarApprovalEventList(),
 		Workers:       NewSidecarApprovalWorkerList(),
 	}
-	card := &sidecarAgentApprovalCard{sidecarApprovalCard: &sidecarApprovalCard{}}
+	card := &sidecarAgentApprovalCard{sidecarApprovalCard: &sidecarApprovalCard{requestSha256: request.RequestSha256}}
 	if render := request.Render; render != nil {
 		detail.ActionId = render.KindName
 		detail.ApprovalId = idText(request.ApprovalId)

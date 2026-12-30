@@ -50,6 +50,8 @@ type sidecarProgramSource interface {
 	page(ctx context.Context) ([]byte, error)
 	// the sidecar's id of the device in hand, "" for none yet
 	deviceId() string
+	// the person's devices' names by id, as far as they are known
+	deviceNames(ctx context.Context) map[string]string
 	// tells of each status of the program, and of each change of it that is no
 	// status
 	follow(changed func(), heard func(encoded []byte)) (Sub, error)
@@ -61,6 +63,8 @@ type sidecarProgramSource interface {
 	// each once, for a person who asked
 	favorite(ctx context.Context, favorite bool) error
 	stop(ctx context.Context) error
+	// saves the text of that version again as the person's own, with the model of each agent on a personal plan
+	keep(ctx context.Context, version string, planModels map[string]string) error
 	unschedule(ctx context.Context) error
 	revoke(ctx context.Context, shareId string) error
 	narrow(ctx context.Context, shareId string) error
@@ -546,6 +550,9 @@ func (self *SidecarProgramViewController) ask(asked bool) {
 		}
 		if page.Times != nil {
 			page.Times.setDevice(self.source.deviceId())
+		}
+		if page.namesDevices() {
+			page.setDeviceNames(self.source.deviceNames(ctx))
 		}
 		return page, nil
 	}, func(page *SidecarProgramPage, err error) {

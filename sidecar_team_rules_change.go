@@ -481,6 +481,9 @@ type sidecarTeamRulesWriter interface {
 	// the same of the switch for approving with a computer's own unlock
 	planComputerUnlock(ctx context.Context, on bool) (*sidecarTeamRulesPlan, error)
 	saveComputerUnlock(ctx context.Context, on bool, digest string) error
+	// the person looked at the rules that this device took as it found them, up to
+	// version
+	seeRulesTaken(ctx context.Context, version uint64) error
 	// works out edits, with the members behind the addresses that they name
 	planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error)
 	saveRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string, digest string) error
@@ -601,6 +604,16 @@ func (self *sidecarTeamAccessBook) subjects(memberIds []string, deviceIds []stri
 	return list, int64(len(memberIds) + len(deviceIds))
 }
 
+func (self *sidecarTeamAccessBook) effect(effect *sidecarTeamRulesPlanEffect) *SidecarTeamRulesEffect {
+	drawn := &SidecarTeamRulesEffect{KindId: effect.kind, Ways: sidecarTeamAccessTexts(effect.ways), Ports: sidecarTeamAccessTexts(effect.ports)}
+	drawn.Who, drawn.WhoCount = self.subjects(effect.memberIds, effect.deviceIds)
+	drawn.To, drawn.ToCount = self.subjects(effect.toMemberIds, effect.toDeviceIds)
+	if effect.what != "" {
+		drawn.What = self.part(effect.what)
+	}
+	return drawn
+}
+
 func (self *sidecarTeamAccessBook) leftOut(record sidecarTeamLeftOut) *SidecarTeamLeftOut {
 	return &SidecarTeamLeftOut{RecordId: record.record, Signer: self.subject(record.memberId, record.deviceId)}
 }
@@ -678,12 +691,7 @@ func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *Side
 		shown.Items.Add(item)
 	}
 	for _, effect := range plan.effects {
-		drawn := &SidecarTeamRulesEffect{KindId: effect.kind, Ways: sidecarTeamAccessTexts(effect.ways), Ports: sidecarTeamAccessTexts(effect.ports)}
-		drawn.Who, drawn.WhoCount = book.subjects(effect.memberIds, effect.deviceIds)
-		drawn.To, drawn.ToCount = book.subjects(effect.toMemberIds, effect.toDeviceIds)
-		if effect.what != "" {
-			drawn.What = book.part(effect.what)
-		}
+		drawn := book.effect(effect)
 		if effect.gains {
 			shown.Gains.Add(drawn)
 		} else {

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_http && !js && !ios && !android
 
 package sdk
 
@@ -232,6 +232,10 @@ func (self *testTeamAccessCore) planComputerUnlock(ctx context.Context, on bool)
 }
 
 func (self *testTeamAccessCore) saveComputerUnlock(ctx context.Context, on bool, digest string) error {
+	return self.err
+}
+
+func (self *testTeamAccessCore) seeRulesTaken(ctx context.Context, version uint64) error {
 	return self.err
 }
 

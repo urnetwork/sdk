@@ -36,6 +36,10 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodListenersWatch:      sidecar.DaemonMethodListenersWatch,
 		sidecarControlMethodListenersPlanRule:   sidecar.DaemonMethodListenersPlanRule,
 		sidecarControlMethodListenersAddRule:    sidecar.DaemonMethodListenersAddRule,
+
+		sidecarControlMethodListenersPlanAccess:   sidecar.DaemonMethodListenersPlanAccess,
+		sidecarControlMethodListenersAskAccess:    sidecar.DaemonMethodListenersAskAccess,
+		sidecarControlMethodListenersCancelAccess: sidecar.DaemonMethodListenersCancelAccess,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -50,6 +54,7 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodListenersHide: false, sidecarControlMethodListenersHideDevice: false, sidecarControlMethodListenersLabel: true,
 		sidecarControlMethodListenersUnhide: true, sidecarControlMethodListenersConfirm: true, sidecarControlMethodListenersMap: true,
 		sidecarControlMethodListenersWatch: false, sidecarControlMethodListenersPlanRule: false, sidecarControlMethodListenersAddRule: true,
+		sidecarControlMethodListenersPlanAccess: false, sidecarControlMethodListenersAskAccess: true, sidecarControlMethodListenersCancelAccess: true,
 	} {
 		if held, ok := confirms[name]; !ok || held != confirm {
 			t.Errorf("%s: served %t, confirm %t", name, ok, held)
@@ -79,6 +84,11 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 	strict(&sidecar.DaemonListenersWatchReply{Cursor: "c", Changed: true}, &sidecarControlListenersWatchReply{})
 	strict(&sidecarControlListenersPlanRuleParams{Network: "acme", Sidecar: "s", Kind: "socket", Proto: "udp", Port: 53}, &sidecar.DaemonListenersPlanRuleParams{})
 	strict(&sidecarControlListenersAddRuleParams{Network: "acme", PlanId: "p"}, &sidecar.DaemonListenersAddRuleParams{})
+	entry := sidecar.ListenersRuleEntry{Sidecar: "s", Kind: "socket", Proto: "udp", Port: 53}
+	strict(&sidecarControlListenersPlanAccessParams{Network: "acme", ListenersRuleEntry: entry, ForMs: 1}, &sidecar.DaemonListenersPlanAccessParams{})
+	strict(&sidecarControlListenersAskAccessParams{Network: "acme", ListenersAccessAsk: sidecar.ListenersAccessAsk{
+		ListenersRuleEntry: entry, ForMs: 1, Reason: "r", Key: "k"}}, &sidecar.DaemonListenersAskAccessParams{})
+	strict(&sidecarControlListenersCancelAccessParams{Network: "acme", ListenersRuleEntry: entry}, &sidecar.DaemonListenersCancelAccessParams{})
 	reply := &sidecarControlListenersPromptReply{}
 	strict(&sidecar.DaemonListenersPromptReply{UiRequest: &sidecar.HarnessUiRequest{Id: "a", Method: sidecar.HarnessUiDisclosure,
 		DisclosureId: sidecar.ListenersDisclosureId, DisclosureVersion: 2}}, reply)

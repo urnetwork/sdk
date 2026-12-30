@@ -249,7 +249,7 @@ func providerScratchSendSequenceCount() int {
 // which adds the grown stack of its goroutine, since the runtime reserve
 // holds goroutine stacks (owner 2026-12-16).
 func providerScratchSequenceStackByteCount(settings *DeviceLocalSettings) int64 {
-	return int64(connect.DefaultSendBufferSettings().SequenceMemoryByteCount) - settings.SendSequenceMemoryByteCount
+	return int64(connect.DefaultSendBufferSettings().SequenceMemoryByteCount) - int64(settings.SendSequenceMemoryByteCount)
 }
 
 // Cumulative heap bytes allocated, exact: ReadMemStats flushes every P's

@@ -16,7 +16,8 @@ package sdk
 // nothing, and is shown again. Only the person's own press calls either.
 //
 // It is opened from Other devices, from Logins and from Mail. ur.io's page shows the
-// rows and answers none.
+// rows and keeps them, and the key origin's own sheet deletes
+// (sidecar_removed_deletions_sheet_js.go).
 
 import (
 	"context"

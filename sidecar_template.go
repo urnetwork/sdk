@@ -11,6 +11,7 @@ package sdk
 // the screen, and the core installs what the plan's digest covers.
 
 import (
+	"encoding/json"
 	"maps"
 	"math"
 	"slices"
@@ -158,6 +159,9 @@ type SidecarTemplateTeachPlan struct {
 	AsksOverNanoUsd int64 `json:"asks_over_nano_usd"`
 	// the folder of the repository for tasks of the person's own
 	OwnTasksPath string `json:"own_tasks_path"`
+	// the files in that folder that aren't a task, so none of them is in OwnCount: untrusted, as shown text. A task is a
+	// YAML file with a task and a check
+	UnreadTasks *StringList `json:"unread_tasks"`
 }
 
 // What installing, updating or changing a template would do. Immutable.
@@ -532,6 +536,15 @@ func (self *SidecarTemplatePlan) setTeach(object sidecarJsonObject, request side
 		slices.ContainsFunc(teach.SkillPaths.getAll(), func(path string) bool { return !sidecarSkillPathFits(path) }) ||
 		counts["drafted_from"] != all/4 || counts["measured_on"] != all-all/4 || counts["needed"] == 0 {
 		return "", false
+	}
+	var unread []string
+	if object.has("unread_tasks") && json.Unmarshal(object["unread_tasks"], &unread) != nil {
+		return "", false
+	}
+	teach.UnreadTasks = NewStringList()
+	for _, name := range unread {
+		// a name that can't be shown as it is still counts for a file that is missing
+		teach.UnreadTasks.Add(strings.Join(strings.Fields(sidecarShownText(name)), " "))
 	}
 	teach.MinedCount, teach.OwnCount = int(counts["mined"]), int(counts["own"])
 	teach.DraftedFromCount, teach.MeasuredOnCount, teach.NeededCount = int(counts["drafted_from"]), int(counts["measured_on"]), int(counts["needed"])

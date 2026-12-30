@@ -104,10 +104,10 @@
   "teamAdd": {
     "unversioned": [
       "cancelEnd", "closeForm", "confirmEnd", "leaveEmail", "openEnd", "openForm", "refresh", "send", "setEmail", "setEphemeral", "setExpireDays",
-      "setExpireSeconds", "setKeyName", "setPreApproved", "setRole", "setScope", "setUses"
+      "setExpireSeconds", "setKeyName", "setKeyTag", "setPreApproved", "setRole", "setScope", "setUses"
     ],
     "left_out": {
-      "setKeyRole": "a key's roles are the tags of the policy, which an approved device has verified"
+      "setKeyRole": "a key's roles are the tags of the policy, which this browser's own device has verified: setKeyTag takes one of teamKeys"
     }
   },
   "teamAudit": {

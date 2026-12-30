@@ -6,6 +6,8 @@ import (
 	"context"
 	"testing"
 
+	gojwt "github.com/golang-jwt/jwt/v5"
+
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
@@ -85,7 +87,18 @@ func TestSidecarDaemonOpensASignedOutStorage(t *testing.T) {
 }
 
 func testSidecarDaemonSignedOutStorage(t *testing.T, state string, why string, reason string) {
-	test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+	api := testingSidecarDaemonApi(t)
+	networkId, ok := credentialNetworkId(api.GetByJwt())
+	if !ok {
+		t.Fatal("the device's client names no network")
+	}
+	func() {
+		api.mutex.Lock()
+		defer api.mutex.Unlock()
+		// the account's sign-in of the client's own person, whom the page asks for: the one that the api comes with names nobody
+		api.networkByJwt = credentialTestJwt(t, gojwt.MapClaims{"network_id": networkId.String(), "user_id": credentialTestUserId})
+	}()
+	test := newTestingSidecarDaemon(t, api, nil)
 	defer test.close()
 	apart := SidecarStorageApartSignedOut
 	test.daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {

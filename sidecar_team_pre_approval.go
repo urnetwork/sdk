@@ -69,7 +69,7 @@ func (self *sidecarTeamAddState) notLettingIn(asked *sidecarTeamAsked) string {
 	if self.facts == nil || self.facts.refused != nil {
 		return SidecarTeamNotUnread
 	}
-	if not := self.facts.standing.not(sidecarTeamActTagKeys); not != "" {
+	if not := self.facts.standing.not(sidecarTeamActLettingKeys); not != "" {
 		return not
 	}
 	switch {

@@ -43,6 +43,9 @@ type Api struct {
 	// what the last refused sign-in gave (api_team_sign_in.go); guarded by mutex
 	teamRepair *TeamRepair
 
+	// why the account isn't deleted now (api_account_removal.go); guarded by mutex
+	deletionRefusal *deletionRefusal
+
 	apiUrl string
 	// the host of the links that open the apps, "" for an Api of no network
 	// space. Set once, before the Api is shared

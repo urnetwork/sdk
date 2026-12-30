@@ -127,6 +127,7 @@ func sidecarSessionRunOf(size *sidecar.SessionRunSize) (sidecarSessionRun, bool)
 		run.deviceId = size.WriterSidecarId.String()
 	}
 	run.helper = size.HelperOfRunId != nil
+	run.notChecked = 0 < size.UncheckedCount
 	if before := size.ContinuesRunId; before != nil && *before != (sidecar.Id{}) {
 		run.continuesRunId = before.String()
 	}
@@ -226,21 +227,24 @@ func sidecarSessionsFoundOf(result *sidecar.SessionSearchResult) *sidecarSession
 	return found
 }
 
-func sidecarSessionSpecOf(runId string, model string) (*sidecar.SessionContinueSpec, error) {
-	id, err := sidecar.ParseId(runId)
+func sidecarSessionSpecOf(start sidecarSessionStart, model string) (*sidecar.SessionContinueSpec, error) {
+	id, err := sidecar.ParseId(start.runId)
 	if err != nil || id == (sidecar.Id{}) {
 		return nil, errSidecarSessionsRequest
+	}
+	if start.nodeId != "" {
+		return &sidecar.SessionContinueSpec{RunId: id, Act: sidecar.SessionContinueActFork, At: start.nodeId, Model: model}, nil
 	}
 	return &sidecar.SessionContinueSpec{RunId: id, Act: sidecar.SessionContinueActContinue, Model: model}, nil
 }
 
 // See sidecarSessionsSource.
-func (self *sidecarSessionsHarnessSource) plan(ctx context.Context, runId string, model string) (*sidecarSessionPlan, error) {
+func (self *sidecarSessionsHarnessSource) plan(ctx context.Context, start sidecarSessionStart, model string) (*sidecarSessionPlan, error) {
 	harness, err := self.harness()
 	if err != nil {
 		return nil, err
 	}
-	spec, err := sidecarSessionSpecOf(runId, model)
+	spec, err := sidecarSessionSpecOf(start, model)
 	if err != nil {
 		return nil, err
 	}
@@ -266,14 +270,14 @@ func (self *sidecarSessionsHarnessSource) plan(ctx context.Context, runId string
 	return planned, nil
 }
 
-// See sidecarSessionsSource. The person confirmed the plan shown for this run and model; the core refuses a run that
+// See sidecarSessionsSource. The person confirmed the plan shown for this start and model; the core refuses a run that
 // went live since.
-func (self *sidecarSessionsHarnessSource) continueRun(ctx context.Context, runId string, model string) (string, error) {
+func (self *sidecarSessionsHarnessSource) continueRun(ctx context.Context, start sidecarSessionStart, model string) (string, error) {
 	harness, err := self.harness()
 	if err != nil {
 		return "", err
 	}
-	spec, err := sidecarSessionSpecOf(runId, model)
+	spec, err := sidecarSessionSpecOf(start, model)
 	if err != nil {
 		return "", err
 	}
@@ -310,6 +314,16 @@ func (self *sidecarSessionsHarnessSource) join(ctx context.Context, harnessId st
 
 // The refusals the screen has words for.
 func sidecarSessionErrorOf(err error) error {
+	if refused := (*sidecar.SessionUncheckedError)(nil); errors.As(err, &refused) {
+		notChecked := &sidecarSessionNotCheckedError{deviceId: refused.WriterSidecarId.String()}
+		if last := refused.Last; last != nil {
+			notChecked.last = &SidecarSessionChecked{
+				TimeMillis: last.TimeMillis,
+				start:      sidecarSessionStart{runId: last.RunId.String(), nodeId: last.NodeId.String()},
+			}
+		}
+		return notChecked
+	}
 	id := ""
 	switch {
 	case errors.Is(err, sidecar.ErrSessionContinueLive):
@@ -324,6 +338,15 @@ func sidecarSessionErrorOf(err error) error {
 		return err
 	}
 	return &sidecarReadError{id: id}
+}
+
+// The agents that waiting are of, before those that are open.
+func sidecarSessionWaitingAgents(waiting []*sidecar.HarnessWaitingRun) []sidecarSessionAgent {
+	agents := []sidecarSessionAgent{}
+	for _, run := range waiting {
+		agents = append(agents, sidecarSessionAgent{agentId: run.Agent, name: sidecarSessionLine(run.Name), runId: run.Run, helper: run.Session != "", waits: true})
+	}
+	return agents
 }
 
 // Text on one line, without what draws nothing or turns the text around it.
