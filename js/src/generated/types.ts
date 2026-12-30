@@ -663,11 +663,13 @@ export interface AuthVerifyArgs {
   verify_code: string;
   time_zone?: string;
   locales?: string[] | null;
+  password?: string;
 }
 
 export interface AuthVerifyResult {
   network?: AuthVerifyResultNetwork | null;
   error?: ApiError | null;
+  password_retired?: boolean;
 }
 
 export interface AuthVerifyResultNetwork {
@@ -1498,6 +1500,8 @@ export interface SidecarStorageStatus {
   plan_end_byte_count?: number;
   move_version?: number;
   apart?: string;
+  apart_repos?: string;
+  apart_more_count?: number;
   join_stage?: string;
   join_holder_name?: string;
   join_holder_kind?: string;
@@ -2160,6 +2164,7 @@ export interface SidecarMailComposeSnapshot {
   refused: boolean;
   error_id: string;
   limit: SidecarLimitText | null;
+  sent_before_ms: number;
   maybe_sent: boolean;
   again: boolean;
   can_send: boolean;
@@ -3773,6 +3778,8 @@ export interface SidecarProgramLink {
   audience: string;
   audience_now: string;
   warning: string;
+  off_device_id: string;
+  off_device_name: string;
 }
 
 export interface SidecarProgramTimes {
@@ -3789,6 +3796,8 @@ export interface SidecarProgramTimes {
   interrupted: boolean;
   paused_for: string;
   month_saving_nano_usd: number;
+  off_device_id: string;
+  off_device_name: string;
 }
 
 export interface SidecarProgramModels {
@@ -3840,6 +3849,7 @@ export interface SidecarProgramPage {
   description: string;
   is_owner: boolean;
   trusted: boolean;
+  not_checked: SidecarProgramNotChecked | null;
   nodes: SidecarProgramNode[] | null;
   edges: SidecarProgramEdge[] | null;
   size: string;
@@ -4130,6 +4140,7 @@ export interface SidecarProgramRow {
   next_run_at_millis: number;
   schedule_paused: boolean;
   problem_count: number;
+  not_checked: boolean;
   status: SidecarWorkStatus | null;
   run_id: string;
   can_schedule: boolean;
@@ -5032,6 +5043,7 @@ export interface SidecarTemplateTeachPlan {
   cost_nano_usd: number;
   asks_over_nano_usd: number;
   own_tasks_path: string;
+  unread_tasks: string[] | null;
 }
 
 export interface SidecarWorkSegment {
@@ -6573,6 +6585,7 @@ export interface SidecarSupportSnapshot {
   agents: SidecarSupportAgents | null;
   busy_ids: string[] | null;
   failed_act_id: string;
+  failed_reason: string;
   failed_id: string;
   erasure: SidecarSupportErasure | null;
 }
@@ -7296,6 +7309,8 @@ export interface SidecarStorageSnapshot {
   sync: SidecarStorageSync | null;
   moving: SidecarStorageMoving | null;
   apart_id: string;
+  apart_names: string[] | null;
+  apart_more_count: number;
   join_state_id: string;
   join_holder_kind_id: string;
   join_holder_name: string;
@@ -7560,6 +7575,7 @@ export interface SidecarStorageExport {
   byte_count: number;
   written_byte_count: number;
   kept_byte_count: number;
+  left_out_count: number;
   error_id: string;
   error_text: string;
 }
@@ -7902,6 +7918,7 @@ export interface SidecarThreadSnapshot {
   at_newest: boolean;
   older_unavailable: boolean;
   incomplete: boolean;
+  not_checked: SidecarThreadNotChecked[] | null;
   output: SidecarThreadOutput | null;
   stop_asking_id: string;
 }
@@ -7935,6 +7952,8 @@ export interface SidecarThreadRow {
   guest_name: string;
   untrusted: boolean;
   gone: string;
+  gone_device: string;
+  not_checked: boolean;
   files: string[] | null;
   entry_ids: string;
   tool: SidecarThreadToolView | null;
@@ -8444,6 +8463,7 @@ export interface SidecarSessionRow {
   holder_device_id: string;
   holder_name: string;
   action: string;
+  not_checked: boolean;
   files: SidecarSessionFile[] | null;
 }
 
@@ -8483,6 +8503,10 @@ export interface SidecarSessionSwitch {
   private: boolean;
   limited_use: boolean;
   cut: boolean;
+  not_checked_device_id: string;
+  not_checked_device_name: string;
+  last_checked: SidecarSessionChecked | null;
+  from_last_checked: boolean;
 }
 
 export interface SidecarSessionJoin {
@@ -9478,5 +9502,37 @@ export interface SidecarTuningUnfinished {
   runs: number;
   can_send: boolean;
   sent_day: string;
+}
+
+export interface SidecarProgramNotChecked {
+  device_id: string;
+  device_name: string;
+  texts: SidecarProgramText[] | null;
+}
+
+export interface SidecarProgramText {
+  version: string;
+  device_id: string;
+  device_name: string;
+  saved_at_millis: number;
+  not_checked: boolean;
+  name: string;
+  description: string;
+  plans: SidecarProgramTextPlan[] | null;
+}
+
+export interface SidecarProgramTextPlan {
+  agent: string;
+  model: string;
+}
+
+export interface SidecarSessionChecked {
+  time_millis: number;
+}
+
+export interface SidecarThreadNotChecked {
+  device_id: string;
+  device_name: string;
+  entry_count: number;
 }
 
