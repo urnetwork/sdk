@@ -108,6 +108,16 @@ var _ deviceBridgeOwned = (*sidecardevice.Bridge)(nil)
 // Builds a device role's bridge over store, restoring its posture before it returns.
 type deviceBridgeConstructor func(ctx context.Context, store sidecardevice.PostureStore, settings *sidecardevice.BridgeSettings) (deviceBridgeOwned, error)
 
+// The constructor a start restores with: newBridge's bridge past legacy, and nil in legacy, as device.RestoreBridge.
+func restoreDeviceBridgeWith(newBridge deviceBridgeConstructor) deviceBridgeConstructor {
+	return func(ctx context.Context, store sidecardevice.PostureStore, settings *sidecardevice.BridgeSettings) (deviceBridgeOwned, error) {
+		if _, decision := sidecardevice.NewPosture(store, settings.PostureSettings); decision.State == sidecardevice.PostureLegacy {
+			return nil, nil
+		}
+		return newBridge(ctx, store, settings)
+	}
+}
+
 // device.NewBridge with no BridgeHost, so no link is built.
 func newDeviceBridge(ctx context.Context, store sidecardevice.PostureStore, settings *sidecardevice.BridgeSettings) (deviceBridgeOwned, error) {
 	return newDeviceBridgeWithHost(ctx, store, nil, settings)
@@ -242,7 +252,9 @@ type deviceLocalBridgeOwner struct {
 	networkId connect.Id
 	settings  *sidecardevice.BridgeSettings
 	newBridge deviceBridgeConstructor
-	log       connect.Logger
+	// what a start builds with: nil in legacy
+	restoreBridge deviceBridgeConstructor
+	log           connect.Logger
 
 	operationLock sync.Mutex
 	// A generic pending bridge while the forwarding directory is held by another device.
@@ -307,6 +319,15 @@ func newDeviceLocalBridgeOwner(
 		self.newBridge = func(ctx context.Context, store sidecardevice.PostureStore, settings *sidecardevice.BridgeSettings) (deviceBridgeOwned, error) {
 			return newDeviceBridgeWithHost(ctx, store, linkHost, settings)
 		}
+		self.restoreBridge = func(ctx context.Context, store sidecardevice.PostureStore, settings *sidecardevice.BridgeSettings) (deviceBridgeOwned, error) {
+			bridge, err := sidecardevice.RestoreBridge(ctx, store, linkHost, settings)
+			if bridge == nil {
+				return nil, err
+			}
+			return bridge, nil
+		}
+	} else {
+		self.restoreBridge = restoreDeviceBridgeWith(self.newBridge)
 	}
 	if refusal := deviceBridgeRefusal(settings, runtime.GOOS); refusal != nil {
 		if refusal != errDeviceBridgeOff {
@@ -345,11 +366,12 @@ func newDeviceLocalBridgeOwner(
 	return self, nil
 }
 
-// Builds the bridge from the store, keeping it past legacy and closing it in legacy.
+// Builds the bridge from the store past legacy, and none in legacy: a whole bridge, made to be closed at once, took
+// 70 KB of every phone tunnel's start.
 func (self *deviceLocalBridgeOwner) restore() error {
 	self.operationLock.Lock()
 	defer self.operationLock.Unlock()
-	if err := self.buildWithLock(); err != nil {
+	if err := self.buildWithLock(self.restoreBridge); err != nil {
 		return err
 	}
 	self.settleWithLock()
@@ -372,13 +394,14 @@ func (self *deviceLocalBridgeOwner) forwardingRestoreOwner() *deviceLocalBridgeO
 	self.operationLock.Lock()
 	defer self.operationLock.Unlock()
 	return &deviceLocalBridgeOwner{
-		ctx:       self.ctx,
-		store:     self.store,
-		networkId: self.networkId,
-		settings:  self.settings,
-		newBridge: self.newBridge,
-		log:       self.log,
-		hosting:   self.hosting,
+		ctx:           self.ctx,
+		store:         self.store,
+		networkId:     self.networkId,
+		settings:      self.settings,
+		newBridge:     self.newBridge,
+		restoreBridge: self.restoreBridge,
+		log:           self.log,
+		hosting:       self.hosting,
 	}
 }
 
@@ -446,10 +469,11 @@ func (self *deviceLocalBridgeOwner) listenBridgesWithLock() {
 	}
 }
 
-// A new bridge over the store, restored before this returns; heard from at once if the device has attached.
-func (self *deviceLocalBridgeOwner) buildWithLock() error {
-	bridge, err := self.newBridge(self.ctx, self.store, self.settings)
-	if err != nil {
+// A new bridge over the store, restored before this returns, and none where construct makes none; heard from at once if
+// the device has attached.
+func (self *deviceLocalBridgeOwner) buildWithLock(construct deviceBridgeConstructor) error {
+	bridge, err := construct(self.ctx, self.store, self.settings)
+	if err != nil || bridge == nil {
 		return err
 	}
 	if self.localAddresses != nil {
@@ -617,7 +641,7 @@ func (self *deviceLocalBridgeOwner) setPending(pending *bridge.Pending) error {
 		return errDeviceForwardingDirectoryBusy
 	}
 	if self.bridge == nil {
-		if err := self.buildWithLock(); err != nil {
+		if err := self.buildWithLock(self.newBridge); err != nil {
 			return err
 		}
 	}
@@ -1052,7 +1076,7 @@ func (self *deviceLocalBridgeOwner) onRole(networkId connect.Id, build bool, cal
 	var bridge deviceBridgeOwned
 	if networkId == self.networkId {
 		if self.bridge == nil && build {
-			if err := self.buildWithLock(); err != nil {
+			if err := self.buildWithLock(self.newBridge); err != nil {
 				return err
 			}
 		}

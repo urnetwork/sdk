@@ -1017,8 +1017,8 @@ func (self *testingRecordedBridge) Close() {
 
 // The bridge lives with the device's client: a device is built with a bridge restored from the store past legacy,
 // that bridge ends when the device and its client close, and the next device, a new client on the same network,
-// builds a new bridge restored to the same state. In legacy the restored bridge is closed at once, and a Pending
-// builds the one that is held.
+// builds a new bridge restored to the same state. In legacy a start builds no bridge, and a Pending builds the one
+// that is held.
 func TestBridgeRebuiltWithTheClient(t *testing.T) {
 	role := newTestingDeviceRole(t)
 	builtLock := sync.Mutex{}
@@ -1043,16 +1043,15 @@ func TestBridgeRebuiltWithTheClient(t *testing.T) {
 	}
 
 	first := role.device(t, record)
-	// legacy: the restore's bridge closed at once, none held
-	if builtCount() != 1 || !built[0].closed.Load() || first.sendRoute.Load().bridge != nil {
-		t.Fatal("a legacy restore left a bridge open or held")
+	if builtCount() != 0 || first.sendRoute.Load().bridge != nil {
+		t.Fatal("a legacy start built or held a bridge")
 	}
 	role.enforce(t, first, testingBridgeRules())
-	if builtCount() != 2 || built[1].closed.Load() || first.sendRoute.Load().bridge != deviceBridge(built[1]) {
+	if builtCount() != 1 || built[0].closed.Load() || first.sendRoute.Load().bridge != deviceBridge(built[0]) {
 		t.Fatal("the Pending did not build the held bridge")
 	}
 	testingJoinDeviceRole(t, first)
-	if !built[1].closed.Load() {
+	if !built[0].closed.Load() {
 		t.Fatal("the bridge outlived its device's client")
 	}
 	if err := first.setBridgePending(role.vectors.pending); !errors.Is(err, errDeviceBridgeClosed) {
@@ -1060,7 +1059,7 @@ func TestBridgeRebuiltWithTheClient(t *testing.T) {
 	}
 
 	second := role.device(t, record)
-	if builtCount() != 3 || built[2].closed.Load() || second.sendRoute.Load().bridge != deviceBridge(built[2]) {
+	if builtCount() != 2 || built[1].closed.Load() || second.sendRoute.Load().bridge != deviceBridge(built[1]) {
 		t.Fatal("the next device did not build and hold a bridge of its own")
 	}
 	status, err := second.bridgeStatus()
@@ -1068,7 +1067,7 @@ func TestBridgeRebuiltWithTheClient(t *testing.T) {
 		t.Fatalf("the rebuilt bridge restored %v (%v)", status.State, err)
 	}
 	testingJoinDeviceRole(t, second)
-	if !built[2].closed.Load() {
+	if !built[1].closed.Load() {
 		t.Fatal("the rebuilt bridge outlived its device")
 	}
 }
