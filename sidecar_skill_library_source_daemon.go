@@ -28,8 +28,8 @@ func newSidecarSkillLibraryDaemon(remote sidecarBackend) sidecarSkillLibraryCore
 
 // Why the daemon did not answer, as the core's own error where it is one of them.
 func sidecarSkillLibraryDaemonError(err error) error {
-	if err := sidecarRemoteError(err); errors.Is(err, errSidecarRemoteNoMethod) {
-		return errSidecarViewUpdateRequired()
+	if errors.Is(sidecarRemoteError(err), errSidecarRemoteNoMethod) {
+		return &sidecarReadError{state: SidecarReadUnavailable, id: SidecarViewUpdateRequired, cause: err}
 	}
 	err = sidecarRemoteKnown(err, sidecar.ErrSkillsUnavailable, sidecar.ErrSkillAbsent, sidecar.ErrSkillOwned, sidecar.ErrSidecarStoreAbsent,
 		sidecar.ErrSkillsPersonOnly, sidecar.ErrMissingCommandsPersonOnly)

@@ -300,7 +300,11 @@ func TestSkillLibraryTellsErrorsApart(t *testing.T) {
 			connect.AssertEqual(t, id, got)
 		}
 		core.err = sidecar.ErrSkillsUnavailable
-		refusedAs(SidecarViewNotBuilt, source.update(t.Context()))
+		err := source.update(t.Context())
+		refusedAs(SidecarViewNotBuilt, err)
+		if !errors.Is(err, sidecar.ErrSkillsUnavailable) {
+			t.Errorf("%v doesn't say what it was made of", err)
+		}
 		core.err = errors.New("the disk is full")
 		refusedAs(SidecarSkillLibraryErrorFailed, source.setKept(t.Context(), false))
 		// one that is gone is what the person wanted
@@ -324,8 +328,13 @@ func TestSkillLibraryTellsErrorsApart(t *testing.T) {
 	_, err = daemon.missing(t.Context())
 	id, _ = sidecarSkillLibraryErrorOf(err)
 	connect.AssertEqual(t, SidecarViewUpdateRequired, id)
-	id, _ = sidecarSkillLibraryErrorOf(daemon.update(t.Context()))
+	err = daemon.update(t.Context())
+	id, _ = sidecarSkillLibraryErrorOf(err)
 	connect.AssertEqual(t, SidecarViewUpdateRequired, id)
+	var refusal *sidecarControlError
+	if !errors.As(err, &refusal) || refusal.Code != sidecarControlCodeMethodNotFound {
+		t.Errorf("%v doesn't say what the daemon answered", err)
+	}
 }
 
 // The app opens the page on the daemon it stands on, and there is one that says so
