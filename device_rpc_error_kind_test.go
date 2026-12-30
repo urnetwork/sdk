@@ -21,6 +21,13 @@ import (
 // handler: the app's api, whose POSTs go only through the relay.
 func newTestingRelayApi(t *testing.T, handler http.HandlerFunc) *Api {
 	t.Helper()
+	api, _, _ := newTestingRelay(t, handler)
+	return api
+}
+
+// newTestingRelayApi's relay, with its remote and the dialer of its sessions.
+func newTestingRelay(t *testing.T, handler http.HandlerFunc) (*Api, *DeviceRemote, *testingPipeDeviceRpcDialer) {
+	t.Helper()
 	ts := httptest.NewServer(handler)
 	t.Cleanup(ts.Close)
 
@@ -53,7 +60,7 @@ func newTestingRelayApi(t *testing.T, handler http.HandlerFunc) *Api {
 	if !remote.waitForSync(15 * time.Second) {
 		t.Fatal("the remote did not reach the device process")
 	}
-	return app.networkSpace.GetApi()
+	return app.networkSpace.GetApi(), remote, dialer
 }
 
 func TestRelayedCallFailsWithTheKindAndWaitOfADirectCall(t *testing.T) {

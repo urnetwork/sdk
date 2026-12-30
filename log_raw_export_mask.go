@@ -65,10 +65,11 @@ func (self *logSecretsReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// line, with or without its end, with its secrets (maskSecrets) and JWTs as tokens.
+// line, with or without its end, with its secrets (maskSecretLiterals, maskSecrets) and
+// JWTs as tokens.
 func (self *logRedactor) maskLineSecrets(line string) string {
 	text := strings.TrimRight(line, "\r\n")
-	return self.maskJsonTokens(string(self.maskSecrets([]byte(text)))) + line[len(text):]
+	return self.maskJsonTokens(string(self.maskSecrets([]byte(self.maskSecretLiterals(text))))) + line[len(text):]
 }
 
 // text with each token that connect finds (connect.LogIdKindToken) as the token the

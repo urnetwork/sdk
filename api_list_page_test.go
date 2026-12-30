@@ -41,6 +41,9 @@ type testingListPageServer struct {
 	points  []*AccountPoint
 	// answers as a server before pages: every list whole, no query read
 	beforePages bool
+	// answers the devices list's first page as the only one, and as the
+	// network's newest devices alone
+	newestDevicesOnly bool
 	// when set, every page names it as its next cursor
 	stuckCursor string
 	paths       []string
@@ -100,6 +103,10 @@ func (self *testingListPageServer) install(t *testing.T, api *Api) {
 			list := NewNetworkClientInfoList()
 			list.addAll(devices...)
 			answer := map[string]any{"clients": list}
+			if self.newestDevicesOnly && query.Get("client_id") == "" && !query.Has("cursor") {
+				answer["newest_devices_only"] = true
+				return answered(answer)
+			}
 			if nextCursor = self.nextCursor(nextCursor); nextCursor != "" {
 				answer["next_cursor"] = nextCursor
 			}
@@ -294,6 +301,36 @@ func TestGetNetworkClientsReadsEveryDeviceAPageAtATime(t *testing.T) {
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, testingListPageClientIds(result), testingListPageDeviceIds(server.devices))
 	server.assertPaged(t, "/network/clients", networkClientsPageLimit, 3)
+}
+
+// The server answers a network with more clients than an app can list its newest
+// devices alone, with no next page: the result says so, and an answer of the
+// whole list doesn't.
+func TestGetNetworkClientsSaysTheDevicesAreTheNewestOnly(t *testing.T) {
+	devices := testingListPageDevices(networkClientsPageLimit + 50)
+	for _, test := range []struct {
+		newestDevicesOnly bool
+		listCount         int
+		pageCount         int
+	}{
+		{newestDevicesOnly: true, listCount: networkClientsPageLimit, pageCount: 1},
+		{newestDevicesOnly: false, listCount: len(devices), pageCount: 2},
+	} {
+		server := &testingListPageServer{devices: devices, newestDevicesOnly: test.newestDevicesOnly}
+		api := newTestingListPageApi(t)
+		server.install(t, api)
+		var result *NetworkClientsResult
+		err := awaitApiCall(func(cb connect.ApiCallback[*NetworkClientsResult]) {
+			api.GetNetworkClients(connect.NewApiCallback(func(r *NetworkClientsResult, err error) {
+				result = r
+				cb.Result(r, err)
+			}))
+		})
+		connect.AssertEqual(t, err, nil)
+		connect.AssertEqual(t, result.NewestDevicesOnly, test.newestDevicesOnly)
+		connect.AssertEqual(t, testingListPageClientIds(result), testingListPageDeviceIds(devices[:test.listCount]))
+		server.assertPaged(t, "/network/clients", networkClientsPageLimit, test.pageCount)
+	}
 }
 
 // GetAccountPoints reads the points a page at a time, each answer at most a

@@ -157,6 +157,9 @@ func (self *LocalState) setExtendersStream(write func(io.Writer) error, staleTem
 
 // The persisted gossip mode. Unset, unreadable or unknown all read as auto,
 // which is the mode that lets the platform rule decide (D5).
+//
+// Deprecated: the sdk chooses by itself from the next module path on, which
+// removes this.
 func (self *LocalState) GetExtenderGossipMode() string {
 	path := filepath.Join(self.localStorageDir, extenderGossipModeFileName)
 	modeBytes, err := os.ReadFile(path)
@@ -169,6 +172,9 @@ func (self *LocalState) GetExtenderGossipMode() string {
 // Persists the gossip mode. An unknown value is stored as auto rather than
 // refused, so a newer app's mode degrades to the platform rule here instead of
 // leaving the previous mode in force.
+//
+// Deprecated: the sdk chooses by itself from the next module path on, which
+// removes this.
 func (self *LocalState) SetExtenderGossipMode(mode string) error {
 	path := filepath.Join(self.localStorageDir, extenderGossipModeFileName)
 	return os.WriteFile(
@@ -402,6 +408,8 @@ func (self *LocalState) SetMeasurementsEnabled(measurementsEnabled bool) error {
 }
 
 // NormalExtenderGossipMode maps any input to one of the three modes (D5).
+//
+// Deprecated: removed with the next module path.
 func NormalExtenderGossipMode(mode string) string {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case ExtenderGossipModeFeed:

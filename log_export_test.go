@@ -365,6 +365,34 @@ func TestLogTailsMakeEveryLineValidUtf8(t *testing.T) {
 	}
 }
 
+// A line on the screen can be copied: the secrets in it are masked, a private key's
+// rest at the start of the tail included, and the ids and addresses stay.
+func TestLogTailsMaskSecretsAndNothingElse(t *testing.T) {
+	root := t.TempDir()
+	const name = "urnetwork.host.user.log.INFO.20260901-000000.101"
+	kept := "dial 203.0.113.5:443 for 01a25961-bacb-45d7-89cc-9817ca582cac"
+	// the tail starts inside a private key
+	content := "-----BEGIN PRIVATE KEY-----\n" + testingLogPrivateKeyBody + "\n" + testingLogPrivateKeyBody + "\n-----END PRIVATE KEY-----\n" +
+		"open https://ur.io/c?auth_code=" + testingLogAuthCode + "\n" + kept + "\n"
+	writeTestingUploadLogFile(t, filepath.Join(root, "app"), name, content, time.Now().Add(-time.Hour))
+	settings := &logTailSettings{
+		MaxLineCount: 100,
+		MaxByteCount: int64(len(content) - 40),
+	}
+	logTail := testingLogTailOf(logTailsOf(testingLogFileInfos(t, root, "app"), settings, connect.DefaultLogger()), "app")
+	if logTail == nil {
+		t.Fatal("no tail")
+	}
+	lines := logTail.Lines.getAll()
+	for i, line := range lines {
+		lines[i] = testingLogMaskDigits.ReplaceAllString(line, ":*>")
+	}
+	want := []string{connect.LogPrivateKeyMask, "-----END PRIVATE KEY-----", "open https://ur.io/c?auth_code=<secret:*>", kept}
+	if !slices.Equal(lines, want) || !logTail.Truncated {
+		t.Errorf("lines = %q, want %q", lines, want)
+	}
+}
+
 // A file that is gone by the time it is read (a process pruned it) is left out,
 // and the other processes' tails are still read.
 func TestLogTailsLeaveOutAFileThatIsGone(t *testing.T) {

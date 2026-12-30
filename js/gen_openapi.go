@@ -1313,7 +1313,7 @@ func (g *generator) generate() ([]byte, []byte, error) {
 	g.header(&types)
 	types.WriteString("// Component schemas are emitted under their spec names. The package exports\n")
 	types.WriteString("// this module as the `OpenAPI` namespace (import type { OpenAPI } from\n")
-	types.WriteString("// \"@urnetwork/sdk\"), so a spec name never collides with a hand-written or\n")
+	types.WriteString("// \"urnetwork\"), so a spec name never collides with a hand-written or\n")
 	types.WriteString("// Go-reflected type of the same name.\n\n")
 
 	for _, p := range pairs(get(get(g.root, "components"), "schemas")) {

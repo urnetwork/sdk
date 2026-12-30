@@ -186,48 +186,68 @@ func TestAccountPointsViewControllerSaysThePointsAreTooLong(t *testing.T) {
 }
 
 // The devices page and the network menu read a page of a list that is past the
-// walk's byte cap, whatever the network's size: neither is refused.
+// walk's byte cap, whatever the network's size: neither is refused. The device
+// a screen runs on is always in its list: when the first page lacks it, it is
+// read by its id. A device the network doesn't have adds nothing, and one the
+// page holds is not read again.
 func TestDevicesPageAndMenuHaveNoByteCap(t *testing.T) {
 	devices := testingListPageDevices(2*networkClientsPageLimit + 50)
-	this := devices[len(devices)-1].ClientId
-	server := &testingManageDevicesServer{devices: devices}
 	for i, device := range devices {
 		device.AuthTime = NewTimeUnixMilli(int64(1_000_000 - i))
-		if device.Connections == nil {
-			device.Connections = NewNetworkClientConnectionList()
-		}
 	}
-	api := newTestingNetworkMenuApi(t, this, testingNetworkMenuNetworkJwt)
-	server.install(t, api)
-	api.listPageSettings.RetainedByteMaxCount = 1
-	vc := newManageDevicesViewControllerWithDevice(
-		t.Context(),
-		&testingManageDevicesDevice{api: api, clientId: this, retries: make(chan struct{}, 8)},
-		defaultManageDevicesSettings(),
-	)
-	defer vc.Close()
-	listener := newTestingManageDevicesListener()
-	defer vc.AddManageDevicesListener(listener).Close()
-	vc.Start()
-	snapshot := listener.until(t, "the list never loaded", func(s *ManageDevicesSnapshot) bool { return !s.Loading })
-	connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorNone)
-	connect.AssertEqual(t, *snapshot.Devices.Get(0).ClientId, *this)
-	connect.AssertEqual(t, snapshot.TotalCount, len(devices))
+	for _, test := range []struct {
+		this      *Id
+		listed    bool
+		readCount int
+	}{
+		{this: devices[len(devices)-1].ClientId, listed: true, readCount: 2},
+		{this: devices[0].ClientId, listed: true, readCount: 1},
+		{this: NewId(), listed: false, readCount: 2},
+	} {
+		server := &testingManageDevicesServer{devices: devices}
+		api := newTestingNetworkMenuApi(t, test.this, testingNetworkMenuNetworkJwt)
+		server.install(t, api)
+		api.listPageSettings.RetainedByteMaxCount = 1
+		vc := newManageDevicesViewControllerWithDevice(
+			t.Context(),
+			&testingManageDevicesDevice{api: api, clientId: test.this, retries: make(chan struct{}, 8)},
+			defaultManageDevicesSettings(),
+		)
+		defer vc.Close()
+		listener := newTestingManageDevicesListener()
+		defer vc.AddManageDevicesListener(listener).Close()
+		vc.Start()
+		snapshot := listener.until(t, "the list never loaded", func(s *ManageDevicesSnapshot) bool { return !s.Loading })
+		connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorNone)
+		connect.AssertEqual(t, snapshot.Devices.Get(0).ThisDevice, test.listed)
+		connect.AssertEqual(t, *snapshot.Devices.Get(0).ClientId == *test.this, test.listed)
+		connect.AssertEqual(t, snapshot.TotalCount, len(devices))
+		connect.AssertEqual(t, len(server.sentQueries()), test.readCount)
 
-	menu := newTestingNetworkMenu(t, api, nil)
-	menu.vc.MenuOpened()
-	menu.read(t)
-	menuSnapshot := menu.vc.GetSnapshot()
-	connect.AssertEqual(t, menuSnapshot.ErrorId, NetworkMenuErrorNone)
-	connect.AssertEqual(t, *menuSnapshot.ThisDevice.ClientId, *this)
-	connect.AssertEqual(t, menuSnapshot.Peers.Len()+menuSnapshot.PeerOverflowCount, len(devices)-1)
-	online := 0
-	for _, device := range devices[:len(devices)-1] {
-		if 0 < device.Connections.Len() {
-			online += 1
+		server = &testingManageDevicesServer{devices: devices}
+		server.install(t, api)
+		menu := newTestingNetworkMenu(t, api, nil)
+		menu.vc.MenuOpened()
+		menu.read(t)
+		menuSnapshot := menu.vc.GetSnapshot()
+		connect.AssertEqual(t, menuSnapshot.ErrorId, NetworkMenuErrorNone)
+		connect.AssertEqual(t, menuSnapshot.ThisDevice != nil, test.listed)
+		connect.AssertEqual(t, len(server.sentQueries()), test.readCount)
+		others := 0
+		online := 0
+		for _, device := range devices {
+			if *device.ClientId == *test.this {
+				connect.AssertEqual(t, *menuSnapshot.ThisDevice.ClientId, *test.this)
+				continue
+			}
+			others += 1
+			if 0 < device.Connections.Len() {
+				online += 1
+			}
 		}
+		connect.AssertEqual(t, menuSnapshot.Peers.Len()+menuSnapshot.PeerOverflowCount, others)
+		connect.AssertEqual(t, menuSnapshot.OnlinePeerCount, online)
 	}
-	connect.AssertEqual(t, menuSnapshot.OnlinePeerCount, online)
 }
 
 // testingListPagePoints (api_list_page_test.go) names the events of its points

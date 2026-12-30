@@ -47,6 +47,7 @@ func newProviderRotationTestFixture(t *testing.T) *providerRotationTestFixture {
 	}
 	fixture.device = device
 	device.stateLock.Lock()
+	device.updateHostSettingsWithLock()
 	device.ensureRemoteUserNatProviderWithLock()
 	device.stateLock.Unlock()
 	if device.remoteUserNatProvider == nil || device.remoteUserNatProviderLocalUserNat == nil {
@@ -56,6 +57,7 @@ func newProviderRotationTestFixture(t *testing.T) *providerRotationTestFixture {
 		device.stateLock.Lock()
 		device.closed = true
 		device.provideMode = ProvideModeNone
+		device.updateHostSettingsWithLock()
 		device.closeRemoteUserNatProviderWithLock()
 		device.stateLock.Unlock()
 		device.waitLifecycleWorkers()
@@ -236,6 +238,7 @@ func TestDeviceLocalProviderRotationPreservesDisabledIntent(t *testing.T) {
 	waitProviderRotationBarrier(t, joinEntered, "disabled-intent join")
 	device.stateLock.Lock()
 	device.provideMode = ProvideModeNone
+	device.updateHostSettingsWithLock()
 	device.stateLock.Unlock()
 	releaseOnce.Do(func() { close(joinRelease) })
 	device.waitLifecycleWorkers()

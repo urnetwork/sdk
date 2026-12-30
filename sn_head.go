@@ -164,11 +164,16 @@ type SnHeadResult struct {
 	// the board's claim prompt: measurable, inside the cutoff, not claimed yet
 	ClaimPrompt bool `json:"claim_prompt"`
 	// a hotkey is bound to this network's fleet
-	Bound  bool   `json:"bound"`
-	Hotkey string `json:"hotkey,omitempty"`
-	Uid    int64  `json:"uid,omitempty"`
-	Rank   int64  `json:"rank,omitempty"`
-	Epoch  int64  `json:"epoch"`
+	Bound bool `json:"bound"`
+	// the first epoch of a binding on record that hasn't started, and about when
+	// that epoch starts; 0 and nil without one, and nil too while the server
+	// doesn't know the time
+	BoundFromEpoch int64  `json:"bound_from_epoch,omitempty"`
+	BoundFromTime  *Time  `json:"bound_from_time,omitempty"`
+	Hotkey         string `json:"hotkey,omitempty"`
+	Uid            int64  `json:"uid,omitempty"`
+	Rank           int64  `json:"rank,omitempty"`
+	Epoch          int64  `json:"epoch"`
 	// the subnet the head spot is on
 	Netuid int64 `json:"netuid"`
 	// "server" (estimate) or "chain" (validator consensus)
@@ -187,6 +192,8 @@ type snHeadResultJson struct {
 	NotMeasurableReason string          `json:"not_measurable_reason"`
 	ClaimPrompt         bool            `json:"claim_prompt"`
 	Bound               json.RawMessage `json:"bound"`
+	BoundFromEpoch      int64           `json:"bound_from_epoch"`
+	BoundFromTime       *Time           `json:"bound_from_time"`
 	Hotkey              string          `json:"hotkey"`
 	Uid                 int64           `json:"uid"`
 	Rank                int64           `json:"rank"`
@@ -213,6 +220,8 @@ func (self *SnHeadResult) UnmarshalJSON(b []byte) error {
 		Measurable:          j.Measurable,
 		NotMeasurableReason: j.NotMeasurableReason,
 		ClaimPrompt:         j.ClaimPrompt,
+		BoundFromEpoch:      j.BoundFromEpoch,
+		BoundFromTime:       j.BoundFromTime,
 		Hotkey:              j.Hotkey,
 		Uid:                 j.Uid,
 		Rank:                j.Rank,

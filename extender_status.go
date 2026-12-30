@@ -26,6 +26,9 @@ import (
 // on every binding.
 
 // The persisted gossip mode (D5).
+//
+// Deprecated: the sdk chooses by itself from the next module path on, which
+// removes this.
 const (
 	ExtenderGossipModeAuto   = "auto"
 	ExtenderGossipModeFeed   = "feed"
@@ -325,6 +328,9 @@ func extenderStatusTimeMs(t time.Time) int64 {
 
 // The persisted gossip mode of this space (D5). A space with no storage always
 // reads auto.
+//
+// Deprecated: the sdk chooses by itself from the next module path on, which
+// removes this.
 func (self *NetworkSpace) GetExtenderGossipMode() string {
 	return extenderGossipMode(self.asyncLocalState)
 }
@@ -340,6 +346,9 @@ func extenderGossipMode(asyncLocalState *AsyncLocalState) string {
 
 // Persists the gossip mode and publishes the new status, so a ui that changed
 // the mode sees the role it now has without asking again.
+//
+// Deprecated: the sdk chooses by itself from the next module path on, which
+// removes this.
 func (self *NetworkSpace) SetExtenderGossipMode(mode string) {
 	mode = NormalExtenderGossipMode(mode)
 	if self.asyncLocalState != nil {

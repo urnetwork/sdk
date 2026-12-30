@@ -499,7 +499,7 @@ func (self *ManageDevicesViewController) load(ctx context.Context, load *manageD
 func (self *ManageDevicesViewController) loadThisDevice(ctx context.Context, load *manageDevicesLoad) (*managedDeviceRow, error) {
 	ctx, cancel := context.WithTimeout(ctx, self.settings.RequestTimeout)
 	defer cancel()
-	result, err := self.api.readNetworkClient(ctx, load.thisClientId, load.networkByJwt)
+	result, err := self.api.readNetworkClient(ctx, load.networkByJwt, load.thisClientId)
 	if err != nil {
 		return nil, err
 	}

@@ -69,7 +69,9 @@ func TestMemoryBoundScratchDeviceStatusSnapshotsIos(t *testing.T) {
 	// one pair of profiles for them all, since a profile of every allocation
 	// takes seconds to read. A site is the getter's the loop called, the
 	// outermost getter on its stack: a getter that calls another is charged
-	// that call, and the other is not charged it again
+	// that call, and the other is not charged it again. The device's workers
+	// call some of the getters on goroutines of their own, whenever they step:
+	// only the stacks that the test itself is on are its calls
 	before := scratchDeviceReadAllocProfile()
 	for _, getter := range getters {
 		for range count {
@@ -78,7 +80,8 @@ func TestMemoryBoundScratchDeviceStatusSnapshotsIos(t *testing.T) {
 	}
 	after := scratchDeviceReadAllocProfile()
 	sitesByGetter := map[string][]*scratchDeviceAllocSite{}
-	for _, site := range scratchDeviceWithoutHelpers(after.since(before)) {
+	for _, site := range scratchDeviceSitesThrough(scratchDeviceWithoutHelpers(after.since(before)),
+		"github.com/urnetwork/sdk."+t.Name()) {
 		caller := ""
 		for i := len(site.functions) - 1; 0 <= i && caller == ""; i -= 1 {
 			for _, getter := range getters {

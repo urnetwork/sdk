@@ -16,15 +16,10 @@ import (
 // SignIn is how the egress signs in with an agent key and gets the hosted
 // proxy it relays to (DESIGN-COMPUTE §51.5, §51.13).
 //
-// TODO(track A, server branch feat/agents-accounts-1218): agent keys add a
-// name, caps in dollars and GiB, allowed locations, an expiry, one-switch
-// revoke and a payment cap to today's `urn_` API key, and an OAuth
-// client_credentials grant for MCP. The server enforces all of them on the
-// requests below, so the egress needs no change for caps, expiry or revoke. When
-// the key's allowed locations can be read, a location the key doesn't allow
-// should be refused here before anything is created, and the egress's default
-// location should be the key's own. Until then APIKeySignIn is the stub: today's
-// `urn_` key as a bearer on the api, the same request ur.io's Proxies page makes.
+// APIKeySignIn sends the `urn_` key, an API key or an agent key, as a bearer on
+// the api, the same request ur.io's Proxies page makes. The server refuses a
+// location an agent key's proxies may not use, and a key that expired or was
+// revoked. TODO: read the key's locations, and default to them.
 type SignIn interface {
 	// CreateProxy creates the hosted proxy the egress relays to.
 	CreateProxy(ctx context.Context, location Location) (*Proxy, error)

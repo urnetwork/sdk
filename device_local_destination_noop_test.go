@@ -254,7 +254,7 @@ func TestDeviceLocalConnectLocationOwnsSetAndGetValues(t *testing.T) {
 		Name: "original",
 	}
 	device.destinationInitialized = true
-	device.connectLocation = cloneConnectLocation(source)
+	device.setConnectLocationWithLock(cloneConnectLocation(source))
 	source.ConnectLocationId.ClientId = NewId()
 
 	first := device.GetConnectLocation()

@@ -74,7 +74,7 @@ func sidecarDeviceNameOf(ctx context.Context, deviceApi *Api) string {
 	if err != nil {
 		return sidecarChildDescription
 	}
-	clients, err := deviceApi.readNetworkClient(ctx, newId(clientId), byJwt)
+	clients, err := deviceApi.readNetworkClient(ctx, byJwt, newId(clientId))
 	if err != nil || clients == nil {
 		return sidecarChildDescription
 	}

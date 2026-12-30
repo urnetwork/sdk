@@ -23,8 +23,8 @@
 //   may have run and must not simply be tried again (owner 2026-12-15); a 403
 //   sign_in_again (the act asks for a recent sign-in) "not_sent", since the
 //   server refused it before any of it ran and signs nobody out;
-//   anything else "failed", a call without a key that got no answer included
-//   (apiErrorKindOfCallFailure);
+//   anything else "failed", a call without a key that got no answer and a
+//   2xx whose body is not JSON ("parse") included (apiErrorKindOfCallFailure);
 // - a client's own token source that refused (a session guard): the call was
 //   never sent, and its error is marked "not_sent" (SDK-W6);
 // - an Error an sdk promise of the wasm rejected with carries the Go sdk's

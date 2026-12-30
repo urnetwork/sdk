@@ -16,7 +16,9 @@ package sdk
 // apiListPageSettings.RetainedByteMaxCount bytes of answers. A list past it is
 // refused whole (errListTooLong, ApiErrorKindListTooLong), never handed on cut
 // short: a caller never shows part of a list as all of it. A list within it is
-// read whole, every page.
+// read whole, every page. The devices of a network with more clients than an
+// app can list are the one part of a list the server answers: its newest
+// devices in one page, which says so (NetworkClientsResult.NewestDevicesOnly).
 //
 // A server before pages answers the first page's request with the whole list
 // and no next cursor, and the walk ends there (or refuses it past the byte
@@ -79,6 +81,9 @@ func defaultApiListPageSettings() *apiListPageSettings {
 type networkClientsPage struct {
 	Clients    *NetworkClientInfoList `json:"clients"`
 	NextCursor string                 `json:"next_cursor,omitempty"`
+	// a first page that holds only the network's newest devices, with no page
+	// after it (NetworkClientsResult.NewestDevicesOnly)
+	NewestDevicesOnly bool `json:"newest_devices_only,omitempty"`
 }
 
 // Whether a network has too many devices for the platform to show them to each
@@ -174,6 +179,7 @@ func readListPages[P any](
 // list past the walk's byte cap (errListTooLong).
 func (self *Api) readNetworkClients(ctx context.Context, byJwt string) (*NetworkClientsResult, error) {
 	clients := NewNetworkClientInfoList()
+	newestDevicesOnly := false
 	err := readListPages(
 		ctx,
 		self.getHttpGetRaw(),
@@ -188,13 +194,34 @@ func (self *Api) readNetworkClients(ctx context.Context, byJwt string) (*Network
 			if page.Clients != nil {
 				clients.addAll(page.Clients.getAll()...)
 			}
+			newestDevicesOnly = newestDevicesOnly || page.NewestDevicesOnly
 			return page.NextCursor
 		},
 	)
 	if err != nil {
 		return nil, err
 	}
-	return &NetworkClientsResult{Clients: clients}, nil
+	return &NetworkClientsResult{Clients: clients, NewestDevicesOnly: newestDevicesOnly}, nil
+}
+
+// The device of the network whose client is `clientId`, alone, read with
+// `byJwt`: one, or none. A server before the lookup answers the whole list, of
+// which the result keeps the one device.
+func (self *Api) readNetworkClient(ctx context.Context, byJwt string, clientId *Id) (*NetworkClientsResult, error) {
+	query := url.Values{}
+	query.Set("client_id", clientId.String())
+	result, err := connect.HttpGetWithRawFunction(
+		ctx,
+		self.getHttpGetRaw(),
+		fmt.Sprintf("%s/network/clients?%s", self.apiUrl, query.Encode()),
+		byJwt,
+		&NetworkClientsResult{},
+		connect.NewNoopApiCallback[*NetworkClientsResult](),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return networkClientsResultFor(result, clientId), nil
 }
 
 // The network's points, whole, read a page at a time with `byJwt`; no list

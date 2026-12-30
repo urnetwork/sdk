@@ -343,56 +343,13 @@ func TestDeviceLocalProviderCarrierRebuildRetriesUntilTheGroupConnects(t *testin
 	}
 }
 
-// With ProviderFamilyTransportsWhileNotProviding the provider builds its family
-// group whatever the provide mode, withholds nothing, and a provide change
-// across the line rebuilds nothing, as before 2026-12-17.
-func TestDeviceLocalProviderBuildsTheGroupWhileNotProvidingWhenConfigured(t *testing.T) {
-	provider := newTestFamilyProvider(t, "wss://connect-v4.test.invalid", "wss://connect-v6.test.invalid")
-	provider.familyTransportsWhileNotProviding = true
-	budget := connect.NewPlatformTransportBudget(64*1024*1024, 16)
-	provider.platformTransportBudget = budget
-	if !provider.familyTransportsWanted() {
-		t.Fatal("the configured provider does not want its group while not providing")
-	}
-	provider.setFamilyCarriersWithheld(!provider.familyTransportsWanted())
-	if stats := budget.Stats(); stats.WithheldByteCount != 0 || stats.WithheldTransportCount != 0 {
-		t.Fatalf("the configured provider withholds capacity: %+v", stats)
-	}
-	var mutex sync.Mutex
-	builds := 0
-	provider.newPlatformTransport = func(
-		auth *connect.ClientAuth,
-		targetMode connect.TransportMode,
-		settings *connect.PlatformTransportSettings,
-	) migratablePlatformTransport {
-		mutex.Lock()
-		defer mutex.Unlock()
-		builds += 1
-		return newFakeMigratablePlatformTransport(auth, true)
-	}
-	provider.platformTransport = newFakeMigratablePlatformTransport(provider.auth, true)
-	provider.platformTransportFamily = true
-	provider.setProvideMode(ProvideModeNetwork)
-	provider.stateLock.Lock()
-	policyVersion := provider.transportPolicyVersion
-	provider.stateLock.Unlock()
-	if policyVersion != 1 {
-		t.Fatalf("provide on bumped the policy version to %d for a provider that keeps its group", policyVersion)
-	}
-	mutex.Lock()
-	defer mutex.Unlock()
-	if builds != 0 {
-		t.Fatal("provide on rebuilt the carriers of a provider that keeps its group")
-	}
-}
-
 // Every tier's windows keep the carriers they have beside the provider's
 // whole family group while the provider runs one carrier, and what the
 // pinned carriers claimed is withheld from the budget, so the carriers can
 // claim no more than the windows' and the one carrier's: at 32/32 the windows
 // keep 9 carriers (quality 5, speed 1, limited 2 and a candidate) and the
-// budget withholds 2 h1 claims and 2 slots (1,386,968 bytes at the phone's
-// claim of 693,484). A tier's freed claims follow its memory target alone.
+// budget withholds 2 h1 claims and 2 slots (1,321,168 bytes at the phone's
+// claim of 660,584). A tier's freed claims follow its memory target alone.
 func TestDeviceWindowCarriersKeepTheirShareWithOneProviderCarrier(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	for _, c := range []struct {
@@ -401,7 +358,7 @@ func TestDeviceWindowCarriersKeepTheirShareWithOneProviderCarrier(t *testing.T) 
 		mobile  bool
 		windows int
 	}{
-		{"desktop", 20 * 1024 * 1024, false, 4},
+		{"desktop", 20 * 1024 * 1024, false, 6},
 		{"macOS", 128 * 1024 * 1024, false, 13},
 		{"iOS and low 32 MiB", 32 * 1024 * 1024, true, 9},
 		{"Android", 64 * 1024 * 1024, true, 13},

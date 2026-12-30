@@ -134,6 +134,21 @@ func languageVersion(language, version string) string {
 	}
 	return version
 }
+
+// The name a Ruby of the platform calls itself. RubyGems compares it literally:
+// 64-bit Windows is x64, while Linux and macOS on the same processor are x86_64.
+func gemPlatform(platform string) string {
+	name := map[string]string{
+		"darwin-amd64":  "x86_64-darwin",
+		"darwin-arm64":  "arm64-darwin",
+		"linux-amd64":   "x86_64-linux",
+		"linux-arm64":   "aarch64-linux",
+		"windows-amd64": "x64-mingw-ucrt",
+		"windows-arm64": "aarch64-mingw-ucrt",
+	}[platform]
+	require(name != "", "unsupported Ruby platform: %s", platform)
+	return name
+}
 func wheelPlatform(e library) string {
 	system, arch, _ := strings.Cut(e.Platform, "-")
 	switch system {
@@ -159,6 +174,17 @@ func wheelPlatform(e library) string {
 	}
 	panic("unknown wheel target")
 }
+
+// The SDK's LICENSE or NOTICE. A release build moves the root module, with
+// these files, to the directory of its major version.
+func legalPath(name string) string {
+	if p := path(name); exists(p) {
+		return p
+	}
+	moved := glob(path("v[0-9]*", name))
+	require(len(moved) == 1, "the SDK's %s is missing", name)
+	return moved[0]
+}
 func stagedProject(language, out string) string {
 	stage := filepath.Join(out, "project")
 	must(os.RemoveAll(stage))
@@ -167,9 +193,9 @@ func stagedProject(language, out string) string {
 		skip[s] = true
 	}
 	copyTree(path(language), stage, skip)
-	copyFile(path("LICENSE"), filepath.Join(stage, "LICENSE"))
-	copyFile(path("NOTICE"), filepath.Join(stage, "NOTICE"))
-	for _, name := range []string{"pyproject.toml", "pom.xml", "Cargo.toml", "urnetwork-sdk.gemspec", "URnetwork.SDK.csproj"} {
+	copyFile(legalPath("LICENSE"), filepath.Join(stage, "LICENSE"))
+	copyFile(legalPath("NOTICE"), filepath.Join(stage, "NOTICE"))
+	for _, name := range []string{"pyproject.toml", "pom.xml", "Cargo.toml", "urnetwork.gemspec", "URnetwork.csproj"} {
 		p := filepath.Join(stage, name)
 		if !exists(p) {
 			continue
@@ -180,7 +206,18 @@ func stagedProject(language, out string) string {
 		}
 		textFile(p, s)
 	}
+	if language == "python" {
+		stampEgressVersion(filepath.Join(stage, "src/urnetwork_egress/__init__.py"))
+	}
 	return stage
+}
+
+// The egress in the Python package says its version to the user and to the api.
+func stampEgressVersion(file string) {
+	const source = `VERSION = "0.0.0-dev"`
+	s := string(read(file))
+	require(strings.Count(s, source) == 1, "%s does not have one %s line", file, source)
+	textFile(file, strings.Replace(s, source, fmt.Sprintf("VERSION = %q", languageVersion("python", packageVersion())), 1))
 }
 func stageRustRelease(stage, assets string, m nativeManifest) {
 	public := publicNative(m)
@@ -216,13 +253,8 @@ func buildPackage(language string, m nativeManifest, out string) {
 				must(os.RemoveAll(filepath.Join(stage, "build")))
 				command(stage, map[string]string{"SDK_WHEEL_PLATFORM": wheelPlatform(entry)}, buildPython(), "-m", "build", "--wheel", "--outdir", artifacts)
 			} else {
-				system, arch, _ := strings.Cut(entry.Platform, "-")
-				cpu := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[arch]
-				if arch == "arm64" && system == "darwin" {
-					cpu = "arm64"
-				}
-				platform := cpu + "-" + map[string]string{"darwin": "darwin", "linux": "linux", "windows": "mingw-ucrt"}[system]
-				command(stage, map[string]string{"SDK_GEM_PLATFORM": platform}, "gem", "build", "urnetwork-sdk.gemspec", "--output", filepath.Join(artifacts, "urnetwork-sdk-"+languageVersion(language, packageVersion())+"-"+platform+".gem"))
+				platform := gemPlatform(entry.Platform)
+				command(stage, map[string]string{"SDK_GEM_PLATFORM": platform}, "gem", "build", "urnetwork.gemspec", "--output", filepath.Join(artifacts, packageName+"-"+languageVersion(language, packageVersion())+"-"+platform+".gem"))
 			}
 		}
 		if language == "python" {
@@ -235,7 +267,7 @@ func buildPackage(language string, m nativeManifest, out string) {
 		for _, p := range glob(filepath.Join(stage, "target/*.jar")) {
 			copyFile(p, filepath.Join(artifacts, filepath.Base(p)))
 		}
-		copyFile(filepath.Join(stage, "pom.xml"), filepath.Join(artifacts, "urnetwork-sdk-"+packageVersion()+".pom"))
+		copyFile(filepath.Join(stage, "pom.xml"), filepath.Join(artifacts, packageName+"-"+packageVersion()+".pom"))
 	case "csharp":
 		stageNative(language, stage, m)
 		d := requireDotnet()
@@ -254,6 +286,8 @@ func buildPackage(language string, m nativeManifest, out string) {
 			copyFile(p, filepath.Join(artifacts, filepath.Base(p)))
 		}
 	}
-	jsonWrite(filepath.Join(out, "manifest.json"), inventory{Version: packageVersion(), Native: &m, Artifacts: artifactsIn(artifacts)})
+	// the libraries' places on this machine stay out of the published manifest
+	public := publicNative(m)
+	jsonWrite(filepath.Join(out, "manifest.json"), inventory{Version: packageVersion(), Native: &public, Artifacts: artifactsIn(artifacts)})
 	fmt.Println("Built", language, artifacts)
 }

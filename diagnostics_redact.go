@@ -401,10 +401,11 @@ func (self *logRedactor) idToken(value []byte) []byte {
 // which the word-bounded redactUUIDPattern missed. An id inside an email is
 // masked in place, and the email is otherwise kept (redactIdentifier). A
 // base64url JSON token is masked whole, as its encoding carries ids, and so is
-// every other secret, by the name it is written under (maskSecrets). Every
+// every other secret, by the name it is written under (maskSecrets) or as a part of a
+// network space's address (maskSecretLiterals). Every
 // other identifier is left as written here; maskLogLine masks those.
 func (self *logRedactor) redactLine(line string) string {
-	text := []byte(line)
+	text := []byte(self.maskSecretLiterals(line))
 	if self.settings.MaskSecrets {
 		text = self.maskSecrets(text)
 	}

@@ -1222,6 +1222,11 @@ type PerformanceProfile struct {
 	// for a destination that is a place. ResidentialOnly is its exit class;
 	// the carrier does not apply (device_local_unique_exit.go).
 	UniqueIp bool `json:"unique_ip,omitempty"`
+	// The user's opt-out of nearby locations (LocalState.SetUseNearbyLocations):
+	// every request to find-providers2 is strict, so a chosen city or region
+	// without a provider is never answered from its region or country. Unset,
+	// as in every profile before the option, it may be.
+	StrictLocation bool `json:"strict_location,omitempty"`
 }
 
 // Fixed IP's backup as a profile carries it to the device: one of its ids, in

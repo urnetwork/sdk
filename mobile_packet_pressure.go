@@ -63,6 +63,15 @@ func newMobilePacketPressureGateForPlatform(
 	return newMobilePacketPressureGate()
 }
 
+// maxByteCount is what the gate lets out at once, zero without one. The uploads
+// are told windows that fit (MultiClientSettings.EgressMaxOutstandingByteCount).
+func (self *mobilePacketPressureGate) maxByteCount() ByteCount {
+	if self == nil {
+		return 0
+	}
+	return ByteCount(self.maxOutstandingBytes)
+}
+
 func (self *mobilePacketPressureGate) shouldDrop() bool {
 	if self == nil || self.maxOutstandingBytes == 0 || self.sample == nil {
 		return false

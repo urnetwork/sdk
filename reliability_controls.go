@@ -137,11 +137,11 @@ type ReliabilitySettings struct {
 	// their placement score instead of taking the newest. false, the default,
 	// keeps the newest-donor scan.
 	ScoredAffinityDonor bool
-	// QuarantineGroupFollow is retained for settings compatibility. Fresh
+	// Deprecated: has no effect. Removed with the next module path. Fresh
 	// flows now always scatter from a quarantined donor; a sustained
 	// no-receive verdict must not attract another H1 handshake.
 	QuarantineGroupFollow bool
-	// GroupFollowWindowMillis is retained for settings compatibility. Fresh
+	// Deprecated: has no effect. Removed with the next module path. Fresh
 	// flows no longer follow a quarantined exit regardless of this value.
 	GroupFollowWindowMillis int64
 	// UplinkStalenessGateMillis is how long the whole tunnel may go without a

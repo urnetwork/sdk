@@ -1,13 +1,18 @@
 package sdk
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"testing"
 	"time"
 
+	gojwt "github.com/golang-jwt/jwt/v5"
+
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/connect/protocol"
 )
 
 func newTestIdentityStore(t *testing.T) (*localStateWindowIdentityStore, *LocalState, connect.Id) {
@@ -290,6 +295,16 @@ func TestWindowIdentityStoreKeepsTheLocation(t *testing.T) {
 		t.Fatalf("an identity without a location loaded %+v", loaded[1].Location)
 	}
 
+	// the level a provider was found at, so one outside the chosen location is
+	// not resumed once nearby locations are off
+	nearby := testWindowIdentity(t)
+	nearby.LocationMatch = connect.LocationMatchRegion
+	scoped.StoreWindowClientIdentities([]*connect.WindowClientIdentity{nearby, unlocated})
+	loaded = scoped.LoadWindowClientIdentities()
+	if len(loaded) != 2 || loaded[0].LocationMatch != connect.LocationMatchRegion || loaded[1].LocationMatch != connect.LocationMatchExact {
+		t.Fatalf("the levels loaded as %+v", loaded)
+	}
+
 	// a snapshot from before locations were kept
 	older := fmt.Sprintf(`{"owner_client_id":%q,"specs_fingerprint":"specs-a","saved_at":%q,"identities":[{"client_id":%q,"by_jwt":"test.jwt.value","instance_id":%q,"destination":[%q]}]}`,
 		ownerClientId.String(), time.Now().UTC().Format(time.RFC3339Nano), connect.NewId().String(), connect.NewId().String(), connect.NewId().String())
@@ -297,7 +312,87 @@ func TestWindowIdentityStoreKeepsTheLocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	loaded = scoped.LoadWindowClientIdentities()
-	if len(loaded) != 1 || loaded[0].Location != nil {
+	if len(loaded) != 1 || loaded[0].Location != nil || loaded[0].LocationMatch != connect.LocationMatchExact {
 		t.Fatalf("an older snapshot loaded %+v", loaded)
+	}
+}
+
+// Registers a new window client on every request, as the platform does.
+type testWindowClientCredentials struct{ t *testing.T }
+
+func (self *testWindowClientCredentials) AuthNetworkClient(context.Context, *connect.AuthNetworkClientArgs) (*connect.AuthNetworkClientResult, error) {
+	byClientJwt, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, gojwt.MapClaims{
+		"client_id": connect.NewId().String(),
+	}).SignedString([]byte("synthetic-window-client-key"))
+	if err != nil {
+		self.t.Error(err)
+	}
+	return &connect.AuthNetworkClientResult{ByClientJwt: byClientJwt}, err
+}
+
+func (self *testWindowClientCredentials) RemoveNetworkClient(context.Context, *connect.RemoveNetworkClientArgs) (*connect.RemoveNetworkClientResult, error) {
+	return &connect.RemoveNetworkClientResult{}, nil
+}
+
+// After a restart the app goes back to the exit it had, with its location and
+// with a new client, so pages load right away. Its file keeps none of the
+// client's provide secret keys, whatever connect hands it.
+func TestAppGoesBackToItsExitWithANewClient(t *testing.T) {
+	store, _, _ := newTestIdentityStore(t)
+	scoped := store.ForSpecsFingerprint("specs-a")
+	exit := connect.NewId()
+	destination := connect.RequireMultiHopId(exit)
+	// one run of the app: the client it dials its exit with. The app is ended
+	// with the file written, and the platform keeps the client.
+	run := func() connect.Id {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		settings := connect.DefaultApiMultiClientGeneratorSettings()
+		settings.ClientCredentials = &testWindowClientCredentials{t: t}
+		source := connect.NewId()
+		generator := connect.NewApiMultiClientGenerator(ctx, []*connect.ProviderSpec{{ClientId: &exit}},
+			connect.NewClientStrategyWithDefaults(ctx), nil,
+			"https://api.window.example", "synthetic-parent-token", "wss://platform.window.example",
+			"synthetic window", "synthetic", "test", &source, connect.DefaultClientSettings, settings)
+		generator.SetIdentityStore(scoped)
+		args, err := generator.NewClientArgsForDestinationContext(ctx, destination)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+		if err := generator.CloseAndWait(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return args.ClientId
+	}
+
+	first := run()
+	stored := scoped.LoadWindowClientIdentities()
+	if len(stored) != 1 || stored[0].ClientId != first {
+		t.Fatalf("%d exits in the file, want the one the app had", len(stored))
+	}
+	// as connect hands a found exit to the store, with keys the test knows
+	stored[0].Location = &connect.ProviderLocation{Country: "Switzerland", CountryCode: "ch"}
+	stored[0].ProvideSecretKeys = map[protocol.ProvideMode][]byte{
+		protocol.ProvideMode_Network: bytes.Repeat([]byte{3}, 32),
+		protocol.ProvideMode_Stream:  bytes.Repeat([]byte{4}, 32),
+	}
+	scoped.StoreWindowClientIdentities(stored)
+	file, err := os.ReadFile(store.path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for provideMode, key := range stored[0].ProvideSecretKeys {
+		if bytes.Contains(file, []byte(base64.StdEncoding.EncodeToString(key))) {
+			t.Errorf("the file has the client's %s key", provideMode)
+		}
+	}
+	restored := scoped.LoadWindowClientIdentities()
+	if len(restored) != 1 || restored[0].Destination != destination || restored[0].Location == nil || *restored[0].Location != *stored[0].Location {
+		t.Fatal("the app did not get its exit back with its location")
+	}
+
+	if second := run(); second == first {
+		t.Error("the app came back with the client it had")
 	}
 }

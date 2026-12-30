@@ -1,8 +1,7 @@
 """URnetwork's one-line local egress for agents (DESIGN-COMPUTE §51.13).
 
 Signed in with an agent key, it starts an HTTP proxy and a SOCKS5 proxy on
-localhost whose connections leave through URnetwork, at the key's location and
-under its caps::
+localhost whose connections leave through URnetwork::
 
     UR_AGENT_KEY=... urnetwork-egress            # or: python -m urnetwork_egress
     urnetwork-egress --key-file ~/.config/ur/agent-key --country de
@@ -174,14 +173,11 @@ def tls_context(ca_file):
 
 
 class ApiKeySignIn:
-    """The sign-in.
+    """The sign-in: the ``urn_`` key, an API key or an agent key, as a bearer on the api.
 
-    TODO(track A, server branch feat/agents-accounts-1218): agent keys add caps,
-    allowed locations, an expiry, revoke and a payment cap to today's ``urn_``
-    API key; the server enforces them on these requests. When the key's allowed
-    locations can be read, refuse a location the key doesn't allow here, and
-    default to the key's own. Until then this is the stub: today's ``urn_`` key as
-    a bearer on the api, as the Go egress's APIKeySignIn.
+    The server refuses a location an agent key's proxies may not use, and a key
+    that expired or was revoked. TODO: read the key's locations, and default to
+    them. As the Go egress's APIKeySignIn.
     """
 
     def __init__(self, api_url, key, ctx):

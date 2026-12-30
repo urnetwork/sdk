@@ -1,5 +1,5 @@
 [package]
-name = "urnetwork-sdk"
+name = "urnetwork"
 version = "0.0.1-dev.0"
 edition = "2021"
 rust-version = "1.88"

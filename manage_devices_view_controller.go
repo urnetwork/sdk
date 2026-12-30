@@ -63,11 +63,11 @@ const (
 	// there is no network credential, or the server refused it: the user
 	// signs in again to manage devices
 	ManageDevicesErrorSignInRequired = "sign_in_required"
-	// the list could not be loaded; Refresh tries again
+	// the list could not be loaded; a list shown before stays as it was, and
+	// Refresh tries again
 	ManageDevicesErrorLoadFailed = "load_failed"
-	// the network has more devices than the sdk keeps in one list
-	// (ApiErrorKindListTooLong). A list in pages is never refused so, and the
-	// devices page no longer says it
+	// Deprecated: no longer reported. The devices page reads its list in pages,
+	// however many devices the network has.
 	ManageDevicesErrorListTooLong = "list_too_long"
 	// the removal failed and the device is still listed; RemoveDevice may
 	// try again

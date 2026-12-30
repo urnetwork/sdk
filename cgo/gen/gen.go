@@ -621,6 +621,8 @@ var skipFuncs = map[string]string{
 	// the api's own credential rejection rule, kept from the apps
 	// (gomobile:noexport): an error parameter maps since ApiErrorKindFor
 	"ConfirmedClientRefreshRejection": "the api's credential rejection rule (gomobile:noexport)",
+	// for the tests that run a phone in a process of its own, never for an app
+	"SetPhoneRuntimeForTesting": "test only (left out of the apps by its build tag)",
 }
 
 var skipFuncPatterns = []*regexp.Regexp{
@@ -723,12 +725,13 @@ const errorIdInternal = "internal_error"
 
 // c names reserved by hand-written exports in the cgo package
 var reservedCNames = map[string]bool{
-	"urnet_version":           true,
-	"urnet_abi_version":       true,
-	"urnet_free_string":       true,
-	"urnet_copy_string":       true,
-	"urnet_release":           true,
-	"urnet_live_handle_count": true,
+	"urnet_version":                 true,
+	"urnet_abi_version":             true,
+	"urnet_free_string":             true,
+	"urnet_copy_string":             true,
+	"urnet_release":                 true,
+	"urnet_live_handle_count":       true,
+	"urnet_unreadable_answer_error": true,
 }
 
 func main() {
@@ -2113,7 +2116,7 @@ func (g *gen) dataDoc(name string, named *types.Named) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "/* %s (json):\n", name)
-	// embedded list types marshal as a raw json array
+	// embedded list types marshal as a raw json array, but for a keyed one
 	for i := 0; i < st.NumFields(); i += 1 {
 		f := st.Field(i)
 		if f.Embedded() {
@@ -2124,7 +2127,11 @@ func (g *gen) dataDoc(name string, named *types.Named) string {
 						elem = g.jsonTypeLabel(named.TypeArgs().At(0))
 					}
 				}
-				fmt.Fprintf(&b, " *   = %s[]\n", elem)
+				if keyedBy := ownJsonShapes[name].keyedBy; keyedBy != "" {
+					fmt.Fprintf(&b, " *   = {[%s: string]: %s}\n", keyedBy, elem)
+				} else {
+					fmt.Fprintf(&b, " *   = %s[]\n", elem)
+				}
 			}
 			continue
 		}
@@ -2145,6 +2152,14 @@ func (g *gen) dataDoc(name string, named *types.Named) string {
 			if slices.Contains(parts[1:], "omitempty") {
 				optional = "?"
 			}
+		}
+		shape := ownJsonShapes[name]
+		if shape.flattened == f.Name() {
+			fmt.Fprintf(&b, " *   ...%s (its fields, beside these)\n", strings.TrimSuffix(g.jsonTypeLabel(f.Type()), " | null"))
+			continue
+		}
+		if declaredName, ok := shape.jsonNames[f.Name()]; ok {
+			jsonName = declaredName
 		}
 		fmt.Fprintf(&b, " *   %s%s: %s\n", jsonName, optional, g.jsonTypeLabel(f.Type()))
 	}
@@ -2387,6 +2402,9 @@ func (g *gen) write() error {
 		b.WriteString(" *   classify an error in its callback: the sdk keeps the 256 most recent errors\n")
 		b.WriteString(" *   that have a kind or a wait (any other error is \"failed\" either way), per\n")
 		b.WriteString(" *   process, so an error that crossed from another process has no kind.\n")
+		b.WriteString(" * - an answer that arrives and does not decode in the host may have taken effect.\n")
+		b.WriteString(" *   use urnet_unreadable_answer_error's text as the call's error: its kind is\n")
+		b.WriteString(" *   URNET_API_ERROR_KIND_OUTCOME_UNKNOWN, so the call is re-checked, not repeated.\n")
 		b.WriteString(" * - a char* result marked \"error id\" is \"\" on success, else the id of the\n")
 		b.WriteString(" *   refusal (the URNET_*_ERROR_* defines), or URNET_ERROR_ID_INTERNAL when the\n")
 		b.WriteString(" *   call could not run (an unknown handle, json that does not decode, a\n")
@@ -2403,6 +2421,8 @@ func (g *gen) write() error {
 		b.WriteString("void urnet_free_string(char* s);\n")
 		b.WriteString("/* a copy of s allocated by this library (NULL for NULL), for a callback's char* result */\n")
 		b.WriteString("char* urnet_copy_string(const char* s);\n")
+		b.WriteString("/* the error of an answer the host could not decode, with the decoder's words */\n")
+		b.WriteString("char* urnet_unreadable_answer_error(const char* detail);\n")
 		b.WriteString("/* release a handle. returns false if the handle was unknown. */\n")
 		b.WriteString("bool urnet_release(uint64_t handle);\n")
 		b.WriteString("/* number of live handles, for leak checks */\n")

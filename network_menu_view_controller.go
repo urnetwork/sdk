@@ -70,9 +70,11 @@ const (
 	// there is no network credential, or the server refused it: the app's own
 	// screens sign in again
 	NetworkMenuErrorSignInRequired = ManageDevicesErrorSignInRequired
-	// the devices could not be read; a later opening reads again
+	// the devices could not be read; the devices shown before stay as they
+	// were, and a later opening reads again
 	NetworkMenuErrorLoadFailed = ManageDevicesErrorLoadFailed
-	// the menu reads its first devices alone, and no longer says it
+	// Deprecated: no longer reported. The menu reads its first devices alone,
+	// however many the network has.
 	NetworkMenuErrorListTooLong = ManageDevicesErrorListTooLong
 )
 
@@ -1145,7 +1147,7 @@ func (self *NetworkMenuViewController) readFirstDevices(ctx context.Context, thi
 	}
 	result := &NetworkClientsResult{Clients: clients}
 	if thisClientId != nil && cursor != "" && networkClientsResultFor(result, thisClientId).Clients.Len() == 0 {
-		this, err := self.api.readNetworkClient(ctx, thisClientId, byJwt)
+		this, err := self.api.readNetworkClient(ctx, byJwt, thisClientId)
 		if err != nil {
 			return nil, nil, err
 		}

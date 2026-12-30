@@ -3,6 +3,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -60,8 +61,8 @@ func packageNpm() {
 		must(e)
 		require(stat.Size() > 0, "missing WASM runtime")
 	}
-	copyFile(path("js/README.md"), filepath.Join(canonical, "README.md"))
-	source["name"] = "@urnetwork/sdk"
+	npmDocuments(canonical)
+	source["name"] = npmScopedName
 	source["version"] = version
 	delete(source, "scripts")
 	delete(source, "devDependencies")
@@ -70,7 +71,7 @@ func packageNpm() {
 	exports := map[string]any{}
 	for _, entry := range []string{".", "./react"} {
 		dir := legacy
-		target := "@urnetwork/sdk"
+		target := npmScopedName
 		prefix := "."
 		if entry == "./react" {
 			dir = filepath.Join(legacy, "react")
@@ -86,11 +87,71 @@ func packageNpm() {
 		textFile(filepath.Join(dir, "index.cjs"), "module.exports = require(\""+target+"\");\n")
 		exports[entry] = map[string]string{"types": prefix + "/index.d.ts", "import": prefix + "/index.js", "require": prefix + "/index.cjs"}
 	}
-	jsonWrite(filepath.Join(legacy, "package.json"), map[string]any{"name": "@urnetwork/sdk-js", "version": version, "type": "module",
-		"description": "Compatibility imports for @urnetwork/sdk", "license": "MPL-2.0", "main": "./index.cjs", "types": "./index.d.ts",
-		"dependencies": map[string]string{"@urnetwork/sdk": version}, "exports": exports})
+	jsonWrite(filepath.Join(legacy, "package.json"), map[string]any{"name": npmLegacyName, "version": version, "type": "module",
+		"description": "Compatibility imports for " + npmScopedName, "license": "MPL-2.0", "main": "./index.cjs", "types": "./index.d.ts",
+		"dependencies": map[string]string{npmScopedName: version}, "exports": exports})
+	packNpm(out, version, canonical, legacy)
+	npmSecondName(func() { packNpmName(canonical, source) })
+}
+
+func npmNameOut() string { return path("js/release", packageName) }
+
+// npmNameResult says whether a release has the second npm name, and why not.
+type npmNameResult struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Failed  string `json:"failed,omitempty"`
+}
+
+func npmNameResultFile() string { return path("js/release/npm-name.json") }
+
+// Runs a step that makes or checks the second name. A failure leaves no package
+// of that name to publish, and its reason for publishNpmNames.
+func npmSecondName(step func()) {
+	if err := attempt(step); err != nil {
+		must(os.RemoveAll(npmNameOut()))
+		jsonWrite(npmNameResultFile(), npmNameResult{Name: packageName, Version: npmPackageVersion(), Failed: err.Error()})
+		fmt.Printf("WARNING: npm %s has no package: %v\n", packageName, err)
+	}
+}
+
+// Packs the staged package a second time as `urnetwork`. Its output is apart
+// from the first name's, whose files the release checks one by one, because a
+// release goes on without the second name.
+func packNpmName(stage string, manifest map[string]any) {
+	manifest["name"] = packageName
+	jsonWrite(filepath.Join(stage, "package.json"), manifest)
+	packNpm(npmNameOut(), manifest["version"].(string), stage)
+}
+
+// Makes the `urnetwork` package from a published package of the first name:
+// the same code, the documents of this checkout and the other name.
+func packageNpmName(tarball string) {
+	must(os.RemoveAll(npmNameOut()))
+	temp, cleanup := temporary("urnetwork-npm-name-")
+	defer cleanup()
+	for name, data := range tarFiles(tarball) {
+		inside, ok := strings.CutPrefix(name, "package/")
+		require(ok, "unexpected npm package entry: %s", name)
+		write(filepath.Join(temp, inside), data)
+	}
+	var manifest map[string]any
+	jsonRead(filepath.Join(temp, "package.json"), &manifest)
+	require(manifest["name"] == npmScopedName, "%s is not %s", filepath.Base(tarball), npmScopedName)
+	npmDocuments(temp)
+	packNpmName(temp, manifest)
+}
+
+func npmDocuments(stage string) {
+	for _, name := range []string{"README.md", "LICENSE", "NOTICE"} {
+		copyFile(path("js", name), filepath.Join(stage, name))
+	}
+}
+
+func packNpm(out, version string, stages ...string) {
+	mkdir(filepath.Join(out, "artifacts"))
 	inv := inventory{Version: version}
-	for _, dir := range []string{canonical, legacy} {
+	for _, dir := range stages {
 		var packed []struct {
 			Filename string `json:"filename"`
 		}
@@ -103,8 +164,18 @@ func packageNpm() {
 	}
 	jsonWrite(filepath.Join(out, "manifest.json"), inv)
 }
+
 func checkNpm() {
-	out := path("js/release")
+	checkNpmPackage(path("js/release"), npmScopedName, npmLegacyName)
+	if exists(npmNameOut()) {
+		npmSecondName(func() { checkNpmPackage(npmNameOut(), packageName, "") })
+	}
+}
+
+// Installs the packed files of one name in an empty project and uses its
+// entries: ESM, CommonJS, React, the assets and the types. legacy is the
+// compatibility package beside it.
+func checkNpmPackage(out, name, legacy string) {
 	var manifest inventory
 	jsonRead(filepath.Join(out, "manifest.json"), &manifest)
 	_, artifacts := verifiedFiles(out, manifest.Version, false)
@@ -112,32 +183,40 @@ func checkNpm() {
 	defer cleanup()
 	textFile(filepath.Join(temp, "package.json"), "{\"private\":true,\"type\":\"module\"}\n")
 	command(temp, nil, "npm", append([]string{"install", "--ignore-scripts", "--no-audit", "--no-fund", "--omit=peer"}, artifacts...)...)
-	textFile(filepath.Join(temp, "check.mjs"), `import assert from "node:assert/strict";
-import canonical, * as sdk from "@urnetwork/sdk";
-import legacy from "@urnetwork/sdk-js";
+	// the peer of the React entry, as the project of a React app has it
+	for _, module := range []string{"react", "@types/react", "csstype"} {
+		copyTree(path("js/node_modules", module), filepath.Join(temp, "node_modules", module), nil)
+	}
+	check := strings.NewReplacer("NAME", name, "VERSION", manifest.Version)
+	textFile(filepath.Join(temp, "check.mjs"), check.Replace(`import assert from "node:assert/strict";
+import canonical, * as sdk from "NAME";
+import * as bindings from "NAME/react";
 import {createRequire} from "node:module";
 const require = createRequire(import.meta.url);
-assert.equal(canonical, legacy);
-assert.equal(require("@urnetwork/sdk").URNetwork, require("@urnetwork/sdk-js").URNetwork);
 assert.equal(typeof sdk.Conn, "function");
 assert.equal(typeof sdk.createDirectSockets, "function");
 assert.equal("WebTransport" in sdk, false);
-assert.equal(typeof require("@urnetwork/sdk").createDirectSockets, "function");
-assert.ok(require.resolve("@urnetwork/sdk/wasm/sdk.wasm"));
+assert.equal(typeof require("NAME").createDirectSockets, "function");
+assert.equal(typeof bindings.URNetworkAPIProvider, "function");
+assert.equal(typeof require("NAME/react").URNetworkAPIProvider, "function");
+for (const entry of ["NAME/client", "NAME/lag"]) {
+  assert.ok(Object.keys(await import(entry)).length > 0);
+  assert.ok(Object.keys(require(entry)).length > 0);
+}
+assert.ok(require.resolve("NAME/wasm/sdk.wasm"));
 const initialized = await sdk.URNetwork.init();
 assert.equal(initialized.isInitialized(), true);
 initialized.close();
 await new Promise(resolve => setTimeout(resolve, 30));
 // Exercise the emitted CommonJS asset URL logic in a separate module instance.
-const cjs = await require("@urnetwork/sdk").URNetwork.init();
+const cjs = await require("NAME").URNetwork.init();
 assert.equal(cjs.isInitialized(), true);
 cjs.close();
 await new Promise(resolve => setTimeout(resolve, 30));
-`)
+`))
 	command(temp, nil, "node", "check.mjs")
-	textFile(filepath.Join(temp, "check.ts"), `import {Conn, URNetwork, createDirectSockets, type DeviceRemote, type TCPSocket, type UDPSocket, type UDPMessage} from "@urnetwork/sdk";
-import Legacy from "@urnetwork/sdk-js";
-const same: typeof URNetwork = Legacy;
+	textFile(filepath.Join(temp, "check.ts"), check.Replace(`import {Conn, URNetwork, createDirectSockets, type DeviceRemote, type TCPSocket, type UDPSocket, type UDPMessage} from "NAME";
+import {URNetworkAPIProvider} from "NAME/react";
 declare const device: DeviceRemote;
 const {TCPSocket: TCP, UDPSocket: UDP} = createDirectSockets(device);
 const tcp: TCPSocket = new TCP("example.com", 80, {dnsQueryType: "ipv4"});
@@ -146,7 +225,25 @@ const message: UDPMessage = {data: new Uint8Array([1])};
 tcp.opened.then(info => info.readable.getReader({mode: "byob"}).read(new Uint8Array(10)));
 udp.opened.then(info => info.writable.getWriter().write(message));
 let conn: Conn;
-`)
-	command(temp, nil, path("js/node_modules/.bin/tsc"), "--noEmit", "--skipLibCheck", "--target", "ES2022", "--module", "NodeNext", "--moduleResolution", "NodeNext", "check.ts")
+const provider: (props: any) => unknown = URNetworkAPIProvider;
+`))
+	if legacy != "" {
+		check := strings.NewReplacer("NAME", name, "LEGACY", legacy)
+		textFile(filepath.Join(temp, "legacy.mjs"), check.Replace(`import assert from "node:assert/strict";
+import canonical from "NAME";
+import legacy from "LEGACY";
+import {createRequire} from "node:module";
+const require = createRequire(import.meta.url);
+assert.equal(canonical, legacy);
+assert.equal(require("NAME").URNetwork, require("LEGACY").URNetwork);
+`))
+		command(temp, nil, "node", "legacy.mjs")
+		textFile(filepath.Join(temp, "legacy.ts"), check.Replace(`import {URNetwork} from "NAME";
+import Legacy from "LEGACY";
+const same: typeof URNetwork = Legacy;
+`))
+	}
+	sources := glob(filepath.Join(temp, "*.ts"))
+	command(temp, nil, path("js/node_modules/.bin/tsc"), append([]string{"--noEmit", "--skipLibCheck", "--target", "ES2022", "--module", "NodeNext", "--moduleResolution", "NodeNext"}, sources...)...)
 	markChecked(out)
 }

@@ -366,9 +366,28 @@ func TestDeviceLocalGetProviderFamilyTransportStatus(t *testing.T) {
 	}
 }
 
+// Installs the family group a providing provider runs, without a connection
+// that would let a provide mode change install it.
+func testingInstallFamilyGroup(provider *deviceLocalProvider) {
+	provider.stateLock.Lock()
+	auth := provider.auth
+	targetMode := provider.targetMode
+	settings := provider.platformTransportSettings
+	single := provider.platformTransport
+	provider.stateLock.Unlock()
+	group := provider.newProviderPlatformTransportWithFamily(auth, targetMode, settings, true)
+	provider.stateLock.Lock()
+	provider.provideMode = ProvideModeNetwork
+	provider.platformTransport = group
+	provider.platformTransportFamily = true
+	provider.stateLock.Unlock()
+	single.Close()
+	provider.setFamilyCarriersWithheld(false)
+}
+
 // The readout crosses the device rpc: the remote reads through to the local
-// provider (the test space derives family urls, and the provider builds its
-// group while it does not provide, so both pins exist), and a remote with no
+// provider (the test space derives family urls, and the provider runs the
+// group a providing one has, so both pins exist), and a remote with no
 // service degrades to the last known readout, else unknown.
 func TestDeviceRemoteProviderFamilyTransportStatus(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -386,7 +405,6 @@ func TestDeviceRemoteProviderFamilyTransportStatus(t *testing.T) {
 	instanceId := NewId()
 	settings := defaultDeviceRpcSettings()
 	deviceLocalSettings := testDeviceLocalSettingsRpc()
-	deviceLocalSettings.ProviderFamilyTransportsWhileNotProviding = true
 
 	deviceLocal, err := newDeviceLocalWithOverrides(
 		networkSpace,
@@ -402,6 +420,7 @@ func TestDeviceRemoteProviderFamilyTransportStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testingCloseAndJoin(t, "deviceLocal", deviceLocal)
+	testingInstallFamilyGroup(deviceLocal.provider)
 
 	deviceRemote, err := newDeviceRemoteWithOverrides(
 		networkSpace,

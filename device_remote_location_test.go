@@ -93,6 +93,14 @@ func testingCheckedSpecificLocation() *ConnectLocation {
 	}
 }
 
+// The device behind the served RPC, connected to location. Not shared yet, so
+// no lock.
+func testingDeviceLocalAt(location *ConnectLocation) *DeviceLocal {
+	device := &DeviceLocal{}
+	device.setConnectLocationWithLock(location)
+	return device
+}
+
 // Observes one asynchronously issued method after a separately controlled
 // server barrier. Closing done publishes the result and joins the caller.
 type testingCheckedLocationCall struct {
@@ -132,7 +140,7 @@ func testingAwaitCheckedLocation(t *testing.T, done <-chan struct{}) {
 // Real server/codec success preserves a specific selection and value ownership.
 func TestDeviceRemoteCheckedLocationSpecific(t *testing.T) {
 	location := testingCheckedSpecificLocation()
-	local := &DeviceLocal{connectLocation: cloneConnectLocation(location)}
+	local := testingDeviceLocalAt(cloneConnectLocation(location))
 	service := testingCheckedLocationService(t, context.Background(), &testingCheckedLocationRpc{
 		localRpc: &DeviceLocalRpc{deviceLocal: local},
 	})
@@ -217,7 +225,7 @@ func TestDeviceRemoteCheckedLocationRpcErrorPreservesLegacyFallback(t *testing.T
 // referenced service. The live RPC is left available for its owning cleanup.
 func TestDeviceRemoteCheckedLocationClosed(t *testing.T) {
 	service := testingCheckedLocationService(t, context.Background(), &testingCheckedLocationRpc{
-		localRpc: &DeviceLocalRpc{deviceLocal: &DeviceLocal{connectLocation: testingCheckedSpecificLocation()}},
+		localRpc: &DeviceLocalRpc{deviceLocal: testingDeviceLocalAt(testingCheckedSpecificLocation())},
 	})
 	device := testingCheckedLocationRemote(service)
 	device.closed = true
@@ -261,13 +269,13 @@ func TestDeviceRemoteCheckedLocationRejectsSupersededSuccess(t *testing.T) {
 	releaseReply := sync.OnceFunc(func() { close(release) })
 	defer releaseReply()
 	oldService := testingCheckedLocationService(t, context.Background(), &testingCheckedLocationRpc{
-		localRpc: &DeviceLocalRpc{deviceLocal: &DeviceLocal{connectLocation: testingCheckedSpecificLocation()}},
+		localRpc: &DeviceLocalRpc{deviceLocal: testingDeviceLocalAt(testingCheckedSpecificLocation())},
 		entered:  entered,
 		release:  release,
 	})
 	currentLocation := testingCheckedSpecificLocation()
 	newService := testingCheckedLocationService(t, context.Background(), &testingCheckedLocationRpc{
-		localRpc: &DeviceLocalRpc{deviceLocal: &DeviceLocal{connectLocation: currentLocation}},
+		localRpc: &DeviceLocalRpc{deviceLocal: testingDeviceLocalAt(currentLocation)},
 	})
 	device := testingCheckedLocationRemote(oldService)
 	pending := newDeviceRemoteConnectLocation(testingCheckedSpecificLocation())
@@ -308,7 +316,7 @@ func TestDeviceRemoteCheckedLocationFailedOldCallKeepsNewService(t *testing.T) {
 	})
 	currentLocation := testingCheckedSpecificLocation()
 	newService := testingCheckedLocationService(t, context.Background(), &testingCheckedLocationRpc{
-		localRpc: &DeviceLocalRpc{deviceLocal: &DeviceLocal{connectLocation: currentLocation}},
+		localRpc: &DeviceLocalRpc{deviceLocal: testingDeviceLocalAt(currentLocation)},
 	})
 	device := testingCheckedLocationRemote(oldService)
 	call := testingStartCheckedLocationCall(t, device)
@@ -339,7 +347,7 @@ func TestDeviceRemoteCheckedLocationRejectsCloseDuringReply(t *testing.T) {
 	releaseReply := sync.OnceFunc(func() { close(release) })
 	defer releaseReply()
 	service := testingCheckedLocationService(t, context.Background(), &testingCheckedLocationRpc{
-		localRpc: &DeviceLocalRpc{deviceLocal: &DeviceLocal{connectLocation: testingCheckedSpecificLocation()}},
+		localRpc: &DeviceLocalRpc{deviceLocal: testingDeviceLocalAt(testingCheckedSpecificLocation())},
 		entered:  entered,
 		release:  release,
 	})
@@ -392,7 +400,7 @@ func TestDeviceRemoteCheckedLocationCancelledService(t *testing.T) {
 func TestDeviceRemoteCheckedLocationLeavesAllPreferenceStateUntouched(t *testing.T) {
 	location := testingCheckedSpecificLocation()
 	service := testingCheckedLocationService(t, context.Background(), &testingCheckedLocationRpc{
-		localRpc: &DeviceLocalRpc{deviceLocal: &DeviceLocal{connectLocation: location}},
+		localRpc: &DeviceLocalRpc{deviceLocal: testingDeviceLocalAt(location)},
 	})
 	device := testingCheckedLocationRemote(service)
 	pending := newDeviceRemoteConnectLocation(testingCheckedSpecificLocation())
