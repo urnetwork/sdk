@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // A card purchase that the server refused to start because one of its limits was
