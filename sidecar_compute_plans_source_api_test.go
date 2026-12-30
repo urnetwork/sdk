@@ -9,6 +9,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -251,6 +252,40 @@ func testComputeApiInvoice(change func(string) string) string {
 		text = change(text)
 	}
 	return text
+}
+
+// The invoice of a coin is made once for one press: a request whose answer was lost goes out again with its key, and the
+// next press has a key of its own.
+func TestSidecarComputeApiInvoiceCarriesItsKey(t *testing.T) {
+	keys := &apiIdempotencyTestKeys{}
+	_, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/pay/crypto/intent" {
+			t.Errorf("the coin's invoice asks %s", r.URL.Path)
+		}
+		io.Copy(io.Discard, r.Body)
+		if keys.add(r.Header.Get(apiIdempotencyTestKeyHeader)) == 1 {
+			connection, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			connection.Close()
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, testComputeApiInvoice(nil))
+	}))
+	api.SetByJwt(testComputeApiJwt(t, testComputeNetworkId, credentialTestUserId))
+	source := newSidecarComputePlansApiSource(t.Context(), api)
+	for range 2 {
+		if _, invoice, err := source.buyCredits(t.Context(), testComputeCatalog(), 20, CryptoAssetBtc); err != nil || invoice == nil {
+			t.Fatalf("no invoice: %v", err)
+		}
+	}
+	seen := keys.seen()
+	if len(seen) != 3 || seen[0] == "" || seen[1] != seen[0] || seen[2] == "" || seen[2] == seen[0] {
+		t.Errorf("keys %v, want the first press's twice and then the second's own", seen)
+	}
 }
 
 // Credits are paid on a card's page or with a coin's invoice, and an invoice that

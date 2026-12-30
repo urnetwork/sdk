@@ -115,6 +115,23 @@ func TestApiMoneyOperationCarriesItsOwnKey(t *testing.T) {
 				return moneyTestAwait(t, results, "the data crypto intent").Error
 			},
 		},
+		// an account or a Team is deleted once for one press, as money is taken once
+		{
+			path: "/auth/network-delete",
+			call: func(api *Api) error {
+				callback, results := connect.NewBlockingApiCallback[*NetworkDeleteResult](ctx)
+				api.NetworkDelete(callback)
+				return moneyTestAwait(t, results, "the account's deletion").Error
+			},
+		},
+		{
+			path: "/network/team-delete",
+			call: func(api *Api) error {
+				callback, results := connect.NewBlockingApiCallback[*NetworkDeleteResult](ctx)
+				api.TeamDelete(credentialTestNetworkId, "credential-test", credentialTestUserId, callback)
+				return moneyTestAwait(t, results, "the Team's deletion").Error
+			},
+		},
 		{
 			path: "/pay/crypto/requote",
 			call: func(api *Api) error {
