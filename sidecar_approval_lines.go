@@ -463,9 +463,11 @@ const (
 	// A DNS record: a write takes the place of every value its name and type had, and a delete leaves none of them.
 	SidecarApprovalNoteDoesSetRecord    = "does_set_record"
 	SidecarApprovalNoteDoesDeleteRecord = "does_delete_record"
-	// A budget, and a calendar's events.
-	SidecarApprovalNoteDoesRaiseBudget = "does_raise_budget"
-	SidecarApprovalNoteDoesWriteEvents = "does_write_events"
+	// A budget, and a calendar's events: those whose switch is on, and that a yes to all of them holds for the rest of the
+	// session on this account, which stands beside it on an agent's first change there where the service asks for one.
+	SidecarApprovalNoteDoesRaiseBudget     = "does_raise_budget"
+	SidecarApprovalNoteDoesWriteEvents     = "does_write_events"
+	SidecarApprovalNoteDoesCalendarSession = "does_calendar_session"
 	// How a device reaches the internet from then on, and what else that asks of it.
 	SidecarApprovalNoteDoesInternetOpen   = "does_internet_open"
 	SidecarApprovalNoteDoesInternetExits  = "does_internet_exits"
