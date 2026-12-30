@@ -286,3 +286,18 @@ func TestSidecarComputePairedMeterAndReserve(t *testing.T) {
 		t.Fatal("refusals must be returned as codes only")
 	}
 }
+
+// A daemon that refuses to read the plans is quoted, and asked once, without a person's confirmation.
+func TestSidecarComputeTiersPassesTheDaemonsRefusalOn(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeTiers: &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "not_built"}},
+	})
+	answer, err := newSidecarCompute(&sidecarComputeArgs{remote: daemon}).Tiers()
+	if err != nil || answer != `{"refusal":{"code":"not_built"}}` {
+		t.Errorf("Tiers answered %s, %v", answer, err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 1 || calls[0].method != sidecarControlMethodComputeTiers || calls[0].confirmed {
+		t.Errorf("the daemon was asked %+v", calls)
+	}
+}

@@ -604,8 +604,6 @@ public interface Raw extends Library {
   byte urnet_decode_base58(String a0, Pointer a1, IntByReference a2);
   byte urnet_decrypt_data(String a0, String a1, String a2, Pointer a3, IntByReference a4, PointerByReference a5);
   byte urnet_generate_shared_secret(Pointer a0, int a1, Pointer a2, int a3, Pointer a4, IntByReference a5, PointerByReference a6);
-  Pointer urnet_sidecar_compute_packs(long a0, String a1, PointerByReference a2);
-  byte urnet_sidecar_compute_auto_renew(long a0, String a1, PointerByReference a2);
   byte urnet_device_local_get_client_key_seed(long a0, Pointer a1, IntByReference a2);
   byte urnet_device_local_get_provide_tls_certificate_pem(long a0, Pointer a1, IntByReference a2);
   byte urnet_device_local_get_provide_tls_private_key_pem(long a0, Pointer a1, IntByReference a2);

@@ -2647,7 +2647,6 @@ EXPORTS
 	urnet_sidecar_compute_accept_terms
 	urnet_sidecar_compute_add_listener
 	urnet_sidecar_compute_answer_overrun
-	urnet_sidecar_compute_auto_renew
 	urnet_sidecar_compute_balance
 	urnet_sidecar_compute_bar_view_controller_add_listener
 	urnet_sidecar_compute_bar_view_controller_attach_sidecar
@@ -2664,7 +2663,6 @@ EXPORTS
 	urnet_sidecar_compute_checkout
 	urnet_sidecar_compute_not_now
 	urnet_sidecar_compute_overruns
-	urnet_sidecar_compute_packs
 	urnet_sidecar_compute_paygo
 	urnet_sidecar_compute_plans_view_controller_add_listener
 	urnet_sidecar_compute_plans_view_controller_advance_suggestion

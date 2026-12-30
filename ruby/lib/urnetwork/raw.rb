@@ -603,8 +603,6 @@ module URnetwork
       attach_function :urnet_decode_base58, [:string, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_decrypt_data, [:string, :string, :string, :pointer, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_generate_shared_secret, [:pointer, :int32, :pointer, :int32, :pointer, :pointer, :pointer], :bool, blocking: true
-      attach_function :urnet_sidecar_compute_packs, [:uint64, :string, :pointer], :pointer, blocking: true
-      attach_function :urnet_sidecar_compute_auto_renew, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_get_client_key_seed, [:uint64, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_get_provide_tls_certificate_pem, [:uint64, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_get_provide_tls_private_key_pem, [:uint64, :pointer, :pointer], :bool, blocking: true

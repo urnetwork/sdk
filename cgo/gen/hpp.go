@@ -57,12 +57,8 @@ func lowerCamel(name string) string {
 	return cppName(strings.ToLower(name[:1]) + name[1:])
 }
 
-// hand-written class members (see exports_manual.go and exports_compute_compat.go); keep in sync
+// hand-written class members (see exports_manual.go); keep in sync
 var hppExtraClassDecls = map[string]string{
-	"SidecarCompute": `	/* Read-only compatibility for earlier native clients. */
-	void autoRenew(const std::string& change_json) const;
-	std::string packs(const std::string& market) const;
-`,
 	"DeviceLocal": `	/* stable provider identity across process starts */
 	std::vector<uint8_t> getClientKeySeed() const;
 	std::vector<uint8_t> getProvideTlsCertificatePem() const;
@@ -118,25 +114,7 @@ inline std::vector<uint8_t> bufferOut(F f) {
 
 `
 
-const hppExtraDefinitions = `URNETWORK_SDK_INLINE void SidecarCompute::autoRenew(const std::string& change_json) const {
-	char* err_c = nullptr;
-	bool ok = urnet_sidecar_compute_auto_renew(handle(), change_json.c_str(), &err_c);
-	if (err_c) {
-		detail::throwError(err_c);
-	}
-	if (!ok) {
-		throw Error("urnet: urnet_sidecar_compute_auto_renew failed");
-	}
-}
-URNETWORK_SDK_INLINE std::string SidecarCompute::packs(const std::string& market) const {
-	char* err_c = nullptr;
-	char* r_c = urnet_sidecar_compute_packs(handle(), market.c_str(), &err_c);
-	if (err_c) {
-		detail::throwError(err_c);
-	}
-	return detail::takeString(r_c);
-}
-URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocal::getClientKeySeed() const {
+const hppExtraDefinitions = `URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocal::getClientKeySeed() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_local_get_client_key_seed(h, out, len); });
 }
 URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocal::getProvideTlsCertificatePem() const {

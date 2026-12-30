@@ -626,10 +626,6 @@ def bind(lib):
     lib.urnet_decrypt_data.restype = c_bool
     lib.urnet_generate_shared_secret.argtypes = [POINTER(c_uint8), c_int32, POINTER(c_uint8), c_int32, POINTER(c_uint8), POINTER(c_int32), POINTER(c_void_p)]
     lib.urnet_generate_shared_secret.restype = c_bool
-    lib.urnet_sidecar_compute_packs.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
-    lib.urnet_sidecar_compute_packs.restype = c_void_p
-    lib.urnet_sidecar_compute_auto_renew.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
-    lib.urnet_sidecar_compute_auto_renew.restype = c_bool
     lib.urnet_device_local_get_client_key_seed.argtypes = [c_uint64, POINTER(c_uint8), POINTER(c_int32)]
     lib.urnet_device_local_get_client_key_seed.restype = c_bool
     lib.urnet_device_local_get_provide_tls_certificate_pem.argtypes = [c_uint64, POINTER(c_uint8), POINTER(c_int32)]

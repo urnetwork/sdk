@@ -117486,9 +117486,6 @@ public:
 	std::string terms() const;
 	std::string tiers() const;
 	std::string upsell(const std::string& action) const;
-	/* Read-only compatibility for earlier native clients. */
-	void autoRenew(const std::string& change_json) const;
-	std::string packs(const std::string& market) const;
 };
 
 class SidecarComputeBarViewController final : public detail::Handle {
@@ -169622,24 +169619,6 @@ std::vector<uint8_t> decryptData(const std::string& encryptedDataBase58, const s
 std::vector<uint8_t> generateSharedSecret(const std::vector<uint8_t>& privateKey, const std::vector<uint8_t>& publicKey);
 
 #if !defined(URNETWORK_SDK_DECLARATIONS) || defined(URNETWORK_SDK_BODIES)
-URNETWORK_SDK_INLINE void SidecarCompute::autoRenew(const std::string& change_json) const {
-	char* err_c = nullptr;
-	bool ok = urnet_sidecar_compute_auto_renew(handle(), change_json.c_str(), &err_c);
-	if (err_c) {
-		detail::throwError(err_c);
-	}
-	if (!ok) {
-		throw Error("urnet: urnet_sidecar_compute_auto_renew failed");
-	}
-}
-URNETWORK_SDK_INLINE std::string SidecarCompute::packs(const std::string& market) const {
-	char* err_c = nullptr;
-	char* r_c = urnet_sidecar_compute_packs(handle(), market.c_str(), &err_c);
-	if (err_c) {
-		detail::throwError(err_c);
-	}
-	return detail::takeString(r_c);
-}
 URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocal::getClientKeySeed() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_local_get_client_key_seed(h, out, len); });
 }

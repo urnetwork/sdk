@@ -101,8 +101,7 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 
 	{"Sidecar", "Compute", "() *SidecarCompute", "CSURF-M11-01"},
 	{"SidecarCompute", "Balance", "() (string, error)", "BAL-M12-19"},
-	// §48.18 replaces the Go product and renewal methods. The two
-	// native symbols remain read-only compatibility adapters (QD-1982).
+	// §48.18 replaces the Go product and renewal methods, and no native symbol keeps them (QD-1982)
 	{"SidecarCompute", "Tiers", "() (string, error)", "tier-sdk-cli-upsell"},
 	{"SidecarCompute", "Subscribe", "(tier string) (string, error)", "tier-sdk-cli-upsell"},
 	{"SidecarCompute", "BuyCredits", "(usd int64, method string) (string, error)", "tier-sdk-cli-upsell"},

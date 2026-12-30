@@ -353,6 +353,17 @@ func testComputeLegacyCheckoutRefused(t *testing.T, compute *SidecarCompute) {
 	}
 }
 
+// An attached Sidecar refuses them itself as well: its daemon is asked nothing.
+func TestSidecarComputeOldRenewalFieldsNeverReachTheDaemon(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeCheckout: &sidecar.ComputeCheckout{Url: "https://checkout.example/test"},
+	})
+	testComputeLegacyCheckoutRefused(t, newSidecarCompute(&sidecarComputeArgs{remote: daemon}))
+	if calls := daemon.taken(); len(calls) != 0 {
+		t.Fatalf("the daemon was asked %d times", len(calls))
+	}
+}
+
 // Read thirty days of itemized spending without invoking legacy billing.
 func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
 	role := newTestT4Role(t, SidecarHostClassIos)
