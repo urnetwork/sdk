@@ -232,11 +232,22 @@ build_checked: check_generated
 	npm ci && \
 	npm run build;
 
-# The sdk's Go tests that only ur.io's page has (js && sidecar_page), as wasm in Node. npm test runs them with the rest.
-test_page_go:
-	node --test test/sdk_page_go.test.ts
+# The Go tests that only a browser's build has, as wasm in Node: the sdk's own and this module's. npm test runs them with
+# the rest.
+test_go:
+	node --test test/sdk_page_go.test.ts test/js_go.test.ts
 
-.PHONY: test_page_go package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views generate_crypto_parity check_crypto_parity check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm build_sidecar_proof_wasm build_sidecar_tuning_wasm build_sidecar_whole_wasm build_sidecar_cloud_wasm
+# The parts of them that only a real browser shows, in a headless one: the disk (test/sidecarwasm_opfs_chromium.mjs) and
+# the TLS group (cmd/sidecarwasm/leg_page_chrome_test.go). By hand, since they need a Chrome, which CHROME names, and
+# Playwright, whose index.mjs PLAYWRIGHT names. The test program stays in build/, which clean empties.
+test_go_browser:
+	set -e; \
+	mkdir -p build; \
+	GOOS=js GOARCH=wasm CGO_ENABLED=0 $${GO:-go} test -c -tags sidecar_page -o build/sidecarwasm.test.wasm ./cmd/sidecarwasm; \
+	node test/sidecarwasm_opfs_chromium.mjs build/sidecarwasm.test.wasm "$$($${GO:-go} env GOROOT)/lib/wasm/wasm_exec.js" "$(PLAYWRIGHT)"; \
+	SIDECAR_TLS_GROUP_CHROME="$(CHROME)" $${GO:-go} test -count=1 -tags sidecar_tls_group_chrome -run '^TestPageWorkerReadsTheGroupInChrome$$' ./cmd/sidecarwasm
+
+.PHONY: test_go test_go_browser package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views generate_crypto_parity check_crypto_parity check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm build_sidecar_proof_wasm build_sidecar_tuning_wasm build_sidecar_whole_wasm build_sidecar_cloud_wasm
 package: build
 	go -C ../packaging run . npm package
 check-package:

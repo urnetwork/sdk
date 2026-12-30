@@ -74,8 +74,13 @@ printf 'make:js\n' >>"$SDK_TEST_FIXTURE_TRACE"
 [ "$SDK_TEST_FIXTURE_JS_GENERATED_STALE" != 1 ] || exit 2
 `, 0o700)
 	fixture.write(t, "../bin/npm", `#!/bin/sh
-[ "$1" = test ] && [ "$PWD" = "$SDK_TEST_FIXTURE_ROOT/js" ] || exit 71
-printf 'npm:js\n' >>"$SDK_TEST_FIXTURE_TRACE"
+package="${PWD#"$SDK_TEST_FIXTURE_ROOT"/}"
+case "$1" in
+  test) printf 'npm:%s\n' "$package" >>"$SDK_TEST_FIXTURE_TRACE" ;;
+  ci) printf 'npm-ci:%s\n' "$package" >>"$SDK_TEST_FIXTURE_TRACE" ;;
+  *) exit 71 ;;
+esac
+[ "$SDK_TEST_FIXTURE_NPM_FAILURE" != "$1:$package" ] || exit 3
 `, 0o700)
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
@@ -294,6 +299,73 @@ func TestSdkTestScriptStaleJsGeneratedStopsBeforeNpm(t *testing.T) {
 	}
 	if !slices.Equal(trace, []string{"go-test:.", "smoke:.", "go-test:.", "make:js"}) {
 		t.Fatalf("stale generated js continued the suite: %q", trace)
+	}
+}
+
+// The root's tests that only the sidecar_testhooks build has run in a build of
+// their own, but for those that test-t4.sh names, which it runs itself.
+func TestSdkTestScriptRunsTheTestsOfTheHooksBuildAlone(t *testing.T) {
+	for _, named := range []bool{false, true} {
+		fixture := newSdkTestScriptFixture(t)
+		fixture.write(t, "hooked_test.go", "//go:build sidecar_testhooks\n\npackage fixture\n\nimport \"testing\"\n\nfunc TestHooked(t *testing.T) {}\n", 0o600)
+		expected := []string{"go-test:.", "smoke:.", "go-test:.", "go-test:.", "make:js", "npm:js"}
+		if named {
+			fixture.write(t, "test-t4.sh", "go test -tags sidecar_testhooks -run '^TestHooked$' .\n", 0o700)
+			expected = []string{"go-test:.", "smoke:.", "go-test:.", "make:js", "npm:js"}
+		}
+		output, trace, err := fixture.run(t, "-count=1", "-run", "^(TestFixture|TestHooked)$")
+		if err != nil {
+			t.Fatalf("named by test-t4.sh: %t: %v\n%s", named, err, output)
+		}
+		if ran := strings.Contains(output, "--- PASS: TestHooked"); ran == named || !slices.Equal(trace, expected) {
+			t.Fatalf("named by test-t4.sh: %t: the hooked test ran: %t, commands %q, want %q", named, ran, trace, expected)
+		}
+	}
+}
+
+// Gives the fixture npm packages beside js, tracked like the repository's own.
+func (self *sdkTestScriptFixture) npmPackages(t *testing.T) {
+	t.Helper()
+	self.write(t, "egress/npm/package.json", `{"scripts": {"test": "node --test"}}`, 0o600)
+	self.write(t, "js/lag tool/package.json", `{"scripts": {"test": "node --test"}}`, 0o600)
+	self.write(t, "js/lag tool/package-lock.json", "{}\n", 0o600)
+	self.write(t, "js/ready/package.json", `{"scripts": {"test": "node --test"}}`, 0o600)
+	self.write(t, "js/ready/package-lock.json", "{}\n", 0o600)
+	self.write(t, "js/ready/node_modules/installed", "", 0o600)
+	self.write(t, "js/untested/package.json", `{"scripts": {"build": "tsc"}}`, 0o600)
+	self.track(t, "egress/npm/package.json", "js/package.json", "js/lag tool/package.json", "js/ready/package.json", "js/untested/package.json")
+	self.write(t, "js/untracked/package.json", `{"scripts": {"test": "node --test"}}`, 0o600)
+}
+
+// Every tracked npm package with a test script runs, js itself first and once.
+// Only a package whose locked dependencies are missing installs them.
+func TestSdkTestScriptRunsTheOtherNpmPackages(t *testing.T) {
+	fixture := newSdkTestScriptFixture(t)
+	fixture.npmPackages(t)
+	output, trace, err := fixture.run(t, "-count=1", "-run", "^TestFixture$")
+	if err != nil {
+		t.Fatalf("the npm packages aborted the suite: %v\n%s", err, output)
+	}
+	expected := []string{"go-test:.", "smoke:.", "go-test:.", "make:js", "npm:js", "npm:egress/npm", "npm-ci:js/lag tool", "npm:js/lag tool", "npm:js/ready"}
+	if !slices.Equal(trace, expected) {
+		t.Fatalf("npm package commands = %q, want %q", trace, expected)
+	}
+}
+
+// A failed install or test of any npm package is the suite's own exit status.
+func TestSdkTestScriptNpmPackageFailureStopsSuite(t *testing.T) {
+	for _, failure := range []string{"test:egress/npm", "ci:js/lag tool", "test:js/lag tool"} {
+		fixture := newSdkTestScriptFixture(t)
+		fixture.npmPackages(t)
+		fixture.env = append(fixture.env, "SDK_TEST_FIXTURE_NPM_FAILURE="+failure)
+		output, trace, err := fixture.run(t, "-count=1", "-run", "^TestFixture$")
+		var exitError *exec.ExitError
+		if !errors.As(err, &exitError) || exitError.ExitCode() != 3 {
+			t.Fatalf("%s: result %v\n%s", failure, err, output)
+		}
+		if slices.Contains(trace, "npm:js/ready") {
+			t.Fatalf("%s: the suite went on: %q", failure, trace)
+		}
 	}
 }
 
