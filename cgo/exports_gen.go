@@ -11640,6 +11640,16 @@ func urnet_advanced_settings_view_controller_set_unique_ip(self C.uint64_t, uniq
 	self_.SetUniqueIp(bool(uniqueIp))
 }
 
+//export urnet_advanced_settings_view_controller_set_use_nearby_locations
+func urnet_advanced_settings_view_controller_set_use_nearby_locations(self C.uint64_t, useNearbyLocations C.bool) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_set_use_nearby_locations")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_set_use_nearby_locations")
+	if !ok {
+		return
+	}
+	self_.SetUseNearbyLocations(bool(useNearbyLocations))
+}
+
 //export urnet_advanced_settings_view_controller_start
 func urnet_advanced_settings_view_controller_start(self C.uint64_t) {
 	defer cgoGuard("urnet_advanced_settings_view_controller_start")
@@ -31214,6 +31224,17 @@ func urnet_local_state_get_unique_ip(self C.uint64_t) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_local_state_get_use_nearby_locations
+func urnet_local_state_get_use_nearby_locations(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_local_state_get_use_nearby_locations")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_get_use_nearby_locations")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetUseNearbyLocations()
+	return C.bool(r0)
+}
+
 //export urnet_local_state_get_vpn_interface_while_offline
 func urnet_local_state_get_vpn_interface_while_offline(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_local_state_get_vpn_interface_while_offline")
@@ -32313,6 +32334,21 @@ func urnet_local_state_set_unique_ip(self C.uint64_t, uniqueIp C.bool, outError 
 	return C.bool(true)
 }
 
+//export urnet_local_state_set_use_nearby_locations
+func urnet_local_state_set_use_nearby_locations(self C.uint64_t, useNearbyLocations C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_local_state_set_use_nearby_locations")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_set_use_nearby_locations")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetUseNearbyLocations(bool(useNearbyLocations))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_local_state_set_vpn_interface_while_offline
 func urnet_local_state_set_vpn_interface_while_offline(self C.uint64_t, vpnInterfaceWhileOffline C.bool, outError **C.char) C.bool {
 	defer cgoGuard("urnet_local_state_set_vpn_interface_while_offline")
@@ -32752,6 +32788,17 @@ func urnet_mark_saved_sidecar_mail_file(path *C.char) C.bool {
 	defer cgoGuard("urnet_mark_saved_sidecar_mail_file")
 	r0 := sdk.MarkSavedSidecarMailFile(goString(path))
 	return C.bool(r0)
+}
+
+//export urnet_mask_log_text
+func urnet_mask_log_text(text *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_mask_log_text")
+	r0, err := sdk.MaskLogText(goString(text))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_memory_classes_json_for_diag
@@ -38430,6 +38477,27 @@ func urnet_purchase_report_store_id(result *C.char, reportedId *C.char) *C.char 
 	}
 	r0 := sdk.PurchaseReportStoreId(result_, goString(reportedId))
 	return cString(string(r0))
+}
+
+//export urnet_purchase_restore_earlier_retry_day_millis
+func urnet_purchase_restore_earlier_retry_day_millis(dayMillis C.int64_t, otherDayMillis C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_purchase_restore_earlier_retry_day_millis")
+	r0 := sdk.PurchaseRestoreEarlierRetryDayMillis(int64(dayMillis), int64(otherDayMillis))
+	return C.int64_t(r0)
+}
+
+//export urnet_purchase_restore_retry_day_millis
+func urnet_purchase_restore_retry_day_millis(result *C.char) C.int64_t {
+	defer cgoGuard("urnet_purchase_restore_retry_day_millis")
+	var result_ *sdk.VerifyStorePurchaseResult
+	if result != nil {
+		result_ = &sdk.VerifyStorePurchaseResult{}
+		if !goJson(result, result_, "urnet_purchase_restore_retry_day_millis") {
+			return 0
+		}
+	}
+	r0 := sdk.PurchaseRestoreRetryDayMillis(result_)
+	return C.int64_t(r0)
 }
 
 //export urnet_quit_loses_enclave

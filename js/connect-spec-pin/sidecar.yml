@@ -3501,7 +3501,9 @@ paths:
         mode, and the source frees the repo's objects as a shred's phases 1 to 6
         do, keys first, a preservation hold stopping them as it stops a shred,
         `moved` staying as the store's tombstone; `ACTIVE` is an abort back from
-        `MOVING` under the same migration. A retry that finds its own target state
+        `MOVING` under the same migration. A completion to a store of the network's
+        own, network or island, waits for the proof of
+        `/evs/v1/repos/{repo_id}/move/proof`: until it is whole it is refused. A retry that finds its own target state
         answers 200. No body in the answer.
         Cross-log migrations use the protected source cut route.
 
@@ -3560,8 +3562,8 @@ paths:
         "429":
           description: |
             `BUSY`: the repo is moving under another migration, a completion comes
-            with no cut-over before it, or to a store of the network's own before
-            `/move/proof` is whole, or the record changed under every attempt.
+            with no cut-over before it or without the proof it needs, or the record
+            changed under every attempt.
             Nothing is refused.
           content:
             application/x-protobuf:
@@ -3663,18 +3665,22 @@ paths:
     post:
       tags:
         - Storage
-      summary: Prove what a mover holds of a repo that moves home
+      summary: Prove that a moving repo's destination holds what this store does
       description: |
-        Needs `admin`. While a repo is `MOVING` to a store of the network's own, its
-        mover says run by run what it has read back from that store's disk: one
-        `EvsMoveProofRequest` for a run of the repo's keys in ascending order, at
-        most 4,000 rows, with their count and the SHA-256 over their keys, sizes,
-        versions and chains. evs folds the same run of what it holds, and only a run
-        that is the same moves the proof on. `/move` refuses `MOVED` to a store of
-        the network's own until the proof is whole, so evs frees nothing of the repo
-        before. A run that is proven already answers how far the proof is, so a mover
-        that stopped goes on from `through`. A repo that is active again has proven
-        nothing.
+        Needs `admin`, on a repo that is `MOVING` under the request's migration.
+        The mover of a repo to a store of the network's own reads the repo back
+        from that store's disk and sends the count and the digest of a run of at
+        most 4,000 of its keys, from `after`, where the last answer's `through`
+        ended, to `through`, empty for the repo's end. This store folds the same run of its own and
+        moves its proof on only when the two are the same. `unnamed` lists the keys
+        of the run that no version names and the destination doesn't hold.
+
+        A run that is proven already, or starts elsewhere than the proof stands,
+        changes nothing and is answered with how far the repo is proven, so a
+        request whose answer was lost is sent again. `differs` says that the rows
+        are others: nothing changed, and the mover copies what is missing and
+        proves again from there. An abort and a new cut start the proof anew.
+        Once it is `whole`, `/evs/v1/repos/{repo_id}/move` takes the completion.
 
         Every answer but a 200 is an `EvsRefusalReply`, whose code fixes the
         status; a 429 or 503 carries `Retry-After`.
@@ -3691,20 +3697,15 @@ paths:
               $ref: "#/components/schemas/EvsMoveProofRequest"
       responses:
         "200":
-          description: |
-            An `EvsMoveProofReply`: how far the repo is proven, and whether that is
-            all of it. With `differs`, evs holds other rows in the run than the
-            mover, and nothing changed.
+          description: How far the repo is proven, and whether the run differs.
           content:
             application/x-protobuf:
               schema:
                 $ref: "#/components/schemas/EvsMoveProofReply"
         "400":
           description: |
-            `INVALID`: a body past 1 MiB or out of shape, no migration id, a digest
-            that is not 32 bytes, an `after` or `through` that is no key of a row, a
-            `through` that is not past `after`, or more than 4,000 `unnamed` keys or
-            one that a destination may not lack.
+            `INVALID`: a body out of shape, no migration id, a digest of another
+            length, `through` not after `after`, or a key no run can name.
           content:
             application/x-protobuf:
               schema:
@@ -3729,18 +3730,17 @@ paths:
                 $ref: "#/components/schemas/EvsRefusalReply"
         "409":
           description: |
-            A state with nothing to prove: `MOVED` with `moved_to` once the repo has
-            moved; `REPO_KEYING` while keying or arriving; `REPO_DELETED`;
-            `SHREDDING`.
+            A state with no cut to prove: `MOVED` with `moved_to`, `REPO_KEYING`,
+            `REPO_DELETED` or `SHREDDING`.
           content:
             application/x-protobuf:
               schema:
                 $ref: "#/components/schemas/EvsRefusalReply"
         "429":
           description: |
-            `BUSY`: the repo is active, or moving under another migration or with a
-            source cut of `/move/migration`, which needs no proof; or the record
-            changed under every attempt, or was cut anew while the run was read.
+            `BUSY`: the repo is not moving, or under another migration or a protected
+            cut, it was cut again since the run was read, or the record changed under
+            every attempt. Nothing is refused.
           content:
             application/x-protobuf:
               schema:
@@ -7048,6 +7048,9 @@ paths:
       operationId: networkNameXFinish
       security:
         - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UrIdempotencyKey"
       requestBody:
         required: true
         content:
@@ -7057,12 +7060,21 @@ paths:
       responses:
         "200":
           description: Done, or a refusal in `error`.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameOfferResult"
+        "400":
+          $ref: "#/components/responses/IdempotencyKeyInvalid"
         "403":
           $ref: "#/components/responses/ClientJwtRefused"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
 
   /network/name/claim:
     post:
@@ -7078,6 +7090,9 @@ paths:
       operationId: networkNameClaim
       security:
         - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UrIdempotencyKey"
       requestBody:
         required: true
         content:
@@ -7087,12 +7102,21 @@ paths:
       responses:
         "200":
           description: Done, or a refusal in `error`.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameClaimResult"
+        "400":
+          $ref: "#/components/responses/IdempotencyKeyInvalid"
         "403":
           $ref: "#/components/responses/ClientJwtRefused"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
 
   /network/name/claim-cancel:
     post:
@@ -7104,6 +7128,9 @@ paths:
       operationId: networkNameClaimCancel
       security:
         - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UrIdempotencyKey"
       requestBody:
         required: true
         content:
@@ -7113,12 +7140,21 @@ paths:
       responses:
         "200":
           description: Done, or a refusal in `error`.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameDoneResult"
+        "400":
+          $ref: "#/components/responses/IdempotencyKeyInvalid"
         "403":
           $ref: "#/components/responses/ClientJwtRefused"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
 
   /network/name/hand-over:
     post:
@@ -7132,6 +7168,9 @@ paths:
       operationId: networkNameHandOver
       security:
         - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UrIdempotencyKey"
       requestBody:
         required: true
         content:
@@ -7141,12 +7180,21 @@ paths:
       responses:
         "200":
           description: Done, or a refusal in `error`.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameHandOverResult"
+        "400":
+          $ref: "#/components/responses/IdempotencyKeyInvalid"
         "403":
           $ref: "#/components/responses/ClientJwtRefused"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
 
   /network/name/object:
     post:
@@ -7159,6 +7207,9 @@ paths:
       operationId: networkNameObject
       security:
         - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UrIdempotencyKey"
       requestBody:
         required: true
         content:
@@ -7168,12 +7219,21 @@ paths:
       responses:
         "200":
           description: Done, or a refusal in `error`.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameDoneResult"
+        "400":
+          $ref: "#/components/responses/IdempotencyKeyInvalid"
         "403":
           $ref: "#/components/responses/ClientJwtRefused"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
 
   /network/name/show-handle:
     post:
@@ -8724,6 +8784,92 @@ paths:
           description: Not served yet, or appeals cannot be taken now.
 
   # ----- compute and models -----
+
+  /skills/pack:
+    get:
+      tags:
+        - Compute and models
+      summary: The skill library's signed statement
+      description: |
+        Which files make up the newest library of public skills that agents
+        search on the device (DESIGN-COMPUTE §60.4), with the signatures of
+        both release keys, in one JSON document as it was published. Its files
+        are taken by the model file routes, by the SHA-256 the statement gives.
+
+        No auth, and no credential is read. The answer is the same for
+        everyone, and a request says neither which library the caller has nor
+        anything that it searches for. A device checks the signatures and takes
+        only a statement whose counter is above its own.
+
+        Cacheable for five minutes, with a strong `ETag`, the quoted hex
+        SHA-256 of the body, which `If-None-Match` answers `304`.
+      operationId: skillPack
+      security: []
+      responses:
+        "200":
+          description: The statement and its signatures
+          headers:
+            ETag:
+              description: The quoted lowercase hex SHA-256 of the body.
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkillPackDocument"
+        "304":
+          description: The document named by `If-None-Match` is still the newest
+        "404":
+          description: Nothing is published. Plain text body.
+        "503":
+          description: The process has just started and hasn't looked yet; retry. Plain text body.
+          headers:
+            Retry-After:
+              description: Seconds until a retry.
+              schema:
+                type: integer
+
+  /bash/missing-commands:
+    post:
+      tags:
+        - Compute and models
+      summary: Report commands that ur bash is missing
+      description: |
+        Which commands scripts asked `ur bash` for in vain, by name, and how
+        often, so that we know what to add (DESIGN-COMPUTE §61.4). A device
+        sends it about once a day, and only once its person has turned it on.
+
+        No auth, and no credential is read. Only names that are public already
+        are counted, those of Debian's and Homebrew's packages. Any other is
+        added to `other` and is neither stored nor logged. The counts are kept
+        by day, with nothing of who sent them; the caller's address counts for
+        the rate limit alone.
+      operationId: bashMissingCommands
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BashMissingCommandsArgs"
+      responses:
+        "200":
+          description: The report was counted.
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          description: Not a report of this form. Nothing of it was counted.
+        "413":
+          description: The body is over 16 KiB.
+        "429":
+          description: Too many reports from this address, over 100 in 24 hours.
+        "503":
+          description: Reports are not taken right now.
 
   /compute/models/{sha256}/index:
     get:
@@ -12281,6 +12427,117 @@ paths:
 
 components:
   parameters:
+    # The API's own idempotency key and its answers (IdempotentReplayed, the
+    # three responses and IdempotencyRefusal below) stand in both documents,
+    # the same to the letter: the server's spec tests join the two.
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: false
+      x-request-option: true
+      description: |
+        Makes the request safe to retry. The server keeps the answer to a
+        request that carries a key, and answers a repeat with the same key
+        with that answer instead of running the request again. A request
+        without a key runs as it always has.
+
+        Use one key per operation: a new key for each new operation, such as
+        a user's action, even when its request is the same as an earlier
+        one's. Send the same key, with the same request, on every retry of
+        the operation while its outcome is unknown: no answer (a failure in
+        transport), a 409 `idempotency_in_progress`, or an answer that is not
+        kept (below). An answer that is kept ends the operation. Give each
+        operation a deadline of a minute or so, well inside the time its
+        answer is kept (5 minutes at the least): at the deadline the operation
+        has failed with its outcome unknown, so report it as failed and stop
+        sending its key; trying again is a new operation, with a new key. Do
+        not send one key with two different requests, or two copies of a
+        request with one key at once. A server that answers with
+        `X-UR-Idempotency: 1` runs a request once for each key even when a
+        second copy arrives while the first runs.
+
+        A key is 16 to 255 printable ASCII characters (`!` to `~`); a random
+        UUID is a good key. The server also takes the key in
+        `X-UR-Idempotency-Key` (the `UrIdempotencyKey` parameter), the header
+        URnetwork's own clients send. The two name one key: send either, or
+        both with the same key; a request that sends two different keys is
+        refused.
+
+        On a route that authenticates its caller, a key belongs to the
+        caller: the network of a network token with the user and roles the
+        token carries, the client of a client JWT, or the API key. A retry
+        with a renewed token of the same caller finds the key, and a repeat's
+        credential is checked again before it gets the kept answer.
+        On a route that reads no credential (`security: []`), a key belongs to
+        the route alone, so send a random key. On a route whose credential is
+        optional (its `security` lists `{}` beside `BearerAuth`), a key
+        belongs to the caller when the request carries a credential, and to
+        the route when it does not.
+
+        The server keeps an answer that is final: a 2xx or 3xx, or a 4xx
+        other than 401, 402, 403, 408, 409, 412, 425 and 429. A repeat gets
+        the kept answer (its status, headers and body) with
+        `Idempotent-Replayed: true`, for 10 minutes after it was kept; on a
+        route that lists the 503 below, a success is kept for 24 hours. A
+        route that keeps its answers for a shorter time says so: 5 minutes,
+        on some routes whose answer is a credential. Any other answer, every
+        5xx included, is not kept, and a retry with the key runs again. When
+        the record of keys cannot be reached, a keyed request runs as one
+        without a key, or, on a route that lists the 503 below, is refused.
+
+        The record of keys answers for itself in these cases, with an
+        `IdempotencyRefusal` JSON body:
+        - 400 `idempotency_key_invalid`: the key is malformed. Nothing ran.
+        - 409 `idempotency_in_progress`, with `Retry-After`: another request
+          with the key is still running. Nothing ran; retry with the same key
+          and request.
+        - 409 `idempotency_answer_not_retained`: the request with the key
+          ran, and its answer was too large to keep. It does not run again
+          with this key.
+        - 409 `idempotency_outcome_unknown`, on a route that lists the 503
+          below: a request with the key ended without an answer, and may have
+          completed. It does not run again with this key: report the operation
+          as failed, and check whether it took effect before trying again with
+          a new key. A route that says its answer commits with its effect
+          answers it only when the database's reply to its own commit was lost
+          and it could not read whether the commit landed.
+        - 422 `idempotency_key_reused`: the key was sent before with a
+          different request (another path, query or body, or other values of a
+          header that changes what the route does, such as the x402 payment
+          headers). Nothing ran; a new request takes a new key. A route whose
+          body holds a secret (a password, a code, a sign-in token) binds the
+          key to its body instead, and says so: the same key with another body
+          is a new request, which runs, and that route never answers 422.
+        - 503 `idempotency_unavailable`, with `Retry-After`, on a route that
+          lists it: the record cannot be reached, so the request was refused
+          rather than run without it. Nothing ran; retry with the same key.
+
+        A keyed request whose body is over 1 MiB is refused with 413 and a
+        plain text body, and does not run, unless its route names a larger
+        bound.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 255
+        pattern: "^[!-~]+$"
+      example: 8e3d2c1b-0a9f-4e8d-b7c6-a5f4e3d2c1b0
+    UrIdempotencyKey:
+      in: header
+      name: X-UR-Idempotency-Key
+      required: false
+      x-request-option: true
+      description: |
+        The idempotency key (see `Idempotency-Key`) in the header URnetwork's
+        own clients send. The two headers name one key, kept and answered
+        alike: send either, or both with the same key. A request that sends
+        two different keys is refused with 400 `idempotency_key_invalid`, and
+        does not run.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 255
+        pattern: "^[!-~]+$"
+      example: 8e3d2c1b-0a9f-4e8d-b7c6-a5f4e3d2c1b0
     GkmGroupId:
       in: path
       name: group_id
@@ -12405,6 +12662,51 @@ components:
           example: A client token cannot administer the network. Use the network's root token or an API key.
     # The answers the record of idempotency keys gives for itself (the
     # IdempotencyKey parameter), for the routes that take a key.
+    IdempotencyKeyInvalid:
+      description: |
+        The idempotency key is malformed: not 16 to 255 printable ASCII
+        characters, or two different keys in `Idempotency-Key` and
+        `X-UR-Idempotency-Key`. Nothing ran (`idempotency_key_invalid`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/IdempotencyRefusal"
+    IdempotencyConflict:
+      description: |
+        A keyed request that did not run, when `code` is one of these:
+        - `idempotency_in_progress`: another request with the same
+          idempotency key is still running. Retry after `Retry-After` with
+          the same key and request; the retry gets that request's answer once
+          it is kept.
+        - `idempotency_answer_not_retained`: the request with this key ran,
+          and its answer was too large to keep. It does not run again with
+          this key.
+        - `idempotency_outcome_unknown`, only on a route that lists the 503
+          `IdempotencyUnavailable`: a request with this key ended without an
+          answer, and may have completed. It does not run again with this
+          key; report the operation as failed, and check whether it took
+          effect before trying again with a new key. A route whose answer
+          commits with its effect answers it only when the database's reply
+          to its own commit was lost and it could not read whether the commit
+          landed. /pay/gamma/intent and /pay/gift/gamma-intent then answer it
+          to a request without a key too.
+      headers:
+        Retry-After:
+          description: Seconds to wait before the retry, with `idempotency_in_progress`.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/IdempotencyRefusal"
+    IdempotencyKeyReused:
+      description: |
+        The idempotency key was sent before with a different request. Nothing
+        ran (`idempotency_key_reused`); a new request takes a new key.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/IdempotencyRefusal"
     AgentKeyRefused:
       description: |
         The bearer token is an agent key: an API key made with caps, or the
@@ -12720,6 +13022,14 @@ components:
           schema:
             $ref: "#/components/schemas/GatewayMessagesError"
   headers:
+    IdempotentReplayed:
+      description: |
+        `true` on an answer that was kept for the request's idempotency key
+        and is given again, instead of the request running again (the
+        `Idempotency-Key` parameter). Absent otherwise.
+      schema:
+        type: string
+        const: "true"
     GkmRetryAfter:
       description: |
         Seconds before the same request goes again, on every 503 of gkm's: 60,
@@ -12855,6 +13165,28 @@ components:
       name: x-api-key
       description: The same token, where a program sends its key in this header.
   schemas:
+    IdempotencyRefusal:
+      type: object
+      description: |
+        The body of an answer the record of idempotency keys gives in place
+        of the route's (the `Idempotency-Key` parameter).
+      required:
+        - error
+        - code
+      properties:
+        error:
+          type: string
+          description: What happened and what to do next.
+        code:
+          type: string
+          enum:
+            - idempotency_key_invalid
+            - idempotency_in_progress
+            - idempotency_answer_not_retained
+            - idempotency_outcome_unknown
+            - idempotency_key_reused
+            - idempotency_unavailable
+
     # ----- the model gateway on a person's own computer (DESIGN-COMPUTE §8) -----
 
     GatewayResponsesRequest:
@@ -13176,6 +13508,43 @@ components:
             message:
               type: string
 
+    SkillPackDocument:
+      type: object
+      required: [statement, signatures]
+      properties:
+        statement:
+          type: string
+          description: The line `ur-skill-pack 1` and a line of JSON, which are the bytes that both keys sign.
+        signatures:
+          type: string
+          description: The two signature lines, in the form of a release's `SHA256SUMS.sigs`.
+    BashMissingCommandsArgs:
+      type: object
+      additionalProperties: false
+      properties:
+        commands:
+          type: array
+          maxItems: 100
+          description: Each name once.
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, count]
+            properties:
+              name:
+                type: string
+                minLength: 1
+                example: ffmpeg
+              count:
+                type: integer
+                format: int64
+                minimum: 1
+                description: At most 1000 is counted.
+        other:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How often a name was asked for that isn't public. At most 1000 is counted.
     ComputeModelIndex:
       description: |
         A local model file's chunk index (compute-plan-model-index-format):
@@ -18116,18 +18485,16 @@ components:
 
     EvsMoveProofRequest:
       description: |
-        sidecar protocol/evs.proto's `EvsMoveProofRequest`: the migration's id, the
-        run's keys past `after`, empty for the first, through `through`, empty for
-        the repo's end, its `object_count` and `sha256`, and `unnamed`, the keys of
-        the run that no version names and the destination does not hold.
+        sidecar protocol/evs.proto's `EvsMoveProofRequest`: the migration's id,
+        the run's `after` and `through`, its `object_count` and `sha256`, and
+        `unnamed`, at most 4,000 keys.
       type: string
       format: binary
 
     EvsMoveProofReply:
       description: |
-        sidecar protocol/evs.proto's `EvsMoveProofReply`: `through`, the last key
-        proven, `whole` once every key is, and `differs` for a run of other rows
-        than evs holds.
+        sidecar protocol/evs.proto's `EvsMoveProofReply`: `through`, how far the
+        repo is proven, `whole`, and `differs`.
       type: string
       format: binary
 

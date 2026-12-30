@@ -54,6 +54,7 @@ EXPORTS
 	urnet_advanced_settings_view_controller_set_post_quantum_encryption
 	urnet_advanced_settings_view_controller_set_residential_only
 	urnet_advanced_settings_view_controller_set_unique_ip
+	urnet_advanced_settings_view_controller_set_use_nearby_locations
 	urnet_advanced_settings_view_controller_start
 	urnet_advanced_settings_view_controller_step_max_providers
 	urnet_advanced_settings_view_controller_step_min_providers
@@ -1530,6 +1531,7 @@ EXPORTS
 	urnet_local_state_get_sn_wallet
 	urnet_local_state_get_transport_settings
 	urnet_local_state_get_unique_ip
+	urnet_local_state_get_use_nearby_locations
 	urnet_local_state_get_vpn_interface_while_offline
 	urnet_local_state_is_excluded_exit_location
 	urnet_local_state_is_favorite_location
@@ -1597,6 +1599,7 @@ EXPORTS
 	urnet_local_state_set_sn_wallet
 	urnet_local_state_set_transport_settings
 	urnet_local_state_set_unique_ip
+	urnet_local_state_set_use_nearby_locations
 	urnet_local_state_set_vpn_interface_while_offline
 	urnet_locations_view_controller_add_filtered_locations_listener
 	urnet_locations_view_controller_close
@@ -1631,6 +1634,7 @@ EXPORTS
 	urnet_manage_devices_view_controller_start
 	urnet_manage_devices_view_controller_stop
 	urnet_mark_saved_sidecar_mail_file
+	urnet_mask_log_text
 	urnet_memory_classes_json_for_diag
 	urnet_memory_teardown_observation_abort_and_take_json
 	urnet_memory_teardown_observation_finish_and_take_json
@@ -2083,6 +2087,8 @@ EXPORTS
 	urnet_purchase_report_backoff_millis
 	urnet_purchase_report_error_code
 	urnet_purchase_report_store_id
+	urnet_purchase_restore_earlier_retry_day_millis
+	urnet_purchase_restore_retry_day_millis
 	urnet_quit_loses_enclave
 	urnet_quit_stops_mail
 	urnet_record_tunnel_recovery_stage
@@ -5996,6 +6002,7 @@ EXPORTS
 	urnet_tunnel_start_backoff_start_delay_millis
 	urnet_tunnel_start_backoff_started
 	urnet_tunnel_start_backoff_stopped
+	urnet_unreadable_answer_error
 	urnet_upload_logs_inventory
 	urnet_usd_to_nano_cents
 	urnet_used_balance_byte_count

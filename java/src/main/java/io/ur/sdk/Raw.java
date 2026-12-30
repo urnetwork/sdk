@@ -596,6 +596,7 @@ public interface Raw extends Library {
   int urnet_abi_version();
   void urnet_free_string(Pointer a0);
   Pointer urnet_copy_string(String a0);
+  Pointer urnet_unreadable_answer_error(String a0);
   byte urnet_release(long a0);
   long urnet_live_handle_count();
   long urnet_device_dial(long a0, String a1, String a2, long a3, PointerByReference a4);
@@ -678,6 +679,7 @@ public interface Raw extends Library {
   void urnet_advanced_settings_view_controller_set_post_quantum_encryption(long a0, byte a1);
   void urnet_advanced_settings_view_controller_set_residential_only(long a0, byte a1);
   void urnet_advanced_settings_view_controller_set_unique_ip(long a0, byte a1);
+  void urnet_advanced_settings_view_controller_set_use_nearby_locations(long a0, byte a1);
   void urnet_advanced_settings_view_controller_start(long a0);
   void urnet_advanced_settings_view_controller_step_max_providers(long a0, long a1);
   void urnet_advanced_settings_view_controller_step_min_providers(long a0, long a1);
@@ -1917,6 +1919,7 @@ public interface Raw extends Library {
   Pointer urnet_local_state_get_sn_wallet(long a0);
   Pointer urnet_local_state_get_transport_settings(long a0);
   byte urnet_local_state_get_unique_ip(long a0);
+  byte urnet_local_state_get_use_nearby_locations(long a0);
   byte urnet_local_state_get_vpn_interface_while_offline(long a0);
   byte urnet_local_state_is_excluded_exit_location(long a0, String a1);
   byte urnet_local_state_is_favorite_location(long a0, String a1);
@@ -1980,6 +1983,7 @@ public interface Raw extends Library {
   byte urnet_local_state_set_sn_wallet(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_transport_settings(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_unique_ip(long a0, byte a1, PointerByReference a2);
+  byte urnet_local_state_set_use_nearby_locations(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_vpn_interface_while_offline(long a0, byte a1, PointerByReference a2);
   long urnet_local_state_key_material_read_result_get_key_material(long a0);
   Pointer urnet_local_state_location_read_result_get_location(long a0);
@@ -6359,6 +6363,7 @@ public interface Raw extends Library {
   byte urnet_low_data_warning_ended_for_balance(long a0, String a1);
   Pointer urnet_low_data_warning_for_balance(long a0, String a1);
   byte urnet_mark_saved_sidecar_mail_file(String a0);
+  Pointer urnet_mask_log_text(String a0, PointerByReference a1);
   Pointer urnet_memory_classes_json_for_diag();
   Pointer urnet_microsoft_sign_in_error_code_of(String a0);
   double urnet_monthly_equivalent_amount(double a0, long a1);
@@ -6507,6 +6512,8 @@ public interface Raw extends Library {
   long urnet_purchase_report_backoff_millis(long a0);
   Pointer urnet_purchase_report_error_code(String a0);
   Pointer urnet_purchase_report_store_id(String a0, String a1);
+  long urnet_purchase_restore_earlier_retry_day_millis(long a0, long a1);
+  long urnet_purchase_restore_retry_day_millis(String a0);
   byte urnet_quit_loses_enclave();
   byte urnet_quit_stops_mail();
   Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
