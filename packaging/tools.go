@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -173,4 +174,73 @@ func initTools(language string) {
 		command(path("csharp"), nil, brew, "install", "dotnet@8")
 	}
 	checkTools(language)
+}
+
+// toolVersion reads the major and minor number that a version starts with.
+func toolVersion(version string) (major int, minor int, ok bool) {
+	first, rest, found := strings.Cut(strings.TrimSpace(version), ".")
+	second, _, _ := strings.Cut(rest, ".")
+	major, majorErr := strconv.Atoi(first)
+	minor, minorErr := strconv.Atoi(second)
+	return major, minor, found && majorErr == nil && minorErr == nil
+}
+
+// The oldest CMake that reads our package files.
+const cmakeMajor, cmakeMinor = 3, 24
+
+// requireCMakeTool returns the CMake on PATH or, on a host without one, the
+// newest that the Android SDK manager installed. The release host has only that.
+func requireCMakeTool() string {
+	name := "cmake"
+	if p, err := exec.LookPath(name); err == nil {
+		return p
+	}
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	userHome, _ := os.UserHomeDir()
+	newest, newestMajor, newestMinor := "", cmakeMajor, cmakeMinor
+	for _, p := range glob(filepath.Join(env("ANDROID_HOME", filepath.Join(userHome, "Library/Android/sdk")), "cmake", "*", "bin", name)) {
+		major, minor, ok := toolVersion(filepath.Base(filepath.Dir(filepath.Dir(p))))
+		if ok && (newestMajor < major || newestMajor == major && newestMinor <= minor) {
+			newest, newestMajor, newestMinor = p, major, minor
+		}
+	}
+	require(newest != "", "the C package check needs CMake %d.%d or newer, on PATH or from the Android SDK manager", cmakeMajor, cmakeMinor)
+	return newest
+}
+
+// The oldest Ruby that the ready-made ffi gems of the package check take.
+const rubyMajor = 3
+
+// rubyCandidates starts with the Ruby on PATH. Homebrew keeps its own out of
+// PATH, because macOS has an old one.
+func rubyCandidates() []string {
+	paths := []string{"ruby"}
+	if brew, err := exec.LookPath("brew"); err == nil {
+		if prefix, err := exec.Command(brew, "--prefix", "ruby").Output(); err == nil {
+			paths = append(paths, filepath.Join(strings.TrimSpace(string(prefix)), "bin/ruby"))
+		}
+	}
+	return append(paths, "/opt/homebrew/opt/ruby/bin/ruby", "/usr/local/opt/ruby/bin/ruby")
+}
+
+// findRuby returns the first candidate that is new enough, and the gem program
+// beside it.
+func findRuby(candidates []string) (ruby string, gem string, err error) {
+	failures := []string{}
+	for _, candidate := range candidates {
+		p, err := exec.LookPath(candidate)
+		if err != nil {
+			continue
+		}
+		version, err := exec.Command(p, "-e", "print RUBY_VERSION").Output()
+		major, _, ok := toolVersion(string(version))
+		if err != nil || !ok || major < rubyMajor {
+			failures = append(failures, fmt.Sprintf("%s is %q", p, version))
+			continue
+		}
+		return p, filepath.Join(filepath.Dir(p), "gem"), nil
+	}
+	return "", "", fmt.Errorf("the Ruby package check needs Ruby %d.0 or newer; on macOS run brew install ruby (%s)", rubyMajor, strings.Join(failures, ", "))
 }

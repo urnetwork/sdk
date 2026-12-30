@@ -127,6 +127,7 @@ case "$*" in
 esac
 `, toolQuote(ffiCommand), toolQuote(log), toolQuote("install --local --ignore-dependencies --no-document "+artifact), toolQuote(log)))
 	toolScript(t, filepath.Join(bin, "ruby"), fmt.Sprintf(`
+[ "$1" = -e ] && { printf 3.0.0; exit; }
 [ "$1" = %s ] || exit 93
 [ "$GEM_HOME" = "$GEM_PATH" ] || exit 94
 [ "$SDK_GEM_VERSION" = '2026.9.14.pre.123' ] || exit 95
@@ -140,4 +141,34 @@ printf 'consumer\n' >> %s
 		t.Fatalf("unexpected Ruby command sequence: %q", got)
 	}
 	verifiedFiles(out, "2026.9.14-123", true)
+}
+
+// macOS has a Ruby 2.6, too old for the ready-made ffi gem, and Homebrew keeps
+// its newer one out of PATH. The check takes that one, with its own gem program.
+func TestRubyPackageCheckPassesOverAnOldRuby(t *testing.T) {
+	out, _ := fixturePackage(t, "urnetwork.fixture.gem")
+	old, homebrew := t.TempDir(), t.TempDir()
+	log := filepath.Join(old, "commands")
+	for directory, version := range map[string]string{old: "2.6.10", filepath.Join(homebrew, "bin"): "4.0.9"} {
+		toolScript(t, filepath.Join(directory, "ruby"), fmt.Sprintf(`
+[ "$1" = -e ] && { printf %s; exit; }
+printf 'ruby %s\n' >> %s
+`, version, version, toolQuote(log)))
+		toolScript(t, filepath.Join(directory, "gem"), fmt.Sprintf(`
+printf 'gem %s\n' >> %s
+`, version, toolQuote(log)))
+	}
+	toolScript(t, filepath.Join(old, "brew"), fmt.Sprintf(`
+[ "$*" = '--prefix ruby' ] && printf '%%s\n' %s
+`, toolQuote(homebrew)))
+	t.Setenv("PATH", old)
+	checkPackage("ruby", out)
+	if got, want := string(read(log)), "gem 4.0.9\ngem 4.0.9\nruby 4.0.9\n"; got != want {
+		t.Fatalf("Ruby runs %q, want %q", got, want)
+	}
+
+	_, _, err := findRuby([]string{filepath.Join(old, "ruby"), filepath.Join(old, "absent")})
+	if err == nil || !strings.Contains(err.Error(), "brew install ruby") || !strings.Contains(err.Error(), `"2.6.10"`) {
+		t.Fatalf("an old Ruby alone: %v", err)
+	}
 }
