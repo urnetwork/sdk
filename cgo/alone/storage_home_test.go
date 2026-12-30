@@ -84,7 +84,7 @@ func (self *App) AwaitFollowed(colleague *App) {
 	}
 	page := self.Open("StorageMove")
 	defer page.Close()
-	page.Await("what "+colleague.Name+" brings", func(page Snapshot) bool {
+	page.Await("what "+colleague.kind+" brings", func(page Snapshot) bool {
 		return page.Text("move.step_id") == "done" && !namesWhoStays(page)
 	})
 }
