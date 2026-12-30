@@ -79,6 +79,10 @@ func (self *sidecarBridgeCoreSource) disclosure(ctx context.Context) (*SidecarDi
 	for _, view := range list.Disclosures {
 		// nothing the person could not have read may be acknowledged
 		if view != nil && view.Id == SidecarBridgeDisclosureId && view.Version != 0 && view.Summary != "" && view.AsksText != "" {
+			if view.Scope == "" {
+				// whose it is to acknowledge did not read, as while the device still opens the person's store
+				return nil, false, &sidecarControlError{Message: "the acknowledgments do not read", Start: list.Start}
+			}
 			return sidecarDisclosureTextOf(view), view.Scope == sidecar.ComputeDisclosureScopePerson, nil
 		}
 	}

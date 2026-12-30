@@ -1089,6 +1089,10 @@ func TestSidecarBridgeEndsWithThePerson(t *testing.T) {
 		if snapshot.Read.State != SidecarReadUnavailable || snapshot.Read.ErrorId != SidecarViewNotReady || len(view.devices.rows) != 0 || snapshot.NetworkName != "" || source.did() != "" {
 			t.Fatalf("after the sign-out: %+v, did %s", snapshot, source.did())
 		}
+		// nothing is read any more, so nothing is on its way either
+		if snapshot.Live.StateId != SidecarBridgeLiveUnknown || snapshot.Live.Disclosure != nil {
+			t.Fatalf("what the page of a member who left tells others is %+v", snapshot.Live)
+		}
 	})
 }
 
