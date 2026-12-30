@@ -29,6 +29,10 @@ package sdk
 //     the sdk ignores the backup and the carrier while it is on. A greyed row
 //     carries its reason (AdvancedRowReason*), Unique IP's first, for the note
 //     the apps show under it.
+//   - Nearby locations, on by default: the switch that lets the connection use
+//     a provider in the same region or country while the chosen place has none
+//     available (LocalState.SetUseNearbyLocations). It applies in every mode
+//     and with every other setting, so its row is never greyed.
 //   - Post-quantum encryption, the last row: the saved performance profile's
 //     value (LocalState.GetPostQuantumEncryption), the switch that changes it,
 //     and whether the row shows. A hosted device always runs without it
@@ -231,6 +235,10 @@ type AdvancedSettingsSnapshot struct {
 	FixedIpBackupEnabled bool
 	FixedIpBackupReason  string
 
+	// nearby locations: whether the connection may use a provider in the same
+	// region or country while the chosen place has none available
+	UseNearbyLocations bool
+
 	// post-quantum encryption, and whether its row shows. No row, the value is
 	// false and says nothing
 	PostQuantumEncryption          bool
@@ -327,6 +335,7 @@ type advancedSettingsValues struct {
 	carrierId              string
 	carrierName            string
 	fixedIpBackup          *ConnectLocation
+	useNearbyLocations     bool
 
 	postQuantumEncryption          bool
 	postQuantumEncryptionAvailable bool
@@ -579,6 +588,13 @@ func (self *AdvancedSettingsViewController) SetFixedIpBackup(location *ConnectLo
 	})
 }
 
+// Turns nearby locations on or off (LocalState.SetUseNearbyLocations).
+func (self *AdvancedSettingsViewController) SetUseNearbyLocations(useNearbyLocations bool) {
+	self.withLocalState(func(localState *LocalState) {
+		localState.SetUseNearbyLocations(useNearbyLocations)
+	})
+}
+
 // Turns post-quantum encryption on or off (LocalState.SetPostQuantumEncryption).
 func (self *AdvancedSettingsViewController) SetPostQuantumEncryption(postQuantumEncryption bool) {
 	self.withLocalState(func(localState *LocalState) {
@@ -586,8 +602,8 @@ func (self *AdvancedSettingsViewController) SetPostQuantumEncryption(postQuantum
 	})
 }
 
-// Puts every advanced provider setting back to its default, post-quantum
-// encryption on.
+// Puts every advanced provider setting back to its default, nearby locations
+// and post-quantum encryption on.
 func (self *AdvancedSettingsViewController) ResetToDefaults() {
 	self.withLocalState(func(localState *LocalState) {
 		localState.ResetAdvancedToDefaults()
@@ -904,6 +920,7 @@ func (self *AdvancedSettingsViewController) readSettings() *advancedSettingsValu
 			maxProviders:           none.maxProviders(settings),
 			maxProvidersLowerBound: advancedMaxProvidersLowerBound,
 			maxProvidersUpperBound: settings.MaxProvidersUpperBound,
+			useNearbyLocations:     !none.NearbyLocationsOff,
 
 			postQuantumEncryption:          postQuantumEncryptionAvailable && DefaultPostQuantumEncryption,
 			postQuantumEncryptionAvailable: postQuantumEncryptionAvailable,
@@ -929,6 +946,7 @@ func (self *AdvancedSettingsViewController) readSettings() *advancedSettingsValu
 		carrierId:              localState.GetCarrierId(),
 		carrierName:            localState.GetCarrierName(),
 		fixedIpBackup:          localState.GetFixedIpBackup(),
+		useNearbyLocations:     localState.GetUseNearbyLocations(),
 
 		postQuantumEncryption:          postQuantumEncryptionAvailable && localState.GetPostQuantumEncryption(),
 		postQuantumEncryptionAvailable: postQuantumEncryptionAvailable,
@@ -1101,6 +1119,7 @@ func advancedSettingsSnapshotOf(state *advancedSettingsState, version uint64) *A
 		SpeedHasSlowProviders:  state.speed.hasSlowProviders,
 		SpeedButton:            state.speed.button,
 		SpeedRows:              NewAdvancedSpeedRowList(),
+		UseNearbyLocations:     settings.useNearbyLocations,
 
 		PostQuantumEncryption:          settings.postQuantumEncryption,
 		PostQuantumEncryptionAvailable: settings.postQuantumEncryptionAvailable,

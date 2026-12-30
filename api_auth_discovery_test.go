@@ -106,6 +106,7 @@ func testAuthLoginDiscoveryRecordsTypedFailureWithoutChangingCallback(t *testing
 		{err: &connect.HttpStatusError{StatusCode: http.StatusTooManyRequests, Status: secret, Body: []byte(secret)}, category: "http_rate"},
 		{err: &connect.HttpStatusError{StatusCode: http.StatusServiceUnavailable, Status: secret, Body: []byte(secret)}, category: "http_server"},
 		{err: &net.OpError{Op: secret, Net: "tcp", Err: errors.New(secret)}, category: "network"},
+		{err: &connect.HttpAnswerUnreadableError{Err: errors.New(secret)}, category: "decode"},
 		{err: errors.New(secret), category: "request_unknown"},
 	}
 	for _, c := range cases {

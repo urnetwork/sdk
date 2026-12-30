@@ -6246,7 +6246,7 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 			// between the capture and here. Never issue the request through a stale
 			// native or browser-state client.
 			if self.service != service && self.browserService != service {
-				err = fmt.Errorf("rpc service is down")
+				err = &deviceRemoteHttpSessionError{message: "rpc service is down"}
 				close(httpResponseChannel)
 				return
 			}
@@ -6292,7 +6292,7 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 		}
 
 		if err != nil {
-			return nil, err
+			return nil, deviceRemoteHttpForwardError(err)
 		}
 		if self.testingAfterHttpResponseRegistered != nil {
 			self.testingAfterHttpResponseRegistered(httpRequestId)
@@ -6304,7 +6304,8 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 		select {
 		case httpResponse, ok := <-httpResponseChannel:
 			if !ok {
-				return nil, fmt.Errorf("Done")
+				// the session ended before the answer
+				return nil, &deviceRemoteHttpSessionError{message: "Done", forwarded: true}
 			}
 			return httpResponse.BodyBytes, httpResponse.toError()
 		case <-requestCtx.Done():
@@ -6313,7 +6314,7 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 		}
 	} else {
 		if self.settings.RequireRemoteApi {
-			return nil, fmt.Errorf("device rpc service is unavailable; direct api fallback is disabled")
+			return nil, &deviceRemoteHttpSessionError{message: "device rpc service is unavailable; direct api fallback is disabled"}
 		}
 		return connect.HttpPostWithStrategyRaw(
 			requestCtx,
@@ -6387,7 +6388,7 @@ func (self *DeviceRemote) httpGetRaw(ctx context.Context, requestUrl string, byJ
 			// between the capture and here. Never issue the request through a stale
 			// native or browser-state client.
 			if self.service != service && self.browserService != service {
-				err = fmt.Errorf("rpc service is down")
+				err = &deviceRemoteHttpSessionError{message: "rpc service is down"}
 				close(httpResponseChannel)
 				return
 			}
@@ -6401,7 +6402,7 @@ func (self *DeviceRemote) httpGetRaw(ctx context.Context, requestUrl string, byJ
 		}
 
 		if err != nil {
-			return nil, err
+			return nil, deviceRemoteHttpForwardError(err)
 		}
 		if self.testingAfterHttpResponseRegistered != nil {
 			self.testingAfterHttpResponseRegistered(httpRequestId)
@@ -6413,7 +6414,8 @@ func (self *DeviceRemote) httpGetRaw(ctx context.Context, requestUrl string, byJ
 		select {
 		case httpResponse, ok := <-httpResponseChannel:
 			if !ok {
-				return nil, fmt.Errorf("Done")
+				// the session ended before the answer
+				return nil, &deviceRemoteHttpSessionError{message: "Done", forwarded: true}
 			}
 			return httpResponse.BodyBytes, httpResponse.toError()
 		case <-requestCtx.Done():
@@ -6422,7 +6424,7 @@ func (self *DeviceRemote) httpGetRaw(ctx context.Context, requestUrl string, byJ
 		}
 	} else {
 		if self.settings.RequireRemoteApi {
-			return nil, fmt.Errorf("device rpc service is unavailable; direct api fallback is disabled")
+			return nil, &deviceRemoteHttpSessionError{message: "device rpc service is unavailable; direct api fallback is disabled"}
 		}
 		return connect.HttpGetWithStrategyRaw(
 			requestCtx,
@@ -11658,6 +11660,41 @@ func (self *deviceRemoteHttpDoneError) Error() string {
 
 func (self *deviceRemoteHttpDoneError) Unwrap() error {
 	return self.cause
+}
+
+// An api request that got no answer because the device rpc session it went
+// over ended, or because there was none to take it. It says nothing about the
+// request or its credential. What a second try may do depends on the call, so
+// it unwraps to no transport error, and each reader decides by its own calls:
+//   - a token refresh, a renewal and a versioned client registration are
+//     safe to repeat: a renewal leaves the token it was asked with valid, and a
+//     registration is repeated as the same operation
+//     (transientClientControlRequestError);
+//   - a sign-in may carry a proof that works once, such as a mailed code, so
+//     it counts as not reachable only when the device process never got it
+//     (signInCallGotNoAnswer);
+//   - a call with an idempotency key repeats itself under the key, whatever
+//     the error (connect.IdempotentOperation).
+type deviceRemoteHttpSessionError struct {
+	message string
+	// the device process has the request, or may have it, so it may have run
+	forwarded bool
+}
+
+func (self *deviceRemoteHttpSessionError) Error() string {
+	return self.message
+}
+
+// The error of an api request whose rpc to the device process failed with err.
+// A client that closed and a connection that closed under the request end the
+// session, with part of the request or all of it out. Any other error is
+// returned as it is: the device process's refusal, the end of the stream, and a
+// request that could not be encoded.
+func deviceRemoteHttpForwardError(err error) error {
+	if errors.Is(err, errDeviceRpcShutdown) || errors.Is(err, io.ErrClosedPipe) {
+		return &deviceRemoteHttpSessionError{message: err.Error(), forwarded: true}
+	}
+	return err
 }
 
 //gomobile:noexport

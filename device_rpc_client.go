@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"encoding/gob"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"sync"
@@ -253,20 +254,22 @@ func (self *deviceRpcClient) run() {
 			// the error body must still be read, and no one is waiting for it
 			err = self.readResponseBody(nil)
 			if err != nil {
-				err = errors.New("reading error body: " + err.Error())
+				err = fmt.Errorf("reading error body: %w", err)
 			}
 		case response.Error != "":
 			// any later call gets the error of this read, if there is one
 			call.Error = deviceRpcServerError(response.Error)
 			err = self.readResponseBody(nil)
 			if err != nil {
-				err = errors.New("reading error body: " + err.Error())
+				err = fmt.Errorf("reading error body: %w", err)
 			}
 			call.done()
 		default:
 			err = self.readResponseBody(call.Reply)
 			if err != nil {
-				call.Error = errors.New("reading body " + err.Error())
+				// holds its cause, so an answer that the end of the connection cut
+				// reads as one that never came
+				call.Error = fmt.Errorf("reading body %w", err)
 			}
 			call.done()
 		}

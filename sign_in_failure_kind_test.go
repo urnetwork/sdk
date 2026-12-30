@@ -45,6 +45,7 @@ func TestSignInFailureKindForErrorReadsTheErrorsType(t *testing.T) {
 		{name: "a timeout", callError: fmt.Errorf("synthetic: %w", context.DeadlineExceeded), want: SignInFailureKindUnreachable},
 		{name: "the answer cut", callError: fmt.Errorf("synthetic: %w", io.ErrUnexpectedEOF), want: SignInFailureKindUnreachable},
 		{name: "an answer that could not be read", callError: errors.New("synthetic invalid character"), want: SignInFailureKindFailed},
+		{name: "an answer a host could not decode", callError: &connect.HttpAnswerUnreadableError{Err: errors.New("synthetic")}, want: SignInFailureKindFailed},
 		{name: "a nil status", callError: nilStatus, want: SignInFailureKindFailed},
 	}
 	for _, c := range cases {

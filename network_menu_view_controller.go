@@ -70,7 +70,9 @@ const (
 	// there is no network credential, or the server refused it: the app's own
 	// screens sign in again
 	NetworkMenuErrorSignInRequired = ManageDevicesErrorSignInRequired
-	// the devices could not be read; a later opening reads again
+	// the devices could not be read, or are more than the sdk keeps in one
+	// list (ApiErrorKindListTooLong); the devices shown before stay as they
+	// were, and a later opening reads again
 	NetworkMenuErrorLoadFailed = ManageDevicesErrorLoadFailed
 	// the menu reads its first devices alone, and no longer says it
 	NetworkMenuErrorListTooLong = ManageDevicesErrorListTooLong
@@ -1126,6 +1128,7 @@ func (self *NetworkMenuViewController) readFirstDevices(ctx context.Context, thi
 	byJwt := self.api.GetByJwt()
 	clients := NewNetworkClientInfoList()
 	var counts *networkClientsCounts
+	newestDevicesOnly := false
 	cursor := ""
 	for range networkMenuDevicesReadMaxCount {
 		page, err := self.api.readRecentNetworkClients(ctx, byJwt, networkClientsQuery{}, cursor, networkClientsPageLimit)
@@ -1138,14 +1141,15 @@ func (self *NetworkMenuViewController) readFirstDevices(ctx context.Context, thi
 		if counts == nil {
 			counts = page.Counts
 		}
+		newestDevicesOnly = newestDevicesOnly || page.NewestDevicesOnly
 		cursor = page.NextCursor
 		if cursor == "" || self.settings.PeerMaxCount < clients.Len() {
 			break
 		}
 	}
 	result := &NetworkClientsResult{Clients: clients}
-	if thisClientId != nil && cursor != "" && networkClientsResultFor(result, thisClientId).Clients.Len() == 0 {
-		this, err := self.api.readNetworkClient(ctx, thisClientId, byJwt)
+	if thisClientId != nil && (cursor != "" || newestDevicesOnly) && networkClientsResultFor(result, thisClientId).Clients.Len() == 0 {
+		this, err := self.api.readNetworkClient(ctx, byJwt, thisClientId)
 		if err != nil {
 			return nil, nil, err
 		}

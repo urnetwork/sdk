@@ -4,19 +4,22 @@ package sdk
 
 import (
 	"testing"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/connect/logsecretlines"
 )
 
 // Made-up secrets, in the forms that the sources and the services give them.
 const (
-	testingLogAuthCode   = "7QKD2M4XWZ5RTLB3VNCJ6HYPAG"
-	testingLogSignature  = "0x9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0"
-	testingLogStripe     = "pi_3SyntheticIntentAA_secret_SyntheticKey0123456789"
-	testingLogWgKey      = "c3ludGhldGljIGtleSBieXRlcywgbm90IHJlYWwhISE="
-	testingLogProxyId    = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	testingLogOauthCode  = "4/0AbCdEfGhIjKlMnOpQrStUvWx"
-	testingLogInvite     = "ur-invite-abcdefghijklmnopqrstuvwxy2-abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst"
-	testingLogApiKey     = "urn_0123456789ABCDEFGHIJKLMNOPQRSTUV0123456789ABCDEFGHIJ"
-	testingLogSeedphrase = "abandon ability able about above absent absorb abstract absurd abuse access accident"
+	testingLogAuthCode   = logsecretlines.AuthCode
+	testingLogSignature  = logsecretlines.Signature
+	testingLogStripe     = logsecretlines.StripeClientSecret
+	testingLogWgKey      = logsecretlines.WgKey
+	testingLogProxyId    = logsecretlines.SignedProxyId
+	testingLogOauthCode  = logsecretlines.OauthCode
+	testingLogInvite     = logsecretlines.Invite
+	testingLogApiKey     = logsecretlines.ApiKey
+	testingLogSeedphrase = logsecretlines.Seedphrase
 )
 
 func testingLogRedactor(t testing.TB) *logRedactor {
@@ -47,7 +50,7 @@ func BenchmarkLogSecretsLargeLog(b *testing.B) {
 	settings := defaultLogRedactorSettings()
 	settings.MaskSecrets = false
 	without.settings = settings
-	privateKey := &logPrivateKeyLines{}
+	privateKey := &connect.LogPrivateKeyScrubber{}
 	exportLines, uploadLines := with.linesOf(with.redactLine), with.linesOf(with.maskLogLine)
 	rawLines := with.linesOf(with.maskLineSecrets)
 	for _, c := range []struct {
@@ -55,7 +58,7 @@ func BenchmarkLogSecretsLargeLog(b *testing.B) {
 		mask func(line string) int
 	}{
 		{"secrets", func(line string) int { return len(with.maskSecrets([]byte(line))) }},
-		{"private-keys", func(line string) int { return len(privateKey.maskLine(line)) }},
+		{"private-keys", func(line string) int { return len(privateKey.ScrubLine(line)) }},
 		{"export-without", func(line string) int { return len(without.redactLine(line)) }},
 		{"export-with", func(line string) int { return len(exportLines(line)) }},
 		{"raw-export", func(line string) int { return len(rawLines(line)) }},

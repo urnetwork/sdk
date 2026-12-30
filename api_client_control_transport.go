@@ -32,6 +32,9 @@ func transientClientControlRequestError(err error) bool {
 	switch cause := err.(type) {
 	case *ClientControlResponseError, *os.PathError, *os.LinkError:
 		return false
+	case *deviceRemoteHttpSessionError:
+		// every request judged here is safe to repeat, also one that ran
+		return true
 	case *connect.HttpStatusError:
 		return cause.StatusCode == http.StatusRequestTimeout || cause.StatusCode == http.StatusTooEarly || cause.StatusCode == http.StatusTooManyRequests || 500 <= cause.StatusCode && cause.StatusCode <= 599
 	}

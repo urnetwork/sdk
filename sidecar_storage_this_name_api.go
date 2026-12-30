@@ -14,7 +14,7 @@ func sidecarAccountDeviceName(ctx context.Context, api *Api) string {
 	if err != nil {
 		return ""
 	}
-	clients, err := api.readNetworkClient(ctx, newId(clientId), byJwt)
+	clients, err := api.readNetworkClient(ctx, byJwt, newId(clientId))
 	if err != nil || clients == nil {
 		return ""
 	}

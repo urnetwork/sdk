@@ -177,6 +177,98 @@ func TestAccountPointsViewControllerSaysThePointsAreTooLong(t *testing.T) {
 	connect.AssertEqual(t, snapshot.Net, AccountPointsSumsOf(list).Net+NanoPointsToPoints(server.points[len(server.points)-1].PointValue))
 }
 
+// The server answers a network with more clients than an app can list its newest
+// devices alone: the manage devices list holds them and says so, until a load
+// answers the whole list.
+func TestManageDevicesSaysTheDevicesAreTheNewestOnly(t *testing.T) {
+	server := &testingListPageServer{
+		devices:           testingListPageDevices(networkClientsPageLimit + 50),
+		newestDevicesOnly: true,
+	}
+	api := newTestingManageDevicesApi(t, testingManageDevicesNetworkJwt)
+	server.install(t, api)
+	device := &testingManageDevicesDevice{api: api, clientId: server.devices[0].ClientId, retries: make(chan struct{}, 8)}
+	vc := newManageDevicesViewControllerWithDevice(t.Context(), device, defaultManageDevicesSettings())
+	defer vc.Close()
+	listener := newTestingManageDevicesListener()
+	defer vc.AddManageDevicesListener(listener).Close()
+	connect.AssertEqual(t, vc.GetSnapshot().NewestDevicesOnly, false)
+
+	vc.Start()
+	snapshot := listener.until(t, "the list never loaded", func(s *ManageDevicesSnapshot) bool { return s.Loaded && !s.Loading })
+	connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorNone)
+	connect.AssertEqual(t, snapshot.NewestDevicesOnly, true)
+	connect.AssertEqual(t, snapshot.Devices.Len(), networkClientsPageLimit)
+
+	func() {
+		server.stateLock.Lock()
+		defer server.stateLock.Unlock()
+		server.newestDevicesOnly = false
+	}()
+	vc.Refresh()
+	// the list is read in pages, the next one as the screen reaches its end
+	listener.until(t, "the whole list never started", func(s *ManageDevicesSnapshot) bool {
+		return !s.Loading && !s.NewestDevicesOnly && s.HasMore
+	})
+	vc.LoadMore()
+	snapshot = listener.until(t, "the whole list never loaded", func(s *ManageDevicesSnapshot) bool {
+		return !s.Loading && !s.LoadingMore && s.Devices.Len() == len(server.devices)
+	})
+	connect.AssertEqual(t, snapshot.NewestDevicesOnly, false)
+}
+
+// The device a screen runs on is always in its list: when the network's newest
+// devices lack it, it is read by its id. A device the network doesn't have adds
+// nothing, and one the list holds is not read again.
+func TestTheNewestDevicesAloneHoldThisDevice(t *testing.T) {
+	devices := testingListPageDevices(networkClientsPageLimit + 50)
+	for _, test := range []struct {
+		this      *Id
+		listed    bool
+		listCount int
+		readCount int
+	}{
+		{this: devices[len(devices)-1].ClientId, listed: true, listCount: networkClientsPageLimit + 1, readCount: 2},
+		{this: devices[0].ClientId, listed: true, listCount: networkClientsPageLimit, readCount: 1},
+		{this: NewId(), listed: false, listCount: networkClientsPageLimit, readCount: 2},
+	} {
+		readCount := func(server *testingListPageServer) (count int) {
+			paths, _ := server.requests()
+			for _, path := range paths {
+				if path == "/network/clients" {
+					count += 1
+				}
+			}
+			return
+		}
+
+		server := &testingListPageServer{devices: devices, newestDevicesOnly: true}
+		api := newTestingManageDevicesApi(t, testingManageDevicesNetworkJwt)
+		server.install(t, api)
+		device := &testingManageDevicesDevice{api: api, clientId: test.this, retries: make(chan struct{}, 8)}
+		vc := newManageDevicesViewControllerWithDevice(t.Context(), device, defaultManageDevicesSettings())
+		defer vc.Close()
+		listener := newTestingManageDevicesListener()
+		defer vc.AddManageDevicesListener(listener).Close()
+		vc.Start()
+		snapshot := listener.until(t, "the list never loaded", func(s *ManageDevicesSnapshot) bool { return s.Loaded && !s.Loading })
+		connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorNone)
+		connect.AssertEqual(t, snapshot.NewestDevicesOnly, true)
+		connect.AssertEqual(t, snapshot.Devices.Len(), test.listCount)
+		connect.AssertEqual(t, snapshot.Devices.Get(0).ThisDevice, test.listed)
+		connect.AssertEqual(t, readCount(server), test.readCount)
+
+		server = &testingListPageServer{devices: devices, newestDevicesOnly: true}
+		api = newTestingNetworkMenuApi(t, test.this, testingNetworkMenuNetworkJwt)
+		server.install(t, api)
+		menu := newTestingNetworkMenu(t, api, nil)
+		menu.vc.MenuOpened()
+		menu.read(t)
+		connect.AssertEqual(t, menu.vc.GetSnapshot().ThisDevice != nil, test.listed)
+		connect.AssertEqual(t, readCount(server), test.readCount)
+	}
+}
+
 // The devices page and the network menu read a page of a list that is past the
 // walk's byte cap, whatever the network's size: neither is refused.
 func TestDevicesPageAndMenuHaveNoByteCap(t *testing.T) {

@@ -981,11 +981,13 @@ type Device interface {
 	AddPostQuantumUnavailableChangeListener(listener PostQuantumUnavailableChangeListener) Sub
 
 	// GetExitFilterStatus is what the server said about the exit filter of the
-	// connection, the advanced settings' residential exits only and carrier
-	// (device_local_advanced.go), for the apps to show:
+	// connection, the advanced settings' residential exits only, carrier and
+	// nearby locations (device_local_advanced.go), for the apps to show:
 	// ExitFilterStatusUpgradeRequired (offer UR Pro),
 	// ExitFilterStatusNoResidentialSupply (no residential exit for the
-	// destination right now; there is no fallback), or
+	// destination right now; there is no fallback),
+	// ExitFilterStatusNoLocationSupply (nearby locations are off and the
+	// chosen location has no provider right now), or
 	// ExitFilterStatusCarrierUnsupported (the server does not filter by carrier
 	// yet). ExitFilterStatusNone otherwise. A remote device reads through to
 	// the device process, with the last value it answered or pushed while it

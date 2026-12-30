@@ -196,21 +196,22 @@ func extenderGatedPreferenceValuesChanged(previous *NetworkSpaceValues, next *Ne
 	return previous.ExtenderGatedPreference != next.ExtenderGatedPreference
 }
 
-// Applies the cohort control in place. Returns whether it changed.
-func (self *NetworkSpace) applyExtenderGatedPreferenceValues(values *NetworkSpaceValues) bool {
-	changed, closed := func() (bool, bool) {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if !extenderGatedPreferenceValuesChanged(&self.values, values) {
-			return false, self.closed
-		}
-		self.values.ExtenderGatedPreference = values.ExtenderGatedPreference
-		return true, self.closed
-	}()
-	if changed && !closed {
-		self.applyExtenderGatedPreference(values.ExtenderGatedPreference)
+// Writes the cohort control of `values`. Returns what puts it in force, to call
+// with no lock held, or nil when it is the same.
+func (self *NetworkSpace) writeExtenderGatedPreferenceWithLock(values *NetworkSpaceValues) func() {
+	if !extenderGatedPreferenceValuesChanged(&self.values, values) {
+		return nil
 	}
-	return changed
+	self.values.ExtenderGatedPreference = values.ExtenderGatedPreference
+	self.valuesRevision += 1
+	if self.closed {
+		return func() {}
+	}
+	return func() {
+		self.setValuesInForce(func(values *NetworkSpaceValues) {
+			self.applyExtenderGatedPreference(values.ExtenderGatedPreference)
+		}, extenderGatedPreferenceValuesChanged)
+	}
 }
 
 // Binds the client token source of the device that dials through this space

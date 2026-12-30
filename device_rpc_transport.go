@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -151,10 +152,41 @@ type deviceRpcMux struct {
 	stateLock  sync.Mutex
 	sendClosed bool
 	senders    sync.WaitGroup
+	// why this end closed the mux (closeWithError), nil for no reason of its
+	// own; guarded by stateLock
+	endReason *deviceRpcEndError
 
 	conns [deviceRpcStreamCount]*deviceRpcMuxConn
 
 	closeOnce sync.Once
+}
+
+// What the calls in flight get when this end closes the session because the
+// peer's frames, waiting to be read, pass its receive queues: more bytes than
+// deviceRpcSettings.MuxMaxQueuedBytes or MuxDeviceMaxQueuedBytes, or more
+// frames in one stream than MuxReceiveBufferSize.
+var errDeviceRpcReceiveLimit = errors.New("device rpc session closed: the messages waiting to be read exceed the receive limit")
+
+// The error of the reads and writes of a mux that this end closed for a reason.
+// It reads as the reason: its text, and errors.Is finds it. It unwraps to
+// io.ErrUnexpectedEOF, the error of the calls in flight on a session that ends
+// for no reason of this end, since either way the calls got no answer and the
+// next session may carry them: what judges whether to try again
+// (transientClientControlRequestError, signInCallGotNoAnswer) judges both alike.
+type deviceRpcEndError struct {
+	reason error
+}
+
+func (self *deviceRpcEndError) Error() string {
+	return self.reason.Error()
+}
+
+func (self *deviceRpcEndError) Unwrap() error {
+	return io.ErrUnexpectedEOF
+}
+
+func (self *deviceRpcEndError) Is(target error) bool {
+	return target == self.reason
 }
 
 // deviceRpcByteBudget applies byte-level backpressure to one mux direction.
@@ -354,6 +386,32 @@ func (self *deviceRpcMux) close() {
 	})
 }
 
+// Closes the mux for a reason of this end, which the reads and writes of both
+// streams then return (deviceRpcEndError), so the calls in flight say why they
+// failed. The first reason stays, and a mux that already ended takes none. The
+// peer sees the end of the connection.
+func (self *deviceRpcMux) closeWithError(reason error) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.endReason == nil && self.ctx.Err() == nil {
+			self.endReason = &deviceRpcEndError{reason: reason}
+		}
+	}()
+	self.close()
+}
+
+// The error of a read or write of a mux that ended: the reason this end closed
+// it, or otherwise when it had none.
+func (self *deviceRpcMux) endError(otherwise error) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.endReason != nil {
+		return self.endReason
+	}
+	return otherwise
+}
+
 // Cancels blocked producers, closes admission, and joins every admitted Write
 // before the final drain. A canceled select may still enqueue into a ready
 // buffer, so cancellation alone is not a producer-completion barrier.
@@ -467,6 +525,7 @@ func (self *deviceRpcMux) readLoop() {
 		if !self.receiveBytes.tryAcquire(len(message)) {
 			self.log.Infof("[mux]receive byte budget full; closing rpc generation")
 			connect.MessagePoolReturn(message)
+			self.closeWithError(errDeviceRpcReceiveLimit)
 			return
 		}
 		// ownership of message passes to the conn, which returns it to the pool
@@ -475,6 +534,7 @@ func (self *deviceRpcMux) readLoop() {
 			self.log.Infof("[mux]receive stream queue full; closing rpc generation")
 			connect.MessagePoolReturn(message)
 			self.receiveBytes.release(len(message))
+			self.closeWithError(errDeviceRpcReceiveLimit)
 			return
 		}
 	}
@@ -622,7 +682,7 @@ func (self *deviceRpcMuxConn) Read(p []byte) (int, error) {
 		}
 		select {
 		case <-self.mux.ctx.Done():
-			return 0, io.EOF
+			return 0, self.mux.endError(io.EOF)
 		case message := <-self.receive:
 			self.readMsg = message
 			self.readOff = 1 // skip the tag byte
@@ -651,8 +711,9 @@ func (self *deviceRpcMuxConn) write(p []byte, beforeSend func([]byte)) (int, err
 	}
 	frameByteCount := 1 + len(p)
 	if self.mux.maxFrameBytes < int64(frameByteCount) {
-		self.mux.close()
-		return 0, fmt.Errorf("device rpc frame exceeds %d-byte limit", self.mux.maxFrameBytes)
+		err := fmt.Errorf("device rpc frame exceeds %d-byte limit", self.mux.maxFrameBytes)
+		self.mux.closeWithError(err)
+		return 0, err
 	}
 	admitted := func() bool {
 		self.mux.stateLock.Lock()
@@ -664,11 +725,11 @@ func (self *deviceRpcMuxConn) write(p []byte, beforeSend func([]byte)) (int, err
 		return true
 	}()
 	if !admitted {
-		return 0, io.ErrClosedPipe
+		return 0, self.mux.endError(io.ErrClosedPipe)
 	}
 	defer self.mux.senders.Done()
 	if !self.mux.sendBytes.acquire(self.mux.ctx, frameByteCount) {
-		return 0, io.ErrClosedPipe
+		return 0, self.mux.endError(io.ErrClosedPipe)
 	}
 	b := connect.MessagePoolGet(frameByteCount)
 	b[0] = self.tag
@@ -680,7 +741,7 @@ func (self *deviceRpcMuxConn) write(p []byte, beforeSend func([]byte)) (int, err
 	case <-self.mux.ctx.Done():
 		connect.MessagePoolReturn(b)
 		self.mux.sendBytes.release(len(b))
-		return 0, io.ErrClosedPipe
+		return 0, self.mux.endError(io.ErrClosedPipe)
 	case self.mux.send <- b:
 		return len(p), nil
 	}

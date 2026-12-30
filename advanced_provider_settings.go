@@ -25,6 +25,10 @@ package sdk
 //     showed for it. A request filter only: no app shows an exit's carrier.
 //   - Fixed IP backup: none, or the exit or place Fixed IP falls back to when
 //     its own exit goes offline.
+//   - Nearby locations, on by default (owner, 2026-12-29): while the chosen city
+//     or region has no provider available, connect through one in the same
+//     region, then the same country. The record keeps the opt-out, so one saved
+//     before the option, and no record at all, read as on.
 //   - Post-quantum encryption, on by default. It is kept where it always was,
 //     in the saved performance profile, and not in this record: the getter and
 //     the setter below read and write that one field.
@@ -123,6 +127,8 @@ type advancedProviderSettings struct {
 	CarrierId       string           `json:"carrier_id,omitempty"`
 	CarrierName     string           `json:"carrier_name,omitempty"`
 	FixedIpBackup   *ConnectLocation `json:"fixed_ip_backup,omitempty"`
+	// the opt-out of nearby locations (GetUseNearbyLocations)
+	NearbyLocationsOff bool `json:"nearby_locations_off,omitempty"`
 }
 
 // Brings a record inside the bounds: a chosen count outside them is moved to
@@ -398,6 +404,19 @@ func (self *LocalState) SetFixedIpBackup(location *ConnectLocation) error {
 	})
 }
 
+// Whether the connection may use a provider in the same region, then the same
+// country, while the chosen city or region has none available. On until the user
+// turns it off.
+func (self *LocalState) GetUseNearbyLocations() bool {
+	return !self.loadAdvancedProviderSettings().NearbyLocationsOff
+}
+
+func (self *LocalState) SetUseNearbyLocations(useNearbyLocations bool) error {
+	return self.changeAdvancedProviderSettings(func(advanced *advancedProviderSettings) {
+		advanced.NearbyLocationsOff = !useNearbyLocations
+	})
+}
+
 // Whether connections require post-quantum encryption, as the saved performance
 // profile has it (GetPerformanceProfile). On by default.
 func (self *LocalState) GetPostQuantumEncryption() bool {
@@ -480,6 +499,8 @@ func (self *LocalState) advancedProviderSettingsChanged() {
 //     carries its backup (FixedIpBackup).
 //   - Any other window type is Auto without Fixed IP (CanUseFixedIp).
 //   - Residential exits only and the carrier, in every mode.
+//   - The opt-out of nearby locations, in every mode
+//     (PerformanceProfile.StrictLocation).
 //   - Unique IP, in every mode (PerformanceProfile.UniqueIp): the device
 //     exits through its unique exit, and Fixed IP's backup does not apply.
 //
@@ -528,6 +549,7 @@ func buildPerformanceProfile(
 		ResidentialOnly:       advanced.ResidentialOnly,
 		CarrierId:             advanced.CarrierId,
 		UniqueIp:              advanced.UniqueIp,
+		StrictLocation:        advanced.NearbyLocationsOff,
 	}
 	switch windowType {
 	case WindowTypeQuality, WindowTypeSpeed:

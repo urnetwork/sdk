@@ -143,6 +143,10 @@ urnet_bittensor_wallet_session_set_network_consent_challenge
 # (urnet_copy_string) so the library frees its own block (windows/urnetwork#17)
 urnet_copy_string
 
+# an answer a host cannot decode: the generated wrapper has the library hand out its error,
+# so its kind is an unknown outcome
+urnet_unreadable_answer_error
+
 # crypto invoices (mmm/ZCASH-CONTRACT.md §4): the desktop apps' Card, USDC, Zcash and Monero
 # method row and their invoice screen
 urnet_api_create_crypto_payment_intent

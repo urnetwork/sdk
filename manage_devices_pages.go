@@ -158,6 +158,8 @@ type manageDevicesPage struct {
 	cursor string
 	next   string
 	rows   []*managedDeviceRow
+	// the server's answer is the network's newest devices alone
+	newestDevicesOnly bool
 }
 
 // The list as it was read for one query.
@@ -171,6 +173,8 @@ type manageDevicesList struct {
 	// nil where there is none, or it isn't in the network
 	thisDevice *managedDeviceRow
 	proxies    []*managedDeviceRow
+	// see ManageDevicesSnapshot.NewestDevicesOnly
+	newestDevicesOnly bool
 }
 
 func (self *manageDevicesList) hasMore() bool {
@@ -282,6 +286,7 @@ func (self *ManageDevicesViewController) listSnapshotWithLock(snapshot *ManageDe
 		device := row.ManagedDevice
 		snapshot.Devices.Add(&device)
 	}
+	snapshot.NewestDevicesOnly = list.newestDevicesOnly
 	snapshot.HasMore = list.hasMore()
 	snapshot.HasBefore = list.hasBefore()
 	snapshot.TotalCount = list.counts.Total + len(list.proxies)
@@ -468,7 +473,8 @@ func (self *ManageDevicesViewController) load(ctx context.Context, load *manageD
 	if load.thisClientId != nil && list.thisDevice == nil {
 		list.thisDevice = load.thisDevice
 		// the whole network was read, and it isn't there
-		whole := list.query == networkClientsQuery{filterId: ManageDevicesFilterAll} && !list.hasMore() && !list.hasBefore()
+		whole := list.query == networkClientsQuery{filterId: ManageDevicesFilterAll} && !list.hasMore() && !list.hasBefore() &&
+			!list.newestDevicesOnly
 		if whole {
 			list.thisDevice = nil
 		} else if load.all || load.thisDevice == nil || *load.thisDevice.ClientId != *load.thisClientId {
@@ -499,7 +505,7 @@ func (self *ManageDevicesViewController) load(ctx context.Context, load *manageD
 func (self *ManageDevicesViewController) loadThisDevice(ctx context.Context, load *manageDevicesLoad) (*managedDeviceRow, error) {
 	ctx, cancel := context.WithTimeout(ctx, self.settings.RequestTimeout)
 	defer cancel()
-	result, err := self.api.readNetworkClient(ctx, load.thisClientId, load.networkByJwt)
+	result, err := self.api.readNetworkClient(ctx, load.networkByJwt, load.thisClientId)
 	if err != nil {
 		return nil, err
 	}
@@ -523,6 +529,7 @@ func (self *ManageDevicesViewController) loadWindow(ctx context.Context, load *m
 			counts = pageCounts
 		}
 		rowCount += len(page.rows)
+		list.newestDevicesOnly = list.newestDevicesOnly || page.newestDevicesOnly
 		list.add(page, false)
 		cursor = page.next
 		if cursor == "" {
@@ -581,6 +588,7 @@ func (self *ManageDevicesViewController) readPage(ctx context.Context, load *man
 		}
 		rows := managedDeviceRowsOf(read.Clients, ManagedDeviceKindDevice, load.thisClientId)
 		page.rows = append(page.rows, rows...)
+		page.newestDevicesOnly = page.newestDevicesOnly || read.NewestDevicesOnly
 		page.next = read.NextCursor
 		if following != nil {
 			met := page.next == "" || page.next == following.cursor || 2*settings.PageLimit <= len(page.rows) ||

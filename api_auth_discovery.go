@@ -39,6 +39,7 @@ func apiErrorLogCategory(err error) string {
 	var statusErr *connect.HttpStatusError
 	var syntaxErr *json.SyntaxError
 	var typeErr *json.UnmarshalTypeError
+	var unreadableErr *connect.HttpAnswerUnreadableError
 	var networkErr net.Error
 	switch {
 	case errors.Is(err, context.Canceled):
@@ -58,7 +59,7 @@ func apiErrorLogCategory(err error) string {
 		default:
 			return "http_other"
 		}
-	case errors.As(err, &syntaxErr), errors.As(err, &typeErr):
+	case errors.As(err, &syntaxErr), errors.As(err, &typeErr), errors.As(err, &unreadableErr):
 		return "decode"
 	case errors.Is(err, errApiRequestFailed):
 		return "request_panic"

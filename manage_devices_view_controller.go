@@ -63,7 +63,9 @@ const (
 	// there is no network credential, or the server refused it: the user
 	// signs in again to manage devices
 	ManageDevicesErrorSignInRequired = "sign_in_required"
-	// the list could not be loaded; Refresh tries again
+	// the list could not be loaded, or is longer than the sdk keeps in one
+	// list (ApiErrorKindListTooLong); a list shown before stays as it was, and
+	// Refresh tries again
 	ManageDevicesErrorLoadFailed = "load_failed"
 	// the network has more devices than the sdk keeps in one list
 	// (ApiErrorKindListTooLong). A list in pages is never refused so, and the
@@ -132,6 +134,10 @@ type ManageDevicesSnapshot struct {
 	CountsMore     bool
 	// why Devices is empty, a ManageDevicesEmpty* value
 	EmptyId string
+	// the network has too many clients to list them all: its devices here are
+	// its newest ones and this device, without its providers, and the screen
+	// says so above the list. Its hosted proxies are all listed.
+	NewestDevicesOnly bool
 	// the list loaded at least once
 	Loaded bool
 	// a load is in flight, or waits for the typing to rest. The rows and
@@ -396,8 +402,9 @@ func (self *ManageDevicesViewController) Refresh() {
 }
 
 // manageDevicesErrorFor maps a failed request: a missing network credential,
-// or one the server refused (401, 403), needs a new sign-in; any other failure is
-// the given retryable one.
+// or one the server refused (401, 403), needs a new sign-in; any other failure,
+// a devices list longer than the sdk keeps among them, is the given retryable
+// one, so a screen always has words for it.
 func manageDevicesErrorFor(err error, failed string) string {
 	if errors.Is(err, ErrNetworkCredentialRequired) {
 		return ManageDevicesErrorSignInRequired

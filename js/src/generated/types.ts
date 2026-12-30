@@ -851,6 +851,7 @@ export interface ConnectLocation {
 
 export interface ProxyDeviceState {
   location: ConnectLocation | null;
+  strict_location?: boolean;
   performance_profile: PerformanceProfile | null;
   country_code?: string;
 }
@@ -865,6 +866,7 @@ export interface PerformanceProfile {
   carrier_id?: string;
   fixed_ip_backup?: FixedIpBackupSpec | null;
   unique_ip?: boolean;
+  strict_location?: boolean;
 }
 
 export interface FixedIpBackupSpec {

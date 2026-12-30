@@ -36,6 +36,9 @@ See the header comment in `include/urnetwork_sdk.h`. In short:
 - a callback that returns `char*` returns a copy made by `urnet_copy_string`,
   which the sdk frees with `urnet_free_string`. Never return a buffer from the
   host's own `malloc`: the host and the library may link different C runtimes.
+- an answer that arrives and does not decode in the host may have taken effect:
+  use the text of `urnet_unreadable_answer_error` as the call's error, as the
+  c++ wrapper does, and the sdk's kind of it is "outcome_unknown".
 - a `char*` result the header marks "error id" is `""` on success, else the
   id of the refusal, and `URNET_ERROR_ID_INTERNAL` (never NULL, which the c++
   wrapper would read as `""`) when the call could not run. The sdk marks such
