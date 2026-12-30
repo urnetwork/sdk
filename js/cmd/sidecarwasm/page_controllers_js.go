@@ -53,8 +53,10 @@ import (
 // The global function worker.js sets for the changes: it takes one change's JSON.
 const pageControllerFunctionName = "urnetworkSidecarView"
 
-// More than a page shows at once: a section's list and detail, the shell's lines and a dialog.
-const pageControllerOpenMaxCount = 16
+// More than a page shows at once: a section's list and detail, the shell's lines and a dialog. The Bot's run alone has
+// eighteen open, and one more than this is refused, so what it shows would be missing without a word (mmm's
+// app-bot-views.test.mjs counts them).
+const pageControllerOpenMaxCount = 32
 
 // A page's longest value is a draft, which the loader bounds to less.
 const pageControllerRequestMaxByteCount = 2 * 1024 * 1024

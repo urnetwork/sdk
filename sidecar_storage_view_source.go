@@ -33,7 +33,11 @@ func (self *sidecarStoragePageSource) reading() (*sidecarStorageReading, error) 
 		return nil, err
 	}
 	reading := sidecarStorageReadingOf(view)
-	reading.joined = self.sidecarStorageCoreSource.owner.StorageStartId() == SidecarStorageStartJoined
+	owner := self.sidecarStorageCoreSource.owner
+	reading.joined = owner.StorageStartId() == SidecarStorageStartJoined
+	if core, _ := owner.viewBackends(); core != nil {
+		reading.keysMissing = core.StorageKeysMissing()
+	}
 	return reading, err
 }
 

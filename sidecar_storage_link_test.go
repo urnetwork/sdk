@@ -93,7 +93,7 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 			case slices.Contains([]string{
 				"sidecar_storage_repositories_source_none.go", "sidecar_storage_enclave_view_source_none.go",
 			}, name):
-				// a core without git, which none of these builds is
+				// a core without git, one that only asks over https (sidecar_http): none of these builds is one
 				want = false
 			case name == "sidecar_storage_engines_app.go":
 				want = leg.app
@@ -108,6 +108,7 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 			case slices.Contains([]string{
 				"sidecar_storage_rules.go", "sidecar_storage_left_core.go", "sidecar_storage_repositories.go",
 				"sidecar_storage_repositories_source.go", "sidecar_storage_restore_view_source.go", "sidecar_storage_move_core.go",
+				// what of the storage waits or was left out, and the pages that a person decides it on
 				"sidecar_storage_asked_page.go", "sidecar_storage_brought.go", "sidecar_storage_conflict_choices.go", "sidecar_storage_conflicts.go",
 				"sidecar_storage_conflicts_source.go", "sidecar_storage_enclave_view_source.go", "sidecar_storage_kept.go",
 				"sidecar_storage_kept_source.go", "sidecar_storage_pages_source.go", "sidecar_storage_this_name.go",

@@ -159,6 +159,28 @@ for d in ${(ok)race_relaxed_dir_names}; do
     ) || exit $?
 done
 
+# The root's tests that only the sidecar_testhooks build has, which every run
+# above leaves out without a word. Go says which files they are in, so no list
+# of them is kept. Those that test-t4.sh names run there, under its limits.
+(
+    cd "$sdk_dir" || exit $?
+    listed='{{range .TestGoFiles}}{{println .}}{{end}}{{range .XTestGoFiles}}{{println .}}{{end}}'
+    ordinary=$(go list -e -find -f "$listed" .) || exit $?
+    hooked=$(go list -e -find -tags sidecar_testhooks -f "$listed" .) || exit $?
+    ordinary_files=(${(f)ordinary})
+    hooked_files=(${(f)hooked})
+    hooks_tests=()
+    for test_file in ${hooked_files:|ordinary_files}; do
+        for test_name in $(sed -nE 's/^func (Test([^a-z(][A-Za-z0-9_]*)?)\(.*/\1/p' "$test_file"); do
+            grep -qw -- "$test_name" test-t4.sh 2>/dev/null || hooks_tests+=("$test_name")
+        done
+    done
+    if (( ${#hooks_tests} == 0 )); then
+        exit 0
+    fi
+    go test "${sdk_test_runtime_args[@]}" -timeout 0 -v -tags sidecar_testhooks -run "^(${(j:|:)hooks_tests})\$" "$@" .
+) || exit $?
+
 # Match the test command's package-loading flags. Go applies GOFLAGS itself,
 # including test-only flags that go list correctly ignores. Consume test flag
 # values so a pattern such as `-run -tags` is not mistaken for a build flag.
@@ -216,7 +238,9 @@ done
 # js package: the committed OpenAPI client and TypeScript types must match the
 # sdk's pinned copies of the two specs (js/connect-spec-pin) and the sdk's Go
 # types (check_generated), then the package tests (node --test via the package
-# script): fetch_retry + the wasm surface guard
+# script): fetch_retry + the wasm surface guard, and the Go tests that only a
+# browser's build has, in Node (js/test/sdk_page_go.test.ts, js_go.test.ts,
+# sidecarwasm_*)
 if [[ -f js/package.json ]]; then
     pushd js
     make check_generated
@@ -230,5 +254,22 @@ if [[ -f js/package.json ]]; then
         exit $result
     fi
 fi
+
+# The other npm packages of the repository, egress/npm and js/lag-cli: every one
+# that git has and whose package.json has a test script. One with dependencies
+# gets those its lock file names first, unless they are there.
+npm_packages=$(git -C "$sdk_dir" ls-files -- '*/package.json') || exit $?
+for package_file in ${(f)npm_packages}; do
+    [[ "$package_file" != js/package.json ]] || continue
+    (
+        cd "$sdk_dir/${package_file:h}" || exit $?
+        node -e 'process.exit(JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).scripts?.test ? 0 : 1)' || exit 0
+        echo "SDK npm package ${package_file:h}: npm test"
+        if [[ -f package-lock.json && ! -d node_modules ]]; then
+            npm ci --ignore-scripts --no-audit --no-fund || exit $?
+        fi
+        npm test
+    ) || exit $?
+done
 
 # ./test.sh -run 'pattern' (applies to the go modules; npm test ignores it)

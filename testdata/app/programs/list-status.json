@@ -341,11 +341,6 @@
     }
   ],
   "external": [],
-  "unavailable": [
-    {
-      "source": "schedules",
-      "reason": "unavailable"
-    }
-  ],
+  "unavailable": [],
   "now": "2026-12-15T12:00:00Z"
 }

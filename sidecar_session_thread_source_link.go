@@ -54,6 +54,7 @@ func (self *Sidecar) OpenHarnessThreadViewController(api *Api, harnessId string,
 		callerOf:  func() (*sidecarHarnessCaller, error) { return self.harnessCaller(member) },
 
 		filesElsewhere: sidecarSessionsFilesElsewhereOf(self),
+		shown:          self.shownHarnessEvent,
 	}
 	view := openSidecarLinkThread(self.ctx, source, agentId, runId, settings, defaultSidecarThreadListSettings(), member)
 	view.recordNews = &self.recordNews
@@ -86,6 +87,8 @@ type sidecarLinkThreadSource struct {
 	callerOf func() (*sidecarHarnessCaller, error)
 	// whether this app reaches the files of its ur alone, nil for no
 	filesElsewhere func() bool
+	// an event as the person's list of redacted values has it shown, nil for one it can't check
+	shown func(event *sidecar.HarnessEvent) *sidecar.HarnessEvent
 	// the record has more than when a page was read from it
 	recordCame func()
 	// one opening at a time: of two at once each would open a link, and one be left
@@ -204,7 +207,7 @@ func (self *sidecarLinkThreadSource) linkTo(ctx context.Context, caller *sidecar
 			return nil, false, err
 		}
 	}
-	if link, err = caller.openThreadLink(ctx, self.harnessId, runId, log); err != nil {
+	if link, err = caller.openThreadLink(ctx, self.harnessId, runId, log, self.shown); err != nil {
 		return nil, false, err
 	}
 	isClosed := func() bool {

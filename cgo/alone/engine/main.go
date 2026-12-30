@@ -5,7 +5,7 @@
 // confinement, the binding, the download and its checks are the released ones, so the programs only name other files, by
 // their size and SHA-256, in the release's own lists:
 //
-//	infer_manifest.json           the library for this computer, in an archive at Google's own address, and the smaller model
+//	infer_manifest.json           the library for the programs' computer, in an archive at Google's own address, and the smaller model
 //	infer_manifest_released.json  the model, as one that a release has named
 //	infer_manifest_index          the model's index, as each build carries it
 //
@@ -13,7 +13,8 @@
 // URNETWORK_ALONE_ENGINE: the archive, and in models the model as config holds one. It also gets the library by itself, which
 // lies beside a phone's and the Mac's program as in their app's bundle.
 //
-// Run in sdk/cgo, with a C compiler, before every program of the journeys is built and before legs.
+// Run in sdk/cgo, with a C compiler, before every program of the journeys is built and before legs. The programs' computer is
+// this one unless GOOS and GOARCH name another, as they do for go build and for legs; cc then has to compile for that one.
 package main
 
 import (
@@ -23,12 +24,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"go/build"
 	"io"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
-	"runtime"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -70,7 +71,7 @@ func run(from string, to string, folder string) error {
 	if err != nil {
 		return err
 	}
-	platform := runtime.GOOS + "/" + runtime.GOARCH
+	platform := build.Default.GOOS + "/" + build.Default.GOARCH
 	engine, model := manifest.Engine(platform), manifest.Model(modelName)
 	if engine == nil || len(engine.Libraries) != 1 || engine.Libraries[0].Deflated == nil || model == nil || len(model.Files) != 1 {
 		return fmt.Errorf("the manifest's engine for %s or its %s changed: read it again", platform, modelName)

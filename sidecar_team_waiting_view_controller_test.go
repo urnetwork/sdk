@@ -197,7 +197,7 @@ func (self *testTeamWaitingView) shown() string {
 	return strings.Join(rows, " ")
 }
 
-// Opens the request of the i-th device.
+// Opens the request of the i-th device. A sentence that has to be read first holds the yes back.
 func (self *testTeamWaitingView) request(i int) *SidecarTeamWaitingRequest {
 	self.t.Helper()
 	self.OpenRequest(testTeamAdmission(i).id)

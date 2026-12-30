@@ -193,6 +193,9 @@ type sidecarEvsClientBackend struct {
 	// The client of the member replica that runs now, nil for none yet: a store the device joined replaces the replica
 	// and its client. nil where client is the only one.
 	current func() *sidecar.EvsClient
+	// Reads a repo that this device still keeps beside the store it uses (sidecar.Sidecar.ReadKeptRepo). nil for a device
+	// that is another process's.
+	kept func(ctx context.Context, repoId sidecar.Id, read func(repo *sidecar.EvsRepo) error) error
 	// D-SDK-29's check (sidecar_evs_drop.go), on the verified state the composition that built client gives it: nil
 	// until a host composes one, and every preview, drop and cancel is refused meanwhile.
 	dropGate *sidecarEvsDropGate
@@ -229,23 +232,42 @@ func sidecarEvsWithFirstKey[T any](ctx context.Context, client *sidecar.EvsClien
 	return answer, err
 }
 
+// One of a person's reads. Where the network's log names no such repo, one that this device still keeps of its own is read
+// where it is: it waits for its move, or its person left it there (DESIGN §11.13.1).
+func sidecarEvsReadWhereItIs[T any](ctx context.Context, backend *sidecarEvsClientBackend, repoId sidecar.Id, read func(repo *sidecar.EvsRepo) (T, error)) (T, error) {
+	answer, err := sidecarEvsWithFirstKey(ctx, backend.evs(), repoId, read)
+	if backend.kept == nil || !errors.Is(err, sidecar.ErrEvsNoConfig) {
+		return answer, err
+	}
+	var keptAnswer T
+	keptErr := backend.kept(ctx, repoId, func(repo *sidecar.EvsRepo) error {
+		var err error
+		keptAnswer, err = read(repo)
+		return err
+	})
+	if errors.Is(keptErr, sidecar.ErrStorageRepoNotKept) {
+		return answer, err
+	}
+	return keptAnswer, keptErr
+}
+
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) ReadHead(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs, out io.Writer) (*sidecar.EvsFileInfo, error) {
-	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsFileInfo, error) {
+	return sidecarEvsReadWhereItIs(ctx, self, repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsFileInfo, error) {
 		return repo.ReadQueued(ctx, args, out)
 	})
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) ReadVersion(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs, out io.Writer) (*sidecar.EvsFileInfo, error) {
-	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsFileInfo, error) {
+	return sidecarEvsReadWhereItIs(ctx, self, repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsFileInfo, error) {
 		return repo.ReadVersion(ctx, args, out)
 	})
 }
 
 // See sidecarEvsBackend.
 func (self *sidecarEvsClientBackend) History(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsReadArgs) (*sidecar.EvsHistory, error) {
-	return sidecarEvsWithFirstKey(ctx, self.evs(), repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsHistory, error) {
+	return sidecarEvsReadWhereItIs(ctx, self, repoId, func(repo *sidecar.EvsRepo) (*sidecar.EvsHistory, error) {
 		return repo.History(ctx, args)
 	})
 }
@@ -519,6 +541,7 @@ func (self *Sidecar) GetEvs() *SidecarEvs {
 		if self.evs == nil {
 			backend := &sidecarEvsClientBackend{client: component.Client()}
 			if local := self.local; local != nil {
+				backend.kept = local.ReadKeptRepo
 				backend.current = func() *sidecar.EvsClient {
 					if replica := local.MemberReplica(); replica != nil {
 						return replica.ComponentEvs()

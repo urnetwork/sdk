@@ -672,6 +672,9 @@ func TestNoShippedBuildLinksAMessagingPackage(t *testing.T) {
 		if !slices.Contains(packages, leg.mustContain) {
 			t.Errorf("CONTROL FAILED: %s resolved %d packages and not %s", leg.name, len(packages), leg.mustContain)
 		}
+		if slices.ContainsFunc(fillBoundaryLegs, func(fill messagingBoundaryLeg) bool { return fill.name == leg.name }) && slices.Contains(packages, "github.com/urnetwork/sdk") {
+			t.Errorf("%s links the sdk, for which Apple's AutoFill extension has too little memory", leg.name)
+		}
 		for _, finding := range findings {
 			t.Errorf("%s", finding)
 		}
@@ -800,7 +803,9 @@ func TestTheBoundTargetRuleFindsWhatAFixturePlants(t *testing.T) {
 		"\t\"$(RETRY)\" gomobile bind \\\n\t\t-target android/arm,ios/arm64,macos/amd64 -iosversion 16.0 \\\n" +
 		"\t\t-tags sdk_mobile_bind \\\n\t\t-o \"$$BUILD_DIR/Sdk.xcframework\" \\\n\t\t\"github.com/urnetwork/sdk\"; \\\n" +
 		"\t\"$(RETRY)\" gomobile bind \\\n\t\t-target iossimulator/arm64 \\\n" +
-		"\t\t-tags sdk_mobile_bind,ios_extension \\\n\t\t\"github.com/urnetwork/sdk\"\n"
+		"\t\t-tags sdk_mobile_bind,ios_extension \\\n\t\t\"github.com/urnetwork/sdk\" \\\n\t\t\"github.com/urnetwork/sdk/hotspot\"; \\\n" +
+		"\t\"$(RETRY)\" gomobile bind \\\n\t\t-target ios/arm64,macos/arm64 \\\n\t\t\"github.com/urnetwork/sdk/fillkit\"\n" +
+		"\tgo mod download \"github.com/urnetwork/sdk\"\n"
 	boundRows, err := messagingBoundaryBoundRows(makefile)
 	if err != nil {
 		t.Fatal(err)
@@ -811,6 +816,17 @@ func TestTheBoundTargetRuleFindsWhatAFixturePlants(t *testing.T) {
 			tags: tags, patterns: []string{"."},
 		}
 	}
+	// a bind of a package under the sdk is not read as one of the sdk's own, which a later line names
+	fill := func(name string, goos string, tags string) messagingBoundaryLeg {
+		fillRow := row(name, goos, "arm64", tags)
+		fillRow.patterns = []string{"./fillkit"}
+		return fillRow
+	}
+	fillRows := []messagingBoundaryLeg{
+		fill("gomobile ios/arm64 fillkit", "ios", "ios"),
+		fill("gomobile macos/arm64 fillkit binding step", "ios", "macos"),
+		fill("gomobile macos/arm64 fillkit compile", "darwin", ""),
+	}
 	matching := []messagingBoundaryLeg{
 		row("gomobile android/arm", "android", "arm", "sdk_mobile_bind"),
 		row("gomobile ios/arm64", "ios", "arm64", "ios,sdk_mobile_bind"),
@@ -819,6 +835,7 @@ func TestTheBoundTargetRuleFindsWhatAFixturePlants(t *testing.T) {
 		row("gomobile iossimulator/arm64 extension", "ios", "arm64", "sdk_mobile_bind,ios_extension,ios"),
 		{name: "root linux/amd64", moduleDirectory: ".", environment: []string{"GOOS=linux", "GOARCH=amd64"}, patterns: []string{"./..."}},
 	}
+	matching = append(matching, fillRows...)
 	if findings := messagingBoundaryBoundRowFindings(boundRows, matching); len(findings) != 0 {
 		t.Errorf("a table built as the binds are: %v", findings)
 	}
@@ -831,8 +848,10 @@ func TestTheBoundTargetRuleFindsWhatAFixturePlants(t *testing.T) {
 		row("gomobile iossimulator/arm64 extension", "ios", "arm64", "sdk_mobile_bind,ios_extension,ios"),
 		row("gomobile android/386", "android", "386", "sdk_mobile_bind"),
 	}
+	planted = append(planted, fillRows[1:]...)
 	want := []string{
 		"build/Makefile binds a target no row is named for: \"gomobile android/arm\"",
+		"build/Makefile binds a target no row is named for: \"gomobile ios/arm64 fillkit\"",
 		"gomobile android/386 is a gomobile row for a target build/Makefile binds nowhere",
 		"gomobile ios/arm64 builds [.] in . with [CGO_ENABLED=1 GOARCH=arm64 GOOS=ios] and tags \"sdk_mobile_bind\", and its bind [.] in . with [CGO_ENABLED=1 GOARCH=arm64 GOOS=ios] and tags \"ios,sdk_mobile_bind\"",
 		"gomobile macos/amd64 binding step builds [.] in . with [CGO_ENABLED=1 GOARCH=amd64 GOOS=darwin] and tags \"macos,sdk_mobile_bind\", and its bind [.] in . with [CGO_ENABLED=1 GOARCH=amd64 GOOS=ios] and tags \"macos,sdk_mobile_bind\"",

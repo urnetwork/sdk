@@ -16,6 +16,7 @@ package sdk
 //     by ranges.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -76,12 +77,6 @@ type sidecarThreadEvents struct {
 	// the link to another device ended, for linkErrorId, and the thread stays as it is
 	ended       bool
 	linkErrorId string
-}
-
-// Whether the person redacted a value since the last event asked from (the core's harness_shown.go). What the thread drew of it goes,
-// and it is drawn again from the record and from the events that the core still keeps, both masked by then.
-func (self *sidecarThreadEvents) redacts() bool {
-	return slices.ContainsFunc(self.events, func(event *sidecarThreadEvent) bool { return event.Type == sidecarThreadEventRedaction })
 }
 
 // Where to read a run's record from: an entry by one of its ids, or with none the
@@ -164,8 +159,15 @@ type sidecarThreadPartRequest struct {
 
 type sidecarThreadPart struct {
 	data []byte
+	// how many bytes of the part data stands for, 0 for its own length: a value redacted in it is its marker
+	byteCount int64
 	// a SidecarThreadGone* reason when there is no data to give, else ""
 	gone string
+}
+
+// How many bytes of the part were read: the next range begins after them.
+func (self *sidecarThreadPart) taken() int64 {
+	return cmp.Or(self.byteCount, int64(len(self.data)))
 }
 
 // What a page says beside its rows.

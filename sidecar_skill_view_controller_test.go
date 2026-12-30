@@ -37,6 +37,8 @@ type testSkillSource struct {
 	left      bool
 	// whether it can be installed. The release's skills have no price then
 	installs string
+	// the price list can't be read: the skills have no price, and there is no review
+	pricesUnread bool
 
 	// the release has the skill, and the import is of it
 	official  bool
@@ -55,6 +57,7 @@ type testSkillSource struct {
 	changeOffer   func(offer map[string]any)
 	changeUpdate  func(update map[string]any)
 	featuredErr   error
+	detectErr     error
 	updateErr     error
 	answer        map[string]any
 	afterControl  func(source *testSkillSource)
@@ -170,6 +173,11 @@ func (self *testSkillSource) featured(ctx context.Context) ([]byte, error) {
 			card.(map[string]any)["price_per_hour"] = 0
 		}
 	}
+	if self.pricesUnread {
+		for _, card := range cards {
+			card.(map[string]any)["price_per_hour"], card.(map[string]any)["price_unread"] = 0, true
+		}
+	}
 	return json.Marshal(cards)
 }
 
@@ -209,6 +217,9 @@ func (self *testSkillSource) detect(ctx context.Context, request []byte) ([]byte
 	defer self.stateLock.Unlock()
 	object := newSidecarJsonObject(request)
 	self.detects = append(self.detects, object)
+	if self.detectErr != nil {
+		return nil, self.detectErr
+	}
 	name := "sample"
 	if chosen, ok := object.object("options").text("name"); ok {
 		name = chosen

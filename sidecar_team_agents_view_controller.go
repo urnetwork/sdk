@@ -502,6 +502,10 @@ type sidecarTeamAgentAsking struct {
 	reason   string
 }
 
+// use's error, and in task's and stop's, where the person was asked for this computer's unlock before a session's device is
+// reached, and didn't give it. Only they themselves have it asked again.
+var errSidecarTeamAgentNotOpened = errors.New("the way to the session's device was not opened")
+
 // Where the sessions are. Safe for concurrent use. An act's error is told with sidecarTeamProjectError.
 type sidecarTeamAgentsSource interface {
 	// calls changed, on any goroutine, for what may have changed the list
@@ -510,7 +514,7 @@ type sidecarTeamAgentsSource interface {
 	followUse(due func()) Sub
 	// everything that is shown, and the own session of pageName where that is not ""
 	read(ctx context.Context, pageName string) (*sidecarTeamAgentsReading, error)
-	// a teammate's session that the person was given, asked of its device
+	// a teammate's session that the person was given, asked of its device; errSidecarTeamAgentNotOpened
 	use(ctx context.Context, key string) (*sidecarTeamAgentUseFact, error)
 	// the person's own acts, each confirmed on the screen
 	ask(ctx context.Context, asking sidecarTeamAgentAsking) error
@@ -543,6 +547,8 @@ type sidecarTeamAgentUse struct {
 	sending   bool
 	stopping  bool
 	sentCount int64
+	// the person didn't open the way to its device, so nothing but their Retry asks for it again
+	notOpened bool
 }
 
 // The question before access ends, in the state. Immutable.
@@ -650,7 +656,8 @@ func newSidecarTeamAgentsViewController(
 			}
 			return source.use(ctx, use.key)
 		},
-		set: self.setUse,
+		set:  self.setUse,
+		done: self.useAsked,
 	}
 	return self
 }
@@ -661,9 +668,21 @@ func (self *SidecarTeamAgentsViewController) AddListener(listener SidecarTeamAge
 	return self.listen(listener.TeamAgentsChanged)
 }
 
+// Notes whether the way to the open session's device was refused. For the view's goroutine.
+func (self *SidecarTeamAgentsViewController) useAsked(err error) {
+	notOpened := errors.Is(err, errSidecarTeamAgentNotOpened)
+	if notOpened {
+		// the person just said no, so what came due meanwhile doesn't ask them again
+		self.useReader.askNext = false
+	}
+	if use := self.current().use; use != nil && use.notOpened != notOpened {
+		self.changeUse(use.id, func(_ *sidecarTeamAgentsState, use *sidecarTeamAgentUse) { use.notOpened = notOpened })
+	}
+}
+
 // Asks the open session's device again. For the view's goroutine.
 func (self *SidecarTeamAgentsViewController) readUse() {
-	if use := self.current().use; use != nil && !use.over(self.now()) {
+	if use := self.current().use; use != nil && !use.over(self.now()) && !use.notOpened {
 		self.useReader.ask(false)
 	}
 }
@@ -1346,6 +1365,7 @@ func (self *SidecarTeamAgentsViewController) DismissNotice() {
 // Sends the person's act after those before it in sends, then runs done with what
 // came of it and reads again: a read that began before may miss it.
 func (self *SidecarTeamAgentsViewController) send(sends *sidecarViewSends, act func(ctx context.Context) error, done func(errorId string)) {
+	opened := self.current().use
 	sidecarViewSend(self.sidecarView, sends, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, act(ctx)
 	}, func(_ struct{}, err error) {
@@ -1353,6 +1373,13 @@ func (self *SidecarTeamAgentsViewController) send(sends *sidecarViewSends, act f
 			return
 		}
 		done(sidecarTeamProjectErrorIdOf(err))
+		if opened != nil && errors.Is(err, errSidecarTeamAgentNotOpened) {
+			// their no to the task is one to the page's next question to that device too, as in useAsked
+			self.changeUse(opened.id, func(state *sidecarTeamAgentsState, use *sidecarTeamAgentUse) {
+				use.notOpened = true
+				state.useRead.fail(err, self.useReader.answeredAt)
+			})
+		}
 		if !self.stopped {
 			self.reader.drop()
 			self.reader.ask(false)

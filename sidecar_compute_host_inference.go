@@ -25,8 +25,9 @@ func init() {
 // the core in the app's own process, so the app writes no engine code. libraryPath is the library's path, on Android its
 // bare file name, which the app's loader finds in the package; memoryByteCount is the device's whole memory as the
 // platform reports it, which decides the models the device is offered. The library is opened at the first model's load,
-// not here. For the iPhone, the Android app and the macOS apps; refused on every other platform, whose app runs its
-// engine in a program of its own. Give it to SidecarAppHost.SetLocalInferenceHost.
+// not here; a path at which there is none is refused at once. For the iPhone, the Android app and the macOS apps; refused
+// on every other platform, whose app runs its engine in a program of its own. Give it to
+// SidecarAppHost.SetLocalInferenceHost.
 func NewSidecarLocalEngine(libraryPath string, memoryByteCount int64) (SidecarLocalInferenceHost, error) {
 	host, err := sidecar.NewInferBundledHost(&sidecar.InferBundledHostArgs{LibraryPath: libraryPath, MemoryByteCount: memoryByteCount})
 	if err != nil {

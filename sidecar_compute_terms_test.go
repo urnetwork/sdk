@@ -127,7 +127,7 @@ func TestSidecarComputeTermsAskThePersonWhereADeviceIsNobodys(t *testing.T) {
 	} {
 		refuses = c.refuses
 		terms := testComputeTerms()
-		terms.MayAccept = false
+		terms.MayAccept, terms.OwnerSignIn = false, !c.hosted
 		if c.none {
 			terms.WebSearchClause = nil
 		}

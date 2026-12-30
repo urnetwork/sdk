@@ -167,12 +167,12 @@ type FileEditorView struct {
 	Cards     *FileEditorCardList `json:"cards"`
 	MoreCount int                 `json:"more_count"`
 	Coverage  *StringList         `json:"coverage"`
-	// the repos whose names this device put away and that weren't searched, in the core's
-	// words, "" for none: "1 repo not searched on this phone: Search more". It is no line of
-	// Coverage but a button, for SearchMore. It stands until they are read
-	Away          string `json:"away"`
-	CanSearchMore bool   `json:"can_search_more"`
-	// they are being read: the button is busy
+	// how many repos were not looked in because this device, a phone or a browser, put
+	// their names away, 0 for none: SearchMore looks in them too. AwayLine is the line of
+	// Coverage that says so, which an app draws with that button, in its own words
+	AwayCount int    `json:"away_count"`
+	AwayLine  string `json:"away_line"`
+	// SearchMore is on its way
 	SearchingMore bool `json:"searching_more"`
 	// what deleted mail alone found, nil or empty for nothing, and how many there are in
 	// all. They stand under a fold of the app's, closed for each new search
@@ -219,6 +219,8 @@ type FileEditorView struct {
 	// look again with other words, and go to the next match
 	CanSearch  bool `json:"can_search"`
 	CanAdvance bool `json:"can_advance"`
+	// look in the repos of AwayCount too
+	CanSearchMore bool `json:"can_search_more"`
 }
 
 // The text of a TextRevision. It is not saved: never keep it where the screen's
@@ -307,8 +309,9 @@ func (self *fileViewEditor) view(version int64) *FileEditorView {
 	if self.cards != nil {
 		view.Cards, view.MoreCount, view.Coverage = self.cards.cards, self.cards.moreCount, self.cards.coverage
 		view.DeletedCards, view.DeletedCount = self.cards.deleted, self.cards.deletedCount
-		view.Away, view.SearchingMore = self.cards.away, self.look != nil && self.look.target.More
+		view.AwayCount, view.AwayLine = self.cards.awayCount, self.cards.awayLine
 		view.CanSearchMore = !now.Busy && self.canSearchMore()
+		view.SearchingMore = self.look != nil && self.look.target.More
 	}
 	if file := now.Revision; file != nil {
 		view.File = &FileEditorFile{
@@ -381,8 +384,9 @@ type fileViewCards struct {
 	cards     *FileEditorCardList
 	moreCount int
 	coverage  *StringList
-	// the line that SearchMore answers, which coverage hasn't
-	away string
+	// the repos whose names the device put away, and the line of coverage that says so
+	awayCount int
+	awayLine  string
 	// what deleted mail alone found
 	deleted      *FileEditorCardList
 	deletedCount int
@@ -445,12 +449,15 @@ func newFileViewCards(encoded []byte, words string) *fileViewCards {
 		DeletedCount int             `json:"deleted_count"`
 		More         int             `json:"more"`
 		Coverage     []string        `json:"coverage"`
-		Away         string          `json:"away"`
+		Away         struct {
+			Count int    `json:"count"`
+			Line  string `json:"line"`
+		} `json:"away"`
 	}
 	if json.Unmarshal(encoded, &result) != nil || result.Cards == nil || slices.Contains(result.Cards, nil) || slices.Contains(result.Deleted, nil) {
 		return nil
 	}
-	cards := &fileViewCards{cards: NewFileEditorCardList(), moreCount: result.More, coverage: NewStringList(), away: sidecarShownText(result.Away), deleted: NewFileEditorCardList(), deletedCount: result.DeletedCount}
+	cards := &fileViewCards{cards: NewFileEditorCardList(), moreCount: result.More, coverage: NewStringList(), awayCount: result.Away.Count, awayLine: sidecarShownText(result.Away.Line), deleted: NewFileEditorCardList(), deletedCount: result.DeletedCount}
 	for _, one := range result.Cards {
 		cards.cards.Add(one.shown(words))
 	}
@@ -458,9 +465,7 @@ func newFileViewCards(encoded []byte, words string) *fileViewCards {
 		cards.deleted.Add(one.shown(words))
 	}
 	for _, place := range result.Coverage {
-		if place != result.Away {
-			cards.coverage.Add(sidecarShownText(place))
-		}
+		cards.coverage.Add(sidecarShownText(place))
 	}
 	return cards
 }

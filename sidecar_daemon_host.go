@@ -124,12 +124,19 @@ func (self *sidecarDaemonDesktop) isInApp() bool {
 // See sidecarDaemonHost.
 func (self *sidecarDaemonDesktop) startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error {
 	return sidecarInApp.start(ctx, &sidecar.InAppDaemonArgs{
-		Instance:        instance,
-		Log:             sidecarInAppLog{},
-		UrPath:          urPath,
-		HelperDirectory: helperDirectory,
-		PromptWindow:    sidecarInAppPromptOver,
+		Instance:         instance,
+		Log:              sidecarInAppLog{},
+		UrPath:           urPath,
+		HelperDirectory:  helperDirectory,
+		PromptWindow:     sidecarInAppPromptOver,
+		ProgramsLeaveVpn: sidecarInAppProgramsLeaveVpn(runtime.GOOS),
 	})
+}
+
+// Whether the VPN's service lets out what the app's process starts, as it does the app's own calls. Linux' tells the app by
+// its cgroup, which each program that it starts is born in; Windows' by the app's own program file.
+func sidecarInAppProgramsLeaveVpn(goos string) bool {
+	return goos == "linux"
 }
 
 // See sidecarDaemonHost.

@@ -124,6 +124,9 @@ func TestStorageEventKeepsEveryFieldOfTheStatusRead(t *testing.T) {
 	}
 	core := sidecarCoreEventOf(&sidecarControlEvent{Kind: "storage", Generation: 1, Storage: storage})
 	heard, read := reflect.ValueOf(newSidecarEventOf(&core).Storage).Elem(), reflect.ValueOf(storage.boundStatus()).Elem()
+	if status := storage.boundStatus(); status.PlanEndId == "" || status.PlanEndedAtMillis == 0 || status.PlanEndDeletesAtMillis == 0 {
+		t.Fatalf("CONTROL FAILED: the read has no plan's end: %+v", status)
+	}
 	for i := range read.NumField() {
 		if !reflect.DeepEqual(heard.Field(i).Interface(), read.Field(i).Interface()) {
 			t.Errorf("%s: the event says %v, the read %v", read.Type().Field(i).Name, heard.Field(i).Interface(), read.Field(i).Interface())

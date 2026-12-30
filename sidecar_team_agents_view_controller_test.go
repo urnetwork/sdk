@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ type testTeamAgentsSource struct {
 	page      *sidecarTeamAgentPageFact
 	useNow    *sidecarTeamAgentUseFact
 	useErr    error
+	useCount  int
 	actErr    error
 	actDelay  time.Duration
 	// what an act that is done changes
@@ -79,6 +81,7 @@ func (self *testTeamAgentsSource) read(ctx context.Context, pageName string) (*s
 func (self *testTeamAgentsSource) use(ctx context.Context, key string) (*sidecarTeamAgentUseFact, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	self.useCount += 1
 	return self.useNow, self.useErr
 }
 
@@ -494,6 +497,107 @@ func TestSidecarTeamAgentsUse(t *testing.T) {
 			t.Fatal("it is still open")
 		}
 	})
+}
+
+// The person didn't give this computer's unlock before the session's device was reached. The page asks for it again as they
+// press Retry or open the session again, and never by itself: ur asks for a few unlocks alone before it asks for none, the
+// approvals' among them. Another failure is asked again as it was.
+func TestSidecarTeamAgentsUseNotOpened(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		agent := testTeamAgent("a", "Ana").allowed(SidecarAgentLevelPrompt, time.Now().Add(24*time.Hour))
+		const rows = "a allowed ask open"
+		screen := openTestTeamAgents(t, ownerCtx, agent)
+		screen.shows("", rows)
+		// how often its device was asked for while an interval came up count times
+		asked := func(count int) int {
+			screen.source.set(func(source *testTeamAgentsSource) { source.useCount = 0 })
+			for range count {
+				screen.source.tell()
+				screen.shows("", rows)
+			}
+			asked := 0
+			screen.source.set(func(source *testTeamAgentsSource) { asked = source.useCount })
+			return asked
+		}
+		screen.source.set(func(source *testTeamAgentsSource) {
+			source.useErr = errors.Join(errSidecarTeamAgentNotOpened, errors.New("declined"))
+		})
+		screen.OpenUse("a")
+		if use := screen.shows("", rows).Use; use == nil || use.StateId != SidecarAgentUseAway || use.CanSend {
+			t.Fatalf("the person said no: %+v", use)
+		}
+		if count := asked(3); count != 0 {
+			t.Fatalf("after their no the person was asked %d times more", count)
+		}
+		screen.source.set(func(source *testTeamAgentsSource) { source.useCount = 0 })
+		screen.Refresh()
+		screen.shows("", rows)
+		screen.CloseUse()
+		screen.OpenUse("a")
+		screen.shows("", rows)
+		screen.source.set(func(source *testTeamAgentsSource) {
+			if source.useCount != 2 {
+				t.Errorf("a Retry and an opening asked %d times", source.useCount)
+			}
+			source.useNow, source.useErr = &sidecarTeamAgentUseFact{stateId: SidecarAgentUseWaits, canSend: true}, nil
+		})
+		screen.Refresh()
+		if use := screen.shows("", rows).Use; use.StateId != SidecarAgentUseWaits || !use.CanSend {
+			t.Fatalf("the person said yes: %+v", use)
+		}
+		if count := asked(3); count != 3 {
+			t.Errorf("the open session was asked %d times in 3 intervals", count)
+		}
+		screen.source.set(func(source *testTeamAgentsSource) { source.useErr = context.DeadlineExceeded })
+		if count := asked(3); count != 3 {
+			t.Errorf("a device that doesn't answer was asked %d times in 3 intervals", count)
+		}
+	})
+}
+
+// The person's yes ran out while the session was open, and what they press next is the first to ask for this computer's
+// unlock anew. Their no to it is one to the page too, which else asks for the same at once as it reads the session again.
+func TestSidecarTeamAgentsUseNotOpenedByAnAct(t *testing.T) {
+	for _, act := range []struct {
+		name  string
+		press func(screen *testTeamAgentsScreen, useId int64)
+		call  string
+	}{
+		{name: "a task", press: func(screen *testTeamAgentsScreen, useId int64) { screen.SendTask(useId, "fix it") }, call: `task a "fix it"`},
+		{name: "a stop", press: func(screen *testTeamAgentsScreen, useId int64) { screen.StopTask(useId) }, call: "stop a"},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			agent := testTeamAgent("a", "Ana").allowed(SidecarAgentLevelPrompt, time.Now().Add(24*time.Hour))
+			const rows = "a allowed ask open"
+			screen := openTestTeamAgents(t, ownerCtx, agent)
+			screen.source.set(func(source *testTeamAgentsSource) {
+				source.useNow = &sidecarTeamAgentUseFact{stateId: SidecarAgentUseWorks, canSend: true, canStop: true}
+				source.actErr = &sidecarTeamProjectError{id: SidecarTeamProjectErrorFailed, cause: errors.Join(errSidecarTeamAgentNotOpened, errors.New("declined"))}
+			})
+			screen.shows("", rows)
+			screen.OpenUse("a")
+			use := screen.shows("", rows).Use
+			screen.source.set(func(source *testTeamAgentsSource) { source.useCount = 0 })
+			act.press(screen, use.Id)
+			refused := screen.shows(act.call, rows)
+			for range 3 {
+				screen.source.tell()
+				screen.shows("", rows)
+			}
+			screen.source.set(func(source *testTeamAgentsSource) {
+				if source.useCount != 0 {
+					t.Errorf("after their no to %s the page asked %d times more", act.name, source.useCount)
+				}
+			})
+			if refused.Notice == nil || refused.Notice.ErrorId != SidecarTeamProjectErrorFailed || refused.Use.StateId != SidecarAgentUseAway || refused.Use.CanSend {
+				t.Errorf("their no to %s: %+v, %+v", act.name, refused.Notice, refused.Use)
+			}
+			screen.Refresh()
+			if use := screen.shows("", rows).Use; use.StateId != SidecarAgentUseWorks || !use.CanSend || !use.CanStop {
+				t.Errorf("after a Retry: %+v", use)
+			}
+		})
+	}
 }
 
 // Who only looks sends nothing, and gives their access up after a question.

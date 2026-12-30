@@ -35,24 +35,51 @@ func deviceLogText(maxByteCount int64, log connect.Logger) (string, error) {
 		}
 	}
 	// glog writes every line, whatever its severity, to the INFO file
-	sourceLogFileInfos := map[string]*LogFileInfo{}
+	sourceLogFileInfos := map[string][]*LogFileInfo{}
 	for _, logFileInfo := range plan.logFileInfos {
 		specialFile, special := logSpecialFileOf(logFileInfo.Name)
 		if special {
 			add(logFileInfo, min(specialFile.carriedByteCount(logFileInfo.ByteCount), text.remainingByteCount/2))
 			continue
 		}
-		if _, ok := sourceLogFileInfos[logFileInfo.Source]; !ok && logSeverityOf(logFileInfo.Name) == "INFO" {
+		if logSeverityOf(logFileInfo.Name) == "INFO" {
 			// the plan has the newest first
-			sourceLogFileInfos[logFileInfo.Source] = logFileInfo
+			sourceLogFileInfos[logFileInfo.Source] = append(sourceLogFileInfos[logFileInfo.Source], logFileInfo)
 		}
 	}
 	sources := slices.Sorted(maps.Keys(sourceLogFileInfos))
 	for i, source := range sources {
 		// a busy process takes no other one's room
-		add(sourceLogFileInfos[source], text.remainingByteCount/int64(len(sources)-i))
+		sourceByteCount := text.remainingByteCount / int64(len(sources)-i)
+		// A process has a new file after each start and each full file, so its newest file can hold next to nothing.
+		// The files before it follow, up to the first that doesn't fit whole.
+		for _, logFileInfo := range sourceLogFileInfos[source] {
+			lineByteCount := sourceByteCount - deviceLogTextPartByteCount(plan.zipName(logFileInfo))
+			if lineByteCount <= 0 {
+				break
+			}
+			remainingByteCount := text.remainingByteCount
+			add(logFileInfo, lineByteCount)
+			sourceByteCount -= remainingByteCount - text.remainingByteCount
+			if lineByteCount < logFileInfo.ByteCount {
+				break
+			}
+		}
 	}
 	return text.String(), nil
+}
+
+// What a part has beside its lines: its first line and the empty one after it. The newest line is the last one, so it is
+// the one that a part without room for these leaves out.
+func deviceLogTextPartByteCount(name string) int64 {
+	return int64(len(deviceLogTextHeader(name, true)) + len("\n"))
+}
+
+func deviceLogTextHeader(name string, truncated bool) string {
+	if truncated {
+		return "== " + name + " (its newest lines)\n"
+	}
+	return "== " + name + "\n"
 }
 
 // The text as it grows, a part for each file.
@@ -83,11 +110,7 @@ func (self *deviceLogTextWriter) addFile(name string, logFileInfo *LogFileInfo, 
 
 // Adds the masked lines of reader under name, while they fit. A line that masking made longer than its room ends the part.
 func (self *deviceLogTextWriter) add(name string, reader io.Reader, truncated bool) {
-	header := "== " + name
-	if truncated {
-		header += " (its newest lines)"
-	}
-	if !self.write(header + "\n") {
+	if !self.write(deviceLogTextHeader(name, truncated)) {
 		return
 	}
 	mask := self.redactor.linesOf(self.redactor.maskLogLine)

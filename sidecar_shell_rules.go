@@ -618,7 +618,7 @@ func sidecarShellBarAction(kindId string) string {
 	switch kindId {
 	case "plan_end":
 		return SidecarShellBarActionOpen
-	case "waiting", "countdown":
+	case "waiting", "countdown", "offer":
 		return SidecarShellBarActionMove
 	case "moving":
 		return SidecarShellBarActionOpen

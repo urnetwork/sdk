@@ -63,6 +63,8 @@ func newTestPageMove(t *testing.T) *testPageMove {
 	self := &testPageMove{t: t, ctx: ctx, net: net, api: api, networkId: sidecar.NewId()}
 	self.disk = sidecar.SidecarInstanceForMember(self.networkId, memberId)
 	api.SetPersonalOwner(self.networkId, memberId)
+	// the network's storage is on its own devices, so the api has no log of it, and takes one only by the move
+	api.SetLocalStore(self.networkId, true)
 	settings := enginenet.DefaultEnginesSettings()
 	settings.FollowBeforeExchange = true
 	self.engines = enginenet.NewEngines(t, net, settings)
@@ -285,6 +287,7 @@ func TestABrowsersStorageMovesWholeWithAStopAtEveryBarrier(t *testing.T) {
 	page.api.SetLogMoveGate(func(step string, after bool) bool {
 		if after && step == "adopt" && adopted() {
 			page.limits("pro", true)
+			page.api.SetStorageMoves(page.networkId, &sidecar.StorageServedMoves{Log: sidecar.StorageServedLogHosted, Files: sidecar.StorageServedFilesGo})
 		}
 		return true
 	})

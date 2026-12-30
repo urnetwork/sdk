@@ -25,6 +25,15 @@ type sidecarTeamAgentsSourceSettings struct {
 	// How long an act is waited for. Ending access lands in the network's log
 	// first, and in a browser the person's key is asked for.
 	ActTimeout time.Duration
+	// How long ur is waited for in a call about a teammate's session, in any of
+	// which it may ask for this computer's unlock, since a yes ends with a lock
+	// and after some hours: the prompt's own 2 minutes, and what comes before and
+	// after it.
+	AskTimeout time.Duration
+	// How long the list waits for a call about a teammate's session that is under
+	// way, on whose session alone ur says what that session does. Without that the
+	// list is read beside it.
+	TurnWait time.Duration
 }
 
 func defaultSidecarTeamAgentsSourceSettings() *sidecarTeamAgentsSourceSettings {
@@ -33,6 +42,8 @@ func defaultSidecarTeamAgentsSourceSettings() *sidecarTeamAgentsSourceSettings {
 		UseInterval:     3 * time.Second,
 		ReadTimeout:     30 * time.Second,
 		ActTimeout:      60 * time.Second,
+		AskTimeout:      150 * time.Second,
+		TurnWait:        2 * time.Second,
 	}
 }
 
@@ -94,6 +105,12 @@ func sidecarTeamAgentsRead[T any](
 	case core != nil:
 		return fromCore(core)
 	case remote != nil:
+		switch {
+		case params.Ref != nil:
+			remote = source.owner.teamAgentsRemote(remote, params.Ref.DeviceId, source.settings.AskTimeout)
+		case method == sidecar.DaemonMethodTeamAgents:
+			remote = source.owner.teamAgentsListRemote(remote, source.settings.ReadTimeout, source.settings.TurnWait)
+		}
 		answer, err := sidecarDaemonCall[T](ctx, remote, method, false, func(network string) any {
 			params.Network = network
 			return &params
@@ -158,9 +175,9 @@ func (self *sidecarTeamAgentsCoreSource) use(ctx context.Context, key string) (*
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, self.settings.ReadTimeout)
-	defer cancel()
 	use, err := sidecarTeamAgentsRead(ctx, self, func(core *sidecar.Sidecar) (*sidecar.TeamAgentUse, error) {
+		ctx, cancel := context.WithTimeout(ctx, self.settings.ReadTimeout)
+		defer cancel()
 		return core.TeamAgentUse(ctx, ref)
 	}, sidecar.DaemonMethodTeamAgentUse, sidecar.DaemonTeamAgentParams{Ref: &ref})
 	if errors.Is(err, sidecar.ErrTeamAgentGone) {
@@ -318,9 +335,27 @@ func (self *sidecarTeamAgentsCoreSource) act(
 	method string,
 	paramsOf func(network string) any,
 ) error {
-	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.ActTimeout)
-	defer cancel()
-	switch core, remote := self.owner.viewBackends(); {
+	return self.actOn(ctx, sidecar.Id{}, onCore, method, paramsOf)
+}
+
+// act, on a teammate's session on device, zero for any other act. Over a daemon such a one has bounds of its own
+// (sidecar_team_agents_link.go).
+func (self *sidecarTeamAgentsCoreSource) actOn(
+	ctx context.Context,
+	device sidecar.Id,
+	onCore func(ctx context.Context, core *sidecar.Sidecar) error,
+	method string,
+	paramsOf func(network string) any,
+) error {
+	core, remote := self.owner.viewBackends()
+	if core == nil && remote != nil && device != (sidecar.Id{}) {
+		remote = self.owner.teamAgentsRemote(remote, device, self.settings.AskTimeout)
+	} else {
+		timed, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.ActTimeout)
+		defer cancel()
+		ctx = timed
+	}
+	switch {
 	case core != nil:
 		return sidecarTeamAgentActError(onCore(ctx, core), false)
 	case remote != nil:
@@ -360,6 +395,9 @@ func sidecarTeamAgentActError(err error, unanswered bool) error {
 		id = SidecarTeamProjectErrorClosed
 	case errors.Is(err, sidecar.ErrTeamAgentElsewhere):
 		id = SidecarTeamProjectErrorElsewhere
+	case errors.Is(err, errSidecarTeamAgentNotOpened) && sidecarTeamAgentUnlockNotGiven(err):
+		// the person's own no, which sent nothing
+		id = SidecarTeamProjectErrorNotConfirmed
 	case errors.Is(err, sidecar.ErrTeamAgentGone), errors.Is(err, sidecar.ErrTeamAgentAnswerBlocked):
 		// the page says what is there now
 		id = SidecarTeamProjectErrorGone
@@ -368,6 +406,18 @@ func sidecarTeamAgentActError(err error, unanswered bool) error {
 		return sidecarTeamProjectActError(err, unanswered)
 	}
 	return &sidecarTeamProjectError{id: id, cause: err}
+}
+
+// Whether the person turned down this computer's unlock, which opens the way to a teammate's device, or didn't answer it.
+// Any other reason that the way stayed shut is none of theirs.
+func sidecarTeamAgentUnlockNotGiven(err error) bool {
+	var refused *sidecarControlError
+	if !errors.As(err, &refused) {
+		return false
+	}
+	refusal, ok := sidecar.HarnessLinkRefusalIn(refused.Message)
+	return ok && (refusal.Reason == sidecar.HarnessLinkUnlockPrefix+string(sidecar.PersonUnlockDeclined) ||
+		refusal.Reason == sidecar.HarnessLinkUnlockPrefix+string(sidecar.PersonUnlockTimedOut))
 }
 
 // An act on what its id doesn't name.
@@ -422,7 +472,7 @@ func (self *sidecarTeamAgentsCoreSource) task(ctx context.Context, key string, t
 		return errSidecarTeamAgentGone()
 	}
 	taskId := sidecar.NewId()
-	return self.act(ctx, func(ctx context.Context, core *sidecar.Sidecar) error {
+	return self.actOn(ctx, ref.DeviceId, func(ctx context.Context, core *sidecar.Sidecar) error {
 		return core.SendTeamAgentTask(ctx, &sidecar.TeamAgentTaskArgs{Ref: ref, TaskId: taskId, Text: text, Confirmed: true})
 	}, sidecar.DaemonMethodTeamAgentTask, func(network string) any {
 		return &sidecar.DaemonTeamAgentTaskParams{Network: network, Ref: ref, TaskId: taskId, Text: text}
@@ -435,7 +485,7 @@ func (self *sidecarTeamAgentsCoreSource) stop(ctx context.Context, key string) e
 	if err != nil {
 		return errSidecarTeamAgentGone()
 	}
-	return self.act(ctx, func(ctx context.Context, core *sidecar.Sidecar) error {
+	return self.actOn(ctx, ref.DeviceId, func(ctx context.Context, core *sidecar.Sidecar) error {
 		return core.StopTeamAgent(ctx, ref, true)
 	}, sidecar.DaemonMethodTeamAgentStop, func(network string) any {
 		return &sidecar.DaemonTeamAgentParams{Network: network, Ref: &ref}

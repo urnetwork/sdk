@@ -474,6 +474,11 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 				made.roles = append(made.roles, &sidecarTeamAccessRoleChange{memberId: sidecarTeamAccessIdOf(&change.MemberId), before: change.Before, after: change.After})
 			}
 		}
+		if made.change == SidecarTeamChangeMemberAdmit && proposal.RoleBefore != "" {
+			// the admission of somebody who is a member already gives them another role, maybe a lesser one, and lets nobody in
+			made.change, made.roles = SidecarTeamChangeRoles, []*sidecarTeamAccessRoleChange{{memberId: made.memberId, before: proposal.RoleBefore, after: made.role}}
+			made.memberId, made.role = "", ""
+		}
 		access.proposals = append(access.proposals, made)
 	}
 	return access

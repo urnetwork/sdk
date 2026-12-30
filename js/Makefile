@@ -56,6 +56,15 @@ check_views:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	go run gen_views.go -check;
 
+# What the core in ur.io's page can ask the person to confirm, from sidecar's and the sdk's source
+generate_saves:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	go run gen_saves.go;
+
+check_saves:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	go run gen_saves.go -check;
+
 # Generate the vectors that hold src/lag's own crypto to Go's
 generate_crypto_parity:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
@@ -65,7 +74,7 @@ check_crypto_parity:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	go run gen_crypto_parity.go -check;
 
-check_generated: check_openapi check_types check_lag check_views check_crypto_parity
+check_generated: check_openapi check_types check_lag check_views check_saves check_crypto_parity
 
 # Build the WASM binary and the Go JS runtime support file.
 #
@@ -232,7 +241,22 @@ build_checked: check_generated
 	npm ci && \
 	npm run build;
 
-.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views generate_crypto_parity check_crypto_parity check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm build_sidecar_proof_wasm build_sidecar_tuning_wasm build_sidecar_whole_wasm build_sidecar_cloud_wasm
+# The Go tests that only a browser's build has, as wasm in Node: the sdk's own and this module's. npm test runs them with
+# the rest.
+test_go:
+	node --test test/sdk_page_go.test.ts test/js_go.test.ts
+
+# The parts of them that only a real browser shows, in a headless one: the disk (test/sidecarwasm_opfs_chromium.mjs) and
+# the TLS group (cmd/sidecarwasm/leg_page_chrome_test.go). By hand, since they need a Chrome, which CHROME names, and
+# Playwright, whose index.mjs PLAYWRIGHT names. The test program stays in build/, which clean empties.
+test_go_browser:
+	set -e; \
+	mkdir -p build; \
+	GOOS=js GOARCH=wasm CGO_ENABLED=0 $${GO:-go} test -c -tags sidecar_page -o build/sidecarwasm.test.wasm ./cmd/sidecarwasm; \
+	node test/sidecarwasm_opfs_chromium.mjs build/sidecarwasm.test.wasm "$$($${GO:-go} env GOROOT)/lib/wasm/wasm_exec.js" "$(PLAYWRIGHT)"; \
+	SIDECAR_TLS_GROUP_CHROME="$(CHROME)" $${GO:-go} test -count=1 -tags sidecar_tls_group_chrome -run '^TestPageWorkerReadsTheGroupInChrome$$' ./cmd/sidecarwasm
+
+.PHONY: test_go test_go_browser package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views generate_saves check_saves generate_crypto_parity check_crypto_parity check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm build_sidecar_proof_wasm build_sidecar_tuning_wasm build_sidecar_whole_wasm build_sidecar_cloud_wasm
 package: build
 	go -C ../packaging run . npm package
 check-package:

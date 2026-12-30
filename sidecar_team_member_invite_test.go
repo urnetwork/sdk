@@ -262,10 +262,12 @@ func startTestTeamInvite(team *SidecarTeam, api *Api, memberId string) <-chan te
 	return done
 }
 
-// Whether an invite that startTestTeamInvite started stands where this device keeps its link.
-func testTeamInviteKeepsLink() bool {
+// Whether an invitation startTestTeamInvite started waits for a lock in the core as it keeps the invite. That is before
+// the reply's own check, and in the core's own wait, which makes no check again.
+func testTeamInviteWaitsToBeKept() bool {
 	for stack := range captureGoroutineStacks() {
-		if strings.Contains(stack, "startTestTeamInvite") && strings.Contains(stack, "(*SidecarTeam).inviteLink") {
+		if strings.Contains(stack, "(*Sidecar).KeepMemberInvite") && strings.Contains(stack, "(*Mutex).lockSlow") &&
+			strings.Contains(stack, "startTestTeamInvite") {
 			return true
 		}
 	}
@@ -485,7 +487,8 @@ func TestSidecarTeamMemberInviteFencesHeldResults(t *testing.T) {
 // Other work that holds a lock the invitation's checks read says nothing of the person who invites: here a write of
 // sidecar.json under the instance's operation lock, then a read of the sign-in by the Api's own worker. The invitation
 // makes the check again wherever it met the lock: before anything is sent, at the connection its one POST goes over, and
-// with the reply here, where a refusal would lose the only receipt.
+// with the reply here, where a refusal would lose the only receipt. A device keeps the invite before it is given, so with
+// the reply here a write of sidecar.json is waited out by the core that keeps it.
 func TestSidecarTeamMemberInviteOutwaitsOtherWork(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
@@ -565,29 +568,25 @@ func TestSidecarTeamMemberInviteOutwaitsOtherWork(t *testing.T) {
 				}
 				release()
 			}
-			// It meets the other work at a check, which it makes again, or as this device keeps the link, which waits for the
-			// device's own files itself.
 			tick := time.NewTicker(10 * time.Millisecond)
 			defer tick.Stop()
-			for met, keeps := false, 0; !met && keeps < 5; {
+			for waits := false; !waits; {
 				select {
 				case <-unsettled:
-					met = true
+					waits = true
 				case reply := <-done:
 					answer := testTeamInviteAnswer(t, reply.data, reply.err, wire.jwt)
 					t.Fatalf("the invite answered %q at its %s while the %s was held (posts=%d)", answer.Code, test.stage, test.work, wire.posts.Load())
 				case <-ctx.Done():
 					t.Fatalf("the invite's %s met no lock while the %s was held", test.stage, test.work)
 				case <-tick.C:
-					keeps += 1
-					if !testTeamInviteKeepsLink() {
-						keeps = 0
-					}
+					waits = testTeamInviteWaitsToBeKept()
 				}
 			}
 			end()
 			reply := awaitTestSidecarCloseValue(t, done)
 			answer := testTeamInviteAnswer(t, reply.data, reply.err, wire.jwt)
+			// the receipt's bearer with this device's own part, which the device keeps too
 			if !answer.Ok || answer.InviteId == nil || answer.InviteId.String() != inviteId.String() || !strings.HasPrefix(answer.Invite, bearer+"#") ||
 				wire.posts.Load() != 1 || wire.gets.Load() != 0 {
 				t.Fatalf("with the %s held at its %s the invite answered %q, not its one receipt (posts=%d)", test.work, test.stage, answer.Code, wire.posts.Load())

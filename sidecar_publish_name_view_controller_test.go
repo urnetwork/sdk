@@ -655,7 +655,8 @@ func TestSidecarPublishNameStopsTheTerminals(t *testing.T) {
 func TestSidecarPublishNameSaysWhyANameEnded(t *testing.T) {
 	for _, ended := range []string{
 		sidecar.TlsNameEndRestarted, sidecar.TlsNameEndTime, sidecar.TlsNameEndStopped, sidecar.TlsNameEndRefused, sidecar.TlsNameEndUnanswered, sidecar.TlsNameEndChanged,
-		sidecar.TlsNameEndPortClosed, sidecar.TlsNameEndRules, sidecar.TlsNameEndTaken, sidecar.TlsNameEndCertificate, sidecar.TlsNameEndLimit, sidecar.TlsNameEndNoInternet, sidecar.TlsNameEndFailed, "of a newer ur", "",
+		sidecar.TlsNameEndPortClosed, sidecar.TlsNameEndRules, sidecar.TlsNameEndTaken, sidecar.TlsNameEndCertificate, sidecar.TlsNameEndLimit, sidecar.TlsNameEndNoInternet,
+		sidecar.TlsNameEndFailed, "of a newer ur", "",
 	} {
 		want := ended
 		if !slices.Contains(sidecarPublishNameEnds, ended) {
@@ -666,7 +667,8 @@ func TestSidecarPublishNameSaysWhyANameEnded(t *testing.T) {
 			t.Errorf("%q: %+v", ended, name)
 		}
 	}
-	if len(sidecarPublishNameEnds) != 13 || !slices.Equal(sidecarPublishNameStates, []string{sidecar.TlsNameAsking, sidecar.TlsNameOpening, sidecar.TlsNameOpen, sidecar.TlsNameWaiting, sidecar.TlsNameEnded}) {
+	if len(sidecarPublishNameEnds) != 13 ||
+		!slices.Equal(sidecarPublishNameStates, []string{sidecar.TlsNameAsking, sidecar.TlsNameOpening, sidecar.TlsNameOpen, sidecar.TlsNameWaiting, sidecar.TlsNameEnded}) {
 		t.Fatal("the core's states and ends are others")
 	}
 	state := &sidecarPublishNameState{}

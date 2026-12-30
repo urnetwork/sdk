@@ -619,12 +619,13 @@ func (self *SidecarSkillGetViewController) detect(ctx context.Context, request s
 	return preview, nil
 }
 
-// Whether a review is of exactly a skill of the release.
+// Whether a review is of exactly a skill of the release. A skill whose price could not
+// be read has none to hold the review's to, which shows its own.
 func (self *SidecarSkillPreview) isOf(skill *SidecarSkill) bool {
 	values := self.Values
 	return values.IsFeatured && values.Name == skill.Name && values.Harness == skill.Harness && values.Commit == skill.Commit &&
 		values.Source == "https://github.com/"+skill.Repository && hex.EncodeToString(self.reference.tree) == skill.treeSha256 &&
-		self.Offer.PricePerHourNanoUsd == skill.PricePerHourNanoUsd
+		(skill.priceUnread || self.Offer.PricePerHourNanoUsd == skill.PricePerHourNanoUsd)
 }
 
 // The review of a file that is a skill or a pack: it has no handle, no trust, and

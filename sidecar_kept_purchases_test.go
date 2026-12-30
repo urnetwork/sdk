@@ -255,8 +255,10 @@ func TestSidecarComputeTwoWindowsSellOnce(t *testing.T) {
 
 			close(answered)
 			if buying.store() {
-				// the sheet waits for the store's own answer, whatever the plans say meanwhile
+				// the sheet waits for the store's own answer, whatever the plans say meanwhile: it closes, paid, and its proof is
+				// still to come
 				first.vc.HandoffDone(shown.HandoffId, SidecarComputeHandoffBuyInStore, SidecarComputeOutcomeDone)
+				first.purchase(SidecarComputePurchaseCrediting)
 			}
 			switch {
 			case buying.sheet == SidecarComputeSheetCredits:

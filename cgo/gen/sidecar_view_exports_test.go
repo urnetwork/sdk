@@ -6,6 +6,7 @@ package main
 
 import (
 	"go/types"
+	"slices"
 	"testing"
 )
 
@@ -16,13 +17,15 @@ func TestSidecarScreenControllersBind(t *testing.T) {
 		name     string
 		openedBy string
 		open     string
+		// the page has no list that is read in parts, so its snapshot is always read whole
+		isWhole bool
 	}{
 		{name: "SidecarShellViewController", openedBy: "Api", open: "OpenSidecarShellViewController"},
 		{name: "SidecarSupportViewController", openedBy: "Sidecar", open: "OpenSupportViewController"},
 		{name: "SidecarSupportFormViewController", openedBy: "Api", open: "OpenSidecarSupportFormViewController"},
 		{name: "SidecarApprovalsViewController", openedBy: "Sidecar", open: "OpenApprovalsViewController"},
 		{name: "SidecarAutoApprovalsViewController", openedBy: "Sidecar", open: "OpenAutoApprovalsViewController"},
-		{name: "SidecarAssistantsViewController", openedBy: "Sidecar", open: "OpenAssistantsViewController"},
+		{name: "SidecarAssistantsViewController", openedBy: "Sidecar", open: "OpenAssistantsViewController", isWhole: true},
 		{name: "SidecarOtherDevicesViewController", openedBy: "Sidecar", open: "OpenOtherDevicesViewController"},
 		{name: "SidecarDisclosuresViewController", openedBy: "Sidecar", open: "OpenDisclosuresViewController"},
 		{name: "SidecarConnectionsViewController", openedBy: "Sidecar", open: "OpenConnectionsViewController"},
@@ -45,8 +48,13 @@ func TestSidecarScreenControllersBind(t *testing.T) {
 					identifiers = append(identifiers, c.name+"."+method.Name())
 				}
 			}
-			for _, name := range []string{"Start", "Stop", "Close", "AddListener", "GetSnapshot", "GetSnapshotSince"} {
+			for _, name := range []string{"Start", "Stop", "Close", "AddListener", "GetSnapshot"} {
 				identifiers = append(identifiers, c.name+"."+name)
+			}
+			if since := c.name + ".GetSnapshotSince"; !c.isWhole {
+				identifiers = append(identifiers, since)
+			} else if slices.Contains(identifiers, since) {
+				t.Errorf("%s is there, so the page's snapshot is not only read whole", since)
 			}
 			for _, identifier := range identifiers {
 				if exported[identifier] == "" {
