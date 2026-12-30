@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/urnetwork/sdk"
+	"github.com/urnetwork/sdk/v2026"
 )
 
 // An answer crosses to a c++ host as the json its go type writes, and the
