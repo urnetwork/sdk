@@ -5026,6 +5026,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_SHELL_ROW_PROVIDER "provider"
 #define URNET_SIDECAR_SHELL_ROW_RECOVERY_CODE "recovery_code"
 #define URNET_SIDECAR_SHELL_ROW_REVIEW "review"
+#define URNET_SIDECAR_SHELL_ROW_SKILLS "skills"
 #define URNET_SIDECAR_SHELL_ROW_STORAGE "storage"
 #define URNET_SIDECAR_SHELL_ROW_SURVEY "survey"
 #define URNET_SIDECAR_SHELL_ROW_TEAM "team"
@@ -5137,6 +5138,20 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_SKILL_FIELD_SETUP_HOSTS "setup_hosts"
 #define URNET_SIDECAR_SKILL_FIELD_SETUP_MINUTES "setup_minutes"
 #define URNET_SIDECAR_SKILL_FIELD_SIZE "size"
+#define URNET_SIDECAR_SKILL_LIBRARY_ACT_BRING_BACK "bring_back"
+#define URNET_SIDECAR_SKILL_LIBRARY_ACT_DELETE "delete"
+#define URNET_SIDECAR_SKILL_LIBRARY_ACT_REMOVE_SKILL "remove_skill"
+#define URNET_SIDECAR_SKILL_LIBRARY_ACT_SET_ON "set_on"
+#define URNET_SIDECAR_SKILL_LIBRARY_ACT_SET_REPORT "set_report"
+#define URNET_SIDECAR_SKILL_LIBRARY_ACT_UPDATE "update"
+#define URNET_SIDECAR_SKILL_LIBRARY_COMING "coming"
+#define URNET_SIDECAR_SKILL_LIBRARY_DELETED "deleted"
+#define URNET_SIDECAR_SKILL_LIBRARY_ERROR_FAILED "failed"
+#define URNET_SIDECAR_SKILL_LIBRARY_ERROR_GONE "gone"
+#define URNET_SIDECAR_SKILL_LIBRARY_ERROR_NOT_ALLOWED "not_allowed"
+#define URNET_SIDECAR_SKILL_LIBRARY_HERE "here"
+#define URNET_SIDECAR_SKILL_LIBRARY_NONE "none"
+#define URNET_SIDECAR_SKILL_LIBRARY_WAITING "waiting"
 #define URNET_SIDECAR_SKILL_PHASE_APPROVAL "approval"
 #define URNET_SIDECAR_SKILL_PHASE_FAILED "failed"
 #define URNET_SIDECAR_SKILL_PHASE_FETCH "fetch"
@@ -7858,6 +7873,8 @@ typedef void (*urnet_sidecar_sign_out_storage_cb)(void* user_data, const char* s
 typedef void (*urnet_sidecar_skill_get_cb)(void* user_data);
 /* SidecarSkillImportListener */
 typedef void (*urnet_sidecar_skill_import_cb)(void* user_data);
+/* SidecarSkillLibraryListener */
+typedef void (*urnet_sidecar_skill_library_cb)(void* user_data);
 /* SidecarSkillsListener */
 typedef void (*urnet_sidecar_skills_cb)(void* user_data);
 /* SidecarSshListener */
@@ -10346,6 +10363,7 @@ uint64_t urnet_sidecar_open_skill_copy_view_controller(uint64_t self, uint64_t a
 uint64_t urnet_sidecar_open_skill_file_view_controller(uint64_t self, uint64_t api, const char* path, const char* sha256);
 uint64_t urnet_sidecar_open_skill_get_view_controller(uint64_t self, uint64_t api, const char* name);
 uint64_t urnet_sidecar_open_skill_import_view_controller(uint64_t self, uint64_t api, const char* name);
+uint64_t urnet_sidecar_open_skill_library_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_skill_link_view_controller(uint64_t self, uint64_t api, const char* link);
 uint64_t urnet_sidecar_open_skills_view_controller(uint64_t self, uint64_t api);
 uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* user, int64_t cols, int64_t rows, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
@@ -10525,6 +10543,7 @@ void urnet_sidecar_agent_view_controller_end(uint64_t self);
 char* urnet_sidecar_agent_view_controller_get_snapshot(uint64_t self);
 void urnet_sidecar_agent_view_controller_open_thread(uint64_t self, const char* key);
 void urnet_sidecar_agent_view_controller_retry(uint64_t self);
+void urnet_sidecar_agent_view_controller_set_skill_library_on(uint64_t self, bool on);
 void urnet_sidecar_agent_view_controller_start(uint64_t self);
 void urnet_sidecar_agent_view_controller_stop(uint64_t self);
 
@@ -13297,10 +13316,28 @@ void urnet_sidecar_skill_import_view_controller_start(uint64_t self);
 void urnet_sidecar_skill_import_view_controller_stop(uint64_t self);
 void urnet_sidecar_skill_import_view_controller_talk(uint64_t self);
 
+/* ----- SidecarSkillLibraryViewController ----- */
+
+uint64_t urnet_sidecar_skill_library_view_controller_add_listener(uint64_t self, urnet_sidecar_skill_library_cb listener_skill_library_changed, void* listener_user_data);
+void urnet_sidecar_skill_library_view_controller_bring_library_back(uint64_t self);
+void urnet_sidecar_skill_library_view_controller_clear_error(uint64_t self);
+void urnet_sidecar_skill_library_view_controller_close(uint64_t self);
+void urnet_sidecar_skill_library_view_controller_delete_library(uint64_t self);
+char* urnet_sidecar_skill_library_view_controller_get_snapshot(uint64_t self);
+char* urnet_sidecar_skill_library_view_controller_get_snapshot_since(uint64_t self, int64_t version);
+void urnet_sidecar_skill_library_view_controller_refresh(uint64_t self);
+void urnet_sidecar_skill_library_view_controller_remove_own_skill(uint64_t self, const char* key);
+void urnet_sidecar_skill_library_view_controller_set_library_on(uint64_t self, bool on);
+void urnet_sidecar_skill_library_view_controller_set_report_on(uint64_t self, bool on);
+void urnet_sidecar_skill_library_view_controller_start(uint64_t self);
+void urnet_sidecar_skill_library_view_controller_stop(uint64_t self);
+void urnet_sidecar_skill_library_view_controller_update_library(uint64_t self);
+
 /* ----- SidecarSkillsViewController ----- */
 
 uint64_t urnet_sidecar_skills_view_controller_add_listener(uint64_t self, urnet_sidecar_skills_cb listener_skills_changed, void* listener_user_data);
 void urnet_sidecar_skills_view_controller_close(uint64_t self);
+void urnet_sidecar_skills_view_controller_copy_library_skill(uint64_t self, const char* key);
 char* urnet_sidecar_skills_view_controller_get_snapshot(uint64_t self);
 void urnet_sidecar_skills_view_controller_refresh(uint64_t self);
 void urnet_sidecar_skills_view_controller_set_search(uint64_t self, const char* search);
@@ -20162,6 +20199,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   end_outcome: string
  *   end_stopped_count: number
  *   end_retired: boolean
+ *   skill_library_on: boolean
+ *   can_set_skill_library: boolean
+ *   skill_library_error_id: string
+ *   skill_library_error_text: string
  *   open_thread_key: string
  *   thread_read: SidecarReadState | null
  *   thread: SidecarFeedRow | null
@@ -24508,6 +24549,22 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   standing: boolean
  */
 
+/* SidecarLibrarySkill (json):
+ *   key: string
+ *   name: string
+ *   description: string
+ *   repository: string
+ *   license: string
+ *   is_owned: boolean
+ *   getting: boolean
+ *   error_id: string
+ *   error_text: string
+ */
+
+/* SidecarLibrarySkillList (json):
+ *   = SidecarLibrarySkill | null[]
+ */
+
 /* SidecarLimitText (json):
  *   fact_key: string
  *   help_key: string
@@ -26241,6 +26298,25 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarMigrationReviewItem | null[]
  */
 
+/* SidecarMissingCommand (json):
+ *   name: string
+ *   count: number
+ */
+
+/* SidecarMissingCommandList (json):
+ *   = SidecarMissingCommand | null[]
+ */
+
+/* SidecarMissingCommandsReport (json):
+ *   sent_at_millis: number
+ *   commands: SidecarMissingCommandList | null
+ *   other_count: number
+ */
+
+/* SidecarMissingCommandsReportList (json):
+ *   = SidecarMissingCommandsReport | null[]
+ */
+
 /* SidecarModelAllowPage (json):
  *   query: string
  *   list: SidecarListWindow | null
@@ -27433,6 +27509,16 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   outcome_kept_id: string
  *   outcome_set_again: StringList | null
  *   outcome_still_signed_in: boolean
+ */
+
+/* SidecarOwnSkill (json):
+ *   key: string
+ *   name: string
+ *   removing: boolean
+ */
+
+/* SidecarOwnSkillList (json):
+ *   = SidecarOwnSkill | null[]
  */
 
 /* SidecarPairing (json):
@@ -30124,6 +30210,35 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarSkillItem | null[]
  */
 
+/* SidecarSkillLibrarySnapshot (json):
+ *   version: number
+ *   read: SidecarReadState | null
+ *   library_state_id: string
+ *   library_on: boolean
+ *   can_set_library_on: boolean
+ *   skill_count: number
+ *   made_at_millis: number
+ *   byte_count: number
+ *   problem_text: string
+ *   can_delete: boolean
+ *   deleting: boolean
+ *   can_bring_back: boolean
+ *   bringing_back: boolean
+ *   can_update: boolean
+ *   updating: boolean
+ *   own_skills: SidecarOwnSkillList | null
+ *   own_problem_text: string
+ *   report_read: SidecarReadState | null
+ *   report_on: boolean
+ *   can_set_report_on: boolean
+ *   report_waiting: SidecarMissingCommandsReport | null
+ *   reports_sent: SidecarMissingCommandsReportList | null
+ *   error_act_id: string
+ *   error_key: string
+ *   error_id: string
+ *   error_text: string
+ */
+
 /* SidecarSkillLicence (json):
  *   folder: string
  *   licence: string
@@ -30252,6 +30367,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   install_state: string
  *   imports_read: SidecarReadState | null
  *   imports: SidecarSkillImportList | null
+ *   library_read: SidecarReadState | null
+ *   library_skills: SidecarLibrarySkillList | null
  */
 
 /* SidecarStandingApproval (json):

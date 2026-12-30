@@ -44,7 +44,7 @@ func TestSidecarBotRunsBindings(t *testing.T) {
 			"DismissSendOutcome",
 		},
 		"SidecarAgentViewController": {
-			"Start", "Stop", "Close", "AddListener", "GetSnapshot", "Retry", "OpenThread", "CloseThread",
+			"Start", "Stop", "Close", "AddListener", "GetSnapshot", "Retry", "OpenThread", "CloseThread", "End", "SetSkillLibraryOn",
 		},
 		"SidecarLeftOpenViewController": {
 			"Start", "Stop", "Close", "AddListener", "GetSnapshot", "GetSnapshotSince", "Retry", "LoadOlder",

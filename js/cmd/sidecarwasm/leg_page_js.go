@@ -146,6 +146,10 @@ func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sid
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := setPageSkills(local); err != nil {
+		local.Close()
+		return nil, nil, err
+	}
 	return local, gate, nil
 }
 

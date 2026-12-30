@@ -436,6 +436,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_sign_out_storage_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_skill_get_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_skill_import_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_skill_library_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_skills_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_ssh_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_standing_approvals_cb extends Callback { void invoke(Pointer a0); }
@@ -2552,6 +2553,7 @@ public interface Raw extends Library {
   long urnet_sidecar_open_skill_file_view_controller(long a0, long a1, String a2, String a3);
   long urnet_sidecar_open_skill_get_view_controller(long a0, long a1, String a2);
   long urnet_sidecar_open_skill_import_view_controller(long a0, long a1, String a2);
+  long urnet_sidecar_open_skill_library_view_controller(long a0, long a1);
   long urnet_sidecar_open_skill_link_view_controller(long a0, long a1, String a2);
   long urnet_sidecar_open_skills_view_controller(long a0, long a1);
   long urnet_sidecar_open_ssh(long a0, String a1, String a2, long a3, long a4, urnet_sidecar_ssh_cb a5, Pointer a6, PointerByReference a7);
@@ -2710,6 +2712,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_agent_view_controller_get_snapshot(long a0);
   void urnet_sidecar_agent_view_controller_open_thread(long a0, String a1);
   void urnet_sidecar_agent_view_controller_retry(long a0);
+  void urnet_sidecar_agent_view_controller_set_skill_library_on(long a0, byte a1);
   void urnet_sidecar_agent_view_controller_start(long a0);
   void urnet_sidecar_agent_view_controller_stop(long a0);
   long urnet_sidecar_agents_add_listener(long a0, urnet_sidecar_agents_on_agents_changed_cb a1, urnet_sidecar_agents_on_notification_cb a2, urnet_sidecar_agents_on_thread_message_cb a3, Pointer a4, PointerByReference a5);
@@ -5037,8 +5040,23 @@ public interface Raw extends Library {
   void urnet_sidecar_skill_import_view_controller_start(long a0);
   void urnet_sidecar_skill_import_view_controller_stop(long a0);
   void urnet_sidecar_skill_import_view_controller_talk(long a0);
+  long urnet_sidecar_skill_library_view_controller_add_listener(long a0, urnet_sidecar_skill_library_cb a1, Pointer a2);
+  void urnet_sidecar_skill_library_view_controller_bring_library_back(long a0);
+  void urnet_sidecar_skill_library_view_controller_clear_error(long a0);
+  void urnet_sidecar_skill_library_view_controller_close(long a0);
+  void urnet_sidecar_skill_library_view_controller_delete_library(long a0);
+  Pointer urnet_sidecar_skill_library_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_skill_library_view_controller_get_snapshot_since(long a0, long a1);
+  void urnet_sidecar_skill_library_view_controller_refresh(long a0);
+  void urnet_sidecar_skill_library_view_controller_remove_own_skill(long a0, String a1);
+  void urnet_sidecar_skill_library_view_controller_set_library_on(long a0, byte a1);
+  void urnet_sidecar_skill_library_view_controller_set_report_on(long a0, byte a1);
+  void urnet_sidecar_skill_library_view_controller_start(long a0);
+  void urnet_sidecar_skill_library_view_controller_stop(long a0);
+  void urnet_sidecar_skill_library_view_controller_update_library(long a0);
   long urnet_sidecar_skills_view_controller_add_listener(long a0, urnet_sidecar_skills_cb a1, Pointer a2);
   void urnet_sidecar_skills_view_controller_close(long a0);
+  void urnet_sidecar_skills_view_controller_copy_library_skill(long a0, String a1);
   Pointer urnet_sidecar_skills_view_controller_get_snapshot(long a0);
   void urnet_sidecar_skills_view_controller_refresh(long a0);
   void urnet_sidecar_skills_view_controller_set_search(long a0, String a1);

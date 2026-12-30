@@ -4654,6 +4654,64 @@ export interface SidecarSkillImport {
   can_raise: boolean;
 }
 
+export interface SidecarOwnSkill {
+  key: string;
+  name: string;
+  removing: boolean;
+}
+
+export interface SidecarLibrarySkill {
+  key: string;
+  name: string;
+  description: string;
+  repository: string;
+  license: string;
+  is_owned: boolean;
+  getting: boolean;
+  error_id: string;
+  error_text: string;
+}
+
+export interface SidecarMissingCommand {
+  name: string;
+  count: number;
+}
+
+export interface SidecarMissingCommandsReport {
+  sent_at_millis: number;
+  commands: SidecarMissingCommand[] | null;
+  other_count: number;
+}
+
+export interface SidecarSkillLibrarySnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  library_state_id: string;
+  library_on: boolean;
+  can_set_library_on: boolean;
+  skill_count: number;
+  made_at_millis: number;
+  byte_count: number;
+  problem_text: string;
+  can_delete: boolean;
+  deleting: boolean;
+  can_bring_back: boolean;
+  bringing_back: boolean;
+  can_update: boolean;
+  updating: boolean;
+  own_skills: SidecarOwnSkill[] | null;
+  own_problem_text: string;
+  report_read: SidecarReadState | null;
+  report_on: boolean;
+  can_set_report_on: boolean;
+  report_waiting: SidecarMissingCommandsReport | null;
+  reports_sent: SidecarMissingCommandsReport[] | null;
+  error_act_id: string;
+  error_key: string;
+  error_id: string;
+  error_text: string;
+}
+
 export interface SidecarSkillField {
   key: string;
   text: string;
@@ -4779,6 +4837,8 @@ export interface SidecarSkillsSnapshot {
   install_state: string;
   imports_read: SidecarReadState | null;
   imports: SidecarSkillImport[] | null;
+  library_read: SidecarReadState | null;
+  library_skills: SidecarLibrarySkill[] | null;
 }
 
 export interface SidecarTemplate {
@@ -8973,6 +9033,10 @@ export interface SidecarAgentSnapshot {
   end_outcome: string;
   end_stopped_count: number;
   end_retired: boolean;
+  skill_library_on: boolean;
+  can_set_skill_library: boolean;
+  skill_library_error_id: string;
+  skill_library_error_text: string;
   open_thread_key: string;
   thread_read: SidecarReadState | null;
   thread: SidecarFeedRow | null;

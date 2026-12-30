@@ -870,6 +870,8 @@ typedef void (*urnet_sidecar_skill_get_cb)(void* user_data);
 void urnet_invoke_sidecar_skill_get(urnet_sidecar_skill_get_cb cb, void* user_data);
 typedef void (*urnet_sidecar_skill_import_cb)(void* user_data);
 void urnet_invoke_sidecar_skill_import(urnet_sidecar_skill_import_cb cb, void* user_data);
+typedef void (*urnet_sidecar_skill_library_cb)(void* user_data);
+void urnet_invoke_sidecar_skill_library(urnet_sidecar_skill_library_cb cb, void* user_data);
 typedef void (*urnet_sidecar_skills_cb)(void* user_data);
 void urnet_invoke_sidecar_skills(urnet_sidecar_skills_cb cb, void* user_data);
 typedef void (*urnet_sidecar_ssh_cb)(void* user_data, const char* event_json);

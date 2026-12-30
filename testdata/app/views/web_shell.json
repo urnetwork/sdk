@@ -524,6 +524,12 @@
         "reason_id": ""
       },
       {
+        "id": "skills",
+        "group_id": "agents",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
         "id": "default_mentor",
         "group_id": "agents",
         "enabled": true,

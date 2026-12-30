@@ -8076,6 +8076,21 @@ func (self *cAdapterSidecarSkillImportListener) SkillImportChanged() {
 	C.urnet_invoke_sidecar_skill_import(self.cbSkillImportChanged, self.userData)
 }
 
+type cAdapterSidecarSkillLibraryListener struct {
+	cbSkillLibraryChanged C.urnet_sidecar_skill_library_cb
+	userData              unsafe.Pointer
+	calls                 *listenerCalls
+}
+
+func (self *cAdapterSidecarSkillLibraryListener) SkillLibraryChanged() {
+	defer cgoGuard("urnet_sidecar_skill_library_cb")
+	if !self.calls.enter() {
+		return
+	}
+	defer self.calls.leave()
+	C.urnet_invoke_sidecar_skill_library(self.cbSkillLibraryChanged, self.userData)
+}
+
 type cAdapterSidecarSkillsListener struct {
 	cbSkillsChanged C.urnet_sidecar_skills_cb
 	userData        unsafe.Pointer
@@ -42898,6 +42913,28 @@ func urnet_sidecar_open_skill_import_view_controller(self C.uint64_t, api C.uint
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_open_skill_library_view_controller
+func urnet_sidecar_open_skill_library_view_controller(self C.uint64_t, api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_skill_library_view_controller")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_skill_library_view_controller")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_skill_library_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenSkillLibraryViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_open_skill_link_view_controller
 func urnet_sidecar_open_skill_link_view_controller(self C.uint64_t, api C.uint64_t, link *C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_open_skill_link_view_controller")
@@ -45297,6 +45334,16 @@ func urnet_sidecar_agent_view_controller_retry(self C.uint64_t) {
 		return
 	}
 	self_.Retry()
+}
+
+//export urnet_sidecar_agent_view_controller_set_skill_library_on
+func urnet_sidecar_agent_view_controller_set_skill_library_on(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_agent_view_controller_set_skill_library_on")
+	self_, ok := resolveHandle[*sdk.SidecarAgentViewController](uint64(self), "urnet_sidecar_agent_view_controller_set_skill_library_on")
+	if !ok {
+		return
+	}
+	self_.SetSkillLibraryOn(bool(on))
 }
 
 //export urnet_sidecar_agent_view_controller_start
@@ -72557,6 +72604,160 @@ func urnet_sidecar_skill_import_view_controller_talk(self C.uint64_t) {
 	self_.Talk()
 }
 
+//export urnet_sidecar_skill_library_view_controller_add_listener
+func urnet_sidecar_skill_library_view_controller_add_listener(self C.uint64_t, listener_skill_library_changed C.urnet_sidecar_skill_library_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	calls := &listenerCalls{}
+	var listener_ sdk.SidecarSkillLibraryListener
+	if listener_skill_library_changed != nil {
+		listener_ = &cAdapterSidecarSkillLibraryListener{cbSkillLibraryChanged: listener_skill_library_changed, userData: listener_user_data, calls: calls}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newListenerHandle(r0, calls))
+}
+
+//export urnet_sidecar_skill_library_view_controller_bring_library_back
+func urnet_sidecar_skill_library_view_controller_bring_library_back(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_bring_library_back")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_bring_library_back")
+	if !ok {
+		return
+	}
+	self_.BringLibraryBack()
+}
+
+//export urnet_sidecar_skill_library_view_controller_clear_error
+func urnet_sidecar_skill_library_view_controller_clear_error(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_clear_error")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_clear_error")
+	if !ok {
+		return
+	}
+	self_.ClearError()
+}
+
+//export urnet_sidecar_skill_library_view_controller_close
+func urnet_sidecar_skill_library_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_skill_library_view_controller_delete_library
+func urnet_sidecar_skill_library_view_controller_delete_library(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_delete_library")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_delete_library")
+	if !ok {
+		return
+	}
+	self_.DeleteLibrary()
+}
+
+//export urnet_sidecar_skill_library_view_controller_get_snapshot
+func urnet_sidecar_skill_library_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_skill_library_view_controller_get_snapshot")
+}
+
+//export urnet_sidecar_skill_library_view_controller_get_snapshot_since
+func urnet_sidecar_skill_library_view_controller_get_snapshot_since(self C.uint64_t, version C.int64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_get_snapshot_since")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_get_snapshot_since")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshotSince(int64(version))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_skill_library_view_controller_get_snapshot_since")
+}
+
+//export urnet_sidecar_skill_library_view_controller_refresh
+func urnet_sidecar_skill_library_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_skill_library_view_controller_remove_own_skill
+func urnet_sidecar_skill_library_view_controller_remove_own_skill(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_remove_own_skill")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_remove_own_skill")
+	if !ok {
+		return
+	}
+	self_.RemoveOwnSkill(goString(key))
+}
+
+//export urnet_sidecar_skill_library_view_controller_set_library_on
+func urnet_sidecar_skill_library_view_controller_set_library_on(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_set_library_on")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_set_library_on")
+	if !ok {
+		return
+	}
+	self_.SetLibraryOn(bool(on))
+}
+
+//export urnet_sidecar_skill_library_view_controller_set_report_on
+func urnet_sidecar_skill_library_view_controller_set_report_on(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_set_report_on")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_set_report_on")
+	if !ok {
+		return
+	}
+	self_.SetReportOn(bool(on))
+}
+
+//export urnet_sidecar_skill_library_view_controller_start
+func urnet_sidecar_skill_library_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sidecar_skill_library_view_controller_stop
+func urnet_sidecar_skill_library_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_sidecar_skill_library_view_controller_update_library
+func urnet_sidecar_skill_library_view_controller_update_library(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_skill_library_view_controller_update_library")
+	self_, ok := resolveHandle[*sdk.SidecarSkillLibraryViewController](uint64(self), "urnet_sidecar_skill_library_view_controller_update_library")
+	if !ok {
+		return
+	}
+	self_.UpdateLibrary()
+}
+
 //export urnet_sidecar_skills_view_controller_add_listener
 func urnet_sidecar_skills_view_controller_add_listener(self C.uint64_t, listener_skills_changed C.urnet_sidecar_skills_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_skills_view_controller_add_listener")
@@ -72581,6 +72782,16 @@ func urnet_sidecar_skills_view_controller_close(self C.uint64_t) {
 		return
 	}
 	self_.Close()
+}
+
+//export urnet_sidecar_skills_view_controller_copy_library_skill
+func urnet_sidecar_skills_view_controller_copy_library_skill(self C.uint64_t, key *C.char) {
+	defer cgoGuard("urnet_sidecar_skills_view_controller_copy_library_skill")
+	self_, ok := resolveHandle[*sdk.SidecarSkillsViewController](uint64(self), "urnet_sidecar_skills_view_controller_copy_library_skill")
+	if !ok {
+		return
+	}
+	self_.CopyLibrarySkill(goString(key))
 }
 
 //export urnet_sidecar_skills_view_controller_get_snapshot

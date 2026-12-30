@@ -5070,6 +5070,7 @@ inline constexpr const char* SidecarShellRowPrivacy = "privacy";
 inline constexpr const char* SidecarShellRowProvider = "provider";
 inline constexpr const char* SidecarShellRowRecoveryCode = "recovery_code";
 inline constexpr const char* SidecarShellRowReview = "review";
+inline constexpr const char* SidecarShellRowSkills = "skills";
 inline constexpr const char* SidecarShellRowStorage = "storage";
 inline constexpr const char* SidecarShellRowSurvey = "survey";
 inline constexpr const char* SidecarShellRowTeam = "team";
@@ -5181,6 +5182,20 @@ inline constexpr const char* SidecarSkillFieldRuntimeHosts = "runtime_hosts";
 inline constexpr const char* SidecarSkillFieldSetupHosts = "setup_hosts";
 inline constexpr const char* SidecarSkillFieldSetupMinutes = "setup_minutes";
 inline constexpr const char* SidecarSkillFieldSize = "size";
+inline constexpr const char* SidecarSkillLibraryActBringBack = "bring_back";
+inline constexpr const char* SidecarSkillLibraryActDelete = "delete";
+inline constexpr const char* SidecarSkillLibraryActRemoveSkill = "remove_skill";
+inline constexpr const char* SidecarSkillLibraryActSetOn = "set_on";
+inline constexpr const char* SidecarSkillLibraryActSetReport = "set_report";
+inline constexpr const char* SidecarSkillLibraryActUpdate = "update";
+inline constexpr const char* SidecarSkillLibraryComing = "coming";
+inline constexpr const char* SidecarSkillLibraryDeleted = "deleted";
+inline constexpr const char* SidecarSkillLibraryErrorFailed = "failed";
+inline constexpr const char* SidecarSkillLibraryErrorGone = "gone";
+inline constexpr const char* SidecarSkillLibraryErrorNotAllowed = "not_allowed";
+inline constexpr const char* SidecarSkillLibraryHere = "here";
+inline constexpr const char* SidecarSkillLibraryNone = "none";
+inline constexpr const char* SidecarSkillLibraryWaiting = "waiting";
 inline constexpr const char* SidecarSkillPhaseApproval = "approval";
 inline constexpr const char* SidecarSkillPhaseFailed = "failed";
 inline constexpr const char* SidecarSkillPhaseFetch = "fetch";
@@ -7302,6 +7317,7 @@ class SidecarShellViewController;
 class SidecarSignOutViewController;
 class SidecarSkillGetViewController;
 class SidecarSkillImportViewController;
+class SidecarSkillLibraryViewController;
 class SidecarSkillsViewController;
 class SidecarSocketListener;
 class SidecarSockets;
@@ -8171,6 +8187,7 @@ struct SidecarRunQuestionPart;
 struct SidecarRunQuestion;
 struct SidecarLeftOpenReview;
 struct SidecarLeftOpenSnapshot;
+struct SidecarLibrarySkill;
 struct SidecarLostKeysSnapshot;
 struct SidecarLostNetwork;
 struct SidecarMailAct;
@@ -8278,6 +8295,8 @@ struct SidecarMigrationReviewItem;
 struct SidecarMigrationClash;
 struct SidecarMigrationRepo;
 struct SidecarMigration;
+struct SidecarMissingCommand;
+struct SidecarMissingCommandsReport;
 struct SidecarModelAllowRow;
 struct SidecarModelAllowPage;
 struct SidecarModelAlternate;
@@ -8366,6 +8385,7 @@ struct SidecarOneTimeCode;
 struct SidecarOneTimeCodes;
 struct SidecarOtherDeviceRow;
 struct SidecarOtherDevicesSnapshot;
+struct SidecarOwnSkill;
 struct SidecarPairing;
 struct SidecarPasskeyUseSnapshot;
 struct SidecarPersonalPlanAppRow;
@@ -8564,6 +8584,7 @@ struct SidecarSkillImport;
 struct SidecarSkillUpdate;
 struct SidecarSkillTerms;
 struct SidecarSkillImportSnapshot;
+struct SidecarSkillLibrarySnapshot;
 struct SidecarSkillsSnapshot;
 struct SidecarStandingApprovalEnded;
 struct SidecarStandingApprovalGroup;
@@ -9241,6 +9262,7 @@ using SidecarLeftOpenEffectList = std::vector<SidecarLeftOpenEffect>;
 using SidecarLeftOpenGroupList = std::vector<SidecarLeftOpenGroup>;
 using SidecarLeftOpenNoteList = std::vector<SidecarLeftOpenNote>;
 using SidecarLeftOpenRowList = std::vector<SidecarLeftOpenRow>;
+using SidecarLibrarySkillList = std::vector<SidecarLibrarySkill>;
 using SidecarListEditList = std::vector<SidecarListEdit>;
 using SidecarMailActList = std::vector<SidecarMailAct>;
 using SidecarMailAllowedDomainList = std::vector<SidecarMailAllowedDomain>;
@@ -9287,6 +9309,8 @@ using SidecarMigrationClashList = std::vector<SidecarMigrationClash>;
 using SidecarMigrationList = std::vector<SidecarMigration>;
 using SidecarMigrationRepoList = std::vector<SidecarMigrationRepo>;
 using SidecarMigrationReviewItemList = std::vector<SidecarMigrationReviewItem>;
+using SidecarMissingCommandList = std::vector<SidecarMissingCommand>;
+using SidecarMissingCommandsReportList = std::vector<SidecarMissingCommandsReport>;
 using SidecarModelAllowRowList = std::vector<SidecarModelAllowRow>;
 using SidecarModelAlternateList = std::vector<SidecarModelAlternate>;
 using SidecarModelCacheRowList = std::vector<SidecarModelCacheRow>;
@@ -9320,6 +9344,7 @@ using SidecarOldVersionsPlaceList = std::vector<SidecarOldVersionsPlace>;
 using SidecarOldVersionsRowList = std::vector<SidecarOldVersionsRow>;
 using SidecarOneTimeCodeList = std::vector<SidecarOneTimeCode>;
 using SidecarOtherDeviceRowList = std::vector<SidecarOtherDeviceRow>;
+using SidecarOwnSkillList = std::vector<SidecarOwnSkill>;
 using SidecarPairingList = std::vector<SidecarPairing>;
 using SidecarPersonalPlanAppRowList = std::vector<SidecarPersonalPlanAppRow>;
 using SidecarPersonalPlanRowList = std::vector<SidecarPersonalPlanRow>;
@@ -14527,6 +14552,10 @@ struct SidecarAgentSnapshot {
 	std::string end_outcome{};
 	int64_t end_stopped_count{};
 	bool end_retired{};
+	bool skill_library_on{};
+	bool can_set_skill_library{};
+	std::string skill_library_error_id{};
+	std::string skill_library_error_text{};
 	std::string open_thread_key{};
 	std::optional<SidecarReadState> thread_read;
 	std::optional<SidecarFeedRow> thread;
@@ -18387,6 +18416,18 @@ struct SidecarLeftOpenSnapshot {
 	std::optional<SidecarLeftOpenOutcome> outcome;
 };
 
+struct SidecarLibrarySkill {
+	std::string key{};
+	std::string name{};
+	std::string description{};
+	std::string repository{};
+	std::string license{};
+	bool is_owned{};
+	bool getting{};
+	std::string error_id{};
+	std::string error_text{};
+};
+
 struct SidecarLostKeysSnapshot {
 	int64_t version{};
 	std::optional<SidecarReadState> read;
@@ -19867,6 +19908,17 @@ struct SidecarMigration {
 	std::optional<std::string> sign_out_hint_id;
 };
 
+struct SidecarMissingCommand {
+	std::string name{};
+	int64_t count{};
+};
+
+struct SidecarMissingCommandsReport {
+	int64_t sent_at_millis{};
+	std::optional<SidecarMissingCommandList> commands;
+	int64_t other_count{};
+};
+
 struct SidecarModelAllowRow {
 	std::string key{};
 	int64_t version{};
@@ -20994,6 +21046,12 @@ struct SidecarOtherDevicesSnapshot {
 	std::string outcome_kept_id{};
 	std::optional<StringList> outcome_set_again;
 	bool outcome_still_signed_in{};
+};
+
+struct SidecarOwnSkill {
+	std::string key{};
+	std::string name{};
+	bool removing{};
 };
 
 struct SidecarPairing {
@@ -23402,6 +23460,35 @@ struct SidecarSkillImportSnapshot {
 	std::string talk_run_id{};
 };
 
+struct SidecarSkillLibrarySnapshot {
+	int64_t version{};
+	std::optional<SidecarReadState> read;
+	std::string library_state_id{};
+	bool library_on{};
+	bool can_set_library_on{};
+	int64_t skill_count{};
+	int64_t made_at_millis{};
+	int64_t byte_count{};
+	std::string problem_text{};
+	bool can_delete{};
+	bool deleting{};
+	bool can_bring_back{};
+	bool bringing_back{};
+	bool can_update{};
+	bool updating{};
+	std::optional<SidecarOwnSkillList> own_skills;
+	std::string own_problem_text{};
+	std::optional<SidecarReadState> report_read;
+	bool report_on{};
+	bool can_set_report_on{};
+	std::optional<SidecarMissingCommandsReport> report_waiting;
+	std::optional<SidecarMissingCommandsReportList> reports_sent;
+	std::string error_act_id{};
+	std::string error_key{};
+	std::string error_id{};
+	std::string error_text{};
+};
+
 struct SidecarSkillsSnapshot {
 	int64_t version{};
 	std::optional<SidecarReadState> read;
@@ -23412,6 +23499,8 @@ struct SidecarSkillsSnapshot {
 	std::string install_state{};
 	std::optional<SidecarReadState> imports_read;
 	std::optional<SidecarSkillImportList> imports;
+	std::optional<SidecarReadState> library_read;
+	std::optional<SidecarLibrarySkillList> library_skills;
 };
 
 struct SidecarStandingApprovalEnded {
@@ -29732,6 +29821,8 @@ void to_json(nlohmann::json& j, const SidecarLeftOpenReview& v);
 void from_json(const nlohmann::json& j, SidecarLeftOpenReview& v);
 void to_json(nlohmann::json& j, const SidecarLeftOpenSnapshot& v);
 void from_json(const nlohmann::json& j, SidecarLeftOpenSnapshot& v);
+void to_json(nlohmann::json& j, const SidecarLibrarySkill& v);
+void from_json(const nlohmann::json& j, SidecarLibrarySkill& v);
 void to_json(nlohmann::json& j, const SidecarLostKeysSnapshot& v);
 void from_json(const nlohmann::json& j, SidecarLostKeysSnapshot& v);
 void to_json(nlohmann::json& j, const SidecarLostNetwork& v);
@@ -29946,6 +30037,10 @@ void to_json(nlohmann::json& j, const SidecarMigrationRepo& v);
 void from_json(const nlohmann::json& j, SidecarMigrationRepo& v);
 void to_json(nlohmann::json& j, const SidecarMigration& v);
 void from_json(const nlohmann::json& j, SidecarMigration& v);
+void to_json(nlohmann::json& j, const SidecarMissingCommand& v);
+void from_json(const nlohmann::json& j, SidecarMissingCommand& v);
+void to_json(nlohmann::json& j, const SidecarMissingCommandsReport& v);
+void from_json(const nlohmann::json& j, SidecarMissingCommandsReport& v);
 void to_json(nlohmann::json& j, const SidecarModelAllowRow& v);
 void from_json(const nlohmann::json& j, SidecarModelAllowRow& v);
 void to_json(nlohmann::json& j, const SidecarModelAllowPage& v);
@@ -30122,6 +30217,8 @@ void to_json(nlohmann::json& j, const SidecarOtherDeviceRow& v);
 void from_json(const nlohmann::json& j, SidecarOtherDeviceRow& v);
 void to_json(nlohmann::json& j, const SidecarOtherDevicesSnapshot& v);
 void from_json(const nlohmann::json& j, SidecarOtherDevicesSnapshot& v);
+void to_json(nlohmann::json& j, const SidecarOwnSkill& v);
+void from_json(const nlohmann::json& j, SidecarOwnSkill& v);
 void to_json(nlohmann::json& j, const SidecarPairing& v);
 void from_json(const nlohmann::json& j, SidecarPairing& v);
 void to_json(nlohmann::json& j, const SidecarPasskeyUseSnapshot& v);
@@ -30518,6 +30615,8 @@ void to_json(nlohmann::json& j, const SidecarSkillTerms& v);
 void from_json(const nlohmann::json& j, SidecarSkillTerms& v);
 void to_json(nlohmann::json& j, const SidecarSkillImportSnapshot& v);
 void from_json(const nlohmann::json& j, SidecarSkillImportSnapshot& v);
+void to_json(nlohmann::json& j, const SidecarSkillLibrarySnapshot& v);
+void from_json(const nlohmann::json& j, SidecarSkillLibrarySnapshot& v);
 void to_json(nlohmann::json& j, const SidecarSkillsSnapshot& v);
 void from_json(const nlohmann::json& j, SidecarSkillsSnapshot& v);
 void to_json(nlohmann::json& j, const SidecarStandingApprovalEnded& v);
@@ -53933,6 +54032,10 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarAgentSnapshot&
 	j["end_outcome"] = v.end_outcome;
 	j["end_stopped_count"] = v.end_stopped_count;
 	j["end_retired"] = v.end_retired;
+	j["skill_library_on"] = v.skill_library_on;
+	j["can_set_skill_library"] = v.can_set_skill_library;
+	j["skill_library_error_id"] = v.skill_library_error_id;
+	j["skill_library_error_text"] = v.skill_library_error_text;
 	j["open_thread_key"] = v.open_thread_key;
 	if (v.thread_read) {
 		j["thread_read"] = *v.thread_read;
@@ -54015,6 +54118,18 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarAgentSnapsho
 	}
 	if (auto it = j.find("end_retired"); it != j.end() && !it->is_null()) {
 		it->get_to(v.end_retired);
+	}
+	if (auto it = j.find("skill_library_on"); it != j.end() && !it->is_null()) {
+		it->get_to(v.skill_library_on);
+	}
+	if (auto it = j.find("can_set_skill_library"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_set_skill_library);
+	}
+	if (auto it = j.find("skill_library_error_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.skill_library_error_id);
+	}
+	if (auto it = j.find("skill_library_error_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.skill_library_error_text);
 	}
 	if (auto it = j.find("open_thread_key"); it != j.end() && !it->is_null()) {
 		it->get_to(v.open_thread_key);
@@ -71758,6 +71873,51 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarLeftOpenSnap
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarLibrarySkill& v) {
+	j = nlohmann::json::object();
+	j["key"] = v.key;
+	j["name"] = v.name;
+	j["description"] = v.description;
+	j["repository"] = v.repository;
+	j["license"] = v.license;
+	j["is_owned"] = v.is_owned;
+	j["getting"] = v.getting;
+	j["error_id"] = v.error_id;
+	j["error_text"] = v.error_text;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarLibrarySkill& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.key);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("description"); it != j.end() && !it->is_null()) {
+		it->get_to(v.description);
+	}
+	if (auto it = j.find("repository"); it != j.end() && !it->is_null()) {
+		it->get_to(v.repository);
+	}
+	if (auto it = j.find("license"); it != j.end() && !it->is_null()) {
+		it->get_to(v.license);
+	}
+	if (auto it = j.find("is_owned"); it != j.end() && !it->is_null()) {
+		it->get_to(v.is_owned);
+	}
+	if (auto it = j.find("getting"); it != j.end() && !it->is_null()) {
+		it->get_to(v.getting);
+	}
+	if (auto it = j.find("error_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_id);
+	}
+	if (auto it = j.find("error_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_text);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarLostKeysSnapshot& v) {
 	j = nlohmann::json::object();
 	j["version"] = v.version;
@@ -78497,6 +78657,48 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMigration& v
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMissingCommand& v) {
+	j = nlohmann::json::object();
+	j["name"] = v.name;
+	j["count"] = v.count;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMissingCommand& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.count);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMissingCommandsReport& v) {
+	j = nlohmann::json::object();
+	j["sent_at_millis"] = v.sent_at_millis;
+	if (v.commands) {
+		j["commands"] = *v.commands;
+	}
+	j["other_count"] = v.other_count;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMissingCommandsReport& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("sent_at_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.sent_at_millis);
+	}
+	if (auto it = j.find("commands"); it != j.end() && !it->is_null()) {
+		SidecarMissingCommandList tmp{};
+		it->get_to(tmp);
+		v.commands = std::move(tmp);
+	}
+	if (auto it = j.find("other_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.other_count);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarModelAllowRow& v) {
 	j = nlohmann::json::object();
 	j["key"] = v.key;
@@ -83454,6 +83656,27 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarOtherDevices
 	}
 	if (auto it = j.find("outcome_still_signed_in"); it != j.end() && !it->is_null()) {
 		it->get_to(v.outcome_still_signed_in);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarOwnSkill& v) {
+	j = nlohmann::json::object();
+	j["key"] = v.key;
+	j["name"] = v.name;
+	j["removing"] = v.removing;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarOwnSkill& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.key);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("removing"); it != j.end() && !it->is_null()) {
+		it->get_to(v.removing);
 	}
 }
 
@@ -94227,6 +94450,139 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarSkillImportS
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarSkillLibrarySnapshot& v) {
+	j = nlohmann::json::object();
+	j["version"] = v.version;
+	if (v.read) {
+		j["read"] = *v.read;
+	}
+	j["library_state_id"] = v.library_state_id;
+	j["library_on"] = v.library_on;
+	j["can_set_library_on"] = v.can_set_library_on;
+	j["skill_count"] = v.skill_count;
+	j["made_at_millis"] = v.made_at_millis;
+	j["byte_count"] = v.byte_count;
+	j["problem_text"] = v.problem_text;
+	j["can_delete"] = v.can_delete;
+	j["deleting"] = v.deleting;
+	j["can_bring_back"] = v.can_bring_back;
+	j["bringing_back"] = v.bringing_back;
+	j["can_update"] = v.can_update;
+	j["updating"] = v.updating;
+	if (v.own_skills) {
+		j["own_skills"] = *v.own_skills;
+	}
+	j["own_problem_text"] = v.own_problem_text;
+	if (v.report_read) {
+		j["report_read"] = *v.report_read;
+	}
+	j["report_on"] = v.report_on;
+	j["can_set_report_on"] = v.can_set_report_on;
+	if (v.report_waiting) {
+		j["report_waiting"] = *v.report_waiting;
+	}
+	if (v.reports_sent) {
+		j["reports_sent"] = *v.reports_sent;
+	}
+	j["error_act_id"] = v.error_act_id;
+	j["error_key"] = v.error_key;
+	j["error_id"] = v.error_id;
+	j["error_text"] = v.error_text;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarSkillLibrarySnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.version);
+	}
+	if (auto it = j.find("read"); it != j.end() && !it->is_null()) {
+		SidecarReadState tmp{};
+		it->get_to(tmp);
+		v.read = std::move(tmp);
+	}
+	if (auto it = j.find("library_state_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.library_state_id);
+	}
+	if (auto it = j.find("library_on"); it != j.end() && !it->is_null()) {
+		it->get_to(v.library_on);
+	}
+	if (auto it = j.find("can_set_library_on"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_set_library_on);
+	}
+	if (auto it = j.find("skill_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.skill_count);
+	}
+	if (auto it = j.find("made_at_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.made_at_millis);
+	}
+	if (auto it = j.find("byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.byte_count);
+	}
+	if (auto it = j.find("problem_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.problem_text);
+	}
+	if (auto it = j.find("can_delete"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_delete);
+	}
+	if (auto it = j.find("deleting"); it != j.end() && !it->is_null()) {
+		it->get_to(v.deleting);
+	}
+	if (auto it = j.find("can_bring_back"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_bring_back);
+	}
+	if (auto it = j.find("bringing_back"); it != j.end() && !it->is_null()) {
+		it->get_to(v.bringing_back);
+	}
+	if (auto it = j.find("can_update"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_update);
+	}
+	if (auto it = j.find("updating"); it != j.end() && !it->is_null()) {
+		it->get_to(v.updating);
+	}
+	if (auto it = j.find("own_skills"); it != j.end() && !it->is_null()) {
+		SidecarOwnSkillList tmp{};
+		it->get_to(tmp);
+		v.own_skills = std::move(tmp);
+	}
+	if (auto it = j.find("own_problem_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.own_problem_text);
+	}
+	if (auto it = j.find("report_read"); it != j.end() && !it->is_null()) {
+		SidecarReadState tmp{};
+		it->get_to(tmp);
+		v.report_read = std::move(tmp);
+	}
+	if (auto it = j.find("report_on"); it != j.end() && !it->is_null()) {
+		it->get_to(v.report_on);
+	}
+	if (auto it = j.find("can_set_report_on"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_set_report_on);
+	}
+	if (auto it = j.find("report_waiting"); it != j.end() && !it->is_null()) {
+		SidecarMissingCommandsReport tmp{};
+		it->get_to(tmp);
+		v.report_waiting = std::move(tmp);
+	}
+	if (auto it = j.find("reports_sent"); it != j.end() && !it->is_null()) {
+		SidecarMissingCommandsReportList tmp{};
+		it->get_to(tmp);
+		v.reports_sent = std::move(tmp);
+	}
+	if (auto it = j.find("error_act_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_act_id);
+	}
+	if (auto it = j.find("error_key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_key);
+	}
+	if (auto it = j.find("error_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_id);
+	}
+	if (auto it = j.find("error_text"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_text);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarSkillsSnapshot& v) {
 	j = nlohmann::json::object();
 	j["version"] = v.version;
@@ -94245,6 +94601,12 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarSkillsSnapshot
 	}
 	if (v.imports) {
 		j["imports"] = *v.imports;
+	}
+	if (v.library_read) {
+		j["library_read"] = *v.library_read;
+	}
+	if (v.library_skills) {
+		j["library_skills"] = *v.library_skills;
 	}
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarSkillsSnapshot& v) {
@@ -94285,6 +94647,16 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarSkillsSnapsh
 		SidecarSkillImportList tmp{};
 		it->get_to(tmp);
 		v.imports = std::move(tmp);
+	}
+	if (auto it = j.find("library_read"); it != j.end() && !it->is_null()) {
+		SidecarReadState tmp{};
+		it->get_to(tmp);
+		v.library_read = std::move(tmp);
+	}
+	if (auto it = j.find("library_skills"); it != j.end() && !it->is_null()) {
+		SidecarLibrarySkillList tmp{};
+		it->get_to(tmp);
+		v.library_skills = std::move(tmp);
 	}
 }
 
@@ -115747,6 +116119,7 @@ using SidecarSignOutListener = std::function<void()>;
 using SidecarSignOutStorageCallback = std::function<void(std::optional<SidecarSignOutStorage> storage, std::optional<std::string> err_param)>;
 using SidecarSkillGetListener = std::function<void()>;
 using SidecarSkillImportListener = std::function<void()>;
+using SidecarSkillLibraryListener = std::function<void()>;
 using SidecarSkillsListener = std::function<void()>;
 using SidecarSshListener = std::function<void(std::string event_json)>;
 using SidecarStandingApprovalsListener = std::function<void()>;
@@ -118437,6 +118810,7 @@ public:
 	SidecarSkillGetViewController openSkillFileViewController(const Api& api, const std::string& path, const std::string& sha256) const;
 	SidecarSkillGetViewController openSkillGetViewController(const Api& api, const std::string& name) const;
 	SidecarSkillImportViewController openSkillImportViewController(const Api& api, const std::string& name) const;
+	SidecarSkillLibraryViewController openSkillLibraryViewController(const Api& api) const;
 	SidecarSkillGetViewController openSkillLinkViewController(const Api& api, const std::string& link) const;
 	SidecarSkillsViewController openSkillsViewController(const Api& api) const;
 	SidecarSshSession openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const;
@@ -118637,6 +119011,7 @@ public:
 	std::optional<SidecarAgentSnapshot> getSnapshot() const;
 	void openThread(const std::string& key) const;
 	void retry() const;
+	void setSkillLibraryOn(bool on) const;
 	void start() const;
 	void stop() const;
 };
@@ -121863,12 +122238,33 @@ public:
 	void talk() const;
 };
 
+class SidecarSkillLibraryViewController final : public detail::Handle {
+public:
+	SidecarSkillLibraryViewController() = default;
+	explicit SidecarSkillLibraryViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarSkillLibraryListener listener) const;
+	void bringLibraryBack() const;
+	void clearError() const;
+	void close() const;
+	void deleteLibrary() const;
+	std::optional<SidecarSkillLibrarySnapshot> getSnapshot() const;
+	std::optional<SidecarSkillLibrarySnapshot> getSnapshotSince(int64_t version) const;
+	void refresh() const;
+	void removeOwnSkill(const std::string& key) const;
+	void setLibraryOn(bool on) const;
+	void setReportOn(bool on) const;
+	void start() const;
+	void stop() const;
+	void updateLibrary() const;
+};
+
 class SidecarSkillsViewController final : public detail::Handle {
 public:
 	SidecarSkillsViewController() = default;
 	explicit SidecarSkillsViewController(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarSkillsListener listener) const;
 	void close() const;
+	void copyLibrarySkill(const std::string& key) const;
 	std::optional<SidecarSkillsSnapshot> getSnapshot() const;
 	void refresh() const;
 	void setSearch(const std::string& search) const;
@@ -124242,6 +124638,8 @@ void retained_sidecar_skill_get(void* user_data);
 void oneshot_sidecar_skill_get(void* user_data);
 void retained_sidecar_skill_import(void* user_data);
 void oneshot_sidecar_skill_import(void* user_data);
+void retained_sidecar_skill_library(void* user_data);
+void oneshot_sidecar_skill_library(void* user_data);
 void retained_sidecar_skills(void* user_data);
 void oneshot_sidecar_skills(void* user_data);
 void retained_sidecar_ssh(void* user_data, const char* event_json);
@@ -135416,6 +135814,26 @@ URNETWORK_SDK_INLINE void retained_sidecar_skill_import(void* user_data) {
 }
 URNETWORK_SDK_INLINE void oneshot_sidecar_skill_import(void* user_data) {
 	auto* f = static_cast<SidecarSkillImportListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+URNETWORK_SDK_INLINE void retained_sidecar_skill_library(void* user_data) {
+	auto* f = static_cast<SidecarSkillLibraryListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+URNETWORK_SDK_INLINE void oneshot_sidecar_skill_library(void* user_data) {
+	auto* f = static_cast<SidecarSkillLibraryListener*>(user_data);
 	try {
 		(*f)();
 	} catch (const std::exception& e) {
@@ -150703,6 +151121,10 @@ URNETWORK_SDK_INLINE SidecarSkillImportViewController Sidecar::openSkillImportVi
 	SidecarSkillImportViewController r(urnet_sidecar_open_skill_import_view_controller(handle(), api.handle(), name.c_str()));
 	return r;
 }
+URNETWORK_SDK_INLINE SidecarSkillLibraryViewController Sidecar::openSkillLibraryViewController(const Api& api) const {
+	SidecarSkillLibraryViewController r(urnet_sidecar_open_skill_library_view_controller(handle(), api.handle()));
+	return r;
+}
 URNETWORK_SDK_INLINE SidecarSkillGetViewController Sidecar::openSkillLinkViewController(const Api& api, const std::string& link) const {
 	SidecarSkillGetViewController r(urnet_sidecar_open_skill_link_view_controller(handle(), api.handle(), link.c_str()));
 	return r;
@@ -151439,6 +151861,9 @@ URNETWORK_SDK_INLINE void SidecarAgentViewController::openThread(const std::stri
 }
 URNETWORK_SDK_INLINE void SidecarAgentViewController::retry() const {
 	urnet_sidecar_agent_view_controller_retry(handle());
+}
+URNETWORK_SDK_INLINE void SidecarAgentViewController::setSkillLibraryOn(bool on) const {
+	urnet_sidecar_agent_view_controller_set_skill_library_on(handle(), on);
 }
 URNETWORK_SDK_INLINE void SidecarAgentViewController::start() const {
 	urnet_sidecar_agent_view_controller_start(handle());
@@ -162550,6 +162975,66 @@ URNETWORK_SDK_INLINE void SidecarSkillImportViewController::stop() const {
 URNETWORK_SDK_INLINE void SidecarSkillImportViewController::talk() const {
 	urnet_sidecar_skill_import_view_controller_talk(handle());
 }
+URNETWORK_SDK_INLINE Sub SidecarSkillLibraryViewController::addListener(SidecarSkillLibraryListener listener) const {
+	std::shared_ptr<SidecarSkillLibraryListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarSkillLibraryListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_skill_library_view_controller_add_listener(handle(), listener_fn ? &detail::retained_sidecar_skill_library : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+URNETWORK_SDK_INLINE void SidecarSkillLibraryViewController::bringLibraryBack() const {
+	urnet_sidecar_skill_library_view_controller_bring_library_back(handle());
+}
+URNETWORK_SDK_INLINE void SidecarSkillLibraryViewController::clearError() const {
+	urnet_sidecar_skill_library_view_controller_clear_error(handle());
+}
+URNETWORK_SDK_INLINE void SidecarSkillLibraryViewController::close() const {
+	urnet_sidecar_skill_library_view_controller_close(handle());
+}
+URNETWORK_SDK_INLINE void SidecarSkillLibraryViewController::deleteLibrary() const {
+	urnet_sidecar_skill_library_view_controller_delete_library(handle());
+}
+URNETWORK_SDK_INLINE std::optional<SidecarSkillLibrarySnapshot> SidecarSkillLibraryViewController::getSnapshot() const {
+	char* r_c = urnet_sidecar_skill_library_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarSkillLibrarySnapshot>(r_s->c_str());
+}
+URNETWORK_SDK_INLINE std::optional<SidecarSkillLibrarySnapshot> SidecarSkillLibraryViewController::getSnapshotSince(int64_t version) const {
+	char* r_c = urnet_sidecar_skill_library_view_controller_get_snapshot_since(handle(), version);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarSkillLibrarySnapshot>(r_s->c_str());
+}
+URNETWORK_SDK_INLINE void SidecarSkillLibraryViewController::refresh() const {
+	urnet_sidecar_skill_library_view_controller_refresh(handle());
+}
+URNETWORK_SDK_INLINE void SidecarSkillLibraryViewController::removeOwnSkill(const std::string& key) const {
+	urnet_sidecar_skill_library_view_controller_remove_own_skill(handle(), key.c_str());
+}
+URNETWORK_SDK_INLINE void SidecarSkillLibraryViewController::setLibraryOn(bool on) const {
+	urnet_sidecar_skill_library_view_controller_set_library_on(handle(), on);
+}
+URNETWORK_SDK_INLINE void SidecarSkillLibraryViewController::setReportOn(bool on) const {
+	urnet_sidecar_skill_library_view_controller_set_report_on(handle(), on);
+}
+URNETWORK_SDK_INLINE void SidecarSkillLibraryViewController::start() const {
+	urnet_sidecar_skill_library_view_controller_start(handle());
+}
+URNETWORK_SDK_INLINE void SidecarSkillLibraryViewController::stop() const {
+	urnet_sidecar_skill_library_view_controller_stop(handle());
+}
+URNETWORK_SDK_INLINE void SidecarSkillLibraryViewController::updateLibrary() const {
+	urnet_sidecar_skill_library_view_controller_update_library(handle());
+}
 URNETWORK_SDK_INLINE Sub SidecarSkillsViewController::addListener(SidecarSkillsListener listener) const {
 	std::shared_ptr<SidecarSkillsListener> listener_fn;
 	if (listener) {
@@ -162563,6 +163048,9 @@ URNETWORK_SDK_INLINE Sub SidecarSkillsViewController::addListener(SidecarSkillsL
 }
 URNETWORK_SDK_INLINE void SidecarSkillsViewController::close() const {
 	urnet_sidecar_skills_view_controller_close(handle());
+}
+URNETWORK_SDK_INLINE void SidecarSkillsViewController::copyLibrarySkill(const std::string& key) const {
+	urnet_sidecar_skills_view_controller_copy_library_skill(handle(), key.c_str());
 }
 URNETWORK_SDK_INLINE std::optional<SidecarSkillsSnapshot> SidecarSkillsViewController::getSnapshot() const {
 	char* r_c = urnet_sidecar_skills_view_controller_get_snapshot(handle());

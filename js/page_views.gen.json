@@ -138,6 +138,10 @@
       "end_outcome",
       "end_stopped_count",
       "end_retired",
+      "skill_library_on",
+      "can_set_skill_library",
+      "skill_library_error_id",
+      "skill_library_error_text",
       "open_thread_key",
       "thread_read",
       "thread_read.state",
@@ -22327,6 +22331,88 @@
       "talk_run_id"
     ]
   },
+  "skillLibrary": {
+    "params": [],
+    "actions": {
+      "clearError": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "removeOwnSkill": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setReportOn": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "library_state_id",
+      "library_on",
+      "can_set_library_on",
+      "skill_count",
+      "made_at_millis",
+      "byte_count",
+      "problem_text",
+      "can_delete",
+      "deleting",
+      "can_bring_back",
+      "bringing_back",
+      "can_update",
+      "updating",
+      "own_skills",
+      "own_skills.key",
+      "own_skills.name",
+      "own_skills.removing",
+      "own_problem_text",
+      "report_read",
+      "report_read.state",
+      "report_read.stale",
+      "report_read.can_retry",
+      "report_read.refreshing",
+      "report_read.updated_at_millis",
+      "report_read.error_id",
+      "report_read.error_device_name",
+      "report_on",
+      "can_set_report_on",
+      "report_waiting",
+      "report_waiting.sent_at_millis",
+      "report_waiting.commands",
+      "report_waiting.commands.name",
+      "report_waiting.commands.count",
+      "report_waiting.other_count",
+      "reports_sent",
+      "reports_sent.sent_at_millis",
+      "reports_sent.commands",
+      "reports_sent.commands.name",
+      "reports_sent.commands.count",
+      "reports_sent.other_count",
+      "error_act_id",
+      "error_key",
+      "error_id",
+      "error_text"
+    ]
+  },
   "skillLink": {
     "params": [
       {
@@ -22683,7 +22769,25 @@
       "imports.can_talk",
       "imports.can_stop",
       "imports.can_retry",
-      "imports.can_raise"
+      "imports.can_raise",
+      "library_read",
+      "library_read.state",
+      "library_read.stale",
+      "library_read.can_retry",
+      "library_read.refreshing",
+      "library_read.updated_at_millis",
+      "library_read.error_id",
+      "library_read.error_device_name",
+      "library_skills",
+      "library_skills.key",
+      "library_skills.name",
+      "library_skills.description",
+      "library_skills.repository",
+      "library_skills.license",
+      "library_skills.is_owned",
+      "library_skills.getting",
+      "library_skills.error_id",
+      "library_skills.error_text"
     ]
   },
   "standingApprovals": {

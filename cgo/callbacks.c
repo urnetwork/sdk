@@ -3018,6 +3018,13 @@ void urnet_invoke_sidecar_skill_import(urnet_sidecar_skill_import_cb cb, void* u
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_skill_library(urnet_sidecar_skill_library_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_skills(urnet_sidecar_skills_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
