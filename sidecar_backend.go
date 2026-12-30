@@ -1365,7 +1365,9 @@ func (self *sidecarRemoteBackend) waitForPairIdentity(ctx context.Context, pair 
 		if match && observed.generation > pair.Generation {
 			return errSidecarRemotePairSuperseded
 		}
-		if match && observed.generation == pair.Generation {
+		// Unenrolled beside the pair's generation is the client before it, which api refuses once the pairing took its place:
+		// short of a client the daemon names the generation that its keychain has, and it moves to that one next.
+		if match && observed.generation == pair.Generation && observed.state != sidecarRemoteStateUnenrolled {
 			self.applyStatusAt(status, false, false, revision)
 			_, ready, err := self.pairIdentityState(pair, sidecarId)
 			if err != nil {
@@ -1384,8 +1386,8 @@ func (self *sidecarRemoteBackend) waitForPairIdentity(ctx context.Context, pair 
 }
 
 // Captures a revision only while this Pair still owns the selected network, and whether this backend is at the pair's
-// sidecar and generation. What opens once the pairing ended belongs to that enrollment: at the one before, a view would
-// be over with the new client's first event.
+// sidecar and generation, and enrolled there. What opens once the pairing ended belongs to that enrollment: at the one
+// before, a view would be over with the new client's first event, and short of a client it never opens.
 func (self *sidecarRemoteBackend) pairIdentityState(pair *sidecarControlPairReply, sidecarId *Id) (uint64, bool, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -1396,7 +1398,8 @@ func (self *sidecarRemoteBackend) pairIdentityState(pair *sidecarControlPairRepl
 		self.generationFloor > pair.Generation || sidecarControlSameId(self.loggedOutSidecarId, sidecarId) {
 		return 0, false, errSidecarRemotePairSuperseded
 	}
-	ready := sidecarControlSameId(self.status.sidecarId, sidecarId) && self.status.generation == pair.Generation
+	ready := sidecarControlSameId(self.status.sidecarId, sidecarId) && self.status.generation == pair.Generation &&
+		self.status.state != sidecarRemoteStateUnenrolled
 	return self.identityRevision, ready, nil
 }
 

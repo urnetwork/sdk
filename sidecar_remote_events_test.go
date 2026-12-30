@@ -966,3 +966,70 @@ func TestRemotePairingEndsAtItsOwnEnrollment(t *testing.T) {
 		t.Fatalf("after the new client's events the state is %s", state)
 	}
 }
+
+// A pairing ends the client that the device ran before, and api can refuse that one before the daemon has moved to the new
+// client. Until then the daemon is unenrolled, beside the generation that the pairing bound. The pairing waits until it is
+// over, so what the app opens next stands: a page opened while the device is unenrolled shows nothing for good.
+func TestRemotePairingWaitsOutTheClientItReplaced(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	networkId, err := sidecar.ParseId(credentialTestNetworkId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	daemon.networkId = networkId
+	daemon.set("online", "", 1)
+	stateEvent := func(state string, reason string, generation int64) *sidecarControlEvent {
+		return &sidecarControlEvent{
+			Kind: sidecarControlEventKindState, State: state, Reason: reason, Generation: generation,
+			NetworkId: newId([16]byte(networkId)), OriginSidecarId: newId([16]byte(daemon.sidecarId)),
+		}
+	}
+	statusReadCount := 0
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method == sidecarControlMethodStatus && len(daemon.pairedJwts) != 0 {
+			statusReadCount++
+			daemon.state, daemon.reason = "unenrolled", string(sidecar.SidecarReasonRefused)
+			if 1 < statusReadCount {
+				daemon.state, daemon.reason = "offline", ""
+			}
+		}
+		return nil, nil, false
+	}
+	device := newTestBoundRemoteDeviceApi(t, daemon)
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	backend.settings.StatusPollInterval = time.Millisecond
+	daemon.beforeAnswer = func(request testRemoteDaemonRequest, _ net.Conn) {
+		if request.Method == sidecarControlMethodPair {
+			// the refusal of the client before, which the app hears as well
+			backend.applyEvents([]*sidecarControlEvent{stateEvent("unenrolled", string(sidecar.SidecarReasonRefused), 1)})
+		}
+	}
+	daemon.start()
+	if err := backend.refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	backend.setEventsCarry(true)
+	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); err != nil {
+		t.Fatal(err)
+	}
+	if enrollment, ok := sidecarViewEnrollmentOf(remote); !ok || enrollment.generation != 2 {
+		t.Errorf("the pairing of generation 2 ended with the app %s at %+v, enrolled %t", remote.GetState(), enrollment, ok)
+	}
+	daemon.stateLock.Lock()
+	reads := statusReadCount
+	daemon.stateLock.Unlock()
+	if reads != 2 {
+		t.Errorf("the pairing ended after %d reads of the state, want 2: the refused client's, and the new one's", reads)
+	}
+	_, accountApi := newTestApi(t, http.NotFoundHandler())
+	accountApi.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	member := newSidecarViewMember(remote, accountApi)
+	if !member.current() {
+		t.Error("a page opened right after the pairing shows nothing")
+	}
+	backend.applyEvents([]*sidecarControlEvent{stateEvent("offline", "", 2), stateEvent("online", "", 2)})
+	if !member.current() || remote.GetState() != "online" {
+		t.Errorf("once the new client is %s, a page opened right after the pairing shows its content: %t", remote.GetState(), member.current())
+	}
+}
