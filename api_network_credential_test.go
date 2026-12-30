@@ -1007,6 +1007,11 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamNetworksFor(ctx, api.captureTeamMemberSession())
 			return err
 		}},
+		// asked before the person's own account is deleted: whether they are the last Owner of a Team
+		{"readDeletionRefusal", "GET /account/removal-teams", "/account/removal-teams", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.readDeletionRefusal(ctx, api.captureNetworkTarget())
+			return err
+		}},
 		{"teamSettingsFor", "GET /network/team-settings", "/network/team-settings", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamSettingsFor(ctx, api.captureTeamMemberSession())
 			return err
