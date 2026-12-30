@@ -557,9 +557,15 @@ paths:
           while the device is parked.
         - `stands`: the caller stands in the log, with `began` where it began
           it. The first Owner's device that says `began` is taken at once. One
+          that came by an auth key is taken so only if no other device ever
+          signed up before it and its key was for one use within 5 minutes, as
+          `ur login` makes it; the key's record is gone within the hour after
+          the key's end, and then it isn't taken either. Any other device
           that no counting device let in is taken once it signed up 7 days ago
-          and its person has had no other device that counts for 7 days: the
-          way back for a person who lost them all. A parked one never is.
+          and its person has had no other device that counts for 7 days, one
+          that came by an auth key aside: the way back for a person who lost
+          them all. A parked one never is, nor one that came by an auth key,
+          which gets `not_let_in`.
 
         Statements of a device that has a live presence key carry that key's
         countersignature, and a browser's always do. Sending the same again
