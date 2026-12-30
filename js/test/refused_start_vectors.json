@@ -1,8 +1,8 @@
 {
   "refused": [
     { "name": "the free trial's limit", "error": { "code": "too_many_attempts", "message": "Please try again in 15 hours.", "limit": "trial", "retry_at": "2026-12-30T14:11:00Z" }, "with_trial": true, "want": { "line": "trial", "retry_at": "2026-12-30T14:11:00Z", "trial": true } },
-    { "name": "a limit on every card purchase, met by a trial", "error": { "code": "too_many_attempts", "message": "Please try again in 15 hours.", "limit": "general", "retry_at": "2026-12-30T14:11:00Z" }, "with_trial": true, "want": { "line": "", "retry_at": "2026-12-30T14:11:00Z", "trial": true } },
-    { "name": "the hourly limit, met by the monthly plan", "error": { "code": "rate_limited", "message": "Please try again in 12 minutes.", "limit": "general", "retry_at": "2026-12-29T18:00:00Z" }, "with_trial": false, "want": { "line": "", "retry_at": "2026-12-29T18:00:00Z", "trial": false } },
+    { "name": "a limit on every card purchase, met by a trial", "error": { "code": "too_many_attempts", "message": "Please try again in 15 hours.", "limit": "general", "retry_at": "2026-12-30T14:11:00Z" }, "with_trial": true, "want": { "line": "general", "retry_at": "2026-12-30T14:11:00Z", "trial": true } },
+    { "name": "the hourly limit, met by the monthly plan", "error": { "code": "rate_limited", "message": "Please try again in 12 minutes.", "limit": "general", "retry_at": "2026-12-29T18:00:00Z" }, "with_trial": false, "want": { "line": "general", "retry_at": "2026-12-29T18:00:00Z", "trial": false } },
     { "name": "a limit without a time", "error": { "code": "rate_limited", "message": "Please try again in a moment.", "limit": "general" }, "with_trial": true, "want": { "line": "", "trial": true } },
     { "name": "the trial's limit without a time", "error": { "code": "too_many_attempts", "message": "Please try again.", "limit": "trial" }, "with_trial": true, "want": { "line": "", "trial": true } },
     { "name": "an older server, which doesn't say which limit", "error": { "code": "too_many_attempts", "message": "Please try again in 15 hours." }, "with_trial": true, "want": { "line": "", "trial": true } },

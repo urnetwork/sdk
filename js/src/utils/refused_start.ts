@@ -24,9 +24,11 @@ export interface StripeStartError {
 export interface StripeRefusedStart {
   /**
    * "trial": the free trial was started too often (trial_refused_try_after, with
-   * retryAt). "": the screen's own line for a purchase that didn't start.
+   * retryAt). "general": every card purchase is refused until then
+   * (purchase_refused_try_after, with retryAt). "": the screen's own line for a purchase
+   * that didn't start.
    */
-  line: "" | "trial";
+  line: "" | "trial" | "general";
   /** when it can be started again; null when the server didn't say */
   retryAt: Date | null;
   /** the purchase was the free trial's, so paying without it asks first */
@@ -44,7 +46,7 @@ export interface StripePayNowQuestion {
   renewalUsd: number;
   /**
    * priceUsd is the first year's alone, so the text names both prices
-   * (plan_terms_first_year_billed_today in place of trial_refused_pay_charge)
+   * (trial_refused_pay_charge_offer in place of trial_refused_pay_charge)
    */
   firstYear: boolean;
   /**
@@ -68,7 +70,8 @@ export function stripeRefusedStart(
   if (!error || (!error.limit && !LIMIT_CODES.has(error.code ?? ""))) return null;
   const time = error.retry_at ? new Date(error.retry_at) : null;
   const retryAt = time && !Number.isNaN(time.getTime()) ? time : null;
-  return { line: error.limit === "trial" && retryAt ? "trial" : "", retryAt, trial: withTrial };
+  const line = retryAt && (error.limit === "trial" || error.limit === "general") ? error.limit : "";
+  return { line, retryAt, trial: withTrial };
 }
 
 /**

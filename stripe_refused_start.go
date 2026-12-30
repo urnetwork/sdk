@@ -34,6 +34,9 @@ const (
 	StripeRefusedStartLineOther = ""
 	// localizations trial_refused_try_after, with RetryTimeUnixMillis
 	StripeRefusedStartLineTrial = "trial"
+	// localizations purchase_refused_try_after, with RetryTimeUnixMillis: every card
+	// purchase is refused until then
+	StripeRefusedStartLineGeneral = "general"
 )
 
 // The codes of a refusal by a limit, for a server that doesn't say which.
@@ -61,7 +64,7 @@ type StripePayNowQuestion struct {
 	// what every later year costs
 	RenewalUsd float64 `json:"renewal_usd"`
 	// PriceUsd is the first year's alone, so the text names both prices
-	// (plan_terms_first_year_billed_today in place of trial_refused_pay_charge)
+	// (trial_refused_pay_charge_offer in place of trial_refused_pay_charge)
 	FirstYear bool `json:"first_year"`
 	// when the free trial can be started again (trial_refused_pay_time); 0 when it
 	// isn't known or has come, and the text then has no such line
@@ -92,8 +95,11 @@ func stripeRefusedStart(code string, limit string, retryAt *Time, withTrial bool
 	refused := &StripeRefusedStart{Trial: withTrial}
 	if retryAt != nil {
 		refused.RetryTimeUnixMillis = retryAt.UnixMilli()
-		if limit == StripeStartLimitTrial {
+		switch limit {
+		case StripeStartLimitTrial:
 			refused.Line = StripeRefusedStartLineTrial
+		case StripeStartLimitGeneral:
+			refused.Line = StripeRefusedStartLineGeneral
 		}
 	}
 	return refused
