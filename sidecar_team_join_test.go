@@ -3,6 +3,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/base32"
 	"encoding/base64"
 	"encoding/json"
@@ -157,6 +158,72 @@ func TestAKeptInviteIsAskedByOnceAndByItsTeamAlone(t *testing.T) {
 	}
 }
 
+// A device that is paired in another Team while its answer is on the way.
+type testTeamCoreThatMoves struct {
+	*testTeamCore
+	to connect.Id
+}
+
+func (self *testTeamCoreThatMoves) move() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.network = self.to
+}
+
+func (self *testTeamCoreThatMoves) askToJoin(ctx context.Context, link string, memberId sidecar.Id) error {
+	defer self.move()
+	return self.testTeamCore.askToJoin(ctx, link, memberId)
+}
+
+func (self *testTeamCoreThatMoves) deviceAdmission(ctx context.Context) (*sidecarTeamOwnAdmission, error) {
+	defer self.move()
+	return self.testTeamCore.deviceAdmission(ctx)
+}
+
+// What the device was told of one Team says nothing of the Team it is paired in by the time the answer is here: that
+// one's link still waits for its device.
+func TestAnAnswerOfTheTeamBeforeLeavesTheNextTeamsInvite(t *testing.T) {
+	networkId, nextNetworkId := teamTestConnectId(t, credentialTestNetworkId), teamTestConnectId(t, credentialTestOtherNetworkId)
+	link, nextLink := testTeamInviteLink(t, teamTestSidecarId(t, teamTestInviteId)), testTeamInviteLink(t, sidecar.NewId())
+	for name, trial := range map[string]struct {
+		askErr error
+		look   func(team *SidecarTeam, source *sidecarTeamCoreSource) error
+	}{
+		"it is in": {look: func(team *SidecarTeam, source *sidecarTeamCoreSource) error {
+			_, err := team.DeviceAdmission()
+			return err
+		}},
+		"it asked": {look: func(team *SidecarTeam, source *sidecarTeamCoreSource) error {
+			return source.ask(t.Context(), link)
+		}},
+		"its link is of another team": {askErr: sidecar.ErrSidecarAnchorMismatch, look: func(team *SidecarTeam, source *sidecarTeamCoreSource) error {
+			_, err := source.askDevice(t.Context())
+			return err
+		}},
+	} {
+		core := &testTeamCoreThatMoves{to: nextNetworkId, testTeamCore: &testTeamCore{
+			network: networkId, networkKnown: true, joined: &sidecar.SidecarJoinState{}, askErr: trial.askErr,
+			admission: &sidecarTeamOwnAdmission{Admitted: true},
+		}}
+		team, api, _ := newTestTeamWithApi(t, newTeamTestServer(), core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+		team.owner = &Sidecar{}
+		team.owner.SetTeamJoinStore(newTestSidecarKeyStore())
+		joins := team.owner.teamJoins()
+		if err := errors.Join(joins.keep(networkId, credentialTestUserId, link), joins.keep(nextNetworkId, credentialTestUserId, nextLink)); err != nil {
+			t.Fatal(err)
+		}
+		if err := trial.look(team, &sidecarTeamCoreSource{api: api, team: team, settings: defaultSidecarTeamSourceSettings()}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if own, _ := core.networkId(); own != nextNetworkId {
+			t.Fatalf("%s: the device did not move", name)
+		}
+		if invite, err := joins.inviteOf(nextNetworkId, credentialTestUserId); err != nil || invite != nextLink {
+			t.Errorf("%s: the next Team's link went: %v", name, err)
+		}
+	}
+}
+
 // The accepted invites are the newest of each network, no more than the settings allow and none older; a store that
 // cannot answer is an error, never no invite, and a record nobody can read is no invite.
 func TestAcceptedInvitesAreKeptNoLongerThanNeeded(t *testing.T) {
@@ -260,7 +327,11 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 	}
 	keyStore := newTestSidecarKeyStore()
 	remote.SetTeamJoinStore(keyStore)
-	if err := remote.teamJoins().keep(networkId, credentialTestUserId, link); err != nil {
+	// the person accepted one to another Team too, whose device isn't there yet
+	otherNetworkId := teamTestConnectId(t, credentialTestOtherNetworkId)
+	otherLink := testTeamInviteLink(t, sidecar.NewId())
+	if err := errors.Join(remote.teamJoins().keep(networkId, credentialTestUserId, link),
+		remote.teamJoins().keep(otherNetworkId, credentialTestUserId, otherLink)); err != nil {
 		t.Fatal(err)
 	}
 	pairings := func() []string {
@@ -347,14 +418,14 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 	if shown["ok"] != true || shown["waiting"] != false || shown["admitted"] != true || shown["approve_safety_number"] != number || shown["safety_number"] != nil {
 		t.Errorf("the device an Admin let in reads %v", shown)
 	}
-	if invite, err := remote.teamJoins().inviteOf(connect.Id(daemon.networkId), credentialTestUserId); err != nil || invite != "" {
+	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != "" {
 		t.Errorf("the link of a device that is in is still kept: %v", err)
 	}
 	// the other Team's device isn't in yet, and with the last link the item goes
-	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
+	if invite, err := remote.teamJoins().inviteOf(otherNetworkId, credentialTestUserId); err != nil || invite != otherLink {
 		t.Errorf("the link to another Team went too: %v", err)
 	}
-	if err := remote.teamJoins().erase(networkId, credentialTestUserId); err != nil {
+	if err := remote.teamJoins().erase(otherNetworkId, credentialTestUserId); err != nil {
 		t.Fatal(err)
 	}
 	if status := keyStore.GetSecret(sidecarTeamJoinsItemName).Status; status != SidecarSecretAbsent {

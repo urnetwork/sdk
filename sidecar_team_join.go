@@ -278,11 +278,11 @@ func (self *sidecarTeamNoCore) deviceAdmission(ctx context.Context) (*sidecarTea
 	return nil, errSidecarTeamNoCore
 }
 
-// Erases the link by which the person joined this device's own team, once the device asked by it or is in. Best effort:
-// the next call tries again.
-func (self *SidecarTeam) dropJoin() {
-	networkId, ok := self.core.networkId()
-	if !ok || self.owner == nil {
+// Erases the link by which the person joined networkId, once their device there asked by it or is in. networkId is the
+// device's own from before that was asked: a daemon may have been paired in another team until the answer came, whose
+// link still waits for its device. Best effort: the next call tries again.
+func (self *SidecarTeam) dropJoin(networkId connect.Id) {
+	if own, ok := self.core.networkId(); !ok || own != networkId || self.owner == nil {
 		return
 	}
 	if joins := self.owner.teamJoins(); joins != nil {
@@ -305,13 +305,14 @@ func (self *SidecarTeam) DeviceAdmission() (string, error) {
 		answer := &sidecarTeamAdmissionAnswer{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
+		networkId, _ := self.core.networkId()
 		admission, err := self.core.deviceAdmission(ctx)
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
 		}
 		answer.sidecarTeamOwnAdmission = *admission
 		if admission.Admitted {
-			self.dropJoin()
+			self.dropJoin(networkId)
 		}
 		// a read changes nothing, so it tells no listener
 		answer.Ok = true
