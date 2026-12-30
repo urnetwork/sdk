@@ -45,13 +45,14 @@ func (self *sidecarTeamCoreSource) askDevice(ctx context.Context) (*sidecarTeamA
 // stopped since. True once it asked. A store or a device that can't now leaves it for the next look, and a link into
 // another team than this network's is no use to anybody.
 func (self *sidecarTeamCoreSource) askKept(ctx context.Context) bool {
+	networkId, _ := self.team.core.networkId()
 	invite, err := self.team.keptJoin()
 	if err != nil || !self.wholeInvite(invite) {
 		return false
 	}
 	err = self.ask(ctx, invite)
 	if refusal := sidecarTeamErrorOf(err); refusal != nil && refusal.code == SidecarTeamAskOtherTeam {
-		self.team.dropJoin()
+		self.team.dropJoin(networkId)
 	}
 	return err == nil
 }
@@ -61,6 +62,7 @@ func (self *sidecarTeamCoreSource) ask(ctx context.Context, invite string) error
 	if err := self.bound(); err != nil {
 		return err
 	}
+	networkId, _ := self.team.core.networkId()
 	networkCredential, refusal := self.team.credentialOf(self.api)
 	if refusal != nil {
 		return &sidecarTeamError{code: refusal.Code}
@@ -72,7 +74,7 @@ func (self *sidecarTeamCoreSource) ask(ctx context.Context, invite string) error
 	if err := self.team.core.askToJoin(ctx, invite, sidecar.Id(memberId.id)); err != nil {
 		return sidecarTeamAskError(err, SidecarTeamErrorUnknown)
 	}
-	self.team.dropJoin()
+	self.team.dropJoin(networkId)
 	return nil
 }
 
