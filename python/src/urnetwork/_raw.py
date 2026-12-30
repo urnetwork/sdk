@@ -3052,6 +3052,8 @@ def bind(lib):
     lib.urnet_file_editor_view_controller_save.restype = None
     lib.urnet_file_editor_view_controller_search.argtypes = [c_uint64, c_char_p, c_bool]
     lib.urnet_file_editor_view_controller_search.restype = None
+    lib.urnet_file_editor_view_controller_search_more.argtypes = [c_uint64]
+    lib.urnet_file_editor_view_controller_search_more.restype = None
     lib.urnet_file_editor_view_controller_select_row.argtypes = [c_uint64, c_int64, c_int64, c_int64, c_int64, c_int64]
     lib.urnet_file_editor_view_controller_select_row.restype = None
     lib.urnet_file_editor_view_controller_set_cell.argtypes = [c_uint64, c_int64, c_int64, c_char_p]

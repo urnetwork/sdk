@@ -1819,6 +1819,7 @@ module URnetwork
       attach_function :urnet_file_editor_view_controller_rename_sheet, [:uint64, :int64, :string], :void, blocking: true
       attach_function :urnet_file_editor_view_controller_save, [:uint64, :string], :void, blocking: true
       attach_function :urnet_file_editor_view_controller_search, [:uint64, :string, :bool], :void, blocking: true
+      attach_function :urnet_file_editor_view_controller_search_more, [:uint64], :void, blocking: true
       attach_function :urnet_file_editor_view_controller_select_row, [:uint64, :int64, :int64, :int64, :int64, :int64], :void, blocking: true
       attach_function :urnet_file_editor_view_controller_set_cell, [:uint64, :int64, :int64, :string], :void, blocking: true
       attach_function :urnet_file_editor_view_controller_set_elsewhere_folder, [:uint64, :string], :void, blocking: true

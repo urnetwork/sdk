@@ -1820,6 +1820,7 @@ public interface Raw extends Library {
   void urnet_file_editor_view_controller_rename_sheet(long a0, long a1, String a2);
   void urnet_file_editor_view_controller_save(long a0, String a1);
   void urnet_file_editor_view_controller_search(long a0, String a1, byte a2);
+  void urnet_file_editor_view_controller_search_more(long a0);
   void urnet_file_editor_view_controller_select_row(long a0, long a1, long a2, long a3, long a4, long a5);
   void urnet_file_editor_view_controller_set_cell(long a0, long a1, long a2, String a3);
   void urnet_file_editor_view_controller_set_elsewhere_folder(long a0, String a1);
