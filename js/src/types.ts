@@ -1301,8 +1301,8 @@ export interface WindowSizeSettings {
  * The connect options as one profile, the camelCase wasm projection of
  * sdk.PerformanceProfile (js/device_remote.go jsPerformanceProfile) — the REST
  * /network/auth-client `initial_device_state` carries the snake_case generated
- * shape instead. Auto takes no window size. A hosted device forces
- * `allowDirect` off.
+ * shape instead. Auto takes no window size but Fixed IP's one exit (1..1). A
+ * hosted device forces `allowDirect` off.
  */
 export interface PerformanceProfile {
   windowType: WindowType;

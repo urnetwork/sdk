@@ -100,6 +100,24 @@ func TestPerformanceProfileWasmSetQueuesTheFixedIpProfile(t *testing.T) {
 	unsubscribe.Invoke()
 }
 
+// The page asks the sdk which modes Fixed IP applies in, Auto among them, and
+// Auto's one exit reaches the device as the page sends it.
+func TestPerformanceProfileWasmFixedIpAppliesInAuto(t *testing.T) {
+	for windowType, want := range map[string]bool{"auto": true, "quality": true, "speed": true, "": true, "bogus": false} {
+		if got := jsCanUseFixedIp(js.Undefined(), []js.Value{js.ValueOf(windowType)}).(js.Value); got.Bool() != want {
+			t.Fatalf("Fixed IP applies in %q: %v, want %v", windowType, got.Bool(), want)
+		}
+	}
+	remote, device := newUnopenedExtensionDeviceRemote(t)
+	device.Call("setPerformanceProfile", map[string]any{
+		"windowType": "auto",
+		"windowSize": map[string]any{"windowSizeMin": 1, "windowSizeMax": 1},
+	})
+	if got := remote.GetPerformanceProfile(); got == nil || got.WindowType != sdk.WindowTypeAuto || !sdk.IsFixedIpPerformanceProfile(got) {
+		t.Fatalf("queued profile = %+v, want Auto with one exit", got)
+	}
+}
+
 // A profile rendered for a page parses back to the same profile, and nil
 // renders as null.
 func TestPerformanceProfileWasmRoundTrip(t *testing.T) {

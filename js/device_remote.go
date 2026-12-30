@@ -1211,6 +1211,10 @@ func jsPerformanceProfile(performanceProfile *sdk.PerformanceProfile) js.Value {
 	})
 }
 
+func jsCanUseFixedIp(this js.Value, args []js.Value) any {
+	return js.ValueOf(sdk.CanUseFixedIp(stringArg(args, 0)))
+}
+
 // Reads a profile from a JS object ({windowType, windowSize: {windowSizeMin,
 // windowSizeMax, ...} | null, allowDirect, postQuantumEncryption}); null reads
 // as nil, the sdk's auto profile. As in the sdk, a window with min == max is a
