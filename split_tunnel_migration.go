@@ -13,10 +13,11 @@ package sdk
 //   - A rule with both hosts and apps is split in two, the host rule keeping
 //     the id. connect applies the hosts to every app, and the platform the
 //     apps, so the two rules do exactly what the one did.
-//   - The platform's built-in bypass apps (Android's MainService
+//   - The platform's built-in bypass apps become explicit bypass rules with
+//     origin "default", shown and editable like any rule: Android's MainService
 //     defaultExcludedPackageNames, which bypassed the VPN with no rule and no
-//     row) become explicit bypass rules with origin "default", shown and
-//     editable like any rule. Each is added once: a default the user removed
+//     row, and Android Auto (owner, 2026-12-30). Each is added once, a new one
+//     at the first start of the version that has it: a default the user removed
 //     or changed stays as the user left it. An app the user already has a
 //     rule for keeps the user's rule.
 //   - Linux's "(outside VPN)" launchers, the excluded apps Linux kept outside
@@ -39,9 +40,9 @@ import (
 // The record of what the migration added, beside the rules.
 const splitTunnelMigrationFileName = ".split_tunnel_migration"
 
-// The apps a platform bypassed with no rule before the model, which the
-// migration makes explicit default rules (Android, MainService.kt
-// defaultExcludedPackageNames, until 2026-12-21).
+// The apps the migration makes default bypass rules for: those Android bypassed
+// with no rule before the model (MainService.kt defaultExcludedPackageNames,
+// until 2026-12-21), and Android Auto.
 var splitTunnelDefaultBypassApps = map[string][]string{
 	SplitAppIdKindAndroidPackage: {
 		"com.discord",
@@ -60,8 +61,17 @@ var splitTunnelDefaultBypassApps = map[string][]string{
 		"com.spectrum.tv.android.tvsa",
 		"com.twcsports.android",
 		"com.charter.university",
+		// Android Auto (owner, 2026-12-30). Without a cable it ties its
+		// connection to the car's Wi-Fi, which has no internet and so isn't the
+		// phone's default network. Android refuses an app inside a VPN that
+		// step, whatever the VPN's routes are (netd NetworkController,
+		// checkUserNetworkAccessLocked; VpnService.Builder.allowBypass would
+		// lift it, for every app)
+		splitTunnelAndroidAutoPackage,
 	},
 }
+
+const splitTunnelAndroidAutoPackage = "com.google.android.projection.gearhead"
 
 // The apps the migration adds as default bypass rules on a platform of
 // `appIdKind`.
