@@ -29,6 +29,18 @@ const resultsEnv = "URNETWORK_ALONE_RESULTS"
 // "Proved beside the journeys". Its tests there and each app's own have to have passed, so it is unproven without results.
 var besideJourneys = []string{"digest-notice", "mail-deletions"}
 
+// The main things: setup, sign-in, payment, storage, mail and chats. Each needs a read test of the app's own screen in every
+// app that can do it. For any other row a missing or unread one is only listed (owner decision 1724): its journeys and the
+// check that the app's screens make their calls are its proof. EVERY-APP.md names the same rows.
+var mainRows = []string{
+	"start-community", "start-pro", "buy-pro", "words", "restart", "unlock", "who-reads",
+	"device-in", "device-remove", "words-back", "keys-lost", "sign-out", "export", "restore",
+	"mail-on", "mail-address", "mail-read", "mail-search", "mail-send", "mail-block",
+	"bot-run", "bot-question", "bot-approve", "bot-search", "bot-attached", "bot-left-open",
+	"compute-balance", "compute-buy", "compute-change-plan", "paygo", "compute-limit",
+	"storage-see", "storage-cap", "storage-move", "storage-home", "storage-bring-back", "storage-copies",
+}
+
 // The columns of "The apps' own tests", and each one's repo. ur has none: its journeys are at the real program's terminal.
 var listApps = []struct{ column, repo string }{
 	{"iPhone, iPad and Mac", "apple"}, {"Android", "android"}, {"Browser", "mmm"}, {"Windows", "windows"}, {"Linux", "linux"},
@@ -338,7 +350,12 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 			}
 		}
 	}
-	unwalked := 0
+	for _, name := range mainRows {
+		if !slices.ContainsFunc(list.rows, func(row *listRow) bool { return row.name == name }) {
+			t.Errorf("%s is a main thing and no row", name)
+		}
+	}
+	unwalked, untested := 0, 0
 	for _, row := range list.rows {
 		beside, isBeside := list.beside[row.name]
 		if isBeside {
@@ -373,11 +390,17 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 				continue
 			}
 			file, name, _ := strings.Cut(row.own[i], ": ")
+			missing := t.Errorf
+			if !isBeside && !slices.Contains(mainRows, row.name) {
+				missing = t.Logf
+			}
 			switch content := tests[app.repo][file]; {
 			case row.own[i] == "":
-				t.Errorf("%s: no test of the app's own screen in %s", row.name, app.repo)
+				untested += 1
+				missing("%s: no test of the app's own screen in %s", row.name, app.repo)
 			case strings.HasPrefix(row.own[i], "?"):
-				t.Errorf("%s: nobody has read the test of %s", row.name, app.repo)
+				untested += 1
+				missing("%s: nobody has read the test of %s", row.name, app.repo)
 			case content == "":
 				t.Errorf("%s: %s has no test file %s", row.name, app.repo, file)
 			case name != strings.TrimSuffix(file, filepath.Ext(file)) && !strings.Contains(content, name):
@@ -385,7 +408,8 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d rows: %d have no journey yet, %d are proved beside the journeys", len(list.rows), unwalked, len(list.beside))
+	t.Logf("%d rows: %d have no journey yet, %d are proved beside the journeys, %d screens have no read test of their own",
+		len(list.rows), unwalked, len(list.beside), untested)
 }
 
 func TestARowBesideTheJourneysNeedsATestThatPassed(t *testing.T) {
