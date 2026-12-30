@@ -4395,6 +4395,128 @@ paths:
         "422":
           $ref: "#/components/responses/IdempotencyKeyReused"
 
+  /early-access:
+    get:
+      tags: [Network]
+      summary: Get where a network stands with early access
+      description: |
+        Where the signed-in network stands with a program that isn't open to
+        everybody yet, and its place in line while it waits. `sidecar` is the
+        beta of Burner and Bot.
+
+        Refused, with `error.code`: `not_sign_in_token` (only the network's
+        sign-in token may read it) and `closed` (the program takes no requests).
+      operationId: getEarlyAccess
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: program
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [sidecar]
+      responses:
+        "200":
+          description: Where the network stands, or `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EarlyAccessResult"
+        "401":
+          description: Missing or invalid bearer token.
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
+
+  /early-access/request:
+    post:
+      tags: [Network]
+      summary: Ask for early access
+      description: |
+        Puts the signed-in network on a program's waitlist. A network that waits
+        or is in already stays as it is.
+
+        Refused, with `error.code`: `not_sign_in_token` and `closed` as for
+        `GET /early-access`, `guest` (the account has no sign-in method, so
+        nobody could come back to its place) and `rate_limited` (more than 10
+        times in an hour).
+      operationId: requestEarlyAccess
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UrIdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EarlyAccessArgs"
+      responses:
+        "200":
+          description: Where the network stands now, or `error`.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EarlyAccessResult"
+        "400":
+          $ref: "#/components/responses/IdempotencyKeyInvalid"
+        "401":
+          description: Missing or invalid bearer token.
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
+
+  /early-access/leave:
+    post:
+      tags: [Network]
+      summary: Leave the early access waitlist
+      description: |
+        Takes the signed-in network off a program's waitlist. Asking again joins
+        at the end. A network that isn't on the list stays as it is.
+
+        Refused, with `error.code`: `not_sign_in_token`, `closed` and
+        `rate_limited` as for `POST /early-access/request`, and `admitted` for a
+        network that is in: only the waitlist can be left.
+      operationId: leaveEarlyAccess
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UrIdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EarlyAccessArgs"
+      responses:
+        "200":
+          description: Where the network stands now, or `error`.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EarlyAccessResult"
+        "400":
+          $ref: "#/components/responses/IdempotencyKeyInvalid"
+        "401":
+          description: Missing or invalid bearer token.
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
+
   /services/contact-sales:
     post:
       tags: [Other]
@@ -4619,9 +4741,13 @@ paths:
         which are active and in good health.
         This allows random iteration by using the exclude input to mark
         visited providers.
-        A city or region the platform holds no admitted provider for is
+        A city or region the platform holds no admitted provider for, or
+        whose every provider the request's `exclude_client_ids` rules out, is
         answered from its region, then its country, unless `strict` is set;
-        each provider found that way carries `match`.
+        each provider found that way carries `match`. To walk through the
+        providers of one place with the exclude input, set `strict`: the
+        walk then ends where the place does, and doesn't go on into its
+        region and country.
         A request with `select` is in selector mode: providers are classified
         by capability (ip `dualstack` or `ipv4`, protocol `dualproto` or
         `tcp`) instead of excluded, every provider carries its
@@ -18094,6 +18220,14 @@ components:
                     "Invalid location" (see the endpoint) unless
                     `country_code` names a country.
                   type: string
+                strict_location:
+                  description: |
+                    Optional. True keeps the proxy in its `location`. Without
+                    it, when a city or a region has no provider available for
+                    the proxy, the proxy connects through one in the same
+                    region, then the same country, and never in another
+                    country.
+                  type: boolean
                 location:
                   description: |
                     Optional. Use one of `country_code` or `location`. A
@@ -20306,6 +20440,47 @@ components:
           description: udid
           type: string
 
+    EarlyAccessArgs:
+      type: object
+      required: [program]
+      properties:
+        program:
+          type: string
+          enum: [sidecar]
+          description: The program. `sidecar` is the beta of Burner and Bot.
+
+    EarlyAccessResult:
+      type: object
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [not_sign_in_token, closed, guest, rate_limited, admitted]
+            message:
+              type: string
+              description: For people; it may change.
+        state:
+          type: string
+          enum: [out, guest, waitlisted, admitted]
+          description: |
+            `out` may ask, `guest` has to create an account first, `waitlisted`
+            waits and `admitted` is in. Absent beside `error`.
+        request_time:
+          type: string
+          format: date-time
+          description: When the network asked. Absent for one that didn't.
+        position:
+          type: integer
+          minimum: 1
+          description: The network's place in line, 1 at the front. Only while it waits.
+        waiting:
+          type: integer
+          minimum: 1
+          description: How many networks wait in all. Only while it waits.
+
     ServicesContactSalesArgs:
       type: object
       required:
@@ -20858,14 +21033,17 @@ components:
           type: boolean
         strict:
           description: |
-            Answer the requested targets only. Unset, as a client before the
-            field sends it, a `location_id` target that is a city or a region
-            the platform holds no admitted provider for is answered from its
-            region, then from its country if the region has none either, and
-            never from another country. Every other filter of the request
-            applies there, and each provider found that way carries `match`.
-            A target whose admitted providers the request's own exclusions
-            removed is not widened.
+            Answer the requested targets only: the one opt-out of nearby
+            locations. Unset, as a client before the field sends it, a
+            `location_id` target that is a city or a region is answered from
+            its region, then from its country if the region has none either,
+            and never from another country, in two cases: the platform holds
+            no admitted provider for it, or the request's
+            `exclude_client_ids` rules out every one it holds. Every filter
+            of the request applies there, `exclude_client_ids` included, and
+            each provider found that way carries `match`. A target with a
+            provider that `exclude_destinations` removed is not widened,
+            since the client may be using that provider.
           type: boolean
         exit_class:
           description: |
