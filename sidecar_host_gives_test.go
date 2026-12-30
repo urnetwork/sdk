@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // What ur's daemon gives a network's core and an app's own core goes without, each with its reason. A person who has one app
@@ -143,6 +145,25 @@ func TestAnAppsCoreIsGivenWhatUrsDaemonGives(t *testing.T) {
 		if !ur[given] {
 			t.Errorf("sidecarHostGoesWithout names %q, which ur's daemon doesn't give either", given)
 		}
+	}
+}
+
+// An agent in an app reads of a command what one of ur's daemon does: what it is for and its options, beside the usage line
+// that it has there (sidecar DESIGN-COMPUTE.md section 7.11, CO-257).
+func TestAnAppsAgentsReadTheHelpOfUrsCommands(t *testing.T) {
+	var given func(command []string, usage string) string
+	newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) { given = settings.Harness.CommandText },
+	})
+	if given == nil {
+		t.Fatal("an app's agents have the usage lines alone")
+	}
+	said := given([]string{"mail", "list"}, "ur mail list [--unread] [--alias <address>]")
+	if !strings.HasPrefix(said, "ur mail list: ") || !strings.Contains(said, "Usage:\n  ur mail list [--unread] [--alias=<address>]\n") || !strings.Contains(said, "\n  --unread ") {
+		t.Errorf("the help of ur mail list:\n%s", said)
+	}
+	if said := given([]string{"no", "such"}, "ur no such"); said != "" {
+		t.Errorf("a command without a text: %q", said)
 	}
 }
 

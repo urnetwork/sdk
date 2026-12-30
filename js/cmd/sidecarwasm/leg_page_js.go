@@ -33,6 +33,7 @@ import (
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/filedoc"
+	"github.com/urnetwork/sidecar/urhelp"
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
 )
@@ -62,6 +63,8 @@ func newPageSettings() *sidecar.SidecarSettings {
 	infer := *settings.Infer
 	infer.BrowserTab = true
 	settings.Infer = &infer
+	// the page's agents read the help that ur's daemon gives its own (sidecar DESIGN-COMPUTE.md section 7.11, CO-257)
+	settings.Harness.CommandText = urhelp.AgentText
 	// the page's launches, as every app's: once the server sells a cloud computer and the signed policy pins its image
 	settings.Enclave.Client.Provision = sidecar.EnclaveBrokerProvision
 	applyPageComputePolicyOrigin(settings, pageWorkerOrigin())
