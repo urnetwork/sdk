@@ -8,7 +8,8 @@
 // relays the hand-off. No key of the sidecar's crosses and none of the component's: the keys are public halves and the
 // hand-off holds F's token, which goes to the component alone and reaches no log (I-7).
 //
-//	when      the core's ForwardingSetupDue: a new client generation, the 90-day rotation, no live Delegation; after
+//	when      the core's ForwardingSetupDue: a new client generation, the 90-day rotation, no live Delegation; also a
+//	          component that holds nothing of the network, an undelivered set or a lapsed client; after
 //	          another signer revoked the Delegation (foreign_revocation) only once the person confirms in the app, which
 //	          the role offers by raising bridge_alarm forwarding_revoked, at once and then at doubling waits from 10
 //	          minutes to a day while it waits, and ConfirmForwardingSetup runs it
@@ -513,8 +514,8 @@ func (self *Sidecar) runRemoteForwardingSetup(ctx context.Context, device device
 
 // The component's sealed state survives the app. A generated set still needs its hand-off after an app crash,
 // and a client that lapsed while the app was closed needs a fresh one. So does a component that holds nothing of the
-// network, whose setup the sidecar did for another one: an app installed anew beside the ur that it pairs with, or a
-// component whose storage went. It would have no keys until the next rotation. None of the three confirms a revocation.
+// network while a Delegation is live: its app was installed anew beside a daemon that stayed, or the app runs another
+// component than the one set up; its new set supersedes the lost one. None of these confirms a revocation.
 func forwardingDeviceNeedsHandOff(device deviceForwardingChannel, networkId sidecar.Id) bool {
 	var status *BridgeStatus
 	switch reporter := device.(type) {
@@ -594,7 +595,9 @@ func (self *Sidecar) startForwardingSetup() {
 			forwarding.communityUndone = true
 		}
 		forwarding.stateLock.Unlock()
-		if failed && self.ctx.Err() == nil && !errors.Is(err, errDeviceForwardingUnreachable) {
+		// a component that does not answer, or whose directory another one still closes, is asked again without a word
+		waits := errors.Is(err, errDeviceForwardingUnreachable) || errors.Is(err, errDeviceForwardingDirectoryBusy)
+		if failed && !waits && self.ctx.Err() == nil {
 			connect.DefaultLogger().Warningf("[bridge]the VPN component is not set up yet: %v", err)
 		}
 		select {

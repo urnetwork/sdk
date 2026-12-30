@@ -32,8 +32,12 @@ func TestMobileBindingsLinkNothingThatKeepsEveryMethod(t *testing.T) {
 	}{
 		{"ios_app", "ios", "sdk_mobile_bind"},
 		{"ios_extension", "ios", "sdk_mobile_bind,ios_extension"},
-		{"macos_app_binding", "darwin", "sdk_mobile_bind,ios"},
-		{"macos_extension_binding", "darwin", "sdk_mobile_bind,ios,ios_extension"},
+		// what a Mac's slice links, and gomobile's type-check of it, which runs with GOOS=ios and a tag of its own;
+		// darwin with the ios tag is neither, and leaves out what only a Mac's app has
+		{"macos_app", "darwin", "sdk_mobile_bind"},
+		{"macos_app_binding", "ios", "sdk_mobile_bind,macos"},
+		{"macos_extension", "darwin", "sdk_mobile_bind,ios_extension"},
+		{"macos_extension_binding", "ios", "sdk_mobile_bind,ios_extension,macos"},
 		{"android", "android", "sdk_mobile_bind"},
 	} {
 		t.Run(view.name, func(t *testing.T) {

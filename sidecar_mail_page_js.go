@@ -152,6 +152,15 @@ func (self *SidecarMailMessageViewController) SaveFile(id string, number int) {
 	}
 }
 
+// ReadPicture as a file for the page to take, once: a picture that came inside the shown message, as this device wrote it
+// anew, so the page never has the sender's bytes. "" for none. Nothing is fetched for it from outside.
+func (self *SidecarMailMessageViewController) TakePicture(id string, number int) string {
+	if source, ok := self.source.(*sidecarMailOwnerSource); ok {
+		return self.takePagePicture(id, number, source.owner.pageFiles)
+	}
+	return ""
+}
+
 // What finishes this member's send or address once it is approved: the core in the
 // page's Worker, which hosts the gate that asked for the approval.
 func (self *sidecarMailOwnerSource) completion(mail *SidecarMail) sidecarMailCompletionBackend {

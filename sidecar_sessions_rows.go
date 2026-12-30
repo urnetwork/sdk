@@ -66,6 +66,8 @@ type sidecarSessionRun struct {
 	holder string
 	// a helper's: it stands in the session of the agent that started it, and has no row of its own in the list
 	helper bool
+	// some of it is from a device that was removed before any device of the person had checked it
+	notChecked bool
 }
 
 // An agent of this device's harness.
@@ -79,6 +81,12 @@ type sidecarSessionAgent struct {
 	contextWindow int64
 	// see sidecarSessionRun
 	helper bool
+	// it was open as the harness last ended, and goes on by itself once it can be read back: there is no agent to open yet
+	waits bool
+}
+
+func sidecarSessionAgentWaits(agent sidecarSessionAgent) bool {
+	return agent.waits
 }
 
 // An agent that is open on another harness of the member, as that harness lists it. The texts are cleaned by the source.
@@ -438,17 +446,21 @@ func (self *sidecarSessions) row(index int) *SidecarSessionRow {
 		DeviceName:     self.nameOf(run.deviceId),
 		Here:           self.deviceId != "" && run.deviceId == self.deviceId,
 		ContextPercent: -1,
+		NotChecked:     run.notChecked,
 		Files:          NewSidecarSessionFileList(),
 	}
 	for _, file := range self.files[run.runId] {
 		row.Files.Add(&file)
 	}
+	isOpen := agent != nil && !agent.waits
 	if agent != nil {
 		if row.Label == "" {
 			row.Label = agent.name
 		}
-		row.AgentId = agent.agentId
 		row.InUseHere = true
+	}
+	if isOpen {
+		row.AgentId = agent.agentId
 		row.CutOff = agent.cutOff
 		row.Current = agent.agentId == self.currentAgentId
 		if row.Current && 0 <= agent.contextTokens && 0 < agent.contextWindow {
@@ -482,7 +494,7 @@ func (self *sidecarSessions) row(index int) *SidecarSessionRow {
 	// the devices' reason says nothing of an enclave
 	joinable := self.joinDeniedBy == "" || !strings.HasPrefix(row.HarnessId, sidecarSessionHolderDevice)
 	switch {
-	case heldElsewhere && agent == nil && self.deviceId != "" && joinable:
+	case heldElsewhere && !isOpen && self.deviceId != "" && joinable:
 		row.Action = SidecarSessionActionJoin
 	case heldElsewhere:
 		row.Action = SidecarSessionActionUnavailable
@@ -490,8 +502,10 @@ func (self *sidecarSessions) row(index int) *SidecarSessionRow {
 		row.Action = SidecarSessionActionWorking
 	case row.Current:
 		row.Action = SidecarSessionActionCompact
-	case agent != nil:
+	case isOpen:
 		row.Action = SidecarSessionActionOpen
+	case agent != nil:
+		row.Action = SidecarSessionActionUnavailable
 	case run.claimKnown && run.holder == "":
 		row.Action = SidecarSessionActionSwitch
 	default:

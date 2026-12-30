@@ -11,7 +11,7 @@ import (
 func readSidecarDisclosureText(ctx context.Context, owner *Sidecar, id string) (*SidecarDisclosureText, error) {
 	args := *owner.computeArgs()
 	args.ctx = ctx
-	list, err := sidecarDisclosureList(&args, owner.disclosureMemoryOf())
+	list, err := sidecarDisclosureNamed(&args, owner.disclosureMemoryOf(), id)
 	if err != nil {
 		return nil, err
 	}

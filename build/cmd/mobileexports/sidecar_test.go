@@ -174,7 +174,6 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarSkillImportViewController",
 	"SidecarSkillsViewController",
 	"SidecarStorageConflictsViewController",
-	"SidecarStorageEnclaveViewController",
 	"SidecarStorageMoveViewController",
 	"SidecarStoragePairingViewController",
 	"SidecarStorageViewController",
@@ -258,6 +257,10 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarTakeoutViewController",
 	"SidecarTeamGroupRolesViewController",
 	"SidecarTeamInvitesViewController",
+	// what a removed device erased of the person's conversations, with both answers to it (DESIGN-UI D-UI-102)
+	"SidecarHiddenTextsViewController",
+	// the storage in an enclave in the person's own cloud, which a device of the Owner's opens (owner decision 1620)
+	"SidecarStorageEnclaveViewController",
 }
 
 // The sdk's package functions that open a Sidecar.

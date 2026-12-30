@@ -585,15 +585,15 @@ func (self *SidecarSetUpViewController) followCode() {
 
 // Ends the page, with the words it holds.
 func (self *SidecarSetUpViewController) Close() {
-	closes := (func())(nil)
 	self.do(func() {
 		self.current().words.clear()
-		closes, self.closes = self.closes, nil
+		// here, on the goroutine that has it: Close goes on before this has run
+		if closes := self.closes; closes != nil {
+			self.closes = nil
+			closes()
+		}
 	})
 	self.sidecarView.Close()
-	if closes != nil {
-		closes()
-	}
 }
 
 // The snapshot now. The page has no list, so it is always whole.

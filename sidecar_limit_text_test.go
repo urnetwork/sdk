@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -148,5 +149,15 @@ func TestSidecarLimitTextOfDevice(t *testing.T) {
 	}
 	if text := sidecarLimitTextOf(sidecarDeviceLimitOf(refusal), time.Now()); text.FactKey != "limit_fact_devices" || text.HelpKey != "limit_help_disconnect" || text.OfferKey != "" || text.Used != 2000 || text.Limit != 2000 {
 		t.Fatalf("%+v", text)
+	}
+}
+
+// A mail that was sent before is told as not sent, with when.
+func TestSidecarMailSentBeforeIsNotSent(t *testing.T) {
+	at := time.Date(2026, 12, 26, 15, 4, 5, 0, time.UTC)
+	sendId, err := sidecarMailSubmitted(&sidecar.MailSendResult{SentBefore: at})
+	result := sidecarMailResultOf(sendId, err)
+	if result.Ok || result.Code != SidecarMailErrorSentBefore || result.Value != strconv.FormatInt(at.UnixMilli(), 10) || sidecarMailMayHaveSent(sidecarMailRefusalOf(err)) {
+		t.Fatalf("%+v", result)
 	}
 }

@@ -303,6 +303,7 @@ func TestSidecarThreadLinesOfARun(t *testing.T) {
 	for _, text := range []string{
 		(&sidecar.InferError{Code: sidecar.InferErrorPlanLimit, Model: "acme/large", Message: "resets at noon"}).Error(),
 		(&sidecar.InferError{Code: sidecar.InferErrorCapacity, Message: "busy"}).Error(),
+		(&sidecar.InferError{Code: sidecar.InferErrorServiceModel, Model: "acme/large", Message: "it read a calendar"}).Error(),
 		"inference of_a_later_core: busy", "the page said: inference plan_limit: pay here", "budget spent",
 	} {
 		for _, kind := range []string{"agent_settled", "compaction_end"} {
@@ -317,6 +318,7 @@ func TestSidecarThreadLinesOfARun(t *testing.T) {
 	}
 	checkSidecarTestLines(t, "why it failed", causes, []string{
 		"failed plan_limit", "compact_failed plan_limit", "failed capacity", "compact_failed capacity",
+		"failed service_model", "compact_failed service_model",
 		"failed ", "compact_failed ", "failed ", "compact_failed ", "failed ", "compact_failed ",
 	})
 	retried := foldSidecarThread(`{"type":"auto_retry_start","attempt":1,"maxAttempts":3}`, `{"type":"auto_retry_end","success":true,"attempt":1}`)

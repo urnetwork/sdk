@@ -243,6 +243,10 @@ type sidecarMailSend struct {
 	errorId string
 	// of a refusal: the limit that kept it inside the network, nil for none
 	limit *SidecarLimitText
+	// of a refusal because this same message was sent before: when, 0 otherwise
+	sentBeforeMillis int64
+	// the person chose to send it all the same: the time they were told
+	againMillis int64
 	// an earlier try may have sent it
 	maybeSent bool
 	// it was written from one whose answer was lost (againForm), so it could arrive
@@ -756,6 +760,8 @@ func (self *sidecarMailOutbox) send(send *sidecarMailSend, draft *sidecarDeskDra
 		}
 		next := *send
 		next.stage = SidecarMailOutboxSending
+		next.sentBeforeMillis = 0
+		draft.againMillis = next.againMillis
 		waited := ""
 		if held != nil && held.stage == SidecarMailOutboxWaiting {
 			waited = held.approvalId
@@ -855,6 +861,11 @@ func (self *sidecarMailOutbox) end(key string, attempt *sidecarMailAttempt, send
 		next.stage = SidecarMailOutboxNotSent
 		next.errorId = sidecarMailSendErrorIdOf(err)
 		next.limit = sidecarMailLimitOf(err)
+		next.sentBeforeMillis = 0
+		var before *sidecarMailSentBeforeError
+		if errors.As(err, &before) {
+			next.sentBeforeMillis = before.at.UnixMilli()
+		}
 		next.maybeSent = held.maybeSent || sidecarMailMayHaveSent(err)
 		// where this very try may have gone, that is what the person looks for first
 		next.again = held.again && !sidecarMailMayHaveSent(err)
@@ -881,7 +892,7 @@ func sidecarMailMayHaveSent(err error) bool {
 		return true
 	}
 	switch refusal.code {
-	case SidecarMailErrorNoMail, sidecarMailErrorInvalid, sidecarMailErrorNoMailbox, SidecarMailErrorNotConsented, SidecarMailErrorFiles, sidecarMailErrorBusy,
+	case SidecarMailErrorSentBefore, SidecarMailErrorNoMail, sidecarMailErrorInvalid, sidecarMailErrorNoMailbox, SidecarMailErrorNotConsented, SidecarMailErrorFiles, sidecarMailErrorBusy,
 		// this device is not paired with the one that has the mail
 		sidecarMailErrorOnReceiver:
 		return false

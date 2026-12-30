@@ -92,6 +92,19 @@ func exactUnlessKnownLocationMatch(windowLocationMatch connect.WindowLocationMat
 	return windowLocationMatch
 }
 
+// A device that saves what the person chose by itself and says whether it could,
+// which only the device of this process does (DeviceLocal). Named by what it can do:
+// a call of the type itself keeps the whole device in a program that has none, such
+// as the browser's sdk.wasm.
+type connectAutoSaveDevice interface {
+	GetAutoSave() bool
+	ReconnectChecked(location *ConnectLocation) error
+	SetConnectLocationChecked(location *ConnectLocation) error
+	SetDefaultLocationChecked(location *ConnectLocation) error
+}
+
+var _ connectAutoSaveDevice = (*DeviceLocal)(nil)
+
 type SelectedLocationListener interface {
 	SelectedLocationChanged(location *ConnectLocation)
 }
@@ -661,7 +674,7 @@ func (self *ConnectViewController) Connect(location *ConnectLocation) {
 	// connection (exit_location_exclusion.go), and are saved with it
 	location = self.withExcludedExitLocations(location)
 
-	if local, ok := self.device.(*DeviceLocal); ok && local.GetAutoSave() {
+	if local, ok := self.device.(connectAutoSaveDevice); ok && local.GetAutoSave() {
 		generation, accepted := self.beginLocalPreferenceGesture()
 		if !accepted {
 			return
@@ -723,7 +736,7 @@ func (self *ConnectViewController) ConnectBestAvailable() {
 }
 
 func (self *ConnectViewController) Disconnect() {
-	if local, ok := self.device.(*DeviceLocal); ok && local.GetAutoSave() {
+	if local, ok := self.device.(connectAutoSaveDevice); ok && local.GetAutoSave() {
 		generation, accepted := self.beginLocalPreferenceGesture()
 		if !accepted {
 			return

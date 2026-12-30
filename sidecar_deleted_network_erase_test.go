@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -355,11 +356,15 @@ func TestSidecarAppHostOffersTheRealState(t *testing.T) {
 	account := phone.sidecarAppPhone.account(phone.signIn(testAppMemberClaims(testAppMemberId)))
 	phone.host.networkDeleted(account)
 	phone.signOut()
-	// the open Sidecar may have written more until it closed, as where its account log stands
 	left := phone.sealedFiles(testAppInstance)
 	for name := range kept {
+		// the count is of an app that is open: the store's own log and its scratch files go as it closes, and what the
+		// core still wrote meanwhile is there beside the rest
+		if path := filepath.ToSlash(name); strings.Contains(path, "/log/") || strings.Contains(path, "/.scratch/") {
+			continue
+		}
 		if _, ok := left[name]; !ok {
-			t.Errorf("%s is gone", name)
+			t.Errorf("%s is lost", name)
 		}
 	}
 	page := phone.host.OpenDeletedNetworkViewController()

@@ -25,6 +25,11 @@ func (self *Sidecar) OpenAccountSignInsViewController(api *Api) *SidecarAccountS
 		&sidecarAccountSignInsPageSource{sidecarNetworkMember: newSidecarNetworkMember(self, api), owner: self}, defaultSidecarViewSettings())
 }
 
+// See sidecarAccountSignInsSource. The Worker holds no sign-in to the account: the page asks it before its press.
+func (self *sidecarAccountSignInsPageSource) refused(ctx context.Context) bool {
+	return false
+}
+
 func (self *sidecarAccountSignInsPageSource) connectionLeave() (context.Context, *sidecar.Sidecar, *sidecar.ConnectionLeave, error) {
 	core, _ := self.owner.viewBackends()
 	if core == nil {

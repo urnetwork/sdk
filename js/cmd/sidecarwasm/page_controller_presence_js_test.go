@@ -214,7 +214,7 @@ func TestPageControllerPresenceRefusesASaveWithoutAName(t *testing.T) {
 	connect.AssertEqual(t, presence.Check(t.Context(), "a_later_save", "") == nil, true)
 	for _, save := range []sidecar.HarnessSave{
 		sidecar.HarnessSaveInstructions, sidecar.HarnessSaveMemoryText, sidecar.HarnessSaveMemoryOn, sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline,
-		sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer, sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveSettings, sidecar.HarnessSaveDisclosure,
+		sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer, sidecar.HarnessSaveProgram, sidecar.HarnessSaveProgramRefine, sidecar.HarnessSaveModels, sidecar.HarnessSaveSettings, sidecar.HarnessSaveDisclosure,
 		sidecar.HarnessSavePolicy,
 		sidecar.HarnessSaveAccessRule, sidecar.HarnessSaveAccessRules, sidecar.HarnessSaveTeamChange, sidecar.HarnessSaveTeamRoles, sidecar.HarnessSaveTeamDelete,
 		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppRunOn, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveApprovals, sidecar.HarnessSaveOwnCloud,

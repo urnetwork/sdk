@@ -58,7 +58,7 @@ func TestSidecarPublishNameHere(t *testing.T) {
 	if _, err := ask(); !errors.As(err, &readError) || readError.id != SidecarPublishNameUnavailableOldDevice || readError.state != SidecarReadUnavailable {
 		t.Fatal(err)
 	}
-	daemon.err = &sidecarControlError{Code: sidecar.DaemonRpcFailed, Message: "no"}
+	daemon.err = &sidecarControlError{Code: sidecarControlCodeFailed, Message: "no"}
 	if _, err := ask(); sidecarPublishNameActErrorId(err) != SidecarPublishNameErrorFailed {
 		t.Fatal(err)
 	}

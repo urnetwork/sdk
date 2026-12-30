@@ -1377,3 +1377,12 @@ func TestRemoteAuthorityDecideOnAnOlderDaemonOfSeveralNetworks(t *testing.T) {
 		t.Errorf("the daemon was asked %v", methods)
 	}
 }
+
+// An approval that a server checks, given without a connection, says that it isn't available now, from here and from a daemon alike.
+func TestSidecarApprovalThatNeedsAServerSaysSo(t *testing.T) {
+	for _, err := range []error{sidecar.ErrApprovalNeedsServer, &sidecarControlError{Message: sidecar.ErrApprovalNeedsServer.Error()}} {
+		if code := sidecarApprovalsCodeOf(err); code != SidecarCodeUnavailable {
+			t.Errorf("%T: %q", err, code)
+		}
+	}
+}

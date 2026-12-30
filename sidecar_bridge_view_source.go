@@ -141,6 +141,40 @@ func (self *sidecarBridgeCoreSource) addRule(ctx context.Context, planId string)
 	return []byte(result), err
 }
 
+func (self *sidecarBridgeCoreSource) asksAccess() bool {
+	return true
+}
+
+func (self *sidecarBridgeCoreSource) planAccess(ctx context.Context, deviceId string, kind string, proto string, port int64, forMillis int64) ([]byte, error) {
+	entryJson, err := json.Marshal(&sidecar.ListenersRuleEntry{Sidecar: deviceId, Kind: kind, Proto: proto, Port: port})
+	if err != nil {
+		return nil, err
+	}
+	access, err := self.owner.Listeners().PlanAccess(string(entryJson), forMillis)
+	if errors.Is(err, sidecar.ErrListenersAccessUnavailable) {
+		return nil, &sidecarReadError{state: SidecarReadUnavailable}
+	}
+	return []byte(access), err
+}
+
+func (self *sidecarBridgeCoreSource) askAccess(ctx context.Context, ask *sidecar.ListenersAccessAsk) ([]byte, error) {
+	askJson, err := json.Marshal(ask)
+	if err != nil {
+		return nil, err
+	}
+	access, err := self.owner.Listeners().AskAccess(string(askJson))
+	return []byte(access), err
+}
+
+func (self *sidecarBridgeCoreSource) cancelAccess(ctx context.Context, entry sidecar.ListenersRuleEntry) ([]byte, error) {
+	entryJson, err := json.Marshal(&entry)
+	if err != nil {
+		return nil, err
+	}
+	access, err := self.owner.Listeners().CancelAccess(string(entryJson))
+	return []byte(access), err
+}
+
 func (self *sidecarBridgeCoreSource) hideDevice(ctx context.Context, hide bool) error {
 	return self.owner.Listeners().HideDevice(hide)
 }

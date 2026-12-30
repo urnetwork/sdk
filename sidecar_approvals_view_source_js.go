@@ -75,6 +75,8 @@ var sidecarPendingPageEvents = []sidecar.SidecarEventKind{
 	sidecar.SidecarEventAdmissionsNearCap,
 	sidecar.SidecarEventAccessRequest,
 	sidecar.SidecarEventAccessDecided,
+	// the line that opens a request can be here now
+	sidecar.SidecarEventComputePolicyChanged,
 }
 
 // See sidecarApprovalsViewSource. A browser that was let in to read alone is asked nothing by an agent.
@@ -220,7 +222,7 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 	detail.Key = detail.KindId + ":" + detail.Key
 	detail.RefusedText = sidecarShownText(request.Refused)
 	detail.Retired = request.Retired
-	card := &sidecarApprovalCard{}
+	card := &sidecarApprovalCard{requestSha256: request.RequestSha256}
 	if render := request.Render; render != nil {
 		detail.ActionId = render.KindName
 		detail.DeviceId = sidecarPendingPageIdText(&render.RequesterSidecarId)

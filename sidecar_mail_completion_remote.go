@@ -129,6 +129,7 @@ func (self *sidecarMailRemoteCompletion) sendOnApproval(ctx context.Context, dra
 		DaemonMailOnApprovalParams: *scope,
 		From:                       drafted.From, To: drafted.To, Cc: drafted.Cc, Bcc: drafted.Bcc, Subject: drafted.Subject, Text: drafted.Text,
 		InReplyTo: drafted.InReplyTo, References: drafted.References, ReplySubject: drafted.ReplySubject, DraftId: drafted.DraftId, Files: drafted.Files,
+		AgainMillis: drafted.AgainMillis,
 	}, sidecar.ErrMailSendUncertain, pending)
 	if errors.Is(err, errSidecarRemoteNoMethod) {
 		return self.send(ctx, draft)
@@ -139,7 +140,7 @@ func (self *sidecarMailRemoteCompletion) sendOnApproval(ctx context.Context, dra
 	if reply.Send == nil {
 		return "", errSidecarMailSendEmpty
 	}
-	result := &sidecar.MailSendResult{SendId: reply.Send.SendId}
+	result := &sidecar.MailSendResult{SendId: reply.Send.SendId, SentBefore: sidecarControlSentBefore(reply.Send.SentBeforeMillis)}
 	for _, recipient := range reply.Send.Recipients {
 		if recipient != nil {
 			result.Recipients = append(result.Recipients, &sidecar.MailSendRecipient{Address: recipient.Address, Outcome: sidecar.MailSendOutcome(recipient.Outcome), Limit: recipient.Limit})

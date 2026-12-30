@@ -83,6 +83,8 @@ const (
 type sidecarControlDisclosureListParams struct {
 	Network string `json:"network,omitempty"`
 	Locale  string `json:"locale,omitempty"`
+	// empty for every listed disclosure, else the one asked for
+	Id string `json:"id,omitempty"`
 }
 
 // compute.disclosure.ack's and .open's params.
@@ -503,18 +505,29 @@ func sidecarDisclosures(args *sidecarComputeArgs, memory *sidecarDisclosureMemor
 // The core's list in the memory's locale, local or remote, remembering nothing: the core's policy_unavailable where the
 // device holds no verified policy.
 func sidecarDisclosureList(args *sidecarComputeArgs, memory *sidecarDisclosureMemory) (*sidecar.ComputeDisclosureList, error) {
+	return sidecarDisclosureNamed(args, memory, "")
+}
+
+// The core's list of the disclosure of id alone, one that no list holds too: a person's yes for one session, which a run
+// asks by its id. Every listed one for an empty id. As sidecarDisclosureList otherwise.
+func sidecarDisclosureNamed(args *sidecarComputeArgs, memory *sidecarDisclosureMemory, id string) (*sidecar.ComputeDisclosureList, error) {
 	ctx := sidecarDisclosuresCtx(args)
 	locale := memory.localeNow()
 	var list *sidecar.ComputeDisclosureList
 	switch {
 	case args.local != nil:
 		var err error
-		if list, err = args.local.ComputeDisclosures(ctx, locale); err != nil {
+		if id == "" {
+			list, err = args.local.ComputeDisclosures(ctx, locale)
+		} else {
+			list, err = args.local.ComputeDisclosureNamed(ctx, id, locale)
+		}
+		if err != nil {
 			return nil, err
 		}
 	case args.remote != nil:
 		list = &sidecar.ComputeDisclosureList{}
-		params := &sidecarControlDisclosureListParams{Network: sidecarSupportNetwork(args.remote), Locale: locale}
+		params := &sidecarControlDisclosureListParams{Network: sidecarSupportNetwork(args.remote), Locale: locale, Id: id}
 		if err := args.remote.call(ctx, sidecarControlMethodDisclosureList, params, false, list); err != nil {
 			return nil, err
 		}

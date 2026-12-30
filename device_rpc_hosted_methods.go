@@ -5,7 +5,6 @@ package sdk
 import (
 	"reflect"
 	"slices"
-	"sync"
 )
 
 // device_rpc_hosted_methods.go -- what the device rpc serves on a hosted device
@@ -292,9 +291,15 @@ var hostedDeviceRpcNoEffectMethodNames = []string{
 	"SimulateNetworkChange",
 }
 
+var hostedDeviceLocalRpcMethodTable deviceRpcMethodTable
+
 // The forward service of a hosted device: the listed methods of
 // deviceLocalRpcMethods.
-var hostedDeviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
+func hostedDeviceLocalRpcMethods() map[string]*deviceRpcMethod {
+	return hostedDeviceLocalRpcMethodTable.get(newHostedDeviceLocalRpcMethods)
+}
+
+func newHostedDeviceLocalRpcMethods() map[string]*deviceRpcMethod {
 	methods := deviceLocalRpcMethods()
 	hostedMethods := map[string]*deviceRpcMethod{}
 	for _, methodNames := range [][]string{
@@ -317,7 +322,7 @@ var hostedDeviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMet
 		}
 	}
 	return hostedMethods
-})
+}
 
 // The state of a sync that a hosted device applies, by its field in
 // DeviceRemoteState. The rest of the state is dropped.

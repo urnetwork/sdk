@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && !js && !ios && !android
 
 package sdk
 
@@ -100,6 +100,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarRemoteReviewError":         sidecarRemoteReviewError,
 		"sidecarRepositoryFoldersActError": func(err error) error { return sidecarRepositoryFoldersActError(err, true) },
 		"sidecarSecretReadError":           sidecarSecretReadError,
+		"sidecarSessionContinueRefusal":    sidecarSessionContinueRefusal,
 		"sidecarSessionEndedErr":           func(err error) error { return sidecarSessionEndedErr(nil, err) },
 		"sidecarSessionErrorOf":            sidecarSessionErrorOf,
 		"sidecarSetUpAppFailure":           sidecarSetUpAppFailure,
@@ -157,7 +158,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarAppUnlockErrOf":        "the system's own prompt failed, and no store of the person's",
 		"sidecarComputeRoomRefusal":    "nil for any error but the two refusals of a start's room, and what asked goes on with its own",
 		"sidecarSshRefusal":            "a refused review says no more than that it was refused, and nothing of a paired host's is passed on",
-		"sidecarSshUnlockRefusal":      "it says why this computer wasn't unlocked, and nothing else of a paired host's is passed on",
+		"sidecarSshUnlockRefusal":      "it says why the person's computer stayed locked, and nothing else of a paired host's is passed on",
 	}
 
 	fileSet, files := testSidecarSources(t)

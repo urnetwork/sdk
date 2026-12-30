@@ -53,7 +53,8 @@ func TestSidecarComputePlanBoughtBesideAnotherStore(t *testing.T) {
 
 // In a store build the plan that another store bills has nothing here to take
 // the place of, so a new subscription begins. One this store still has beside the
-// plan in force is replaced, not bought twice.
+// plan in force is replaced, not bought twice. Google Play sells it: no page that
+// takes a card is asked for, whoever bills the plan in force.
 func TestSidecarComputeStoreBuysBesideAnotherStore(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		mini := sidecarComputeStoreOwned{productId: "compute.mini.monthly", accountId: testComputeNetworkId}
@@ -65,22 +66,27 @@ func TestSidecarComputeStoreBuysBesideAnotherStore(t *testing.T) {
 			owned    []sidecarComputeStoreOwned
 			replaces string
 			mode     string
+			renewal  string
 		}{
-			{catalog: testComputeCatalog().testPaid("mini", "stripe")},
-			{catalog: beside, owned: []sidecarComputeStoreOwned{mini}, replaces: "compute.mini.monthly", mode: SidecarComputeReplaceFullPrice},
+			{catalog: testComputeCatalog().testPaid("mini", "stripe"), renewal: SidecarComputeRenewalStopping},
+			{catalog: testComputeCatalog().testPaid("mini", "app_store"), renewal: SidecarComputeRenewalOn},
+			{catalog: beside, owned: []sidecarComputeStoreOwned{mini}, replaces: "compute.mini.monthly", mode: SidecarComputeReplaceFullPrice, renewal: SidecarComputeRenewalStopping},
 		} {
-			holder := openTestComputePlans(ownerCtx, t, ClientDistributionPlay, newTestComputePlansSource(test.catalog))
+			source := newTestComputePlansSource(test.catalog)
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionPlay, source)
 			holder.vc.Open(SidecarComputeSheetPlans, "enclave")
 			holder.vc.Choose("pro")
 			holder.answerStore(test.owned...)
 			snapshot := holder.await("Pro", func(snapshot *SidecarComputePlansSnapshot) bool {
 				return snapshot.ChosenPlan == "pro" && snapshot.Button.State == SidecarComputeButtonReady
 			})
-			connect.AssertEqual(t, snapshot.TakesOver.Renewal, SidecarComputeRenewalStopping)
+			connect.AssertEqual(t, snapshot.TakesOver.Renewal, test.renewal)
 			holder.vc.Proceed(snapshot.Button.OfferId)
 			holder.answerStore(test.owned...)
 			handoff := holder.take(SidecarComputeHandoffBuyInStore)
 			connect.AssertEqual(t, []string{handoff.ProductId, handoff.ReplaceProductId, handoff.ReplaceMode}, []string{"compute.pro.monthly", test.replaces, test.mode})
+			// no page that takes a card was asked for
+			connect.AssertEqual(t, source.counted("subscribe"), 0)
 		}
 	})
 }

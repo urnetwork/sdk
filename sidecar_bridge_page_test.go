@@ -91,6 +91,16 @@ func TestSidecarBridgePageAddsARuleOnlyWithAPasskey(t *testing.T) {
 	if !plan.MayEdit || plan.PlanId != "plan" {
 		t.Fatal("the core's own plan was changed")
 	}
+	// one that its person may add nowhere is told apart, and is added with no passkey either
+	for _, presenceHeld := range []bool{false, true} {
+		planJson, err := json.Marshal(sidecarBridgePagePlan(&sidecar.ListenersRulePlan{V: sidecar.ListenersRulePlanVersion, PlanId: "plan", Rule: "a rule"}, presenceHeld))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if read, err := sidecarBridgePlanOf(planJson); err != nil || read.canAdd() || read.PlanId != "plan" {
+			t.Errorf("for who may not add it the plan is %+v, %v", read, err)
+		}
+	}
 }
 
 // The lists are followed at once and the text of what publishing tells is neither read nor asked for; a follow that

@@ -11,6 +11,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -35,6 +36,10 @@ func testBridgeText(version int64) *SidecarDisclosureText {
 
 // A network's lists and this device's disclosure. Safe for concurrent use.
 type testBridgeSource struct {
+	// what the calls about access answer, nil for a source that can't ask, and what they were
+	access     func(act string) (*sidecar.ListenersAccess, error)
+	accessActs []string
+
 	*testBridgeHolds
 
 	stateLock sync.Mutex
@@ -253,6 +258,35 @@ func (self *testBridgeSource) addRule(ctx context.Context, planId string) ([]byt
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return []byte(self.addJson), nil
+}
+
+func (self *testBridgeSource) asksAccess() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.access != nil
+}
+
+func (self *testBridgeSource) planAccess(ctx context.Context, deviceId string, kind string, proto string, port int64, forMillis int64) ([]byte, error) {
+	return self.accessAct(fmt.Sprintf("plan:%s/%d:%d", proto, port, forMillis))
+}
+
+func (self *testBridgeSource) askAccess(ctx context.Context, ask *sidecar.ListenersAccessAsk) ([]byte, error) {
+	return self.accessAct(fmt.Sprintf("ask:%s/%d:%d:%s:%s", ask.Proto, ask.Port, ask.ForMs, ask.Key, ask.Reason))
+}
+
+func (self *testBridgeSource) cancelAccess(ctx context.Context, entry sidecar.ListenersRuleEntry) ([]byte, error) {
+	return self.accessAct(fmt.Sprintf("cancel:%s/%d", entry.Proto, entry.Port))
+}
+
+func (self *testBridgeSource) accessAct(act string) ([]byte, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.accessActs = append(self.accessActs, act)
+	access, err := self.access(act)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(access)
 }
 
 func (self *testBridgeSource) hideDevice(ctx context.Context, hide bool) error {

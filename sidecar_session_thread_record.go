@@ -149,9 +149,10 @@ func (self *sidecarThreadSpanNode) row(kind string, key string, sub int64) *Side
 		RunId:      self.runId,
 		TimeMillis: self.timeMillis,
 		order:      self.order,
+		NotChecked: self.unchecked,
 		node:       sidecarThreadNodeRef{runId: self.runId, itemId: self.entry.Id, seq: self.seq, entryId: self.entryId},
 	}
-	if self.gone == "" {
+	if self.gone == "" || self.gone == SidecarThreadGoneHidden {
 		row.EntryIds = self.entryId
 	}
 	row.order.sub += sub
@@ -170,7 +171,7 @@ func (self *sidecarThreadPageRead) rowsOf(nodes []*sidecarThreadSpanNode, isNewe
 		}
 		if node.gone != "" {
 			row := node.row(SidecarThreadGone, sidecarThreadEntryKey, 0)
-			row.Gone = node.gone
+			row.Gone, row.goneDeviceId = node.gone, node.hiddenById
 			rows = append(rows, row)
 			continue
 		}

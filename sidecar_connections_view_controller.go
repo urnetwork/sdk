@@ -347,7 +347,11 @@ type sidecarConnectionPlan struct {
 // Where the controller reads and acts. Safe for concurrent use.
 type sidecarConnectionsViewSource interface {
 	connections(ctx context.Context) ([]*sidecarConnection, error)
+	// what the person can connect. Reading it has this device fetch a newer signed
+	// list of them, once
 	services(ctx context.Context) ([]*SidecarConnectService, error)
+	// hears that a newer list is here, until the answer closes; nil where none comes
+	listenServices(changed func()) Sub
 	// whether the app gave a browser to sign in with
 	connects() bool
 	// runs one sign-in to its end, which is the person's time. An error says that
@@ -479,6 +483,11 @@ func newSidecarConnectionsViewController(
 			go self.source.followReplaces(ctx, func() {
 				self.do(func() { self.replaces.ask(false) })
 			})
+			if sub := self.source.listenServices(func() {
+				self.do(func() { self.services.ask(false) })
+			}); sub != nil {
+				self.keep(sub)
+			}
 			self.refresh(false)
 		},
 		stop: func() {

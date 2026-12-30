@@ -3,6 +3,7 @@
 package sdk
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -40,8 +41,20 @@ func TestProgramListHoldsEachProgramOnceInItsFirstSection(t *testing.T) {
 		shown = append(shown, row.section+" "+row.Name)
 	}
 	connect.AssertEqual(t, []string{"running Repo migration", "favorites Weekly report", "recent Support mail", "other Nightly review"}, shown)
-	// every source was read
+	// the core that gave this answer read every source, so nothing is missing; one without schedules says so
 	connect.AssertEqual(t, false, list.partial)
+	answer := map[string]json.RawMessage{}
+	if err := json.Unmarshal(encoded, &answer); err != nil {
+		t.Fatal(err)
+	}
+	answer["unavailable"] = json.RawMessage(`[{"source":"schedules","reason":"unavailable"}]`)
+	unread, err := json.Marshal(answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	part := testProgramList(t, string(unread), true)
+	connect.AssertEqual(t, true, part.partial)
+	connect.AssertEqual(t, len(list.rows), len(part.rows))
 	connect.AssertEqual(t, 4, len(list.statuses))
 
 	running := list.rows[0]

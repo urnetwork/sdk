@@ -826,6 +826,10 @@ func TestPendingListenerHearsEventsAndDecisions(t *testing.T) {
 	local.events.offer(sidecar.SidecarEvent{Kind: sidecar.SidecarEventAdmissionAlarm})
 	listener.next(t, 2)
 
+	// a newer compute policy can have the line that opens a request: the listener hears the list again
+	local.events.offer(sidecar.SidecarEvent{Kind: sidecar.SidecarEventComputePolicyChanged})
+	listener.next(t, 2)
+
 	// a decision: the listener hears it gone
 	result := awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
 		approvals.Decide(second.ApprovalId, SidecarDecisionDeny, callback)

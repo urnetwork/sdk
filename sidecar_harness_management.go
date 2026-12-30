@@ -818,7 +818,9 @@ func (self *SidecarHarness) PreviewRemoteKey() (string, error) {
 // that sidecar id until expiresMillis, or only read where the request stands
 // for 0. The UI must have the person confirm the device and the end first.
 // Return JSON containing device, state, expires_ms and approval_id. The state
-// is waiting, approved, granted, refused, no_rule or none. Call it again to go
+// is waiting, approved, granted, refused, no_rule, by_session (another
+// person's own device, whose sessions are asked for one at a time, so nothing
+// was asked) or none. Call it again to go
 // on: an open request is never filed twice, and an owner's approval is taken
 // up by the next call. When granted, Manage takes the name device:<id>.
 func (self *SidecarHarness) RequestManagement(device string, expiresMillis int64) (string, error) {

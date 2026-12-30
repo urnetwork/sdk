@@ -26,17 +26,21 @@ type SidecarTeamAuditDecidedRow struct {
 	KindId string `json:"kind_id"`
 	// the list says that it counts. Else it says that it doesn't
 	Took bool `json:"took"`
-	// the device and the person it is about, "" for each it doesn't name
-	DeviceId string `json:"device_id"`
-	PersonId string `json:"person_id"`
+	// the device and the person it is about, "" for each it doesn't name. A device's
+	// name is "" where the Team's config doesn't hold it any more
+	DeviceId   string `json:"device_id"`
+	DeviceName string `json:"device_name"`
+	PersonId   string `json:"person_id"`
 	// their address, "" where it isn't known
 	PersonName string `json:"person_name"`
 	// who signed it; both ids are "" for a recovery key
 	SignerDeviceId   string `json:"signer_device_id"`
+	SignerDeviceName string `json:"signer_device_name"`
 	SignerPersonId   string `json:"signer_person_id"`
 	SignerPersonName string `json:"signer_person_name"`
 	// who signed the list, and when, in unix milliseconds
 	ListDeviceId   string `json:"list_device_id"`
+	ListDeviceName string `json:"list_device_name"`
 	ListPersonId   string `json:"list_person_id"`
 	ListPersonName string `json:"list_person_name"`
 	ListMillis     int64  `json:"list_millis"`

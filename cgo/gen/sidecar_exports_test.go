@@ -654,9 +654,9 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarCompute.Request", "SidecarCompute.Upsell", "SidecarCompute.NotNow", "SidecarCompute.StorageEstimate",
 		"SidecarCompute.Suggestions", "SidecarCompute.ChargeMismatches",
 		"Sidecar.Plans", "Sidecar.ModelEgresses", "SidecarPlans.Connect", "SidecarPlans.CancelSignIn", "SidecarPlans.AddListener",
-		// a plan belongs to the device it was signed in on, and work nobody started asks first (owner decision 1594)
-		"SidecarPlans.List", "SidecarPlans.ConnectAnother", "SidecarPlans.TryAgain", "SidecarPlans.Disconnect",
-		"SidecarPlans.SetBackground", "SidecarPlans.SetLimitWait", "SidecarPlans.SetGateway",
+		// a plan belongs to the device it was signed in on (DESIGN-UI A6), so there is no machine to set up from another one
+		"SidecarPlans.List", "SidecarPlans.ConnectAnother", "SidecarPlans.Disconnect", "SidecarPlans.TryAgain",
+		"SidecarPlans.SetBackground", "SidecarPlans.SetGateway", "SidecarPlans.SetLimitWait",
 		"SidecarHarness.Work",
 		"SidecarSupport.Conversation", "SidecarSupport.Send", "SidecarSupport.Delete", "SidecarSupport.Logs",
 		"SidecarSupport.Settings", "SidecarSupport.SetSettings", "SidecarSupport.AddListener",

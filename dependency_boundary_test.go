@@ -1257,6 +1257,10 @@ var (
 		"fillkit/controller.go":      {sidecarImportModulePath + "/fill"},
 		"fillkit/controller_test.go": {sidecarImportModulePath + "/fill"},
 		"fillkit/request.go":         {sidecarImportModulePath + "/fill"},
+		// what keeps these packages' tests off the network, which imports nothing of the sidecar module's
+		"real_host_guard_test.go":         {sidecarImportModulePath + "/sidecartest/realhosts"},
+		"hotspot/real_host_guard_test.go": {sidecarImportModulePath + "/sidecartest/realhosts"},
+		"cgo/real_host_guard_test.go":     {sidecarImportModulePath + "/sidecartest/realhosts"},
 	}
 	sidecarImportDeviceAllowed = []string{
 		sidecarImportModulePath,

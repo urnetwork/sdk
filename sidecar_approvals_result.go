@@ -32,6 +32,8 @@ var sidecarApprovalEventKinds = []string{
 	string(sidecar.SidecarEventAccessRequest),
 	string(sidecar.SidecarEventAccessDecided),
 	string(sidecar.SidecarEventPresenceKeys),
+	// the line that opens a request can be here now
+	string(sidecar.SidecarEventComputePolicyChanged),
 }
 
 var (
@@ -123,7 +125,8 @@ func sidecarApprovalsCodeOf(err error) string {
 	case errors.Is(err, errSidecarApprovalsUnavailable), errors.Is(err, errSidecarApprovalsUnread), errors.Is(err, sidecar.ErrSidecarClosed),
 		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, errSidecarRemoteOffline), errors.Is(err, errSidecarRemoteClosed),
-		errors.Is(err, sidecar.ErrSidecarActNoAuthority), errors.Is(err, sidecar.ErrSidecarNoIdentity):
+		errors.Is(err, sidecar.ErrSidecarActNoAuthority), errors.Is(err, sidecar.ErrSidecarNoIdentity),
+		errors.Is(err, sidecar.ErrApprovalNeedsServer):
 		return SidecarCodeUnavailable
 	case errors.Is(err, sidecar.ErrSidecarDevicesPrecondition):
 		return SidecarCodeFailedPrecondition
@@ -198,6 +201,7 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrSidecarActPresence, SidecarCodeRevokeCancelled},
 		{sidecar.ErrSidecarActRefused, SidecarCodeRevokeRefused},
 		{sidecar.ErrSidecarActNoAuthority, SidecarCodeUnavailable},
+		{sidecar.ErrApprovalNeedsServer, SidecarCodeUnavailable},
 		{sidecar.ErrConfigClientNameInvalid, SidecarCodeInvalidArgument},
 		{sidecar.ErrConfigClientNameReserved, SidecarCodeInvalidArgument},
 		{sidecar.ErrConfigDeviceNameUnknown, SidecarCodeInvalidArgument},

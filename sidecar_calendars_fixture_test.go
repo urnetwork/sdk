@@ -32,6 +32,9 @@ type testCalendars struct {
 	removed []string
 	chosen  []string
 	windows []time.Duration
+
+	// tells of a newer list of services, nil while nobody hears it
+	relisted func()
 }
 
 func (self *testCalendars) do(change func()) {
@@ -52,6 +55,11 @@ func (self *testCalendars) accounts(ctx context.Context) (*sidecarCalendarAccoun
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	return self.known, nil
+}
+
+func (self *testCalendars) listenAccounts(changed func()) Sub {
+	self.do(func() { self.relisted = changed })
+	return newSub(func() { self.do(func() { self.relisted = nil }) })
 }
 
 func (self *testCalendars) check(ctx context.Context, request *sidecarCalendarLinkRequest) (*sidecarCalendarChecked, error) {

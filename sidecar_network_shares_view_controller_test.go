@@ -261,6 +261,22 @@ func TestSidecarNetworkSharesInviteWhatWasPicked(t *testing.T) {
 	})
 }
 
+// No device has an address yet: the draft opens all the same, read and empty, by which an app says why there is nothing.
+func TestSidecarNetworkSharesNothingToShareYet(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		screen := openTestNetworkShares(t, ownerCtx, nil, nil)
+		screen.shows("read", "")
+		screen.source.stateLock.Lock()
+		screen.source.offered = nil
+		screen.source.stateLock.Unlock()
+		screen.StartShareOf("laptop")
+		draft := screen.shows("candidates", "").Draft
+		if draft == nil || draft.IsReading || draft.Candidates.Len() != 0 || draft.Query != "" || draft.SizeId != SidecarSizeSmall || draft.CanMake {
+			t.Fatalf("the draft is %+v", draft)
+		}
+	})
+}
+
 // A code is looked at first, and what is accepted is what the look showed.
 func TestSidecarNetworkSharesAcceptWhatWasLookedAt(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

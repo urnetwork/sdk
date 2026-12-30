@@ -123,8 +123,8 @@ func (self *testSessionsSource) search(ctx context.Context, query string) (*side
 	return self.found, self.searchErr
 }
 
-func (self *testSessionsSource) plan(ctx context.Context, runId string, model string) (*sidecarSessionPlan, error) {
-	if err := self.call(ctx, "plan", strings.TrimSpace(runId+" "+model)); err != nil {
+func (self *testSessionsSource) plan(ctx context.Context, start sidecarSessionStart, model string) (*sidecarSessionPlan, error) {
+	if err := self.call(ctx, "plan", strings.Join(strings.Fields(start.runId+" "+start.nodeId+" "+model), " ")); err != nil {
 		return nil, err
 	}
 	self.stateLock.Lock()
@@ -133,15 +133,15 @@ func (self *testSessionsSource) plan(ctx context.Context, runId string, model st
 		return nil, self.planErr
 	}
 	plan := *self.planned
-	plan.runId = runId
+	plan.runId = start.runId
 	if model != "" {
 		plan.model, plan.oldModel = model, plan.model
 	}
 	return &plan, nil
 }
 
-func (self *testSessionsSource) continueRun(ctx context.Context, runId string, model string) (string, error) {
-	if err := self.call(ctx, "continue", strings.TrimSpace(runId+" "+model)); err != nil {
+func (self *testSessionsSource) continueRun(ctx context.Context, start sidecarSessionStart, model string) (string, error) {
+	if err := self.call(ctx, "continue", strings.Join(strings.Fields(start.runId+" "+start.nodeId+" "+model), " ")); err != nil {
 		return "", err
 	}
 	self.stateLock.Lock()
@@ -409,6 +409,48 @@ func TestSidecarSessionsReadAgainUntilTheHarnessHereHasItsOwn(t *testing.T) {
 		screen.calls("read, read")
 		if row := screen.row("a"); row.Action != SidecarSessionActionOpen || row.AgentId != "a9" {
 			t.Fatalf("a session that is open here again offers %s, %q", row.Action, row.AgentId)
+		}
+	})
+}
+
+// Started without a network, the history can't be read: what this device has open is listed all the same, and a session that it is still to
+// open again is one that offers nothing yet. Its harness is asked until it has, and the history isn't read meanwhile.
+func TestSidecarSessionsOpenHereWithoutTheHistory(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestSessionsSource()
+		source.answer.runsErr = &sidecarReadError{offline: true}
+		source.answer.agents = []sidecarSessionAgent{{agentId: "a1", name: "fix", runId: "b", waits: true}, {agentId: "a2", name: "plan", runId: "a"}}
+		screen := openTestSessions(t, ownerCtx, source)
+		defer screen.Close()
+		screen.Start()
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if read := screen.app.read().Read; read.State != SidecarReadContent || read.Stale != SidecarStaleOffline || read.UpdatedAtMillis != 0 || screen.keys() != "b a" {
+			t.Fatalf("%q, %+v", screen.keys(), *read)
+		}
+		if row := screen.row("b"); row.Action != SidecarSessionActionUnavailable || row.AgentId != "" || row.Label != "fix" || !row.InUseHere {
+			t.Fatalf("one that is still to open: %+v", *row)
+		}
+		if row := screen.row("a"); row.Action != SidecarSessionActionOpen || row.AgentId != "a2" || row.Label != "plan" {
+			t.Fatalf("one that is open: %+v", *row)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if calls := source.take(); !strings.HasPrefix(calls, "read, agents, agents") || strings.Count(calls, "read") != 1 {
+			t.Fatalf("while it waits, the source was asked %q", calls)
+		}
+
+		source.set(func(source *testSessionsSource) {
+			source.answer.runsErr = nil
+			source.answer.runs = []sidecarSessionRun{testSessionRun("a", 1), testSessionRun("b", 2)}
+			source.answer.agents = []sidecarSessionAgent{{agentId: "a1", name: "fix", runId: "b"}, {agentId: "a2", name: "plan", runId: "a"}}
+		})
+		screen.calls("agents, read")
+		if read := screen.settled().Read; read.State != SidecarReadContent || read.Stale != SidecarStaleNone || screen.keys() != "b a" {
+			t.Fatalf("%q, %+v", screen.keys(), *read)
+		}
+		if row := screen.row("b"); row.Action != SidecarSessionActionOpen || row.AgentId != "a1" {
+			t.Fatalf("one that opened by itself: %+v", *row)
 		}
 	})
 }

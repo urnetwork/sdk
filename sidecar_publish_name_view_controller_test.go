@@ -538,7 +538,7 @@ func TestSidecarPublishNameWhereTheAnswerIsLost(t *testing.T) {
 			away:                         SidecarPublishNameErrorNotReached,
 			errSidecarPublishNameAnswer:  SidecarPublishNameErrorNotReached,
 			errSidecarPublishNameRefused: SidecarPublishNameErrorFailed,
-			&sidecarControlError{Code: sidecar.DaemonRpcFailed, Message: "no"}: SidecarPublishNameErrorFailed,
+			&sidecarControlError{Code: sidecarControlCodeFailed, Message: "no"}: SidecarPublishNameErrorFailed,
 		} {
 			fail(err, sidecar.TlsMethodNamePublish)
 			computer.take()

@@ -1038,6 +1038,33 @@ func TestMailCategoryRotatesItsAddress(t *testing.T) {
 	})
 }
 
+// ur.io's page has no login's secret, and still says that a site has the category's new address: that names the address, and
+// the username where it was the address before, and nothing else of the login.
+func TestMailCategoryMovesALoginInAPage(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		vault := newTestMailVault()
+		vault.book.secretsBlocked = SidecarMailSecretsInApp
+		site := testMailSiteOf(testMailLogin, "Corner Shop")
+		site.username = testMailShop
+		vault.setLogins(site)
+		category := openTestMailCategory(ctx, vault)
+		category.MoveLogin(testMailLogin)
+		sidecarViewSettle()
+		vault.checkWrites(t)
+
+		category.OpenAddressRotation()
+		category.RotateAddress(testMailLabel)
+		sidecarViewSettle()
+		vault.checkWrites(t, "rotate shop@otter-52.net.example false")
+		category.MoveLogin(testMailLogin)
+		sidecarViewSettle()
+		vault.checkWrites(t, "put "+testMailLogin+` address="shop@wren-3.net.example" username="shop@wren-3.net.example"`)
+		if snapshot := category.GetSnapshot(); snapshot.Logins.Get(0).Group != SidecarMailLoginCurrent || snapshot.CanEditLogins || snapshot.Task.State == SidecarMailTaskRefused {
+			t.Fatalf("moved it is %+v, %+v", snapshot.Logins.Get(0), snapshot.Task)
+		}
+	})
+}
+
 // A rotation whose answer did not come: the book says whether it was made.
 func TestMailCategoryRotationWithNoAnswer(t *testing.T) {
 	for _, made := range []bool{true, false} {

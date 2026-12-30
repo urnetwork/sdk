@@ -164,13 +164,47 @@ func TestSetForwardingDeviceRenewsALapsedClientAfterReopen(t *testing.T) {
 	testingForwardingReattach(t, &BridgeNetworkStatus{KeySet: deviceForwardKeySetActive, Lapsed: true})
 }
 
-// The sidecar did the network's setup for a component that is gone, and this one holds nothing of the network: no
-// rotation is due for a long time, and without its keys it would forward nothing until then.
+// The app was installed anew beside a daemon that stayed: the network's Delegation is live, so no setup is due, and the
+// component of the new installation holds nothing of the network.
 func TestSetForwardingDeviceSetsUpAComponentThatHoldsNothing(t *testing.T) {
 	testingForwardingReattach(t, nil)
 }
 
-// networkStatus is what the component holds of the network, nil for nothing.
+// A component is handed a set only where it lacks one, by what it says itself.
+func TestForwardingDeviceNeedsHandOff(t *testing.T) {
+	networkId := sidecar.NewId()
+	row := func(id sidecar.Id, keySet string, lapsed bool) *BridgeNetworkStatus {
+		return &BridgeNetworkStatus{NetworkId: newId([16]byte(id)), KeySet: keySet, Lapsed: lapsed}
+	}
+	for _, test := range []struct {
+		name  string
+		rows  []*BridgeNetworkStatus
+		needs bool
+	}{
+		{"nothing of any network", nil, true},
+		{"another network alone", []*BridgeNetworkStatus{row(sidecar.NewId(), deviceForwardKeySetActive, false)}, true},
+		{"an undelivered set", []*BridgeNetworkStatus{row(networkId, deviceForwardKeySetGenerated, false)}, true},
+		{"a lapsed client", []*BridgeNetworkStatus{row(networkId, deviceForwardKeySetActive, true)}, true},
+		{"a delivered set", []*BridgeNetworkStatus{row(networkId, deviceForwardKeySetDelegated, false)}, false},
+		{"a set in use", []*BridgeNetworkStatus{row(networkId, deviceForwardKeySetActive, false)}, false},
+	} {
+		status := &BridgeStatus{Networks: NewBridgeNetworkStatusList()}
+		for _, networkStatus := range test.rows {
+			status.Networks.Add(networkStatus)
+		}
+		device := &testingAttachedForwardingDevice{testingForwardingChannel: &testingForwardingChannel{}, status: status}
+		if needs := forwardingDeviceNeedsHandOff(device, networkId); needs != test.needs {
+			t.Errorf("%s: needs a hand-off %t, not %t", test.name, needs, test.needs)
+		}
+	}
+	// a component that does not answer is not set up again for that
+	silent := &testingAttachedForwardingDevice{testingForwardingChannel: &testingForwardingChannel{}}
+	if forwardingDeviceNeedsHandOff(silent, networkId) {
+		t.Error("a component without an answer is handed a new set")
+	}
+}
+
+// networkStatus is what the component says of the network, nil for nothing.
 func testingForwardingReattach(t *testing.T, networkStatus *BridgeNetworkStatus) {
 	t.Helper()
 	world := newTestSidecarWorld(t)
@@ -910,8 +944,9 @@ func TestDeviceRemoteBridgeStatusSeparatesDisplayFromSetup(t *testing.T) {
 		t.Fatal("the current connection lost its own report")
 	}
 	written := gate.requestWritten(deviceRemoteBridgeStatusMethod)
+	// the component itself holds nothing of the network, whatever the display still shows
 	if !forwardingDeviceNeedsHandOff(remote, sidecar.Id(networkId)) {
-		t.Fatal("a stale display hid that the component holds nothing of the network")
+		t.Fatal("a stale display kept a component without a set from its hand-off")
 	}
 	select {
 	case <-written:

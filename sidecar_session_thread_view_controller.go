@@ -164,6 +164,9 @@ type SidecarThreadSnapshot struct {
 	// earlier messages are not here yet: the vault was not read to its end, or a text
 	// could not be fetched
 	Incomplete bool `json:"incomplete"`
+	// what the thread read so far holds of devices that were removed before any device of the person had checked it: one
+	// row for each device, drawn once above the thread. It can be read and copied, and nothing goes on from it
+	NotChecked *SidecarThreadNotCheckedList `json:"not_checked"`
 
 	// the last ReadOutput; nil for none
 	Output *SidecarThreadOutput `json:"output"`
@@ -269,6 +272,8 @@ type SidecarSessionThreadViewController struct {
 	agentId  string
 	// as asked: "" for the agent's own
 	runId string
+	// the other controllers of its Sidecar, nil for none
+	recordNews *sidecarRecordNews
 
 	live  *sidecarThreadLive
 	pages *sidecarThreadPages
@@ -412,6 +417,7 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 		AtNewest:         state.atNewest,
 		OlderUnavailable: state.pages.unavailable,
 		Incomplete:       state.pages.incomplete || state.isBehind,
+		NotChecked:       NewSidecarThreadNotCheckedList(),
 		Output:           state.output,
 		StopAskingId:     state.stopAsking(),
 	}
@@ -422,6 +428,7 @@ func (self *SidecarSessionThreadViewController) GetSnapshotSince(version int64) 
 	snapshot.FollowUp.addAll(state.facts.followUp...)
 	snapshot.Queued.addAll(state.facts.queued...)
 	snapshot.Waits.addAll(state.facts.waits...)
+	snapshot.NotChecked.addAll(state.pages.notChecked...)
 	return snapshot
 }
 
@@ -551,6 +558,7 @@ func (self *SidecarSessionThreadViewController) start() {
 	self.answersFor = ""
 	self.live.mails.forgetMissing()
 	self.hold.begin()
+	self.keep(self.recordNews.listen(self, self.recordCame))
 	self.followUnsentAnswers()
 	self.followRedactions()
 	self.open()
@@ -770,7 +778,7 @@ func (self *SidecarSessionThreadViewController) linkEnded(linkErrorId string) {
 	})
 }
 
-// The record has more now than when a page was read from it. Safe to call from any
+// The record has more now than when a page was read from it, or shows other texts. Safe to call from any
 // goroutine.
 func (self *SidecarSessionThreadViewController) recordCame() {
 	self.do(func() {

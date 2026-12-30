@@ -178,6 +178,27 @@ func (self *sidecarTeamAccessPageSource) access(ctx context.Context) (*sidecarTe
 	return access, nil
 }
 
+// See sidecarTeamAuditSource. The Team's events are the page's own, over its sign-in: this is all that the Worker's core
+// adds to them.
+func (self *sidecarTeamAccessPageSource) decided(ctx context.Context) ([]*SidecarTeamAuditDecidedRow, error) {
+	core, err := self.core()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := core.AclLog()
+	if err != nil {
+		return nil, sidecarTeamAccessError(err)
+	}
+	listed, _ := self.owner.teamNames.all()
+	names := map[[16]byte]string{}
+	for memberId, address := range listed {
+		if id, err := sidecar.ParseId(memberId); err == nil {
+			names[id] = address
+		}
+	}
+	return sidecarTeamDecidedRows(sidecarTeamConfigVersionsOf(entries), names, core.TeamAccess), nil
+}
+
 // See sidecarTeamAccessSource.
 func (self *sidecarTeamAccessPageSource) check(ctx context.Context, question *sidecarTeamAccessQuestion) (*sidecarTeamAccessAnswer, error) {
 	core, err := self.core()
@@ -210,5 +231,10 @@ func (self *SidecarTeamRolesViewController) NamePerson(memberId string, email st
 
 // Says the address of one of the Team's people (SidecarTeamRolesViewController.NamePerson).
 func (self *SidecarTeamRulesViewController) NamePerson(memberId string, email string) {
+	self.reading.source.(*sidecarTeamAccessPageSource).owner.teamNames.say(memberId, email)
+}
+
+// Says the address of one of the Team's people (SidecarTeamRolesViewController.NamePerson).
+func (self *SidecarTeamAuditViewController) NamePerson(memberId string, email string) {
 	self.reading.source.(*sidecarTeamAccessPageSource).owner.teamNames.say(memberId, email)
 }

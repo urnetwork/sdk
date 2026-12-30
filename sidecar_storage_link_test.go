@@ -112,6 +112,8 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 				"sidecar_storage_asked_page.go", "sidecar_storage_brought.go", "sidecar_storage_conflict_choices.go", "sidecar_storage_conflicts.go",
 				"sidecar_storage_conflicts_source.go", "sidecar_storage_enclave_view_source.go", "sidecar_storage_kept.go",
 				"sidecar_storage_kept_source.go", "sidecar_storage_pages_source.go", "sidecar_storage_this_name.go",
+				// the dialog about a device that our servers name, over three of the page's screens, and the storage of a
+				// device that was signed out, which the page still exports
 				"sidecar_storage_other_holder.go", "sidecar_storage_other_holder_source.go", "sidecar_storage_signed_out.go",
 			}, name) || strings.HasSuffix(name, "_view_controller.go"):
 				want = leg.controller || leg.page

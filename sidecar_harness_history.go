@@ -74,6 +74,16 @@ func (self *sidecarHarnessLocalHistory) Continue(ctx context.Context, spec *side
 // What keeps a run from being continued, by its own error over a daemon too.
 var sidecarSessionContinueErrors = []error{sidecar.ErrSessionContinueLive, sidecar.ErrSessionContinueUnheld, sidecar.ErrSessionContinueRefused}
 
+// The daemon's refusal of a continue or a fork by the core's own error, with the entry that nobody checked where that is
+// why.
+func sidecarSessionContinueRefusal(err error) error {
+	var refusal *sidecarControlError
+	if errors.As(err, &refusal) && refusal.SessionUnchecked != nil {
+		return &sidecarRemoteKnownError{refusal: refusal, known: []error{refusal.SessionUnchecked}}
+	}
+	return sidecarRemoteKnown(err, sidecarSessionContinueErrors...)
+}
+
 // The daemon's methods, for a desktop app in remote mode.
 type sidecarHarnessRemoteHistory struct {
 	harness *SidecarHarness
@@ -83,7 +93,7 @@ func (self *sidecarHarnessRemoteHistory) ContinuePlan(ctx context.Context, spec 
 	plan := &sidecar.SessionContinuePlan{}
 	params := &sidecarControlHarnessContinueParams{Network: self.harness.network(), SessionContinueSpec: *spec}
 	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessContinuePlan, params, false, plan); err != nil {
-		return nil, sidecarRemoteKnown(err, sidecarSessionContinueErrors...)
+		return nil, sidecarSessionContinueRefusal(err)
 	}
 	return plan, nil
 }
@@ -96,7 +106,7 @@ func (self *sidecarHarnessRemoteHistory) Continue(ctx context.Context, spec *sid
 	// the app calls it from the person's Switch: their confirmed act (D-CORE-13). It may wait for a key to reach the
 	// daemon's log, and goes on without the app: asked again, it starts a second run
 	if err := sidecarConfigSaveApart(ctx, self.harness.remote(), sidecarControlMethodHarnessContinue, params, continued); err != nil {
-		return nil, sidecarRemoteKnown(err, sidecarSessionContinueErrors...)
+		return nil, sidecarSessionContinueRefusal(err)
 	}
 	if spec.Enclave != "" {
 		// Its agent belongs to that Harness. Do not give it a local daemon event feed.

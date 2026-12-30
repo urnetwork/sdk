@@ -49,6 +49,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -561,6 +562,24 @@ func (self *SidecarHarness) agentStates() []*sidecarHarnessAgentState {
 	if states, err := self.remoteAgentStates(); err == nil {
 		return states
 	}
+	return self.knownAgentStates()
+}
+
+// agentStates, and the sessions that wait to go on in this Harness, which a daemon that is too old for it doesn't tell. A session that opens
+// meanwhile is in both.
+func (self *SidecarHarness) sessionStates() ([]*sidecarHarnessAgentState, []*sidecar.HarnessWaitingRun) {
+	if self.harness != nil {
+		waiting := self.harness.WaitingRuns()
+		return self.agentStates(), waiting
+	}
+	if states, waiting, err := self.remoteSessionStates(); err == nil {
+		return states, waiting
+	}
+	return self.knownAgentStates(), nil
+}
+
+// The agents that this view reached so far.
+func (self *SidecarHarness) knownAgentStates() []*sidecarHarnessAgentState {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	states := []*sidecarHarnessAgentState{}
@@ -576,12 +595,18 @@ func (self *SidecarHarness) agentStates() []*sidecarHarnessAgentState {
 // The daemon's open agents. Each one is reached from here on, so a listener hears it as it hears the agents this view
 // made. One that closed while the daemon answered is left out.
 func (self *SidecarHarness) remoteAgentStates() ([]*sidecarHarnessAgentState, error) {
+	states, _, err := self.remoteSessionStates()
+	return states, err
+}
+
+// remoteAgentStates, with the sessions that wait to go on in the daemon.
+func (self *SidecarHarness) remoteSessionStates() ([]*sidecarHarnessAgentState, []*sidecar.HarnessWaitingRun, error) {
 	publication := self.beginRemoteAgentPublication()
 	defer self.endRemoteAgentPublication(publication)
 	reply := &sidecar.HarnessAgentsReply{}
 	params := &sidecar.HarnessAgentsParams{Network: self.network()}
 	if err := sidecarRemoteCall(self.ctx(), self.remote(), sidecar.HarnessDaemonMethodAgents, params, true, reply); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	states := []*sidecarHarnessAgentState{}
 	for _, state := range reply.Agents {
@@ -596,7 +621,7 @@ func (self *SidecarHarness) remoteAgentStates() ([]*sidecarHarnessAgentState, er
 			states = append(states, state)
 		}
 	}
-	return states, nil
+	return states, slices.DeleteFunc(reply.Waiting, func(run *sidecar.HarnessWaitingRun) bool { return run == nil }), nil
 }
 
 // Compacts agentId's context now, with instructions for its summary, while it is idle (DESIGN-UI.md's T11; §7.4). It

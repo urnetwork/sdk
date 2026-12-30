@@ -123,6 +123,7 @@ func (self *SidecarBridgeViewController) planRule(again bool) {
 				state.rule = sidecarBridgeRuleState{}
 			}
 		})
+		self.readAccess(false)
 		return
 	}
 	if !again && state.rule.entry == *entry {
@@ -155,6 +156,7 @@ func (self *SidecarBridgeViewController) planRule(again bool) {
 				return false
 			})
 		})
+		self.readAccess(again)
 	})
 }
 

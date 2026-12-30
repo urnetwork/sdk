@@ -493,6 +493,9 @@ func (self *SidecarAgentApprovalsViewController) merged(held []*sidecarAgentAppr
 		switch {
 		case entry == nil:
 			entry = &sidecarAgentApprovalEntry{card: card, version: self.nextVersion()}
+		case entry.decidingId == "" && !entry.card.same(card) && card.disclosesMore(entry.card.sidecarApprovalCard):
+			// the same request, which lacked a disclosure's line before
+			entry = &sidecarAgentApprovalEntry{card: card, version: self.nextVersion()}
 		case !entry.card.same(card):
 			// what was decided or refused was another request
 			entry = &sidecarAgentApprovalEntry{card: card, version: self.nextVersion(), outcomeId: SidecarApprovalsOutcomeChanged}

@@ -238,7 +238,13 @@ func (self *goAppPageBuilder) BuildGoApp(ctx context.Context, run *sidecar.GoApp
 	// whatever a call still does ends with the build
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	fetcher := newGoAppModuleFetcher(ctx, self.openModuleSession)
+	openSession := self.openModuleSession
+	if run.Offline {
+		openSession = func(ctx context.Context) (sidecar.FetchSession, error) {
+			return nil, errors.New("this build may not download modules")
+		}
+	}
+	fetcher := newGoAppModuleFetcher(ctx, openSession)
 	defer fetcher.close()
 	out := &goAppPageBuild{tools: self.tools, fetcher: fetcher, source: source, sourceBytes: sourceBytes, progress: progress}
 	defer out.calls.Wait()

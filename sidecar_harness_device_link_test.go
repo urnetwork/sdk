@@ -35,8 +35,10 @@ type testLinkDevice struct {
 	takenBack chan struct{}
 	// each connection's view, by the channel that closes with it
 	permitted map[<-chan struct{}]string
-	commands  []string
-	wrong     []string
+	// the views that a join opened: every answer of a view says whether it is one
+	joined   map[string]bool
+	commands []string
+	wrong    []string
 }
 
 func newTestLinkDevice(networkId sidecar.Id) *testLinkDevice {
@@ -47,6 +49,7 @@ func newTestLinkDevice(networkId sidecar.Id) *testLinkDevice {
 		standing:  make(chan struct{}, 8),
 		takenBack: make(chan struct{}, 8),
 		permitted: map[<-chan struct{}]string{},
+		joined:    map[string]bool{},
 	}
 }
 
@@ -86,11 +89,12 @@ func (self *testLinkDevice) serve(ctx context.Context, call *sidecar.DaemonCall)
 	if !permitted {
 		return nil, sidecar.ErrHarnessRpcRefused
 	}
-	reply := &sidecar.HarnessRemoteReply{Joined: true}
+	reply := &sidecar.HarnessRemoteReply{Joined: self.joined[view]}
 	switch params.Operation {
 	case "join":
 		view = sidecar.NewId().String()
-		self.permitted[call.SessionDone] = view
+		self.permitted[call.SessionDone], self.joined[view] = view, true
+		reply.Joined = true
 		reply.View, reply.Agent, reply.Agents = view, self.agent.Id.String(), []sidecar.HarnessManageAgent{self.agent}
 	case "attach":
 		var body struct {

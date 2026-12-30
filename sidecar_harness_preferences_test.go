@@ -128,9 +128,7 @@ func TestSidecarHarnessPreferencesLeaveTheSharedSession(t *testing.T) {
 		}}, nil
 	}, defaultSidecarRemoteSettings(), nil, nil)
 	defer remote.close()
-	remote.stateLock.Lock()
-	remote.networkId = network
-	remote.stateLock.Unlock()
+	testHarnessPreferencesPair(remote, network)
 	core := &Sidecar{ctx: t.Context(), remote: remote}
 	view := core.HarnessPreferences()
 	edits := map[string]func() error{
@@ -162,6 +160,48 @@ func TestSidecarHarnessPreferencesLeaveTheSharedSession(t *testing.T) {
 	}
 }
 
+// Pairs remote with network, as an app is before its person can choose the mode of the automatic approvals: that lies in
+// the network's vault, and its save names the network.
+func testHarnessPreferencesPair(remote *sidecarRemoteBackend, network *Id) {
+	remote.stateLock.Lock()
+	defer remote.stateLock.Unlock()
+	remote.networkId = network
+}
+
+// Of an app that is paired with no network yet the mode of the automatic approvals alone isn't sent: the daemon would
+// save it for the network it serves, which can be another person's. An edit that names its vault goes on, and so does the
+// mode once a network is paired.
+func TestSidecarHarnessPreferencesSaveUnpaired(t *testing.T) {
+	const mode = `{"mode":"ask"}`
+	sent, modes := []string{}, []*sidecarControlApprovalsModeParams{}
+	remote := newSidecarRemoteBackend(t.Context(), func(context.Context) (sidecarControlChannel, error) {
+		return &tool1ControlProbe{invoke: func(_ context.Context, method string, params any, _ bool, _ any) error {
+			sent = append(sent, method)
+			if params, ok := params.(*sidecarControlApprovalsModeParams); ok {
+				modes = append(modes, params)
+			}
+			return nil
+		}}, nil
+	}, defaultSidecarRemoteSettings(), nil, nil)
+	defer remote.close()
+	core := &Sidecar{ctx: t.Context(), remote: remote}
+	if err := core.AutoApprovals().SetSettings(mode); !errors.Is(err, errSidecarAutoApprovalsUnpaired) || len(sent) != 0 {
+		t.Fatalf("the mode without a network: %v, sent %v", err, sent)
+	}
+	if err := core.HarnessPreferences().SetInstructions(sidecar.NewId().String(), "brief", "concise", true); err != nil {
+		t.Fatalf("the instructions without a network: %v", err)
+	}
+	network := newId([16]byte(sidecar.NewId()))
+	testHarnessPreferencesPair(remote, network)
+	if err := core.AutoApprovals().SetSettings(mode); err != nil {
+		t.Fatalf("the mode of a paired network: %v", err)
+	}
+	if !slices.Equal(sent, []string{sidecar.HarnessDaemonMethodInstructionsSet, sidecarControlMethodApprovalsMode}) ||
+		len(modes) != 1 || modes[0].Network != network.String() || modes[0].Mode != "ask" {
+		t.Fatalf("sent %v, modes %+v", sent, modes)
+	}
+}
+
 // A daemon that ends in the middle of a person's save reads offline, as it does for every other call, its refusal is its
 // own words, and one that answers nothing ends the save at the wait it may take and one call's bound.
 func TestSidecarHarnessPreferencesSaveEnds(t *testing.T) {
@@ -183,6 +223,7 @@ func TestSidecarHarnessPreferencesSaveEnds(t *testing.T) {
 			}}, nil
 		}, defaultSidecarRemoteSettings(), nil, nil)
 		defer remote.close()
+		testHarnessPreferencesPair(remote, newId([16]byte(sidecar.NewId())))
 		core := &Sidecar{ctx: t.Context(), remote: remote}
 		longest := sidecar.DefaultModelsKeySettings().ConfigWriteMovedTimeout + defaultSidecarRemoteSettings().CallTimeout
 		for _, err := range []error{
@@ -212,6 +253,7 @@ func TestSidecarHarnessPreferencesSaveAcrossClose(t *testing.T) {
 		}}, nil
 	}, defaultSidecarRemoteSettings(), nil, nil)
 	defer remote.close()
+	testHarnessPreferencesPair(remote, newId([16]byte(sidecar.NewId())))
 	core := &Sidecar{ctx: t.Context(), remote: remote}
 	for _, when := range []string{"in the middle of the save", "before the save"} {
 		err := core.AutoApprovals().SetSettings(`{"mode":"ask"}`)

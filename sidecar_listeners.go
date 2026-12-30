@@ -43,6 +43,15 @@
 //	AddRule(planId)         adds the planned rule, the person's act in the app's UI alone: added, may_not_edit on a device
 //	                        that writes no policy (whose person asks instead), or stale where the plan lapsed or the
 //	                        policy moved; remote: the Confirm method listeners.add_rule, sent confirmed
+//	PlanAccess(entryJson, forMillis)
+//	                        BR4 for a person who may not add the rule (Q-UI-30; the root's listeners_access.go): who
+//	                        decides about access to the entry, for how long it can be asked for, and where their request
+//	                        stands; reading only; remote: listeners.plan_access
+//	AskAccess(askJson)      asks for it, {"sidecar", "kind", "proto", "port", "for_ms", "reason", "key"}, key naming the
+//	                        deciders the person was shown, the person's act in the app's UI alone; remote: the Confirm
+//	                        method listeners.ask_access, sent confirmed
+//	CancelAccess(entryJson) takes back the request that waits, their act too; remote: the Confirm method
+//	                        listeners.cancel_access, sent confirmed
 //
 // On a Community island (D-LSTN-14; DESIGN-COMPUTE §26.8's Community island row) List's lists is "own": this device's
 // store holds only its own island's files, so a device paired with this one, and a device of another island, shows only
@@ -109,6 +118,10 @@ const (
 	sidecarControlMethodListenersWatch      = "listeners.watch"
 	sidecarControlMethodListenersPlanRule   = "listeners.plan_rule"
 	sidecarControlMethodListenersAddRule    = "listeners.add_rule"
+
+	sidecarControlMethodListenersPlanAccess   = "listeners.plan_access"
+	sidecarControlMethodListenersAskAccess    = "listeners.ask_access"
+	sidecarControlMethodListenersCancelAccess = "listeners.cancel_access"
 )
 
 var (
@@ -215,6 +228,22 @@ type sidecarControlListenersAddRuleParams struct {
 	PlanId  string `json:"plan_id"`
 }
 
+type sidecarControlListenersPlanAccessParams struct {
+	Network string `json:"network,omitempty"`
+	sidecar.ListenersRuleEntry
+	ForMs int64 `json:"for_ms,omitempty"`
+}
+
+type sidecarControlListenersAskAccessParams struct {
+	Network string `json:"network,omitempty"`
+	sidecar.ListenersAccessAsk
+}
+
+type sidecarControlListenersCancelAccessParams struct {
+	Network string `json:"network,omitempty"`
+	sidecar.ListenersRuleEntry
+}
+
 type sidecarControlListenersWatchReply struct {
 	Cursor  string `json:"cursor"`
 	Changed bool   `json:"changed"`
@@ -288,22 +317,30 @@ func sidecarListenersDecode(optionsJson string, options any) error {
 	return nil
 }
 
+// Reads an act's JSON, whose entry names a device and a port.
+func sidecarListenersDecodeEntry(actJson string, act any, entry *sidecar.ListenersRuleEntry) error {
+	if actJson == "" {
+		return errSidecarListenersRequest
+	}
+	if err := sidecarListenersDecode(actJson, act); err != nil {
+		return err
+	}
+	if _, err := sidecar.ParseId(entry.Sidecar); err != nil {
+		return errSidecarListenersRequest
+	}
+	if _, _, err := sidecar.ListenersAppPort(entry.Port, entry.Proto); err != nil {
+		return errSidecarListenersRequest
+	}
+	return nil
+}
+
 // The one rule that would open a blocked entry and who else it opens it to (the file's PlanRule row), entryJson an entry
 // of List's answer with its device's sidecar id; reading only.
 func (self *SidecarListeners) PlanRule(entryJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		entry := &sidecar.ListenersRuleEntry{}
-		if entryJson == "" {
-			return "", errSidecarListenersRequest
-		}
-		if err := sidecarListenersDecode(entryJson, entry); err != nil {
+		if err := sidecarListenersDecodeEntry(entryJson, entry, entry); err != nil {
 			return "", err
-		}
-		if _, err := sidecar.ParseId(entry.Sidecar); err != nil {
-			return "", errSidecarListenersRequest
-		}
-		if _, _, err := sidecar.ListenersAppPort(entry.Port, entry.Proto); err != nil {
-			return "", errSidecarListenersRequest
 		}
 		component, remote, err := self.backend()
 		if err != nil {
@@ -354,6 +391,75 @@ func (self *SidecarListeners) AddRule(planId string) (string, error) {
 			return "", err
 		}
 		data, err := json.Marshal(result)
+		if err != nil {
+			return "", err
+		}
+		return string(data), nil
+	})
+}
+
+// Who decides about access to a blocked entry, for how long, and where the person's request stands (the file's PlanAccess
+// row); reading only.
+func (self *SidecarListeners) PlanAccess(entryJson string, forMillis int64) (string, error) {
+	entry := &sidecar.ListenersRuleEntry{}
+	return self.access(func() error {
+		return sidecarListenersDecodeEntry(entryJson, entry, entry)
+	}, func(component *sidecar.ListenersComponent) (*sidecar.ListenersAccess, error) {
+		return component.PlanAccess(self.ctx(), entry, forMillis)
+	}, func(network string) (string, any, bool) {
+		return sidecarControlMethodListenersPlanAccess, &sidecarControlListenersPlanAccessParams{Network: network, ListenersRuleEntry: *entry, ForMs: forMillis}, false
+	})
+}
+
+// Asks for access to a blocked entry (the file's AskAccess row): the person's act in the app's UI alone.
+func (self *SidecarListeners) AskAccess(askJson string) (string, error) {
+	ask := &sidecar.ListenersAccessAsk{}
+	return self.access(func() error {
+		return sidecarListenersDecodeEntry(askJson, ask, &ask.ListenersRuleEntry)
+	}, func(component *sidecar.ListenersComponent) (*sidecar.ListenersAccess, error) {
+		return component.AskAccess(self.ctx(), sidecar.SidecarActConfirmed, false, ask)
+	}, func(network string) (string, any, bool) {
+		return sidecarControlMethodListenersAskAccess, &sidecarControlListenersAskAccessParams{Network: network, ListenersAccessAsk: *ask}, true
+	})
+}
+
+// Takes back the request for an entry (the file's CancelAccess row): the person's act in the app's UI alone.
+func (self *SidecarListeners) CancelAccess(entryJson string) (string, error) {
+	entry := &sidecar.ListenersRuleEntry{}
+	return self.access(func() error {
+		return sidecarListenersDecodeEntry(entryJson, entry, entry)
+	}, func(component *sidecar.ListenersComponent) (*sidecar.ListenersAccess, error) {
+		return component.CancelAccess(self.ctx(), sidecar.SidecarActConfirmed, false, entry)
+	}, func(network string) (string, any, bool) {
+		return sidecarControlMethodListenersCancelAccess, &sidecarControlListenersCancelAccessParams{Network: network, ListenersRuleEntry: *entry}, true
+	})
+}
+
+// One of the three calls about access: on the local core's component, or the daemon's method, sent confirmed for an act.
+func (self *SidecarListeners) access(decode func() error, local func(component *sidecar.ListenersComponent) (*sidecar.ListenersAccess, error),
+	params func(network string) (method string, params any, confirmed bool)) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if err := decode(); err != nil {
+			return "", err
+		}
+		component, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			var result json.RawMessage
+			method, each, confirmed := params(sidecarSupportNetwork(remote))
+			if err := remote.call(self.ctx(), method, each, confirmed, &result); err != nil {
+				return "", sidecarRemoteKnown(err, sidecar.ErrListenersAccessUnavailable, sidecar.ErrListenersAccessNoRule, sidecar.ErrListenersAccessStale,
+					sidecar.ErrListenersAccessNotWaiting, sidecar.ErrListenersAccessTooMany)
+			}
+			return string(result), nil
+		}
+		access, err := local(component)
+		if err != nil {
+			return "", err
+		}
+		data, err := json.Marshal(access)
 		if err != nil {
 			return "", err
 		}

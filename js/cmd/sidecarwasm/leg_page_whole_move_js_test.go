@@ -12,6 +12,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,10 @@ import (
 
 // One thread runs the browser, our servers and the test, so everything takes several times as long as a phone's test does.
 const testPageMoveTimeout = 9 * time.Minute
+
+// How often the open page asks for the move again, by the test's clock. Each look counts every object of every repo and
+// wakes the move, on the thread that the move itself needs.
+const testPageMoveLookInterval = 5 * time.Second
 
 type testPageMove struct {
 	t         *testing.T
@@ -145,9 +150,29 @@ func (self *testPageMove) pause(when string) {
 	self.t.Helper()
 	select {
 	case <-self.ctx.Done():
-		self.t.Fatalf("%s: %v (%+v)", when, self.ctx.Err(), self.running.StorageStatus())
+		self.t.Fatalf("%s: %v (%s; %+v)", when, self.ctx.Err(), self.standing(), self.running.StorageStatus())
 	case <-time.After(20 * time.Millisecond):
 	}
+}
+
+// Where each move is, for a wait that ran out: its stage, what its run waits for, and each repo's step.
+func (self *testPageMove) standing() string {
+	engine := self.running.StorageMigrations()
+	if engine == nil {
+		return "no moves are read"
+	}
+	migrations, err := engine.List()
+	if err != nil {
+		return err.Error()
+	}
+	told := []string{fmt.Sprintf("%d moves", len(migrations))}
+	for _, migration := range migrations {
+		told = append(told, fmt.Sprintf("%s at %s, its run %+v", migration.State, migration.Stage, self.running.StorageMoves().View(migration.MigrationId)))
+		for _, repo := range migration.Repos {
+			told = append(told, fmt.Sprintf("repo %s of kind %s at %q %s", repo.RepoId, repo.Kind, repo.Step, repo.Error))
+		}
+	}
+	return strings.Join(told, "; ")
 }
 
 // The person starts their network in this browser alone, as the page's first setup does.
@@ -325,8 +350,8 @@ func TestABrowsersStorageMovesWholeWithAStopAtEveryBarrier(t *testing.T) {
 
 	// the emptied store waits 20 seconds, and then 10 minutes for requests that are still on their way (§11.12)
 	const emptiedWait = 20*time.Second + 10*time.Minute
-	var emptiedAt time.Time
-	waited := 0
+	var emptiedAt, lookedAt time.Time
+	began, waited := time.Now(), 0
 	for done := false; !done; {
 		select {
 		case at := <-stops:
@@ -335,6 +360,7 @@ func TestABrowsersStorageMovesWholeWithAStopAtEveryBarrier(t *testing.T) {
 				continue
 			}
 			seen[at.key] = true
+			t.Logf("%s after %s", at.key, time.Since(began).Round(time.Second))
 			if strings.HasPrefix(at.key, string(sidecar.StorageMigrateBarrierFree)+" ") {
 				emptiedAt = page.net.Clock().Now()
 			}
@@ -347,6 +373,8 @@ func TestABrowsersStorageMovesWholeWithAStopAtEveryBarrier(t *testing.T) {
 			stop()
 			page.startAgain(at.key)
 			needed("started again at " + at.key)
+			// the page that opens asks at once
+			lookedAt = time.Time{}
 			stop = page.passTime()
 			continue
 		default:
@@ -359,7 +387,10 @@ func TestABrowsersStorageMovesWholeWithAStopAtEveryBarrier(t *testing.T) {
 		}
 		kept("the move")
 		// the page is open, and asks again
-		_, _ = page.running.StorageMoves().Look(page.ctx)
+		if now := page.net.Clock().Now(); testPageMoveLookInterval <= now.Sub(lookedAt) {
+			lookedAt = now
+			_, _ = page.running.StorageMoves().Look(page.ctx)
+		}
 		if engine := page.running.StorageMigrations(); engine != nil {
 			migration, err := engine.Get(started.MigrationId)
 			switch {

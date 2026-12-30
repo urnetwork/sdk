@@ -33,7 +33,7 @@ func sidecarBridgePageList(list *sidecar.ListenersAppList) *sidecar.ListenersApp
 				continue
 			}
 			each := *entry
-			// nobody asks for access here
+			// access is for the device that asks, and a browser opens no port
 			each.Ask = false
 			if each.Kind != sidecarBridgeKindTls {
 				// a port of the network, which a browser does not reach
@@ -55,10 +55,12 @@ func sidecarBridgePageError(err error) error {
 }
 
 // The rule that would open an endpoint. The person's passkey adds it (owner decision
-// 1165), so a browser that holds none only shows it: it is added in an app.
+// 1165), so a browser that holds none only shows it: it is added in an app, and has no
+// PlanId here. The plan of a person who may not add it anywhere keeps its own, by which the
+// page tells the two apart: they ask for access, in an app.
 func sidecarBridgePagePlan(plan *sidecar.ListenersRulePlan, presenceHeld bool) *sidecar.ListenersRulePlan {
 	page := *plan
-	if !presenceHeld {
+	if !presenceHeld && page.MayEdit {
 		page.PlanId, page.MayEdit = "", false
 	}
 	return &page

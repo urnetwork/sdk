@@ -361,6 +361,35 @@ func TestCalendarsOfAConnection(t *testing.T) {
 	})
 }
 
+// Google's calendars can be added on the open page once a newer signed list of services names Google.
+func TestCalendarsOfferAServiceOfANewerList(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		source := newTestCalendars()
+		view := source.start(ctx)
+		view.OpenAdd()
+		sidecarViewSettle()
+		if forms := view.GetSnapshot().Add.FormIds.getAll(); slices.Contains(forms, SidecarCalendarFormGoogle) {
+			t.Fatalf("with no service listed it offers %v", forms)
+		}
+		var relisted func()
+		source.do(func() {
+			source.known = &sidecarCalendarAccounts{offered: map[string]bool{SidecarCalendarFormGoogle: true}}
+			relisted = source.relisted
+		})
+		relisted()
+		sidecarViewSettle()
+		if forms := view.GetSnapshot().Add.FormIds.getAll(); !slices.Contains(forms, SidecarCalendarFormGoogle) || slices.Contains(forms, SidecarCalendarFormMicrosoft) {
+			t.Fatalf("with Google listed it offers %v", forms)
+		}
+		view.Close()
+		sidecarViewSettle()
+		source.do(func() { relisted = source.relisted })
+		if relisted != nil {
+			t.Error("a page that has closed still hears of a newer list")
+		}
+	})
+}
+
 // Removing and choosing the default are single acts of the person's.
 func TestCalendarsAreRemovedOnce(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {

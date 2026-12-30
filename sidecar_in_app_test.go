@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js && !sidecar_http
+//go:build !ios_extension && !js && !sidecar_http && (!ios || macos) && !android
 
 // The one daemon of an app's process (sidecar_in_app.go) over a stand-in for ur's: its start, its end for now as at a
 // sign-out, and its end for good at Quit. ur's own is sidecar's cli/in_app_e2e_test.go.

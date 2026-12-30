@@ -1492,6 +1492,23 @@ type windowMonitorWithAvailability interface {
 	EventsWithAvailability() (*connect.WindowExpandEvent, map[connect.Id]*connect.ProviderEvent, bool)
 }
 
+// windowMonitorWithProviders is an optional windowMonitor capability: the
+// providers of Events alone, without a copy of each window's own state.
+type windowMonitorWithProviders interface {
+	windowMonitor
+	ProviderEvents() map[connect.Id]*connect.ProviderEvent
+}
+
+// The providers that monitor's Events answers, for a read that has no use for
+// the windows' state: a monitor that can leaves the copies of it out.
+func windowMonitorProviderEvents(monitor windowMonitor) map[connect.Id]*connect.ProviderEvent {
+	if m, ok := monitor.(windowMonitorWithProviders); ok {
+		return m.ProviderEvents()
+	}
+	_, providerEvents := monitor.Events()
+	return providerEvents
+}
+
 type securityPolicy interface {
 	Stats(reset bool) connect.SecurityPolicyStats
 	// ResetStats()

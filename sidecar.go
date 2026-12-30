@@ -122,6 +122,8 @@ type Sidecar struct {
 	hostClass *sidecarHostClass
 	// what this device is called where its full store has no name (sidecar_storage_this_name.go)
 	thisName sidecarThisName
+	// tells the open controllers of an act that changed what the record shows (sidecar_record_news.go)
+	recordNews sidecarRecordNews
 	// closed once Close's teardown has finished
 	closeDone chan struct{}
 	// holds the local state directory through the end of teardown

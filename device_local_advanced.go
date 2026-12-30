@@ -265,8 +265,7 @@ func (self *DeviceLocal) windowHasActiveProvider() bool {
 	if monitor == nil {
 		return false
 	}
-	_, providerEvents := monitor.Events()
-	for _, providerEvent := range providerEvents {
+	for _, providerEvent := range windowMonitorProviderEvents(monitor) {
 		if providerEvent != nil && providerEvent.State.IsActive() {
 			return true
 		}

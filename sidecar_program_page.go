@@ -89,13 +89,17 @@ type SidecarProgramLink struct {
 	CreatedAtMillis int64 `json:"created_at_millis"`
 	// whom it was shared with, a SidecarShare* audience, and who gets in now, "" for
 	// no one: the network's setting shuts it, or it is off since a device changed it
-	// that was removed, and then only a new share opens it again. Audience is "" where one of the two is not known to this
-	// version, or was not said: the page then says nothing of who can open the link,
-	// and offers no change of it
+	// that was removed (OffDeviceId), and then only a new share opens it again.
+	// Audience is "" where one of the two is not known to this version, or was not
+	// said: the page then says nothing of who can open the link, and offers no change
+	// of it
 	Audience    string `json:"audience"`
 	AudienceNow string `json:"audience_now"`
 	// a SidecarShare* warning
 	Warning string `json:"warning"`
+	// the device that changed it and was removed since, which shut it, "" for none; its name "" where none is known
+	OffDeviceId   string `json:"off_device_id"`
+	OffDeviceName string `json:"off_device_name"`
 }
 
 type SidecarProgramLinkList struct {
@@ -138,6 +142,10 @@ type SidecarProgramTimes struct {
 	PausedFor string `json:"paused_for"`
 	// what waiting for a cheaper price saved this month, 0 for nothing known
 	MonthSavingNanoUsd int64 `json:"month_saving_nano_usd"`
+	// the device that set it up, or wrote the program's newest text, and was removed since: it is off until the person
+	// approves it again. "" for none; the name "" where none is known
+	OffDeviceId   string `json:"off_device_id"`
+	OffDeviceName string `json:"off_device_name"`
 
 	// the sidecar's id of the device it runs on
 	runner string
@@ -280,6 +288,9 @@ type SidecarProgramPage struct {
 	// are left
 	IsOwner bool `json:"is_owner"`
 	Trusted bool `json:"trusted"`
+	// a device that was removed since wrote its newest text: it doesn't run until the person keeps one
+	// (sidecar_program_not_checked.go). nil for any other program
+	NotChecked *SidecarProgramNotChecked `json:"not_checked"`
 
 	Nodes *SidecarProgramNodeList `json:"nodes"`
 	Edges *SidecarProgramEdgeList `json:"edges"`
@@ -359,6 +370,7 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 		page.status = newSidecarProgramStatusUnavailable(programId)
 	}
 	page.Row = row.shown(page.status, SidecarProgramGroupingSection)
+	page.NotChecked = newSidecarProgramNotChecked(object, actions)
 	page.setNodes(object)
 	page.setRuns(object, now)
 	page.setTimes(object)
@@ -376,6 +388,7 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 		if one.plainText("state") != "" {
 			// off, whatever the audience says, and one this version doesn't know too
 			link.AudienceNow = ""
+			link.OffDeviceId = sidecarProgramOffDevice(one)
 		}
 		if linkProgramId, _ := one.id("program_id"); linkProgramId == programId && link.Key != "" && link.Host != "" {
 			page.Links.Add(link)
@@ -407,7 +420,7 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 	page.CanSchedule = actions.Contains("schedule") && page.Trusted
 	page.CanUnschedule = actions.Contains("schedule") && page.Times != nil && page.Times.Key != ""
 	page.CanTrust = actions.Contains("trust") && !page.Trusted
-	page.CanRefine = page.IsOwner && refineRead && sidecarProgramRefines
+	page.CanRefine = page.IsOwner && refineRead
 	// an older daemon does not say whether a run ends. One with a deadline does
 	page.CanRunBy = page.CanRun && !object.has("item_deadline_seconds") && !object.flag("open_ended") && (object.has("open_ended") || 0 < page.DeadlineSeconds)
 
@@ -517,6 +530,7 @@ func (self *SidecarProgramPage) setTimes(object sidecarJsonObject) {
 	state, _ := schedule.text("state")
 	// one that this version doesn't know is off, as one is that a removed device set
 	self.Times.on = slices.Contains([]string{"", sidecar.ProgramStateActive, sidecar.ProgramStatePaused}, state)
+	self.Times.OffDeviceId = sidecarProgramOffDevice(schedule)
 	self.Times.hosted = object.flag("runs_schedules")
 	self.Times.setLast(schedule, state)
 

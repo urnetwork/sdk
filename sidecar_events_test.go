@@ -338,9 +338,10 @@ func testEachCoreEventLeaf(t *testing.T, check func(leaf string, event *sidecar.
 // on the way, whatever TestEveryEventKindMaps's list of names says, and a field the core adds fails here the day it
 // lands until the binding carries it.
 func TestEveryCoreEventFieldReachesTheBoundEvent(t *testing.T) {
-	// the core's own: a mode that isn't known is shown as none (SidecarStorageState.ShownMode), and that a restored store
-	// is locked is asked by the start of a network there
-	own := []string{"Storage.ModeUnknown", "Storage.HolderRestored"}
+	// the core's own: a mode that isn't known is shown as none (SidecarStorageState.ShownMode), that a restored store is
+	// locked is asked by the start of a network there, and the other device that our servers have as the holder is asked
+	// about only after the person's first yes, by pages that read it with the full copies (sidecar_storage_other_holder.go)
+	own := []string{"Storage.ModeUnknown", "Storage.HolderRestored", "Storage.OtherHolderId", "Storage.OtherHolderName", "Storage.OtherHolderSinceMs"}
 	leaves := []string{}
 	testEachCoreEventLeaf(t, func(leaf string, event *sidecar.SidecarEvent, base *sidecar.SidecarEvent) {
 		leaves = append(leaves, leaf)
@@ -351,7 +352,7 @@ func TestEveryCoreEventFieldReachesTheBoundEvent(t *testing.T) {
 			t.Errorf("the core's event's %s reaches nothing of the bound event", leaf)
 		}
 	})
-	for _, leaf := range []string{"MailReceiverAlarm", "CtAlarm", "Evidence[1]", "Erasure.Finish", "Storage.HolderThis", "Storage.Migration", "Storage.PlanEnd.DeleteTime"} {
+	for _, leaf := range append([]string{"MailReceiverAlarm", "CtAlarm", "Evidence[1]", "Erasure.Finish", "Storage.HolderThis", "Storage.Migration", "Storage.PlanEnd.DeleteTime"}, own...) {
 		if !slices.Contains(leaves, leaf) {
 			t.Errorf("CONTROL FAILED: no leaf %s among %v", leaf, leaves)
 		}

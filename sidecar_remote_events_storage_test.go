@@ -20,6 +20,7 @@ func TestStorageEventCarriesTheDaemonSnapshot(t *testing.T) {
 	state := event.Storage
 	deletes := state.GraceEnd.Add(24 * time.Hour)
 	state.CanMoveHome = true
+	state.ApartRepos, state.ApartMoreCount = "taxes\nnotes", 119
 	state.PlanEnd = &sidecar.QuotaPlanEnd{State: "kept", EndTime: state.GraceEnd, DeleteTime: &deletes, Chosen: true, ByteCount: 118}
 	expected := &SidecarStorageStatus{
 		Mode: "network", Holder: "store", HolderId: sidecarIdOf(state.HolderId), HolderThis: true,
@@ -35,7 +36,7 @@ func TestStorageEventCarriesTheDaemonSnapshot(t *testing.T) {
 		HostedByteCount: 114, IncludedByteCount: 115, CanMoveToHosted: true, MoveVersion: 116,
 		CanMoveHome: true, PlanEndId: "kept", PlanEndChosen: true, PlanEndedAtMillis: state.GraceEnd.UnixMilli(),
 		PlanEndDeletesAtMillis: deletes.UnixMilli(), PlanEndByteCount: 118,
-		Apart: "keeps_own", ConflictCount: 117,
+		Apart: "keeps_own", ApartRepos: "taxes\nnotes", ApartMoreCount: 119, ConflictCount: 117,
 		Restored: "words", RestoredExportMillis: state.RestoredExport.UnixMilli(),
 		RefusedCount: 113, RefusedRepo: "letters", RefusedPath: "report.md", RefusedCode: "REPO_DELETED",
 		MovingRepo: "notes", MovingWait: "disk_full", NotOpen: "disk_full",

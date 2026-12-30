@@ -34,6 +34,8 @@ type testTeamPageServer struct {
 	// the status that the settings are refused with, 0 for none
 	refuses int
 	posted  []string
+	// the last body of each route
+	bodies map[string]string
 	// what the network's mail switch is answered, nil for {}
 	switched func(route string) ([]byte, error)
 	// what a call was answered nothing for
@@ -77,11 +79,15 @@ func (self *testTeamPageServer) get(_ context.Context, url string, _ string) ([]
 	return []byte(`{}`), nil
 }
 
-func (self *testTeamPageServer) post(_ context.Context, url string, _ []byte, _ string) ([]byte, error) {
+func (self *testTeamPageServer) post(_ context.Context, url string, body []byte, _ string) ([]byte, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	route := strings.TrimPrefix(url, testTeamPageUrl)
 	self.posted = append(self.posted, route)
+	if self.bodies == nil {
+		self.bodies = map[string]string{}
+	}
+	self.bodies[route] = string(body)
 	if self.switched != nil {
 		return self.switched(route)
 	}
@@ -247,6 +253,41 @@ func TestSidecarTeamPageLeavesWithItsApi(t *testing.T) {
 		defer sidecarTeamsOfPage.stateLock.Unlock()
 		return sidecarTeamsOfPage.teams[api] == nil
 	})
+}
+
+// A key takes the role that the page's own device read from the policy, by the server's id of its tag, and still lets nobody
+// in by itself; an id that isn't one changes nothing.
+func TestSidecarTeamPageMakesAKeyWithARole(t *testing.T) {
+	server, api := newTestTeamPage(t)
+	server.switched = func(route string) ([]byte, error) {
+		return []byte(`{"auth_key_id":"` + testTeamPageOtherId + `","auth_key":"ur-fixture-auth-key","expire_time":"2027-01-27T00:00:00Z"}`), nil
+	}
+	add := api.OpenSidecarTeamAddViewController()
+	defer add.Close()
+	add.Start()
+	const tagId = "00112233445566778899aabbccddeeff"
+	form := func() *SidecarTeamAddForm { return add.GetSnapshot().Form }
+	testTeamPageUntil(t, "the ways", func() bool {
+		if form() == nil {
+			add.OpenForm(SidecarTeamWayAuthKey)
+		}
+		return form() != nil && form().CanSend && form().KeyRoleReasonId == ""
+	})
+	id := form().Id
+	add.SetKeyTag(id, tagId, "Servers")
+	testTeamPageUntil(t, "the role", func() bool { return form().KeyRole != nil && form().KeyRole.Name == "Servers" })
+	add.SetKeyTag(id, "tag:servers", "Another")
+	add.SetUses(id, 2)
+	testTeamPageUntil(t, "the uses", func() bool { return form().Uses == 2 })
+	connect.AssertEqual(t, form().KeyRole.Name, "Servers")
+	add.Send(id)
+	testTeamPageUntil(t, "the key", func() bool { return form().Secret != "" })
+	server.stateLock.Lock()
+	body := server.bodies["/network/auth-keys"]
+	server.stateLock.Unlock()
+	if !strings.Contains(body, `"tags":["`+tagId+`"]`) || strings.Contains(body, "pre_approved") {
+		t.Errorf("the server was asked for %s", body)
+	}
 }
 
 // The page's Worker is told whom the server lists and when that was asked, and nothing before it is known.
