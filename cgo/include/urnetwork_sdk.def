@@ -230,6 +230,7 @@ EXPORTS
 	urnet_api_sn_wallet_mapping_challenge_sync
 	urnet_api_start_jwt_refresh
 	urnet_api_stripe_create_customer_portal
+	urnet_api_stripe_pay_now_question
 	urnet_api_stripe_payment_sheet
 	urnet_api_stripe_prices
 	urnet_api_stripe_trial_answer
@@ -2102,6 +2103,8 @@ EXPORTS
 	urnet_split_tunnel_enforcement_start
 	urnet_split_tunnel_enforcement_stop
 	urnet_store_paywall_for
+	urnet_stripe_checkout_refused_start
+	urnet_stripe_payment_sheet_refused_start
 	urnet_stripe_skip_trial_button
 	urnet_stripe_trial_note_key
 	urnet_stripe_trial_refusal_key

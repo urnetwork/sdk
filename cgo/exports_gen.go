@@ -8681,6 +8681,20 @@ func urnet_api_stripe_create_customer_portal(self C.uint64_t, args *C.char, call
 	self_.StripeCreateCustomerPortal(args_, callback_)
 }
 
+//export urnet_api_stripe_pay_now_question
+func urnet_api_stripe_pay_now_question(self C.uint64_t, priceUsd C.double, renewalUsd C.double) *C.char {
+	defer cgoGuard("urnet_api_stripe_pay_now_question")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_stripe_pay_now_question")
+	if !ok {
+		return nil
+	}
+	r0 := self_.StripePayNowQuestion(float64(priceUsd), float64(renewalUsd))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_api_stripe_pay_now_question")
+}
+
 //export urnet_api_stripe_payment_sheet
 func urnet_api_stripe_payment_sheet(self C.uint64_t, args *C.char, callback_result C.urnet_stripe_payment_sheet_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_stripe_payment_sheet")
@@ -32401,6 +32415,40 @@ func urnet_store_paywall_for(billingUnavailable C.bool, productUnavailable C.boo
 	defer cgoGuard("urnet_store_paywall_for")
 	r0 := sdk.StorePaywallFor(bool(billingUnavailable), bool(productUnavailable), goString(billingCountry))
 	return cString(string(r0))
+}
+
+//export urnet_stripe_checkout_refused_start
+func urnet_stripe_checkout_refused_start(refusal *C.char, withTrial C.bool) *C.char {
+	defer cgoGuard("urnet_stripe_checkout_refused_start")
+	var refusal_ *sdk.StripeCreateCheckoutSessionError
+	if refusal != nil {
+		refusal_ = &sdk.StripeCreateCheckoutSessionError{}
+		if !goJson(refusal, refusal_, "urnet_stripe_checkout_refused_start") {
+			return nil
+		}
+	}
+	r0 := sdk.StripeCheckoutRefusedStart(refusal_, bool(withTrial))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_stripe_checkout_refused_start")
+}
+
+//export urnet_stripe_payment_sheet_refused_start
+func urnet_stripe_payment_sheet_refused_start(refusal *C.char, withTrial C.bool) *C.char {
+	defer cgoGuard("urnet_stripe_payment_sheet_refused_start")
+	var refusal_ *sdk.OnboardingError
+	if refusal != nil {
+		refusal_ = &sdk.OnboardingError{}
+		if !goJson(refusal, refusal_, "urnet_stripe_payment_sheet_refused_start") {
+			return nil
+		}
+	}
+	r0 := sdk.StripePaymentSheetRefusedStart(refusal_, bool(withTrial))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_stripe_payment_sheet_refused_start")
 }
 
 //export urnet_stripe_skip_trial_button

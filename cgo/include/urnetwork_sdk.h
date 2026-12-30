@@ -1381,9 +1381,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_STRIPE_ITEM_PRO_MONTHLY "pro_monthly"
 #define URNET_STRIPE_ITEM_PRO_YEARLY "pro_yearly"
 #define URNET_STRIPE_REDIRECT_ON_COMPLETION_NEVER "never"
+#define URNET_STRIPE_REFUSED_START_LINE_GENERAL "general"
+#define URNET_STRIPE_REFUSED_START_LINE_OTHER ""
+#define URNET_STRIPE_REFUSED_START_LINE_TRIAL "trial"
 #define URNET_STRIPE_SKIP_TRIAL_BUTTON_NONE ""
 #define URNET_STRIPE_SKIP_TRIAL_BUTTON_ROOM "room"
 #define URNET_STRIPE_SKIP_TRIAL_BUTTON_SHOWN "shown"
+#define URNET_STRIPE_START_LIMIT_GENERAL "general"
+#define URNET_STRIPE_START_LIMIT_TRIAL "trial"
 #define URNET_STRIPE_TRIAL_ANSWER_STATUS_CLOSED "closed"
 #define URNET_STRIPE_TRIAL_ANSWER_STATUS_CONFIRM "confirm"
 #define URNET_STRIPE_TRIAL_ANSWER_STATUS_SUBSCRIBED "subscribed"
@@ -2356,6 +2361,7 @@ void urnet_api_sn_wallet_disconnect_code(uint64_t self, urnet_sn_wallet_disconne
 char* urnet_api_sn_wallet_mapping_challenge_sync(uint64_t self, const char* args_json, char** out_error);
 void urnet_api_start_jwt_refresh(uint64_t self);
 void urnet_api_stripe_create_customer_portal(uint64_t self, const char* args_json, urnet_stripe_create_customer_portal_cb callback_result, void* callback_user_data);
+char* urnet_api_stripe_pay_now_question(uint64_t self, double price_usd, double renewal_usd);
 void urnet_api_stripe_payment_sheet(uint64_t self, const char* args_json, urnet_stripe_payment_sheet_cb callback_result, void* callback_user_data);
 void urnet_api_stripe_prices(uint64_t self, const char* storefront_country, urnet_stripe_prices_cb callback_result, void* callback_user_data);
 void urnet_api_stripe_trial_answer(uint64_t self, const char* args_json, urnet_stripe_trial_answer_cb callback_result, void* callback_user_data);
@@ -4610,6 +4616,8 @@ bool urnet_split_tunnel_app_outside(const char* plan_json, const char* app_id);
 bool urnet_split_tunnel_app_resolves_natively(const char* plan_json, const char* app_id);
 char* urnet_split_tunnel_default_bypass_apps(const char* app_id_kind);
 char* urnet_store_paywall_for(bool billing_unavailable, bool product_unavailable, const char* billing_country);
+char* urnet_stripe_checkout_refused_start(const char* refusal_json, bool with_trial);
+char* urnet_stripe_payment_sheet_refused_start(const char* refusal_json, bool with_trial);
 char* urnet_stripe_skip_trial_button(const char* prices_json, const char* plan, bool pay_by_card);
 char* urnet_stripe_trial_note_key(const char* prices_json);
 char* urnet_stripe_trial_refusal_key(const char* report_json);
@@ -7689,6 +7697,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* OnboardingError (json):
  *   code?: string
  *   message: string
+ *   limit?: string
+ *   retry_at?: string (rfc3339) | null
  */
 
 /* OnboardingFeedbackTokenResult (json):
@@ -9769,6 +9779,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* StripeCreateCheckoutSessionError (json):
  *   code?: string
  *   message: string
+ *   limit?: string
+ *   retry_at?: string (rfc3339) | null
  */
 
 /* StripeCreateCheckoutSessionResult (json):
@@ -9808,6 +9820,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   customer_id?: string
  *   publishable_key?: string
  *   error?: StripeCreatePaymentIntentErr | null
+ */
+
+/* StripePayNowQuestion (json):
+ *   price_usd: number
+ *   renewal_usd: number
+ *   first_year: boolean
+ *   retry_time_unix_millis: number
  */
 
 /* StripePaymentIntent (json):
@@ -9859,6 +9878,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   onboarding_coupon_id?: string
  *   offer_eligible: boolean
  *   error?: OnboardingError | null
+ */
+
+/* StripeRefusedStart (json):
+ *   line: string
+ *   retry_time_unix_millis: number
+ *   trial: boolean
  */
 
 /* StripeTrialAnswerArgs (json):
