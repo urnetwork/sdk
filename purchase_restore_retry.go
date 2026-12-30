@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // When a refused "Restore purchases" is worth another try, and from which day.
