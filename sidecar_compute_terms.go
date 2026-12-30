@@ -69,28 +69,43 @@ func (self *SidecarCompute) terms(ctx context.Context) (string, error) {
 		return word, err
 	}
 	refusal := sidecarComputeRemoteRefusal(word)
-	read := refusal == nil
-	if read {
-		terms := &sidecar.ComputeTerms{}
-		if err := json.Unmarshal([]byte(word), terms); err != nil || terms.MayAccept || terms.WebSearchClause == nil {
-			return word, err
-		}
-		// api doesn't take an acceptance from the device: from its person, where it knows nobody by one
-		refusal = &sidecarComputeRefusal{Code: sidecar.ComputeRefusalRoleRequired}
+	if refusal == nil {
+		return self.termsSignedIn(ctx, word), nil
 	}
 	// the terms name no id the core would label, so api's answer to the person's sign-in is read here
 	command, body, err := self.viewSignedIn(ctx, refusal, sidecar.ComputeTermsCommand)
 	if err != nil {
-		if read && sidecarComputeRefusalOf(err) != nil {
-			// api doesn't take this sign-in, and what it told the device stands
-			return word, nil
-		}
 		return sidecarComputeJson(nil, err)
 	}
 	if command == nil {
 		return word, nil
 	}
 	return sidecarComputeJson(sidecar.ReadComputeTerms(body))
+}
+
+// answer, the terms as api reads them to a device, or as it reads them to the person's sign-in where the device may not
+// accept them and api takes that sign-in for it: whether this person may accept is their sign-in's to say there. The
+// terms are worth showing without it, so a sign-in that api refuses or doesn't answer now leaves the device's own. With no
+// clause published there is nothing to accept.
+func (self *SidecarCompute) termsSignedIn(ctx context.Context, answer string) string {
+	terms := struct {
+		MayAccept   bool `json:"may_accept"`
+		OwnerSignIn bool `json:"owner_sign_in"`
+
+		WebSearchClause *sidecar.ComputeTermsClause `json:"web_search_clause"`
+	}{}
+	if json.Unmarshal([]byte(answer), &terms) != nil || terms.MayAccept || !terms.OwnerSignIn || terms.WebSearchClause == nil {
+		return answer
+	}
+	command, body, err := self.viewSignedIn(ctx, &sidecarComputeRefusal{Code: sidecar.ComputeRefusalRoleRequired}, sidecar.ComputeTermsCommand)
+	if err != nil || command == nil {
+		return answer
+	}
+	signedIn, err := sidecarComputeJson(sidecar.ReadComputeTerms(body))
+	if err != nil || sidecarComputeRemoteRefusal(signedIn) != nil {
+		return answer
+	}
+	return signedIn
 }
 
 // Accepts the shown version as canonical positive decimal text. Call only after an Owner or Admin reads the whole

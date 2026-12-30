@@ -153,8 +153,7 @@ func sidecarComputeUrlOf(list *sidecar.SidecarHostList, apiUrl string, apiLabel 
 const sidecarCertsLabel = "certs"
 
 // A service's origin, the api url with its api label swapped as the services' are and no path: the audience that a
-// certificate order's service token names (SidecarTlsSettings.CertsResource, TLS-M8-01), and the compute broker's base
-// url, whose client takes no path.
+// certificate order's service token names (SidecarTlsSettings.CertsResource, TLS-M8-01).
 func sidecarServiceOriginOf(apiUrl string, apiLabel string, serviceLabel string) (string, error) {
 	serviceUrl, err := sidecarServiceUrlOf(apiUrl, apiLabel, serviceLabel)
 	if err != nil {

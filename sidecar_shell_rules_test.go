@@ -345,7 +345,7 @@ func TestSidecarShellRows(t *testing.T) {
 		"pending_approvals", "automatic_approvals", "lasting_approvals", "model_providers",
 		"privacy", "disclosures", "notices",
 		"other_devices", "recovery_code", "connected_services", "calendars",
-		"agents", "assistants", "models", "memory", "default_mentor",
+		"agents", "assistants", "models", "memory", "skills", "default_mentor",
 		"provider", "blocked_locations", "balance_codes", "embed", "widgets", "extenders", "check_ip", "review",
 		"survey",
 	})
@@ -385,7 +385,7 @@ func TestSidecarShellBadge(t *testing.T) {
 
 func TestSidecarShellBarAction(t *testing.T) {
 	for kindId, actionId := range map[string]string{
-		"waiting": "move", "countdown": "move", "skipped": "review", "moving": "open", "plan_end": "open",
+		"waiting": "move", "countdown": "move", "skipped": "review", "moving": "open", "plan_end": "open", "offer": "move",
 		"none": "", "": "", "no_such_kind": "",
 	} {
 		connect.AssertEqual(t, sidecarShellBarAction(kindId), actionId)

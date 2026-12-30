@@ -251,7 +251,9 @@ func (self *SidecarPlans) Connect(id string) error {
 }
 
 // Connect with an account this device doesn't know. One that is connected stays
-// until the person agreed to put the new one in its place.
+// until the person agreed to put the new one in its place. Where the company
+// could not be told that the former one ended, the new one is connected all the
+// same, and the error says to remove the app in the former account there.
 func (self *SidecarPlans) ConnectAnother(id string) error {
 	return traceWithError(func() error { return self.signin(id, true) })
 }
@@ -569,15 +571,19 @@ func sidecarPlanControlError(err error) error {
 	return sidecar.PlanControlError(err)
 }
 
-// Notify outside the state lock after a committed change.
+// Notify outside the state lock after a committed change. A login that the
+// company was not told of is one too: it is gone from this device.
 func (self *SidecarPlans) completed(err error) error {
 	if err != nil {
-		return sidecarPlanControlError(err)
+		err = sidecarPlanControlError(err)
+		if !errors.Is(err, sidecar.ErrPlanNotRevoked) {
+			return err
+		}
 	}
 	for _, listener := range self.listeners.Get() {
 		connect.HandleError(listener.PlansChanged)
 	}
-	return nil
+	return err
 }
 
 // Close the subscription to stop receiving changes.

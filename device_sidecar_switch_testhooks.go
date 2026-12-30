@@ -26,3 +26,28 @@ func SetSpaceStorageForTest(t testing.TB, space *NetworkSpace, storagePath strin
 	}
 	space.storagePath = storagePath
 }
+
+// SetSpaceSignInForTest gives a space built from urls alone the store that an app keeps its account's sign-in in, which
+// says whose a lost or locked sidecar is asked for (sidecarSignedInPerson), and which holds a purchase under way: with
+// no place to keep one nothing is sold (sidecar_kept_purchases.go). The store stays the caller's to close.
+func SetSpaceSignInForTest(t testing.TB, space *NetworkSpace, state *AsyncLocalState) {
+	t.Helper()
+	if !testing.Testing() {
+		panic("SetSpaceSignInForTest runs only in a test binary")
+	}
+	if space.asyncLocalState != nil {
+		t.Fatal("the network space keeps a sign-in already")
+	}
+	space.asyncLocalState = state
+	space.GetApi().setKeptPurchaseStore(state.localState.keptPurchases())
+}
+
+// NewSessionOnlyLocalStateForTest opens the store that Windows' and Linux's app keep in home (local_state_seal.go): once it
+// holds a device's client, no sign-in to the account is on the disk. The store is the caller's to close.
+func NewSessionOnlyLocalStateForTest(t testing.TB, home string) *AsyncLocalState {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSessionOnlyLocalStateForTest runs only in a test binary")
+	}
+	return newAsyncLocalState(home, newLocalAuthSettings(true, nil))
+}

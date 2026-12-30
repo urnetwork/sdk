@@ -61,6 +61,8 @@ const (
 	// the person's access was ended while they stay in the Team, and given back
 	SidecarTeamAuditPersonSuspended = "person_suspended"
 	SidecarTeamAuditPersonRestored  = "person_restored"
+	// no deadline of the sign-in provider ends the person's access any more
+	SidecarTeamAuditPersonDeadlineCleared = "person_deadline_cleared"
 	// the directory asks for a person, and for one no more
 	SidecarTeamAuditPersonAsked     = "person_asked"
 	SidecarTeamAuditPersonWithdrawn = "person_withdrawn"
@@ -108,8 +110,6 @@ const (
 	SidecarTeamAuditSignInRepaired = "sign_in_repaired"
 	// their access had ended
 	SidecarTeamAuditPersonLetBackIn = "person_let_back_in"
-	// a person no longer has to sign in at the provider again by a day
-	SidecarTeamAuditSignInDeadlineLifted = "sign_in_deadline_lifted"
 
 	SidecarTeamAuditSyncTokenCreated = "sync_token_created"
 	SidecarTeamAuditSyncTurnedOff    = "sync_turned_off"
@@ -218,6 +218,7 @@ var sidecarTeamAuditWords = map[string]string{
 	"member.leave":         SidecarTeamAuditPersonLeft,
 	"member.suspend":       SidecarTeamAuditPersonSuspended,
 	"member.restore":       SidecarTeamAuditPersonRestored,
+	"member.reauth_clear":  SidecarTeamAuditPersonDeadlineCleared,
 	"scim.deactivate":      SidecarTeamAuditPersonRemoved,
 	"scim.user_create":     SidecarTeamAuditPersonAsked,
 	"scim.user_withdraw":   SidecarTeamAuditPersonWithdrawn,
@@ -229,6 +230,7 @@ var sidecarTeamAuditWords = map[string]string{
 	"config.member_admit":       SidecarTeamAuditPersonApproved,
 	"config.member_revoke":      SidecarTeamAuditPersonAccessEnded,
 	"config.sidecar_revoke":     SidecarTeamAuditDeviceAccessEnded,
+	"config.suspend":            SidecarTeamAuditAccessSuspended,
 	"config.admin_set":          SidecarTeamAuditRolesChanged,
 	"config.role_rights":        SidecarTeamAuditRolesChanged,
 	"config.role_follow":        SidecarTeamAuditRoleFollow,
@@ -236,7 +238,6 @@ var sidecarTeamAuditWords = map[string]string{
 	"config.sponsor_set":        SidecarTeamAuditDeviceOwnerChanged,
 	"config.delegation":         SidecarTeamAuditPreapprovalAdded,
 	"config.delegation_revoke":  SidecarTeamAuditPreapprovalRemoved,
-	"config.suspend":            SidecarTeamAuditAccessSuspended,
 	"config.authority_proposal": SidecarTeamAuditChangeProposed,
 	"config.authority_cosign":   SidecarTeamAuditChangeSigned,
 	"config.tick":               SidecarTeamAuditChangeDue,
@@ -257,7 +258,6 @@ var sidecarTeamAuditWords = map[string]string{
 	"sso_required.off":     SidecarTeamAuditSignInNotRequired,
 	"idp.repair_sign_in":   SidecarTeamAuditSignInRepaired,
 	"member.readmit":       SidecarTeamAuditPersonLetBackIn,
-	"member.reauth_clear":  SidecarTeamAuditSignInDeadlineLifted,
 	"scim_token.issue":     SidecarTeamAuditSyncTokenCreated,
 	"scim_token.remove":    SidecarTeamAuditSyncTurnedOff,
 	"audit_webhook.add":    SidecarTeamAuditWebhookAdded,

@@ -118,7 +118,8 @@ const (
 	// the network's rules turned the plan off
 	SidecarPersonalPlanErrorOff = "off"
 	// the login is gone from this device, and the company could not be told: the
-	// person removes URnetwork in their account's settings there
+	// person removes URnetwork in their account's settings there. Beside the step
+	// SidecarPersonalPlanStepConnected it is of the account before the new one
 	SidecarPersonalPlanErrorNotEnded = "not_ended"
 	SidecarPersonalPlanErrorRefused  = "refused"
 	// and a SidecarVault* or SidecarStorage* value, while it can't be saved for that
@@ -156,7 +157,8 @@ type sidecarPersonalPlansSource interface {
 	// Signs in, ending with ctx. Each page the company needs goes to show: one
 	// that the app opens in its sign-in browser, a code to type, or another
 	// account to agree to, which show answers. another signs in as if the device
-	// had known no account of the plan.
+	// had known no account of the plan. SidecarPersonalPlanErrorNotEnded comes
+	// with a new login that is kept, and is of the account it took the place of.
 	signIn(ctx context.Context, plan string, another bool, show func(ctx context.Context, page *sidecarPersonalPlanPage) (agreed bool, err error)) error
 	disconnect(ctx context.Context, plan string) error
 	setLimitWait(ctx context.Context, plan string, wait bool) error
@@ -621,7 +623,7 @@ func (self *SidecarPersonalPlansViewController) Proceed(revision string) {
 			return
 		}
 		if step.kind == SidecarPersonalPlanStepConnected {
-			self.setStep(nil)
+			self.leaveConnected()
 			return
 		}
 		if revision != now {
@@ -688,7 +690,19 @@ func (self *SidecarPersonalPlansViewController) leaveStep() {
 		return
 	}
 	self.endSignIn()
+	if step.kind == SidecarPersonalPlanStepConnected {
+		self.leaveConnected()
+		return
+	}
 	self.setStep(nil)
+}
+
+// Closes the step that says it worked. What was told beside it stays until the
+// next act: the account before the new one may still be to end at the company.
+func (self *SidecarPersonalPlansViewController) leaveConnected() {
+	self.change(func(state *sidecarPersonalPlansState) {
+		state.step = nil
+	})
 }
 
 func (self *SidecarPersonalPlansViewController) endSignIn() {
@@ -786,8 +800,12 @@ func (self *SidecarPersonalPlansViewController) signIn(step *sidecarPersonalPlan
 		}
 		self.cancel, self.agree, self.openAgain = nil, nil, nil
 		self.sent(&sending, err)
-		if err == nil && (login.state == SidecarPersonalPlanNotConnected || step.act == SidecarPersonalPlanAnother) {
-			self.setStep(&sidecarPersonalPlanStep{kind: SidecarPersonalPlanStepConnected, act: step.act, plan: step.plan})
+		if err == nil && (login.state == SidecarPersonalPlanNotConnected || step.act == SidecarPersonalPlanAnother) ||
+			sidecarPersonalPlanErrorOf(err) == SidecarPersonalPlanErrorNotEnded {
+			// beside what is told of the account before the new one
+			self.change(func(state *sidecarPersonalPlansState) {
+				state.step = &sidecarPersonalPlanStep{kind: SidecarPersonalPlanStepConnected, act: step.act, plan: step.plan}
+			})
 		}
 	})
 }

@@ -108,6 +108,8 @@ type App struct {
 
 	// the pages that stand open, for what they show where a journey failed
 	views []*View
+	// how often the app has asked for the sign-in to the account since it started
+	accountAsks int
 	// what a page showed last, or ur, for a wait that ends without what it waits for
 	saw string
 
@@ -246,7 +248,7 @@ func (self *App) launch() {
 		self.t.Fatal(err)
 	}
 	running := &process{command: command, stdin: stdin, ended: make(chan struct{}), waiting: map[int64]chan *answer{}}
-	self.running, self.views = running, nil
+	self.running, self.views, self.accountAsks = running, nil, 0
 	go func() {
 		lines := bufio.NewReader(stdout)
 		for {
@@ -367,6 +369,7 @@ func (self *App) signInToAccount() {
 		self.t.Fatalf("%s: the sign-in to the account: %v", self.Name, err)
 	}
 	if string(asked) == "true" {
+		self.accountAsks += 1
 		self.called("app.KeepAccountSignIn")
 	}
 }
@@ -671,13 +674,22 @@ func (self *App) requireNowhere(words []string) {
 func (self *App) requireOnNoFile(what string, text string) {
 	self.t.Helper()
 	needle := []byte(text)
+	self.eachFile(func(name string, content []byte) {
+		if bytes.Contains(content, needle) {
+			self.t.Errorf("%s keeps %s in %s", self.Name, what, name)
+		}
+	})
+}
+
+// Each file of the device's, by its name there. One that goes meanwhile is none.
+func (self *App) eachFile(read func(name string, content []byte)) {
+	self.t.Helper()
 	err := filepath.WalkDir(self.directory, func(path string, entry os.DirEntry, err error) error {
 		if err != nil || !entry.Type().IsRegular() {
 			return nil
 		}
-		content, err := os.ReadFile(path)
-		if err == nil && bytes.Contains(content, needle) {
-			self.t.Errorf("%s keeps %s in %s", self.Name, what, strings.TrimPrefix(path, self.directory))
+		if content, err := os.ReadFile(path); err == nil {
+			read(strings.TrimPrefix(path, self.directory), content)
 		}
 		return nil
 	})

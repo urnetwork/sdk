@@ -60,6 +60,8 @@ const (
 	SidecarStorageConflictErrorWaits = "waits"
 	// the device that holds the storage is offline
 	SidecarStorageConflictErrorHolderOffline = "holder_offline"
+	// it had to wait here for that device, and this one keeps as many changes that wait as it may
+	SidecarStorageConflictErrorNoRoom = "no_room"
 	// the folder isn't there, or nothing can be written to it
 	SidecarStorageConflictErrorFolder = "folder"
 	// the answer was lost: the list says what stands

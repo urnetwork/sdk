@@ -64,6 +64,10 @@ func (self *testProgramsWorld) list() (*sidecar.ProgramList, error) {
 		Spend: func(ctx context.Context) (map[sidecar.Id]sidecar.ProgramAgentSpend, error) {
 			return map[sidecar.Id]sidecar.ProgramAgentSpend{}, nil
 		},
+		// every daemon has them, and none is set here
+		Schedules: func(ctx context.Context) ([]*sidecar.ProgramListSchedule, error) {
+			return []*sidecar.ProgramListSchedule{}, nil
+		},
 		Put: func(ctx context.Context, args *sidecar.ProgramPutArgs) (*sidecar.RecordEntryRef, error) {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()

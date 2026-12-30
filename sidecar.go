@@ -460,6 +460,7 @@ func newSidecarLocal(
 		return nil, fmt.Errorf("the model exit dialer: %w", err)
 	}
 	self.endAssistants = serveSidecarAssistants(cancelCtx, local, hostClass, coreSettings)
+	startSidecarSkills(cancelCtx, local, settings.StateDir, hostClass.foregroundOnly, sidecarInAppLog{})
 	// whatever components the app names, the network's label table, which every zone the core's DnsClient fetches
 	// writes, and the zone's hints, from the core's first client generation on (the core's dns component, §12.5's
 	// label row), as ur daemon adds it to each network's Sidecar; the core closes it with itself

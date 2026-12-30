@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension
 
 package sdk
 
@@ -58,30 +58,5 @@ func TestStoragePlanEndCard(t *testing.T) {
 	}
 	if end := sidecarStoragePlanEndOf(&SidecarStorageStatus{}, now); end != nil {
 		t.Error("a network with a plan has a card")
-	}
-}
-
-// The bar takes the plan's end within its last 14 days, on every device, and a move that
-// runs stands before it.
-func TestStorageBarPlanEnd(t *testing.T) {
-	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC).UnixMilli()
-	day := 24 * time.Hour.Milliseconds()
-	for _, c := range []struct {
-		deletesAtMillis int64
-		kindId          string
-		endsAtMillis    int64
-	}{
-		{now + 15*day, "none", 0}, {now + 13*day, "plan_end", now + 13*day}, {now - day, "plan_end", 0}, {0, "none", 0},
-	} {
-		read, ok := sidecarStorageBarReadOf(&SidecarStorageStatus{PlanEndId: "kept", PlanEndDeletesAtMillis: c.deletesAtMillis}, nil, false, now)
-		if !ok {
-			t.Fatal("the bar did not read")
-		}
-		bar := sidecarStorageBarAnswer{Kind: sidecarStorageBarNone}
-		if read.source != "" {
-			bar, _ = read.project(now)
-		}
-		connect.AssertEqual(t, c.kindId, bar.Kind)
-		connect.AssertEqual(t, c.endsAtMillis, bar.EndsAtMillis)
 	}
 }

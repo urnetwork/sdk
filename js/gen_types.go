@@ -487,6 +487,11 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarSkillBranch{},
 		sdk.SidecarSkillUsage{},
 		sdk.SidecarSkillImport{},
+		sdk.SidecarOwnSkill{},
+		sdk.SidecarLibrarySkill{},
+		sdk.SidecarMissingCommand{},
+		sdk.SidecarMissingCommandsReport{},
+		sdk.SidecarSkillLibrarySnapshot{},
 		sdk.SidecarSkillField{},
 		sdk.SidecarSkillReceipt{},
 		sdk.SidecarSkillGetSnapshot{},
@@ -866,6 +871,11 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarNoModelWay{},
 		sdk.SidecarMailFileCopy{},
 		sdk.SidecarTuningUnfinished{},
+		sdk.SidecarProgramNotChecked{},
+		sdk.SidecarProgramText{},
+		sdk.SidecarProgramTextPlan{},
+		sdk.SidecarSessionChecked{},
+		sdk.SidecarThreadNotChecked{},
 	}
 
 	for _, t := range types {

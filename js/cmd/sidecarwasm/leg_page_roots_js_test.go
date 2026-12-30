@@ -3,7 +3,7 @@
 package main
 
 // The certificate authorities that the page's program checks a site against. A browser gives a page none, so the program
-// brings the web's own (leg_page_js.go). Every https address that the Sidecar fetches by itself needs them, the Bot's web
+// brings the web's own (roots_js.go). Every https address that the Sidecar fetches by itself needs them, the Bot's web
 // fetch first. leg_page_chrome_test.go runs this in a page too.
 
 import (

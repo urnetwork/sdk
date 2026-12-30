@@ -290,7 +290,8 @@ paths:
             of an Embed network, of a client an agent key opened, of an adopted
             device and of a child client, API keys, JWTs carrying API-key
             provenance, and credentials without the required role. The refusal
-            is plain text: the example is a refused client JWT's.
+            is plain text: the example is a refused client JWT's, and an agent
+            key's is the message of `AgentKeyRefused`.
           content:
             text/plain:
               schema:
@@ -473,6 +474,54 @@ paths:
                     type: string
         "409":
           $ref: "#/components/responses/SidecarIdentityRefused"
+
+  /sidecar/storage-holder:
+    post:
+      tags:
+        - Devices
+      summary: Say which device has the network's storage
+      description: |
+        For a network whose storage is on one of its own devices. Each of the
+        network's devices may keep a full copy, and one of them may go on in
+        the place of a lost holder (`storage_to` of
+        `POST /network/remove-client`). So that no second one goes on beside
+        the device that has the storage, the server keeps which device that
+        is. An Owner's device says it here before the storage changes hands.
+        Nobody is signed out by it.
+
+        `from` names the devices, and the enclaves by their tags, that the
+        storage may come from as the caller knows it. While another active
+        device has it, the call is refused with that device's id. Without
+        `from` the call counts only where nothing was said yet. The device
+        that has the storage already may be named again, which changes nothing.
+
+        The caller is an active, untagged device of an Owner's. In a Team, and
+        where it came by an auth key, the network must have let it in
+        (`POST /sidecar/let-in`).
+
+        A refusal is a 200 with `error`, whose `code` is `bad_request`,
+        `caller_refused`, `signed_invalid`, `forbidden` (not an Owner's
+        device), `not_let_in`, `not_local` (the storage is with the server),
+        `storage_to` (the device named is no active one of the network's) or
+        `storage_taken` (another device has the storage: `successor_id`).
+      operationId: sidecarStorageHolder
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SidecarStorageHolderArgs"
+      responses:
+        "200":
+          description: OK, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SidecarStorageHolderResult"
+        "403":
+          $ref: "#/components/responses/AgentKeyRefused"
 
   /sidecar/let-in:
     post:
@@ -1239,7 +1288,11 @@ paths:
         "401":
           description: The caller is not a client, or its client is removed.
         "403":
-          description: The caller is no device that could remove one.
+          description: |
+            The caller is no device that could remove one.
+
+            An agent key is refused with 403 too, with the plain text
+            message of `AgentKeyRefused`.
         "503":
           description: The network's state is not available.
 
@@ -1295,7 +1348,16 @@ paths:
         "401":
           description: The token doesn't verify, or is for another request.
         "403":
-          description: The caller is not `ur` with this command allowed.
+          description: |
+            The caller is not `ur` with this command allowed.
+
+            A client JWT is refused with 403 too, with the plain text below, and
+            an agent key with the plain text message of `AgentKeyRefused`.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: A client token cannot administer the network. Use the network's root token or an API key.
   /sidecar/waiting-refuse:
     post:
       tags:
@@ -1874,7 +1936,8 @@ paths:
         (`/network/config/adopt`). The caller is an untagged, lasting
         top-level client whose sidecar the log admits as an Owner's at the
         tip, neither read_only nor paired. The same call again answers the
-        same pin.
+        same pin. The server keeps the caller's device as the one that has the
+        network's storage from then on (`/sidecar/storage-holder`).
       operationId: networkConfigRelease
       security:
         - BearerAuth: []
@@ -1894,13 +1957,21 @@ paths:
         "400":
           description: A malformed pin.
         "403":
-          description: A pin the hosted log does not end at, or a caller that is no Owner's device.
+          description: |
+            A pin the hosted log does not end at, or a caller that is no
+            Owner's device.
+
+            An agent key is refused with 403 too, with the plain text
+            message of `AgentKeyRefused`.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkConfigRefusal"
         "409":
-          description: A network whose plan keeps its log at the server (`config_adopted`).
+          description: |
+            A network whose plan keeps its log at the server
+            (`config_adopted`), or another of its devices took the storage
+            home already (`storage_taken`).
           content:
             application/json:
               schema:
@@ -3489,7 +3560,8 @@ paths:
         "429":
           description: |
             `BUSY`: the repo is moving under another migration, a completion comes
-            with no cut-over before it, or the record changed under every attempt.
+            with no cut-over before it, or to a store of the network's own before
+            `/move/proof` is whole, or the record changed under every attempt.
             Nothing is refused.
           content:
             application/x-protobuf:
@@ -3580,6 +3652,101 @@ paths:
                 $ref: "#/components/schemas/EvsRefusalReply"
         "503":
           description: The source cannot answer now.
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: "#/components/schemas/EvsRefusalReply"
+
+  /evs/v1/repos/{repo_id}/move/proof:
+    servers:
+      - url: https://evs.bringyour.com
+    post:
+      tags:
+        - Storage
+      summary: Prove what a mover holds of a repo that moves home
+      description: |
+        Needs `admin`. While a repo is `MOVING` to a store of the network's own, its
+        mover says run by run what it has read back from that store's disk: one
+        `EvsMoveProofRequest` for a run of the repo's keys in ascending order, at
+        most 4,000 rows, with their count and the SHA-256 over their keys, sizes,
+        versions and chains. evs folds the same run of what it holds, and only a run
+        that is the same moves the proof on. `/move` refuses `MOVED` to a store of
+        the network's own until the proof is whole, so evs frees nothing of the repo
+        before. A run that is proven already answers how far the proof is, so a mover
+        that stopped goes on from `through`. A repo that is active again has proven
+        nothing.
+
+        Every answer but a 200 is an `EvsRefusalReply`, whose code fixes the
+        status; a 429 or 503 carries `Retry-After`.
+      operationId: evsRepoMoveProof
+      security:
+        - ServiceTokenAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EvsRepoId"
+      requestBody:
+        required: true
+        content:
+          application/x-protobuf:
+            schema:
+              $ref: "#/components/schemas/EvsMoveProofRequest"
+      responses:
+        "200":
+          description: |
+            An `EvsMoveProofReply`: how far the repo is proven, and whether that is
+            all of it. With `differs`, evs holds other rows in the run than the
+            mover, and nothing changed.
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: "#/components/schemas/EvsMoveProofReply"
+        "400":
+          description: |
+            `INVALID`: a body past 1 MiB or out of shape, no migration id, a digest
+            that is not 32 bytes, an `after` or `through` that is no key of a row, a
+            `through` that is not past `after`, or more than 4,000 `unnamed` keys or
+            one that a destination may not lack.
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: "#/components/schemas/EvsRefusalReply"
+        "401":
+          description: The token does not verify for `evs`, or a revocation voids it.
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: "#/components/schemas/EvsRefusalReply"
+        "403":
+          description: "`SCOPE`: not a sidecar's token, or below `admin`."
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: "#/components/schemas/EvsRefusalReply"
+        "404":
+          description: "`NOT_FOUND`: the repo is not placed, or its record is not written."
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: "#/components/schemas/EvsRefusalReply"
+        "409":
+          description: |
+            A state with nothing to prove: `MOVED` with `moved_to` once the repo has
+            moved; `REPO_KEYING` while keying or arriving; `REPO_DELETED`;
+            `SHREDDING`.
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: "#/components/schemas/EvsRefusalReply"
+        "429":
+          description: |
+            `BUSY`: the repo is active, or moving under another migration or with a
+            source cut of `/move/migration`, which needs no proof; or the record
+            changed under every attempt, or was cut anew while the run was read.
+          content:
+            application/x-protobuf:
+              schema:
+                $ref: "#/components/schemas/EvsRefusalReply"
+        "503":
+          description: Unavailable, with `Retry-After`. evs's clock is unsure, or a store did not answer.
           content:
             application/x-protobuf:
               schema:
@@ -6835,6 +7002,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameResult"
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
 
   /network/name/x-start:
     post:
@@ -6863,6 +7032,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameXStartResult"
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
 
   /network/name/x-finish:
     post:
@@ -6890,6 +7061,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameOfferResult"
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
 
   /network/name/claim:
     post:
@@ -6918,6 +7091,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameClaimResult"
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
 
   /network/name/claim-cancel:
     post:
@@ -6942,6 +7117,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameDoneResult"
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
 
   /network/name/hand-over:
     post:
@@ -6968,6 +7145,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameHandOverResult"
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
 
   /network/name/object:
     post:
@@ -6993,6 +7172,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameDoneResult"
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
 
   /network/name/show-handle:
     post:
@@ -7017,6 +7198,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameDoneResult"
+        "403":
+          $ref: "#/components/responses/ClientJwtRefused"
 
   /names/addresses-moved:
     get:
@@ -7077,6 +7260,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameDoneResult"
+        "403":
+          $ref: "#/components/responses/AgentKeyRefused"
 
   /names/report:
     post:
@@ -7105,6 +7290,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameDoneResult"
+        "403":
+          $ref: "#/components/responses/AgentKeyRefused"
 
   /names/case:
     post:
@@ -7133,6 +7320,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameCaseResult"
+        "403":
+          $ref: "#/components/responses/AgentKeyRefused"
 
   /names/case-act:
     post:
@@ -7164,6 +7353,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NetworkNameCaseResult"
+        "403":
+          $ref: "#/components/responses/AgentKeyRefused"
 
   /network/dns/alias-release:
     post:
@@ -14428,6 +14619,48 @@ components:
     SidecarLetInResult:
       type: object
 
+    SidecarStorageHolderArgs:
+      type: object
+      required:
+        - signed
+      properties:
+        signed:
+          description: |
+            A marshalled `Signed` `IndexerSet` of the caller's sidecar, base64:
+            the device that has the storage, `store` set, the scope the
+            network's, and in `enclave_id` the enclave's tag where the device
+            is one of its starts. Its purpose is `storage-holder`, so the
+            network's log never takes it.
+          type: string
+          format: byte
+        from:
+          description: |
+            The devices, and the enclaves by their tags, that the storage may
+            come from.
+          type: array
+          maxItems: 8
+          items:
+            description: udid
+            type: string
+
+    SidecarStorageHolderResult:
+      type: object
+      properties:
+        error:
+          type: object
+          required:
+            - message
+            - code
+          properties:
+            message:
+              type: string
+            code:
+              type: string
+            successor_id:
+              description: |
+                With `storage_taken`: the device that has the storage. udid
+              type: string
+
     SidecarPushTokenArgs:
       type: object
       required:
@@ -16910,6 +17143,13 @@ components:
                 again. Absent otherwise.
               type: integer
               format: int64
+            storage_offered:
+              description: |
+                Whether the network's plan has storage on URnetwork's servers while
+                the network's own devices still hold what it has, as after a compute
+                plan was bought. The apps offer the move then. Absent reads false,
+                on Community and on Pro without a compute plan among others.
+              type: boolean
     TeamSeatRoom:
       description: |
         A Team's paid seats, answered to `team_seats=true`. Absent without it,
@@ -17871,6 +18111,23 @@ components:
         sidecar protocol/evs.proto's `EvsMoveRequest`: the migration's id, the
         state `to`, `MOVING`, `MOVED` or `ACTIVE`, and for `MOVED` alone
         `moved_to`, the destination's mode.
+      type: string
+      format: binary
+
+    EvsMoveProofRequest:
+      description: |
+        sidecar protocol/evs.proto's `EvsMoveProofRequest`: the migration's id, the
+        run's keys past `after`, empty for the first, through `through`, empty for
+        the repo's end, its `object_count` and `sha256`, and `unnamed`, the keys of
+        the run that no version names and the destination does not hold.
+      type: string
+      format: binary
+
+    EvsMoveProofReply:
+      description: |
+        sidecar protocol/evs.proto's `EvsMoveProofReply`: `through`, the last key
+        proven, `whole` once every key is, and `differs` for a run of other rows
+        than evs holds.
       type: string
       format: binary
 

@@ -306,6 +306,12 @@ type SidecarSessionThreadViewController struct {
 	toldAt   time.Time
 	// the network was asked for what is not on this device since Start
 	askedOnline bool
+	// the person's redactions (sidecar_session_thread_redacted.go): the ask for them, how many the source has told of,
+	// whether that failed last, and the number of the last event that told of one
+	redacts        sidecarViewAsks
+	redactedCount  int
+	redactedFailed bool
+	redactedSeq    uint64
 }
 
 func newSidecarSessionThreadViewController(
@@ -324,6 +330,8 @@ func newSidecarSessionThreadViewController(
 		agentId:  agentId,
 		runId:    runId,
 		live:     newSidecarThreadLive(settings),
+
+		redactedCount: sidecarThreadRedactedUnknown,
 	}
 	self.pages = &sidecarThreadPages{
 		source:     source,
@@ -496,37 +504,39 @@ func (self *SidecarSessionThreadViewController) Refresh() {
 // Reads the output of a tool's row from a byte on, 0 for its start, into the
 // snapshot's Output. The last one asked for counts.
 func (self *SidecarSessionThreadViewController) ReadOutput(key string, offset int64) {
-	self.do(func() {
-		output := &SidecarThreadOutput{Key: key, Offset: max(offset, 0), State: SidecarReadLoading}
-		row := self.list.row(key)
-		if row == nil || row.Tool == nil || row.output == (sidecarThreadNodeRef{}) {
-			self.outputs.drop()
-			output.State, output.Gone = SidecarReadFailed, SidecarThreadGoneAway
-			self.setOutput(output)
-			return
-		}
+	self.do(func() { self.readOutput(key, offset) })
+}
+
+func (self *SidecarSessionThreadViewController) readOutput(key string, offset int64) {
+	output := &SidecarThreadOutput{Key: key, Offset: max(offset, 0), State: SidecarReadLoading}
+	row := self.list.row(key)
+	if row == nil || row.Tool == nil || row.output == (sidecarThreadNodeRef{}) {
+		self.outputs.drop()
+		output.State, output.Gone = SidecarReadFailed, SidecarThreadGoneAway
 		self.setOutput(output)
-		ref := row.output
-		sidecarViewAsk(self.sidecarView, &self.outputs, func(ctx context.Context) (*sidecarThreadOutputRange, error) {
-			return self.pages.readOutput(ctx, ref, output.Offset)
-		}, func(read *sidecarThreadOutputRange, err error) {
-			answered := *output
-			switch {
-			case err != nil:
-				answered.State = SidecarReadFailed
-			case read.gone != "":
-				answered.State, answered.Gone = SidecarReadFailed, read.gone
-			case read.text == "" && read.byteCount == 0:
-				answered.State = SidecarReadEmpty
-			default:
-				answered.State = SidecarReadContent
-				answered.Text = read.text
-			}
-			if err == nil {
-				answered.NextOffset, answered.ByteCount = read.nextOffset, read.byteCount
-			}
-			self.setOutput(&answered)
-		})
+		return
+	}
+	self.setOutput(output)
+	ref := row.output
+	sidecarViewAsk(self.sidecarView, &self.outputs, func(ctx context.Context) (*sidecarThreadOutputRange, error) {
+		return self.pages.readOutput(ctx, ref, output.Offset)
+	}, func(read *sidecarThreadOutputRange, err error) {
+		answered := *output
+		switch {
+		case err != nil:
+			answered.State = SidecarReadFailed
+		case read.gone != "":
+			answered.State, answered.Gone = SidecarReadFailed, read.gone
+		case read.text == "" && read.byteCount == 0:
+			answered.State = SidecarReadEmpty
+		default:
+			answered.State = SidecarReadContent
+			answered.Text = read.text
+		}
+		if err == nil {
+			answered.NextOffset, answered.ByteCount = read.nextOffset, read.byteCount
+		}
+		self.setOutput(&answered)
 	})
 }
 
@@ -550,6 +560,7 @@ func (self *SidecarSessionThreadViewController) start() {
 	self.hold.begin()
 	self.keep(self.recordNews.listen(self, self.recordCame))
 	self.followUnsentAnswers()
+	self.followRedactions()
 	self.open()
 }
 
@@ -600,7 +611,7 @@ func (self *SidecarSessionThreadViewController) open() {
 			return opened, nil
 		case opened.goesOn:
 			opened.events, err = self.source.events(ctx, start.agentId, after, false)
-			if err == nil && !opened.events.gap && !opened.events.redacts() {
+			if err == nil && !opened.events.gap {
 				self.nameDevices(ctx, opened.events.events)
 				return opened, nil
 			}
@@ -620,6 +631,11 @@ func (self *SidecarSessionThreadViewController) open() {
 		if opened.start.linkErrorId != "" && self.began && !self.live.run().isRecord {
 			// what the events said stays: the record may not have all of it yet
 			self.linkEnded(opened.start.linkErrorId)
+			return
+		}
+		if self.isRedactedBy(opened.events) {
+			// what was read before that event may hold the value
+			self.redacted()
 			return
 		}
 		follow := SidecarThreadLive
@@ -738,11 +754,12 @@ func (self *SidecarSessionThreadViewController) goOn(agentId string, applied *si
 		if 0 < len(events.events) {
 			self.toldAt = time.Now()
 		}
-		if events.redacts() {
-			events.gap = true
-		}
 		if !events.gap {
 			self.after = events.next
+			if self.isRedactedBy(events) {
+				self.redacted()
+				return
+			}
 			self.applied(self.live.apply(events.events))
 		}
 		self.goOn(agentId, events)

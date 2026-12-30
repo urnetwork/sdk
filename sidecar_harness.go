@@ -344,7 +344,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			if err := sidecarConfigSaveApart(self.ctx(), self.remote(), sidecarControlMethodHarnessAgent, params, reply); err != nil {
 				return "", err
 			}
-			if !self.addRemoteAgent(reply, publication) {
+			if !self.addRemoteAgent(reply, publication, true) {
 				return "", errSidecarHarnessAgent
 			}
 			return reply.Agent, nil
@@ -447,7 +447,7 @@ func (self *SidecarHarness) SetModel(agentId string, model string) error {
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return err
 			}
-			if !self.addRemoteAgent(reply, publication) {
+			if !self.addRemoteAgent(reply, publication, false) {
 				return errSidecarHarnessAgent
 			}
 			return nil
@@ -593,7 +593,7 @@ func (self *SidecarHarness) knownAgentStates() []*sidecarHarnessAgentState {
 }
 
 // The daemon's open agents. Each one is reached from here on, so a listener hears it as it hears the agents this view
-// made. One closed from here while the daemon answered is left out.
+// made. One that closed while the daemon answered is left out.
 func (self *SidecarHarness) remoteAgentStates() ([]*sidecarHarnessAgentState, error) {
 	states, _, err := self.remoteSessionStates()
 	return states, err
@@ -617,7 +617,7 @@ func (self *SidecarHarness) remoteSessionStates() ([]*sidecarHarnessAgentState, 
 			RunActivity: state.RunActivity, Task: state.Task, HarnessSettings: state.HarnessSettings, Agent: state.Agent,
 			Name: state.Name, Run: state.Run, Model: state.Model, Strength: state.Strength, Running: state.Running,
 		}
-		if self.addRemoteAgent(agent, publication) {
+		if self.addRemoteAgent(agent, publication, false) {
 			states = append(states, state)
 		}
 	}
@@ -1063,6 +1063,7 @@ func (self *SidecarHarness) forgetRemoteChild(agentId string, closed bool) bool 
 	if child == nil || !child.launched || !closed && !child.exited {
 		return false
 	}
+	self.closeInPublicationsWithLock(agentId)
 	delete(self.remoteAgents, agentId)
 	delete(self.remoteAgentStops, agentId)
 	return true
@@ -1107,13 +1108,28 @@ func (self *SidecarHarness) endRemoteAgentPublication(publication *sidecarHarnes
 	delete(self.remoteAgentPublications, publication)
 }
 
-// Keeps a remote agent this view made or reached, unless Close already removed it while the call was in flight.
-func (self *SidecarHarness) addRemoteAgent(reply *sidecarControlHarnessAgentReply, publication *sidecarHarnessAgentPublication) bool {
+// Has every operation in flight know that agentId closed. stateLock is held.
+func (self *SidecarHarness) closeInPublicationsWithLock(agentId string) {
+	for publication := range self.remoteAgentPublications {
+		if publication.closedAgents == nil {
+			publication.closedAgents = map[string]bool{}
+		}
+		publication.closedAgents[agentId] = true
+	}
+}
+
+// Keeps a remote agent this view made or reached, unless it was closed or forgotten while the call was in flight. opened
+// says that this call opened the agent. Of any other the daemon doesn't say whether an agent of the view's launched it,
+// so a child that one did stays a child, which is forgotten as it closes.
+func (self *SidecarHarness) addRemoteAgent(reply *sidecarControlHarnessAgentReply, publication *sidecarHarnessAgentPublication, opened bool) bool {
 	accepted, listened := func() (bool, bool) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if publication.closedAgents[reply.Agent] {
 			return false, false
+		}
+		if known := self.remoteAgents[reply.Agent]; !opened && known != nil {
+			reply.launched, reply.exited = known.launched, known.exited
 		}
 		self.remoteAgents[reply.Agent] = reply
 		return true, 0 < len(self.listeners)
@@ -1135,12 +1151,7 @@ func (self *SidecarHarness) removeRemoteAgent(agentId string) {
 	stop := func() func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		for publication := range self.remoteAgentPublications {
-			if publication.closedAgents == nil {
-				publication.closedAgents = map[string]bool{}
-			}
-			publication.closedAgents[agentId] = true
-		}
+		self.closeInPublicationsWithLock(agentId)
 		delete(self.remoteAgents, agentId)
 		stop := self.remoteAgentStops[agentId]
 		delete(self.remoteAgentStops, agentId)

@@ -315,11 +315,16 @@ func (self *sidecarMoveWriter) waits() bool {
 		self.device("storage_move_removed_title", SidecarStorageLineToneTitle, move.WaitsForName)
 		self.device("storage_move_removed_body", SidecarStorageLineToneNone, move.WaitsForName)
 	default:
-		if name := move.DoneByName; name == "" && !move.DoneByPhone && self.holderName() != "" {
-			self.device("storage_device_wait", SidecarStorageLineToneWaiting, self.holderName())
-		} else {
-			self.device("storage_device_wait", SidecarStorageLineToneWaiting, name)
+		name := move.DoneByName
+		switch {
+		case name != "" || move.DoneByPhone:
+		case self.holderName() != "":
+			name = self.holderName()
+		case self.arrivesHere() && move.From != nil && !move.From.ThisDevice:
+			// it is the device that the storage comes from
+			name = move.From.Name
 		}
+		self.device("storage_device_wait", SidecarStorageLineToneWaiting, name)
 	}
 	return true
 }
@@ -359,6 +364,8 @@ func (self *sidecarMoveWriter) runs() {
 	switch move.WaitsForId {
 	case SidecarStorageMoveWaitsForPayment:
 		self.button(SidecarStorageActionOpenPayment, "storage_move_unpaid_action", true, true)
+		// a plan that has ended keeps nobody from their own things (DESIGN.md, owner decision 1497)
+		self.button(SidecarStorageActionOpenTakeout, "takeout_title", false, true)
 	case SidecarStorageMoveWaitsForCredit:
 		self.button(SidecarStorageActionOpenCredit, "account_compute_balance", true, true)
 	case SidecarStorageMoveWaitsForEnclave:

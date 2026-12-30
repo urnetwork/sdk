@@ -47,18 +47,26 @@ func TestAccountPointsViewControllerSumsEveryPage(t *testing.T) {
 	}
 }
 
-// The devices page reaches every page of the network's devices, a page at a time, each device once.
+// The devices page reaches every page of the network's devices in the server's order (manage_devices_pages.go), a page at a
+// time, each device once.
 func TestManageDevicesListsEveryPageOfDevices(t *testing.T) {
-	devices := testingListPageDevices(2*networkClientsPageLimit + 50)
-	server := &testingManageDevicesServer{devices: devices}
+	devices := testingManagedClients(2*networkClientsPageLimit+50, func(i int) bool { return i%2 == 0 })
+	server := &testingManageDevicesServer{devices: slices.Clone(devices)}
 	// this device is on the last page
 	this := testingManagedOrder(nil, devices...)[len(devices)-1]
 	pages := newTestingManageDevicesPages(t, server, &this, nil)
 
 	snapshot := pages.vc.GetSnapshot()
 	for snapshot.HasMore {
+		count := snapshot.Devices.Len()
+		// this device is first before its own page is read
+		connect.AssertEqual(t, *snapshot.Devices.Get(0).ClientId, this)
+		connect.AssertEqual(t, snapshot.TotalCount, len(devices))
 		pages.vc.LoadMore()
 		snapshot = pages.settled("the next rows never came")
+		if snapshot.Devices.Len() <= count {
+			t.Fatalf("%d devices after %d", snapshot.Devices.Len(), count)
+		}
 	}
 	connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorNone)
 	connect.AssertEqual(t, snapshot.TotalCount, len(devices))
@@ -71,8 +79,8 @@ func TestManageDevicesListsEveryPageOfDevices(t *testing.T) {
 // The network menu counts the devices of every page, this one named with its status, and reads one page for it, and this
 // device by itself.
 func TestNetworkMenuReadsEveryPageOfDevices(t *testing.T) {
-	devices := testingListPageDevices(2*networkClientsPageLimit + 50)
-	server := &testingManageDevicesServer{devices: devices}
+	devices := testingManagedClients(2*networkClientsPageLimit+50, func(i int) bool { return i%2 == 0 })
+	server := &testingManageDevicesServer{devices: slices.Clone(devices)}
 	this := testingManagedOrder(nil, devices...)[len(devices)-1]
 	api := newTestingNetworkMenuApi(t, &this, testingNetworkMenuNetworkJwt)
 	server.install(t, api)

@@ -94,26 +94,26 @@ func TestAccountDeletionSaysWhatIsLost(t *testing.T) {
 	const community, local, compute, team = `"tier":"free","limits":{"storage":0}`, `"tier":"pro","limits":{"storage":0}`, `"tier":"pro","limits":{"storage":-1}`, `"tier":"team","limits":{"storage":-1}`
 	for _, c := range []struct {
 		name    string
-		storage testingAccountDeletionStorage
+		storage *testingAccountDeletionStorage
 		id      string
 	}{
-		{"a compute plan", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(compute, 0)}, AccountDeletionStorageHosted},
-		{"a team's limits", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(team, 7)}, AccountDeletionStorageHosted},
-		{"Community", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageOwnDevices},
-		{"Pro, whose store is local too", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(local, 0)}, AccountDeletionStorageOwnDevices},
-		{"what a plan that ended left with us", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(community, 42)}, AccountDeletionStorageEither},
-		{"the same with the sidecar closed since", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(community, 42)}, AccountDeletionStorageEither},
-		{"a compute plan with the sidecar closed since", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(compute, 42)}, AccountDeletionStorageHosted},
-		{"no sidecar", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageNone},
-		{"no sidecar, and a server that counts nothing", testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usageStatus: http.StatusInternalServerError}, AccountDeletionStorageNone},
-		{"a server from before the sidecar", testingAccountDeletionStorage{serviceStatus: http.StatusNotFound}, AccountDeletionStorageNone},
-		{"whether there is a sidecar not known", testingAccountDeletionStorage{serviceStatus: http.StatusBadGateway, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageEither},
-		{"the storage not known", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usageStatus: http.StatusBadGateway}, AccountDeletionStorageEither},
-		{"a plan this app doesn't know", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(`"tier":"enterprise","limits":{}`, 0)}, AccountDeletionStorageEither},
-		{"an answer without what is stored", testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: `{"limits":{` + community + `}}`}, AccountDeletionStorageEither},
+		{"a compute plan", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(compute, 0)}, AccountDeletionStorageHosted},
+		{"a team's limits", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(team, 7)}, AccountDeletionStorageHosted},
+		{"Community", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageOwnDevices},
+		{"Pro, whose store is local too", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(local, 0)}, AccountDeletionStorageOwnDevices},
+		{"what a plan that ended left with us", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(community, 42)}, AccountDeletionStorageEither},
+		{"the same with the sidecar closed since", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(community, 42)}, AccountDeletionStorageEither},
+		{"a compute plan with the sidecar closed since", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(compute, 42)}, AccountDeletionStorageHosted},
+		{"no sidecar", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageNone},
+		{"no sidecar, and a server that counts nothing", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOff, usageStatus: http.StatusInternalServerError}, AccountDeletionStorageNone},
+		{"a server from before the sidecar", &testingAccountDeletionStorage{serviceStatus: http.StatusNotFound}, AccountDeletionStorageNone},
+		{"whether there is a sidecar not known", &testingAccountDeletionStorage{serviceStatus: http.StatusBadGateway, usage: testingAccountDeletionUsage(community, 0)}, AccountDeletionStorageEither},
+		{"the storage not known", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usageStatus: http.StatusBadGateway}, AccountDeletionStorageEither},
+		{"a plan this app doesn't know", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: testingAccountDeletionUsage(`"tier":"enterprise","limits":{}`, 0)}, AccountDeletionStorageEither},
+		{"an answer without what is stored", &testingAccountDeletionStorage{service: testingAccountDeletionServiceOn, usage: `{"limits":{` + community + `}}`}, AccountDeletionStorageEither},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			fixture := newTestingAccountDeletionStorage(t, &c.storage, testingAccountDeletionNetworkJwt)
+			fixture := newTestingAccountDeletionStorage(t, c.storage, testingAccountDeletionNetworkJwt)
 			fixture.vc.Start()
 			fixture.waitCheckEnded(t)
 			snapshot := fixture.vc.GetSnapshot()

@@ -127,6 +127,31 @@ func TestTeamRepairLeavesTheRestToAnotherOwner(t *testing.T) {
 	})
 }
 
+// While no other Owner can sign in, the provider can be removed from here too (DESIGN 7.6). The repair knows nothing of the
+// people, so it says nothing of what that does to their access, before it and after.
+func TestTeamRepairRemovesTheProvider(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		server := &testTeamLoginServer{answers: map[string][]string{"/auth/team-repair": {
+			testTeamRepairAnswer(true, ``, `"secret","remove","not_require"`, ""),
+			testTeamRepairAnswer(false, `"remove"`, ``, ""),
+		}}}
+		view, _ := openTestTeamRepair(t, ownerCtx, server)
+		view.OpenRemove(teamTestIdpId)
+		change := testTeamRepairSettled(view).Change
+		if change.StateId != SidecarTeamStepConfirm || !change.CanSend || change.Effect != nil {
+			t.Fatalf("asked: %+v", change)
+		}
+		view.ConfirmChange(change.Id)
+		view.ConfirmChange(change.Id)
+		snapshot := testTeamRepairSettled(view)
+		asked, _, count := server.last()
+		if snapshot.Change.StateId != SidecarTeamStepDone || snapshot.Change.Effect != nil || snapshot.NextId != TeamRepairNextOwn || count != 2 ||
+			!reflect.DeepEqual(asked, map[string]any{"token": "repair-word", "action": "remove", "idp_id": teamTestIdpId}) {
+			t.Fatalf("removed: %+v after %v", snapshot, asked)
+		}
+	})
+}
+
 // It is over at its end, or when the server says so, and sends nothing after.
 func TestTeamRepairEnds(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

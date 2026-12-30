@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -220,5 +221,98 @@ func TestSidecarStartNetworkMintsOnTheAccountsSignIn(t *testing.T) {
 	world.close(t, local)
 	if err := local.startNetwork(context.Background(), api); !errors.Is(err, sidecar.ErrSidecarClosed) {
 		t.Fatalf("a closed one: %v", err)
+	}
+}
+
+// In a store of its own the network starts on the client the device has: nothing is minted, and the session that
+// refreshes that client's token goes on, since the generation it serves does.
+func TestSidecarStartNetworkInItsOwnStoreKeepsTheSession(t *testing.T) {
+	// as an app's build links it with its engines
+	sidecar.LinkStorageService()
+	core := httptest.NewServer(newTestSessionServer(func(request testSessionRequest) (int, any) {
+		switch request.path {
+		case "/sidecar/bind":
+			var args struct{ Binding []byte }
+			if err := json.Unmarshal(request.body, &args); err == nil {
+				if binding, err := sidecar.VerifySidecarIdentityBinding(args.Binding); err == nil {
+					return http.StatusOK, map[string]int64{"generation": binding.Generation}
+				}
+			}
+			return http.StatusBadRequest, nil
+		case "/sidecar/limits":
+			// a plan whose storage is the network's devices' own
+			return http.StatusOK, &sidecar.QuotaLimits{Tier: "free", Limits: map[string]int64{}}
+		}
+		return http.StatusNotFound, nil
+	}))
+	t.Cleanup(core.Close)
+	childId := sidecar.NewId()
+	childToken := testSidecarChildToken(t, credentialTestNetworkId, childId.String(), 0)
+	signIn, deviceToken := credentialTestNetworkJwt(t, credentialTestNetworkId), credentialTestClientJwt(t, credentialTestNetworkId, "device")
+	var mints atomic.Int64
+	device := newTestSessionServer(func(request testSessionRequest) (int, any) {
+		switch request.path {
+		case "/network/auth-client":
+			mints.Add(1)
+			return http.StatusOK, map[string]any{
+				"admin_refused": true, "strict_exp": true, "declares_no_egress": true, "by_client_jwt": childToken, "client_id": childId,
+			}
+		case "/auth/refresh":
+			return http.StatusServiceUnavailable, nil
+		}
+		return http.StatusNotFound, nil
+	})
+	ctx, api := newTestApi(t, device)
+	api.SetByJwt(signIn)
+	api.mutex.Lock()
+	api.byJwt, api.networkByJwt = deviceToken, signIn
+	api.mutex.Unlock()
+	world := newTestSidecarWorld(t)
+	local := world.openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+			settings.ApiUrl, settings.PlatformUrl = core.URL, "wss://127.0.0.1:1"
+		},
+		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+		storageEngines: func(*sidecar.SidecarStorageSettings) sidecar.SidecarStorageEngines {
+			return func(*sidecar.ServiceHost) (sidecar.HttpEngine, sidecar.HttpEngine, error) {
+				return testStorageNoEngine{}, testStorageNoEngine{}, nil
+			}
+		},
+	})
+	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
+	callback, results := testSidecarResultCallback()
+	local.EnrollWithDevice(&testSidecarEnrollmentDevice{api: api}, callback)
+	if result := <-results; !result.Ok {
+		t.Fatalf("enrollment refused: %s", result.Message)
+	}
+	for end := time.Now().Add(testSidecarTimeout); ; <-time.After(10 * time.Millisecond) {
+		mode, open := local.Core().NetworkStartStore()
+		if mode == sidecar.StorageModeIsland && open {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("the device's own store is not known to be there: %q, open %t: %+v", mode, open, local.Core().StorageStatus())
+		}
+	}
+	// what the core's generation follows, and what the next one would find
+	source := local.host.TokenSource()
+	if source == nil {
+		t.Fatal("the enrolled device has no session")
+	}
+
+	if err := local.startNetwork(ctx, api); err != nil {
+		t.Fatal(err)
+	}
+	if start := local.GetNetworkStart(); start != SidecarNetworkStartAsked {
+		t.Fatalf("after the start: %q", start)
+	}
+	if minted := mints.Load(); minted != 1 {
+		t.Fatalf("minted %d clients, want the enrollment's alone", minted)
+	}
+	if kept := local.host.TokenSource(); kept != source {
+		t.Fatalf("the start put %v in place of the session", kept)
+	}
+	if byJwt, err := source.ByJwt(); err != nil || byJwt != childToken {
+		t.Fatalf("the device's session holds its token no more: %v", err)
 	}
 }

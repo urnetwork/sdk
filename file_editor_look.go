@@ -53,24 +53,24 @@ func (self *FileEditorViewController) Type(words string) {
 	self.look(&fileViewLook{target: target, typed: true, at: time.Now().Add(fileLookRest)})
 }
 
-// Looks for the same again, in the repos too whose names this device put away (Away), and
-// reads those names for it. What was found stands until then, and stays when they can't be
-// read. Other words are looked for in what the device keeps, as before.
+// Looks for the same again, in the repos too whose names this device put away (AwayCount),
+// and reads those names for it, which may take a while: SearchingMore is true until then.
+// What was found stands meanwhile, and stays when they can't be read; Search with no words
+// tries that again. Other words are looked for in what the device keeps, as before.
 func (self *FileEditorViewController) SearchMore() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	editor := &self.editor
-	if !self.ready() || editor.Revision != nil || editor.Selection == nil || !editor.canSearchMore() {
+	if !self.ready() || !self.editor.canSearchMore() {
 		return
 	}
-	target := *editor.Selection
+	target := *self.editor.Selection
 	target.More = true
-	self.look(&fileViewLook{target: target, isNamed: editor.look == nil || editor.look.isNamed})
+	self.look(&fileViewLook{target: target, isNamed: true})
 }
 
-// Whether there is something that SearchMore reads, and it isn't on its way.
+// Whether something is left that SearchMore looks in, and nothing is looked for now.
 func (self *fileViewEditor) canSearchMore() bool {
-	return self.cards != nil && self.cards.away != "" && (self.look == nil || !self.look.target.More)
+	return self.Selection != nil && self.Revision == nil && self.look == nil && self.cards != nil && 0 < self.cards.awayCount
 }
 
 // With the lock held, looks for something else. The last answer stays until its own is here.

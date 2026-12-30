@@ -247,5 +247,6 @@ func sidecarShellBarOf(barJson string) (sidecarShellBarState, bool) {
 		destinationName:  answer.DestinationName,
 		skippedRepoNames: answer.SkippedRepoNames,
 		endsAtMillis:     answer.EndsAtMillis,
+		holderThis:       answer.HolderThis,
 	}, true
 }

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && !js && !ios && !android
 
 package sdk
 
@@ -52,7 +52,7 @@ func TestDecideApprovesFilesOnceEachIsShown(t *testing.T) {
 	local.stateLock.Unlock()
 	approvals := local.GetApprovals()
 	newItem := func() *SidecarApprovalItem {
-		return &SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, Action: "support_send", RequestSha256: strings.Repeat("5b", 32), Files: bound,
+		return &SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, Action: "support_send", RequestSha256: testShownSha256, Files: bound,
 			Decisions: newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny}), source: sidecarApprovalSourceRequest}
 	}
 	item, denied := newItem(), newItem()

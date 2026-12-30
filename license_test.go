@@ -134,18 +134,17 @@ func TestLicenseYmlUpToDate(t *testing.T) {
 	}
 }
 
-// Keep the desktop process and native readers' notices in exactly the
-// apps that ship them. The extension app id is the browser extension.
+// Keep the native readers' notices in exactly the apps that ship them. The
+// extension app id is the browser extension. No app has the terminal package:
+// the Linux app had it for Google's plan process, which is gone (sidecar
+// d460d0411d), and the enclave's own is in no app.
 func TestGetLicensesNativeReaderNotices(t *testing.T) {
 	for _, app := range licenseApps {
-		ptyCount, yamlCount := 0, 0
+		yamlCount := 0
 		for _, entry := range GetLicenses(app).getAll() {
 			switch entry.Name {
 			case "github.com/creack/pty":
-				ptyCount++
-				if entry.Origin != "go" || entry.Spdx != "MIT" || !strings.Contains(entry.Text, "Keith Rarick") {
-					t.Errorf("%s: incomplete PTY notice", app)
-				}
+				t.Errorf("%s: the notice of a terminal package that the app doesn't have", app)
 			case licenseYamlPath:
 				yamlCount++
 				if entry.Origin != "go" || entry.Spdx != "Apache-2.0 AND MIT" ||
@@ -153,9 +152,6 @@ func TestGetLicensesNativeReaderNotices(t *testing.T) {
 					t.Errorf("%s: incomplete YAML license or notice", app)
 				}
 			}
-		}
-		if ptyCount > 1 || (ptyCount == 1) != (app == LicenseAppLinux) {
-			t.Errorf("%s: %d PTY entries", app, ptyCount)
 		}
 		if yamlCount > 1 || (yamlCount == 1) != (app != LicenseAppExtension) {
 			t.Errorf("%s: %d YAML entries", app, yamlCount)

@@ -2396,6 +2396,22 @@
           }
         ]
       },
+      "setKeyTag": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "tag_id",
+            "kind": "text"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
       "setPreApproved": {
         "params": [
           {
@@ -2708,12 +2724,15 @@
       "decided.kind_id",
       "decided.took",
       "decided.device_id",
+      "decided.device_name",
       "decided.person_id",
       "decided.person_name",
       "decided.signer_device_id",
+      "decided.signer_device_name",
       "decided.signer_person_id",
       "decided.signer_person_name",
       "decided.list_device_id",
+      "decided.list_device_name",
       "decided.list_person_id",
       "decided.list_person_name",
       "decided.list_millis",

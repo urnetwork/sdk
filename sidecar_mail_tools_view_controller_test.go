@@ -36,14 +36,6 @@ type testMailTools struct {
 	changed       func()
 }
 
-func testCalendar(id string, change func(calendar *sidecarDeskCalendar)) *sidecarDeskCalendar {
-	calendar := &sidecarDeskCalendar{repoId: id, label: "home", form: "caldav", calendar: "Personal", egress: "auto", host: "cal.example", writable: true, chosen: true}
-	if change != nil {
-		change(calendar)
-	}
-	return calendar
-}
-
 func newTestMailTools() *testMailTools {
 	return &testMailTools{
 		testMailbox: newTestMailbox(0),

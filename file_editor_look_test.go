@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -215,88 +215,103 @@ func TestFileViewLookThatFails(t *testing.T) {
 	})
 }
 
-// The repos whose names this device put away are a button and no line of what wasn't searched.
-// A press reads their names for this one search, once, and what stands stays until then and
-// after a failure. New words are looked for in what the device keeps, and so is a chosen file.
+// The repos whose names a browser or a phone put away are looked in too once the person asks for it, and what was found
+// stays meanwhile. Other words ask for it anew, and a second try, or the list of all the names, does not.
 func TestFileViewSearchesMore(t *testing.T) {
+	const line = "2 repos not searched in this browser: Search more"
 	synctest.Test(t, func(t *testing.T) {
-		const away = "1 repo not searched on this phone: Search more"
-		view, source := newTestFileLook(t, nil)
+		fetched, fails := make(chan struct{}), true
+		view, source := newTestFileLook(t, func(asked fileViewSelection) (string, error) {
+			switch {
+			case asked.Typing:
+				return `{"cards":[]}`, nil
+			case !asked.More:
+				return `{"cards":[{"path":"held.md"}],"coverage":["build1 not searched","` + line + `"],"away":{"count":2,"line":"` + line + `"}}`, nil
+			}
+			<-fetched
+			if fails {
+				return "", errors.New("unavailable")
+			}
+			return `{"cards":[{"path":"held.md"},{"path":"away.md"}],"coverage":["build1 not searched"]}`, nil
+		})
 		defer view.Close()
-		close(source.allowOpen)
-		set := func(slow chan struct{}, fails bool) {
-			source.lock.Lock()
-			defer source.lock.Unlock()
-			source.answer = func(asked fileViewSelection) (string, error) {
-				if !asked.More {
-					if asked.Typing {
-						return testFileLookCards(asked)
-					}
-					return `{"cards":[{"path":"held.md"}],"coverage":["build1 not searched","` + away + `"],"away":"` + away + `"}`, nil
-				}
-				if slow != nil {
-					<-slow
-				}
-				if fails {
-					return "", errors.New("unavailable")
-				}
-				return `{"cards":[{"path":"held.md"},{"path":"a.md"}],"coverage":["build1 not searched"]}`, nil
-			}
-		}
-		require := func(what string, paths []string, line string, can bool, searching bool, failed string) {
-			t.Helper()
+		wait := func() *FileEditorView {
+			time.Sleep(fileLookRest)
 			synctest.Wait()
-			now := view.GetView()
-			if !slices.Equal(testFileCardPaths(now.Cards), paths) || now.Away != line || now.CanSearchMore != can || now.SearchingMore != searching || now.Reading != searching || now.Failed != failed ||
-				now.Busy || !slices.Equal(now.Coverage.getAll(), []string{"build1 not searched"}) {
-				t.Fatalf("%s: %s", what, sidecarTestJson(t, now))
-			}
+			return view.GetView()
 		}
-		asks := func(what string, count int, more bool) {
-			t.Helper()
-			asked := source.take()
-			if len(asked) != count || slices.ContainsFunc(asked, func(asked fileViewSelection) bool { return asked.More != more || more && asked.Typing }) {
-				t.Fatalf("%s asked %+v", what, asked)
-			}
-		}
-		held, both := []string{"held.md"}, []string{"held.md", "a.md"}
-		set(nil, false)
 		view.SearchMore()
 		synctest.Wait()
-		asks("nothing to search", 0, false)
+		if asked := source.take(); len(asked) != 0 {
+			t.Fatalf("nothing to search asked %+v", asked)
+		}
 		view.Type("plan")
-		time.Sleep(time.Second)
-		require("a search", held, away, true, false, "")
-		asks("a search", 2, false)
+		if now := view.GetView(); now.CanSearchMore || now.SearchingMore || now.AwayCount != 0 {
+			t.Fatalf("before the answer: %s", sidecarTestJson(t, now))
+		}
+		first := wait()
+		if first.AwayCount != 2 || first.AwayLine != line || !first.Coverage.Contains(line) || !first.CanSearchMore || first.SearchingMore || first.Reading {
+			t.Fatalf("without the two repos: %s", sidecarTestJson(t, first))
+		}
+		source.take()
 
-		slow := make(chan struct{})
-		set(slow, true)
-		view.SearchMore()
-		view.SearchMore()
-		require("while it reads", held, away, false, true, "")
-		close(slow)
-		require("not read", held, away, true, false, FileEditorActFind)
-		asks("one press", 1, true)
-
-		// Retry is for what failed
-		set(nil, false)
-		view.Search("", false)
-		require("read", both, "", false, false, "")
+		more := func(when string, search func()) {
+			t.Helper()
+			search()
+			// a second press while it is on its way asks nothing
+			view.SearchMore()
+			if now := view.GetView(); !now.SearchingMore || !now.Reading || now.CanSearchMore || now.Busy || now.Failed != "" || now.AwayCount != 2 || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md"}) {
+				t.Fatalf("%s: %s", when, sidecarTestJson(t, now))
+			}
+			fetched <- struct{}{}
+			synctest.Wait()
+			if asked := source.take(); len(asked) != 1 || !asked[0].More || asked[0].Typing || asked[0].Query != "plan" || asked[0].NamesOnly {
+				t.Fatalf("%s asked %+v", when, asked)
+			}
+		}
+		for _, one := range []struct {
+			when   string
+			search func()
+		}{{when: "Search more", search: view.SearchMore}, {when: "a second try", search: func() { view.Search("", false) }}} {
+			more(one.when, one.search)
+			if now := view.GetView(); now.Failed != FileEditorActFind || now.SearchingMore || !now.CanSearchMore || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md"}) {
+				t.Fatalf("%s that failed: %s", one.when, sidecarTestJson(t, now))
+			}
+		}
+		fails = false
+		more("at last", view.SearchMore)
+		if now := view.GetView(); now.Failed != "" || now.AwayCount != 0 || now.AwayLine != "" || now.CanSearchMore || now.SearchingMore || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md", "away.md"}) {
+			t.Fatalf("with the two repos: %s", sidecarTestJson(t, now))
+		}
+		close(fetched)
 		view.Search("", true)
-		require("all their names", both, "", false, false, "")
+		wait()
+		// the same words again are the same search, as Enter after a press
 		view.Search("plan", false)
-		require("the same words", both, "", false, false, "")
-		asks("the same search", 3, true)
-
-		view.Type("plans")
-		time.Sleep(time.Second)
-		require("other words", held, away, true, false, "")
-		asks("other words", 2, false)
+		if now := wait(); now.AwayCount != 0 || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md", "away.md"}) {
+			t.Fatalf("the same words: %s", sidecarTestJson(t, now))
+		}
+		// other words, typed or searched for, look only where the names are, whatever the search before them did
+		view.Type("others")
+		wait()
 		view.SearchMore()
-		require("read again", both, "", false, false, "")
-		view.Choose("a.md", "")
+		wait()
+		view.Search("other", false)
+		wait()
+		asked := []string{}
+		for _, one := range source.take() {
+			asked = append(asked, fmt.Sprint(one.Query, " ", one.NamesOnly, " ", one.Typing, " ", one.More))
+		}
+		if !slices.Equal(asked, []string{"plan true false true", "plan false false true", "others false true false", "others false false false", "others false false true", "other false false false"}) {
+			t.Fatalf("after it: %q", asked)
+		}
+		// a file of the repos that were read now opens as any other
+		view.SearchMore()
+		wait()
+		close(source.allowOpen)
+		view.Choose("away.md", "")
 		synctest.Wait()
-		if now := view.GetView(); now.File == nil || now.File.Path != "a.md" {
+		if now := view.GetView(); now.File == nil || now.CanSearchMore || now.SearchingMore {
 			t.Fatalf("a file of theirs: %s", sidecarTestJson(t, now))
 		}
 	})

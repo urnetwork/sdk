@@ -328,7 +328,7 @@ func (self *sidecarHarnessThreadSource) part(ctx context.Context, request *sidec
 		return nil, errSidecarThreadUnavailable
 	}
 	if err == nil {
-		return &sidecarThreadPart{data: read.Data}, nil
+		return &sidecarThreadPart{data: read.Data, byteCount: read.Count}, nil
 	}
 	for reason, partErr := range map[string]error{
 		SidecarThreadGoneAway:    sidecar.ErrSessionPartAway,

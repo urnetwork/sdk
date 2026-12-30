@@ -86,8 +86,7 @@ func (self *SidecarCloudMachinesViewController) FinishDelete(key string) {
 		}
 		signsIn := state.machine.CloudId == SidecarCloudGoogle
 		if signsIn {
-			signInCloudIds := self.source.signInCloudIds()
-			self.change(func(state *sidecarCloudMachinesViewState) { state.signInCloudIds = signInCloudIds })
+			self.readSignInClouds()
 		}
 		if signsIn && !self.current().canSignIn() {
 			self.change(func(state *sidecarCloudMachinesViewState) {

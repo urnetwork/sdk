@@ -61,3 +61,21 @@ func TestPlansDaemonRefusalKeepsItsReason(t *testing.T) {
 		}
 	}
 }
+
+// A login that is gone from the device is a change that everyone who shows the plans hears of, though its company could
+// not be told. A refusal changed nothing.
+func TestPlansChangeIsHeardWhenTheCompanyWasNotTold(t *testing.T) {
+	for message, changes := range map[string]int{
+		sidecar.ErrPlanNotRevoked.Error():   1,
+		sidecar.ErrPlanNotConnected.Error(): 0,
+	} {
+		daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanDisconnect: {&sidecarControlError{Message: message}}})
+		plans := (&Sidecar{remote: daemon}).Plans()
+		t.Cleanup(plans.close)
+		heard := &testPlanChanges{}
+		defer plans.AddListener(heard).Close()
+		if err := plans.Disconnect("chatgpt"); err == nil || err.Error() != message || heard.changes != changes {
+			t.Errorf("%q: answered %v, heard %d changes, want %d", message, err, heard.changes, changes)
+		}
+	}
+}

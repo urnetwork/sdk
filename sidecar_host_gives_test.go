@@ -77,6 +77,9 @@ const sidecarHostGivesTable = "the host table"
 // The names in ur that stand for a command's own question and not for what a network's core runs with.
 var sidecarHostGivesCall = regexp.MustCompile(`^(Install|Serve|Host|Run[A-Z]|Follow|SetInferLocalEngine$|SetFileFolderWatch$|SetLocal|SetSafetyClassifierHost$|Start|Add\w+Listener$|Register\w*(Lookup|HostKey)$|New\w+(Component|SshDial|SshBinding|AdapterOn)$)`)
 
+// The defaults of some settings, by the name of the function that gives them.
+var sidecarHostGivesDefaults = regexp.MustCompile(`(^|\.)[dD]efault\w*Settings$`)
+
 func TestAnAppsCoreIsGivenWhatUrsDaemonGives(t *testing.T) {
 	ur := sidecarHostGives(t, build.Default, filepath.Join("..", "sidecar", "cli"))
 	table := sidecarHostTableSets(t)
@@ -188,7 +191,8 @@ func sidecarHostGives(t *testing.T, leg build.Context, directory string) map[str
 	return gives
 }
 
-// Adds what node gives to gives. core is the name that node's file has for the core's package, "" inside it.
+// Adds what node gives to gives. core is the name that node's file has for the core's package, "" inside it. A name counts in
+// its whole file, but not in a function that gives the same name to the defaults of other settings, as the bridge's are.
 func sidecarHostGivesOf(node ast.Node, core string, gives map[string]bool) {
 	isType := func(expression ast.Expr, name string) bool {
 		star, ok := expression.(*ast.StarExpr)
@@ -203,8 +207,16 @@ func sidecarHostGivesOf(node ast.Node, core string, gives map[string]bool) {
 		return ok && fmt.Sprint(selector.X) == core && selector.Sel.Name == name
 	}
 	settings, cores := map[string]bool{}, map[string]bool{}
+	type otherSettings struct {
+		name     string
+		function *ast.FuncDecl
+	}
+	others := []otherSettings{}
+	var function *ast.FuncDecl
 	ast.Inspect(node, func(node ast.Node) bool {
 		switch node := node.(type) {
+		case *ast.FuncDecl:
+			function = node
 		case *ast.Field:
 			for _, name := range node.Names {
 				settings[name.Name] = settings[name.Name] || isType(node.Type, "SidecarSettings")
@@ -215,29 +227,27 @@ func sidecarHostGivesOf(node ast.Node, core string, gives map[string]bool) {
 				if call, ok := value.(*ast.CallExpr); ok && i < len(node.Lhs) {
 					name, path := fmt.Sprint(node.Lhs[i]), sidecarHostGivesPath(call.Fun)
 					settings[name] = settings[name] || path == core+".DefaultSidecarSettings"
+					if function != nil && path != core+".DefaultSidecarSettings" && sidecarHostGivesDefaults.MatchString(path) {
+						others = append(others, otherSettings{name: name, function: function})
+					}
 					cores[name] = cores[name] || path == core+".NewSidecar"
 				}
 			}
 		}
 		return true
 	})
-	// a function's own names for the settings of another package, as the bridge's
-	others := map[string]bool{}
 	ast.Inspect(node, func(node ast.Node) bool {
 		switch node := node.(type) {
-		case *ast.FuncDecl:
-			others = map[string]bool{}
 		case *ast.AssignStmt:
-			if name, ok := node.Lhs[0].(*ast.Ident); ok && len(node.Rhs) == 1 {
-				if call, ok := node.Rhs[0].(*ast.CallExpr); ok {
-					maker, defaults, _ := strings.Cut(sidecarHostGivesPath(call.Fun), ".")
-					others[name.Name] = maker != core && strings.HasPrefix(defaults, "Default") && strings.HasSuffix(defaults, "Settings")
-				}
-			}
 			for _, target := range node.Lhs {
 				names := strings.Split(sidecarHostGivesPath(target), ".")
+				if slices.ContainsFunc(others, func(other otherSettings) bool {
+					return other.name == names[0] && other.function.Pos() <= target.Pos() && target.Pos() < other.function.End()
+				}) {
+					continue
+				}
 				for i := range names[:len(names)-1] {
-					if settings[names[i]] && !(i == 0 && others[names[0]]) {
+					if settings[names[i]] {
 						gives["set "+strings.Join(names[i+1:], ".")] = true
 						break
 					}

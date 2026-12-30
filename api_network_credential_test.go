@@ -1296,7 +1296,9 @@ func sendCredentialTestRequest(ctx context.Context, api *Api, method string, req
 // The server's Network only routes that no sdk call sends yet: the consent
 // page's answers to §7.8's device grant, §12.8's record writes, §15.15's
 // direct MX, §14.14's and §21.16's appeals and cases, and the Team launch
-// notice preference. §7.17's team routes, §12.8's GET /network/dns and
+// notice preference; and the two that turn the network's mail off and on again
+// (§15.15, owner decision 1166), which sidecar_mail_switch.go sends by one
+// variable, so no case names either. §7.17's team routes, §12.8's GET /network/dns and
 // §20.14's usage and checkout have SidecarTeam's calls in apiCredentialCases
 // (api_team.go). TestApiAdminRoutesMatchTheServer
 // holds their class to the server's, and this holds what the class does. While

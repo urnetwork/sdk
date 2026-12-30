@@ -22,6 +22,17 @@ installFakeLocks(globalThis);
 // installs a WebSocket itself (connect_js_test.go).
 delete globalThis.WebSocket;
 createRequire(import.meta.url)(wasmExecPath);
+// wasm_exec's own fs answers a write inside the call. For a test in a synctest bubble that prints, that is an answer inside its
+// own bubble, which ends the whole program ("goroutine is already bubbled") in the place of what the test says and of every
+// test after it. Node's fs answers later, and so does this one, as in sidecar's harness of the Worker (its legs_test.go).
+const writeAtOnce = globalThis.fs.write;
+globalThis.fs.write = (fd, buf, offset, length, position, callback) => {
+  writeAtOnce.call(globalThis.fs, fd, buf, offset, length, position, (...answer) => queueMicrotask(() => {
+    if (!go.exited) {
+      callback(...answer);
+    }
+  }));
+};
 const go = new globalThis.Go();
 go.argv = [wasmPath, ...args];
 go.env = {GODEBUG: "gcstoptheworld=1"};

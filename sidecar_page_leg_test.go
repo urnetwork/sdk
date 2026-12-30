@@ -36,7 +36,7 @@ var sidecarPageLegBase = []string{
 	"diagnostics_redact.go", // the lines of this browser's own log are masked before Support shows them (sidecar_support_device_logs_page_js.go)
 	"exported_list.go",
 	"exported_time.go",
-	// the editor of a file, which the page shows (sidecar_file_editor_page_js.go)
+	// the editor of a file, which the page shows (sidecar_file_editor_page_js.go), also of one that is more than plain text
 	"file_document_actions.go",
 	"file_document_elsewhere.go",
 	"file_document_held.go",

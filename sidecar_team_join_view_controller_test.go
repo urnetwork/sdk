@@ -405,6 +405,7 @@ func TestSidecarTeamJoinEndsWithThePerson(t *testing.T) {
 		view := openTestTeamJoinView(t, ownerCtx, source)
 		invite := testTeamInvite(7)
 		view.SetInvite(invite)
+		view.shown()
 		view.Join(invite)
 		view.shown()
 		source.delay = 10 * time.Second

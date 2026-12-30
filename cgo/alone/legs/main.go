@@ -61,11 +61,11 @@ var legs = map[string]*leg{
 
 // Files of the app's build whose question this computer answers by a call of its own: the text that stands in their place.
 var answers = map[string]map[string]string{
-	"mac": {"sidecar/mail_browser_peer_other.go": macBrowserPeer},
+	"mac": {"sidecar/nativehost/app_peer_other.go": macBrowserPeer},
 }
 
-// mail_browser_peer_darwin.go by Linux's call: the other end is a program of this person's.
-const macBrowserPeer = `package sidecar
+// nativehost/app_peer_darwin.go by Linux's call: the other end is a program of this person's.
+const macBrowserPeer = `package nativehost
 
 import (
 	"errors"
@@ -75,7 +75,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func checkMailBrowserPeer(conn net.Conn) error {
+func checkAppPeer(conn net.Conn) error {
 	unixConn, ok := conn.(*net.UnixConn)
 	if !ok {
 		return errors.New("not a unix socket")
@@ -112,7 +112,7 @@ var stays = []struct{ files, why string }{
 	{`^sidecar/harness_\w+_(linux|darwin|other)\.go$`, "how the system starts and measures a program"},
 	{`^sidecar/infer_engine_\w+\.go$`, "how the system confines the engine and opens a library of another kind"},
 	{`^sidecar/provider_key_roots(_android)?\.go$`, "Android's folder of certificate authorities, which this computer hasn't"},
-	{`^sidecar/(evs_export_sync|mail_attachment_mark|mail_browser_peer|program_import_room_layer|tls_names_boot)_(linux|darwin|other)\.go$`, "the system's own files and calls"},
+	{`^sidecar/(evs_export_sync|mail_attachment_mark|nativehost/app_peer|program_import_room_layer|tls_names_boot)_(linux|darwin|other)\.go$`, "the system's own files and calls"},
 	{`^sidecar/(internal/fileevents|macfolders)/`, "a Mac's own folder events"},
 	{`^sdk/(glog|goroutine_stacks|local_route_nat_stats|memory_peak_diag)_\w+\.go$|^sdk/stderr_\w+\.go$`, "the system's log and measures"},
 	{`^sdk/(goroutine_profile_pprof|heap_profile_diag_pprof|memory_owner_census|memory_stats_pprof)\.go$`, "the system's log and measures"},

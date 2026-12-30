@@ -737,14 +737,12 @@ func TestSidecarMailApprovalBindings(t *testing.T) {
 }
 
 // Device ownership and all editor actions must survive regeneration.
-// Only the native picker overload is a platform-specific host entry.
+// Only the native picker overload is a platform-specific host entry, and what
+// is drawn from bytes crosses by hand, since the generator maps no []byte result.
 func TestFileEditorViewCrossesWithEveryMethod(t *testing.T) {
 	g := testingPreferenceGenerator(t)
 	g.emitType(testingPreferenceType(t, g, "Sidecar"))
 	_ = testingPreferenceExport(t, g, "Sidecar", "OpenFileEditorViewController")
-	manualSymbols := testingManualExportSymbols(t, filepath.Dir(testingGenDir(t)))
-	header := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.h")
-	wrapper := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.hpp")
 	for _, name := range []string{"DeviceLocal", "DeviceRemote", "FileEditorViewController"} {
 		object := testingPreferenceType(t, g, name)
 		g.emitType(object)
@@ -757,21 +755,43 @@ func TestFileEditorViewCrossesWithEveryMethod(t *testing.T) {
 		if info := g.classify(types.NewPointer(object.Type())); info.kind != kindHandle {
 			t.Fatal("editor crossed without its native handle")
 		}
+		bytesByHand := map[string]string{
+			"GetFile":    "urnet_file_editor_view_controller_get_file",
+			"GetPicture": "urnet_file_editor_view_controller_get_picture",
+		}
+		symbols := testingManualExportSymbols(t, filepath.Dir(testingGenDir(t)))
+		header := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.h")
+		wrappers := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.hpp")
 		methods := types.NewMethodSet(types.NewPointer(object.Type()))
 		for i := 0; i < methods.Len(); i++ {
 			method := methods.At(i).Obj()
 			if !method.Exported() {
 				continue
 			}
-			// what gives bytes is exported by hand, as the generator maps no such result: C and C++ have it all the same
-			if symbol, byHand := strings.CutPrefix(skipMethods[name+"."+method.Name()], "manual export "); byHand {
-				if !slices.Contains(manualSymbols, symbol) || !strings.Contains(header, " "+symbol+"(uint64_t self, ") ||
-					!strings.Contains(wrapper, " "+name+"::"+strings.ToLower(method.Name()[:1])+method.Name()[1:]+"(") {
-					t.Errorf("%s.%s crosses neither by hand nor by the generator", name, method.Name())
-				}
+			symbol, byHand := bytesByHand[method.Name()]
+			if !byHand {
+				_ = testingPreferenceExport(t, g, name, method.Name())
 				continue
 			}
-			_ = testingPreferenceExport(t, g, name, method.Name())
+			delete(bytesByHand, method.Name())
+			if reason := skipMethods[name+"."+method.Name()]; reason != "manual export "+symbol {
+				t.Errorf("%s.%s is skipped as %q, not for its export by hand", name, method.Name(), reason)
+			}
+			if !slices.Contains(symbols, symbol) {
+				t.Errorf("no file exports %s", symbol)
+			}
+			if !strings.Contains(header, "\nbool "+symbol+"(uint64_t self, ") {
+				t.Errorf("the C header does not declare %s", symbol)
+			}
+			wrapper := "URNETWORK_SDK_INLINE std::vector<uint8_t> " + name + "::g" + method.Name()[1:] + "("
+			_, body, _ := strings.Cut(wrappers, wrapper)
+			body, _, _ = strings.Cut(body, "\n}\n")
+			if !strings.Contains(body, "return "+symbol+"(h, ") {
+				t.Errorf("the C++ header's %s.%s does not call %s", name, method.Name(), symbol)
+			}
+		}
+		for method := range bytesByHand {
+			t.Errorf("the editor has no %s", method)
 		}
 	}
 }

@@ -118,7 +118,9 @@ type SidecarSkill struct {
 	Sites      *StringList              `json:"sites"`
 	SetupHosts *StringList              `json:"setup_hosts"`
 	Licences   *SidecarSkillLicenceList `json:"licences"`
-	// of the machine it runs on; 0 only while nobody provides one (InstallState)
+	// of the machine it runs on; 0 is no price to tell, never one of nothing: nobody
+	// provides one (InstallState), or it can't be read now. Then a review reads it again,
+	// and shows it or says what is wrong
 	PricePerHourNanoUsd int64 `json:"price_per_hour_nano_usd"`
 	// it is imported, and at another version than the release has now
 	IsImported bool `json:"is_imported"`
@@ -126,6 +128,8 @@ type SidecarSkill struct {
 
 	// of the files at the commit
 	treeSha256 string
+	// the core could not read the price
+	priceUnread bool
 }
 
 type SidecarSkillList struct {
@@ -177,6 +181,7 @@ func newSidecarSkills(encoded []byte) ([]*SidecarSkill, bool) {
 		skill.Key = skill.Name
 		var priceRead bool
 		skill.PricePerHourNanoUsd, priceRead = object.count("price_per_hour")
+		skill.priceUnread = object.flag("price_unread")
 		folders, foldersRead := pin.wholeObjects("folders")
 		for _, folder := range folders {
 			skill.Licences.Add(&SidecarSkillLicence{
@@ -189,6 +194,7 @@ func newSidecarSkills(encoded []byte) ([]*SidecarSkill, bool) {
 		skill.SetupHosts, hostsRead = pin.plainNames("hosts")
 		if skill.Name == "" || names[skill.Name] || skill.Category == "" || skill.Summary == "" || skill.Repository == "" || skill.Harness == "" ||
 			len(skill.Commit) != 40 || strings.Trim(skill.Commit, "0123456789abcdef") != "" || !sidecarDigestFits(skill.treeSha256) || !priceRead ||
+			skill.priceUnread && skill.PricePerHourNanoUsd != 0 ||
 			!foldersRead || len(folders) == 0 || !commandsRead || !sitesRead || !hostsRead {
 			return nil, false
 		}

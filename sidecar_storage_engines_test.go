@@ -6,7 +6,8 @@ package sdk
 // with no store indexer a phone enrolled as a device client's child signs its own store's Genesis once its person starts
 // the network, keeps its repos in its own container with its own evs and gkm, and reads them back after the app closes, reopens, and finds no api at
 // all. The api is in process and counts what an island must never send it: a config log call, a token exchange, an evs
-// or gkm request. That the island asks whether api has its log says nothing of the log, and is none. Synthetic values only.
+// or gkm request. That the island asks where its log is (owner decision 1322) says nothing of the log, and is none.
+// Synthetic values only.
 
 import (
 	"bytes"
@@ -211,9 +212,8 @@ func TestSdkPhoneHoldsItsOwnIsland(t *testing.T) {
 	}
 }
 
-// An app on its own island finds the note it just wrote, once its person turned on the store's second format in the
-// storage settings: the index's files are of that format, and a store a device holds takes format 1 until then
-// (§11.13.1's Format 2 table; HOME-9). Here on a phone.
+// An app on its own island finds the note it just wrote: the index's files are of the store's second format, which
+// every store writes from the start (§11.13.1's Format 2 table; HOME-9). Here on a phone.
 func TestSdkIslandFindsItsOwnNote(t *testing.T) {
 	testSdkIslandFindsItsOwnNote(t, SidecarHostClassIos)
 }
@@ -401,6 +401,9 @@ func awaitTestIslandFiles(t *testing.T, ctx context.Context, phone *Sidecar) {
 func startTestIslandNetwork(t *testing.T, ctx context.Context, core *sidecar.Sidecar) {
 	t.Helper()
 	awaitTestIslandStore(t, ctx, core)
+	if start := core.NetworkStart(); start != sidecar.SidecarNetworkStartNone && start != sidecar.SidecarNetworkStartAbsent {
+		t.Fatalf("the network's start is %q before anyone asked for it", start)
+	}
 	if err := core.StartNetwork(ctx, sidecar.SidecarActConfirmed, func(context.Context) (*sidecar.SidecarAuthClientResult, error) {
 		return nil, errors.New("an island needs no client of the account's")
 	}); err != nil {
@@ -412,13 +415,14 @@ func startTestIslandNetwork(t *testing.T, ctx context.Context, core *sidecar.Sid
 func awaitTestIslandStore(t *testing.T, ctx context.Context, core *sidecar.Sidecar) {
 	t.Helper()
 	for {
-		if _, open := core.NetworkStartStore(); open {
+		mode, open := core.NetworkStartStore()
+		if open && mode == sidecar.StorageModeIsland {
 			break
 		}
 		select {
 		case <-time.After(10 * time.Millisecond):
 		case <-ctx.Done():
-			t.Fatalf("the island's store never opened: %+v", core.StorageStatus())
+			t.Fatalf("the island's store never opened: %q (%+v)", mode, core.StorageStatus())
 		}
 	}
 }

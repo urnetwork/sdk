@@ -44,6 +44,8 @@ type sidecarHarnessThreadLink struct {
 	view    *sidecarManagedHarness
 	agentId string
 	log     *sidecar.HarnessLinkLog
+	// see sidecarLinkThreadSource
+	shown func(event *sidecar.HarnessEvent) *sidecar.HarnessEvent
 	// the session has events before now, so some come
 	expects bool
 	// closed with the first event, and with the first read after it that had none
@@ -57,7 +59,9 @@ type sidecarHarnessThreadLink struct {
 
 // Opens a link to the session runId that harness holds. log is the one of the
 // link before, nil for none.
-func (self *sidecarHarnessCaller) openThreadLink(ctx context.Context, harness string, runId string, log *sidecar.HarnessLinkLog) (*sidecarHarnessThreadLink, error) {
+func (self *sidecarHarnessCaller) openThreadLink(
+	ctx context.Context, harness string, runId string, log *sidecar.HarnessLinkLog, shown func(event *sidecar.HarnessEvent) *sidecar.HarnessEvent,
+) (*sidecarHarnessThreadLink, error) {
 	life, stop := context.WithCancel(self.ctx)
 	view := &sidecarManagedHarness{
 		name:    harness,
@@ -67,7 +71,7 @@ func (self *sidecarHarnessCaller) openThreadLink(ctx context.Context, harness st
 		stop:    stop,
 		told:    make(chan struct{}, 1),
 	}
-	link := &sidecarHarnessThreadLink{caller: self, view: view, log: log, arrived: make(chan struct{}), caughtUp: make(chan struct{})}
+	link := &sidecarHarnessThreadLink{caller: self, view: view, log: log, shown: shown, arrived: make(chan struct{}), caughtUp: make(chan struct{})}
 	mode := "attach"
 	if view.joined {
 		mode, view.member = "join", self.member
@@ -206,6 +210,11 @@ func (self *sidecarHarnessThreadLink) take(raw json.RawMessage) error {
 			return errSidecarHarnessAgent
 		}
 		state.dialogs[request.Id] = self.view
+	}
+	if event.Type == sidecar.HarnessEventRedaction {
+		// this device's list redacts a value more: what came before may hold it
+		self.log.Redact(self.shown)
+		return nil
 	}
 	self.log.Add(event)
 	return nil

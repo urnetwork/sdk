@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -25,6 +26,8 @@ type testCalendarOfferSource struct {
 	acts      []string
 	follows   map[int]func()
 	next      int
+	// closed once the answers read, nil for at once
+	reads chan struct{}
 }
 
 func (self *testCalendarOfferSource) current() bool {
@@ -34,6 +37,13 @@ func (self *testCalendarOfferSource) current() bool {
 }
 
 func (self *testCalendarOfferSource) answers(ctx context.Context) (map[string]string, error) {
+	if self.reads != nil {
+		select {
+		case <-self.reads:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return maps.Clone(self.idAnswers), self.readErr
@@ -116,12 +126,12 @@ func openTestCalendarOffer(t *testing.T, ownerCtx context.Context, source *testC
 // plain text. Add gives one event at a time to the calendar app, and what the app saw becomes the answer.
 func TestCalendarOfferAddsAnEvent(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source := &testCalendarOfferSource{}
+		source := &testCalendarOfferSource{reads: make(chan struct{})}
 		vc := openTestCalendarOffer(t, ownerCtx, source)
 		defer vc.Close()
+		// the zone is set
+		synctest.Wait()
 		// before an answer is read, the events are there and Add works
-		connect.AssertEqual(t, true, vc.GetSnapshot().Events.Get(0).CanAdd)
-		sidecarViewSettle()
 		first := vc.GetSnapshot().Events.Get(0)
 		connect.AssertEqual(t, true, first.CanAdd)
 		connect.AssertEqual(t, false, strings.Contains(first.Title, "\u202e"))
@@ -138,6 +148,7 @@ func TestCalendarOfferAddsAnEvent(t *testing.T) {
 		connect.AssertEqual(t, "2027-01-01", second.LastDay)
 		connect.AssertEqual(t, int64(0), second.StartMillis)
 		connect.AssertEqual(t, false, second.Repeats)
+		close(source.reads)
 		// the person travels: an event's day moves with the clock, a whole day stays
 		vc.SetTimeZone("Europe/Berlin", 60*60)
 		sidecarViewSettle()

@@ -1175,4 +1175,7 @@ func TestBridgeWithoutStorageRefused(t *testing.T) {
 			t.Errorf("a bridge call on a device with nowhere to keep its posture gave %v", err)
 		}
 	}
+	if _, err := device.bridgeStatus(); !errors.Is(err, errDeviceBridgeStorage) {
+		t.Errorf("status on a device with nowhere to keep its posture gave %v", err)
+	}
 }

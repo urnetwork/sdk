@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Drive the same public actions as the device screen. The blocking
 // channels force stale replies without sleeps or timing assumptions.
@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // A fresh editor with a native cursor in a multibyte line.
@@ -226,6 +227,28 @@ func TestFileEditorViewCheckpointAndLeave(t *testing.T) {
 	source.failLeave.Store(false)
 	view.Back(false)
 	source.wait(t, view, func(state *fileViewState) bool { return state.Selection == nil })
+}
+
+// A checkpoint that is asked for while one is on its way comes after it, with the edits since. An app asks as it goes to
+// the background, and may not run again before the next one.
+func TestFileEditorViewCheckpointWhileOneIsOnItsWay(t *testing.T) {
+	view, source := newTestFileView(t)
+	source.open(t, view)
+	view.Edit("first", 5)
+	if <-source.drafts != "first" {
+		t.Fatal("first edit")
+	}
+	view.Edit("second", 6)
+	view.Checkpoint()
+	close(source.allowDraft)
+	select {
+	case text := <-source.drafts:
+		if text != "second" {
+			t.Fatalf("the draft is %q", text)
+		}
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("the last edit isn't in the draft")
+	}
 }
 
 // Resolve is an editable choice, never an immediate save of merge markers.

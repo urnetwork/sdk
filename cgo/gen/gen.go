@@ -312,6 +312,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarSkillsViewController":          true,
 	"SidecarSkillGetViewController":        true,
 	"SidecarSkillImportViewController":     true,
+	"SidecarSkillLibraryViewController":    true,
 	"SidecarReviewerViewController":        true,
 	"SidecarMentorViewController":          true,
 	"SidecarDeliveriesViewController":      true,

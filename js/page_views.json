@@ -268,7 +268,10 @@
     }
   },
   "agent": {
-    "unversioned": ["retry", "openThread", "closeThread", "end"]
+    "unversioned": ["retry", "openThread", "closeThread", "end"],
+    "left_out": {
+      "setSkillLibraryOn": "a browser keeps no library"
+    }
   },
   "agentInstructions": {
     "unversioned": ["retry", "setDraft", "discardDraft"]
@@ -354,7 +357,19 @@
     ]
   },
   "skills": {
-    "unversioned": ["refresh", "setSearch"]
+    "unversioned": ["refresh", "setSearch"],
+    "left_out": {
+      "copyLibrarySkill": "a browser keeps no library"
+    }
+  },
+  "skillLibrary": {
+    "unversioned": ["clearError", "refresh", "removeOwnSkill", "setReportOn"],
+    "left_out": {
+      "bringLibraryBack": "a browser keeps no library",
+      "deleteLibrary": "a browser keeps no library",
+      "setLibraryOn": "a browser keeps no library",
+      "updateLibrary": "a browser keeps no library"
+    }
   },
   "skillGet": {
     "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
@@ -807,6 +822,7 @@
     "unversioned": ["loadMore", "refresh", "setQuery"]
   },
   "removedDeletions": {
+    "asked": {"keep": "review"},
     "unversioned": ["refresh", "dismissNotice"],
     "left_out": {
       "delete": "the key origin's own sheet does it, with the passkey (removedDeletionsSheet)",

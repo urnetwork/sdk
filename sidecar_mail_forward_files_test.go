@@ -58,8 +58,12 @@ func newTestMailSentOn(t *testing.T, ctx context.Context) (*testMailSentOnFiles,
 	return files, newTestMailComposeFrom(t, ctx, files, files.testMailPost, newSidecarMailDesk(ctx, files, defaultSidecarMailDeskSettings()), outbox)
 }
 
+// The person types the address once the form shows, which waits for the message.
 func (self *testMailCompose) sendOn() *SidecarMailComposeSnapshot {
-	self.act(self.Start, func() { self.Forward(testMailId(2)) }, func() { self.SetQuoteLine("Forwarded") })
+	self.t.Helper()
+	if now := self.act(self.Start, func() { self.Forward(testMailId(2)) }, func() { self.SetQuoteLine("Forwarded") }); now.State != SidecarMailComposeStateForm {
+		self.t.Fatalf("the message sent on opens as %q", now.State)
+	}
 	return self.act(self.typeIn(sidecarMailFieldTo, "someone@plain.example"))
 }
 

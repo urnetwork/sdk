@@ -914,8 +914,9 @@ func TestForkWitnessedAtTheHeadAlarm(t *testing.T) {
 	}
 }
 
-// A setup worker must check a live key even when the UI last saw a generated
-// key. An earlier connection cannot seed the current display.
+// A setup worker must ask the component itself: it holds nothing of the network
+// and needs its keys, though the UI last saw an active one. An earlier
+// connection cannot seed the current display.
 func TestDeviceRemoteBridgeStatusSeparatesDisplayFromSetup(t *testing.T) {
 	_, remote, gate := newGatedDeviceRemote(t)
 	reports := func() *DeviceRemoteRpc {

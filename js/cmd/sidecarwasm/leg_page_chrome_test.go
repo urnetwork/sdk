@@ -5,7 +5,8 @@
 // on loopback, where the browser's own TLS negotiates with three fake apis: one offering every group Go's TLS offers,
 // X25519MLKEM768 first, one offering X25519 alone, and one that names its group without listing it in
 // Access-Control-Expose-Headers. Each answers its connection's group in Sidecar-Tls-Group, as the lb does, and records
-// what it was sent, which this test checks once the page reports. Opt in with the tag and the browser:
+// what it was sent, which this test checks once the page reports. By hand, since it needs a Chrome: js/Makefile's
+// test_go_browser runs it with the other tests of a real browser, and by itself it takes the tag and the browser:
 //
 //	SIDECAR_TLS_GROUP_CHROME=<chrome> go test -tags sidecar_tls_group_chrome -run TestPageWorkerReadsTheGroupInChrome .
 //

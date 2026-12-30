@@ -443,8 +443,10 @@ func (self *FileEditorViewController) Search(words string, namesOnly bool) {
 		target.More = target.More && target.Path == "" && target.Query == words
 		target.Path, target.Query, target.DraftId = "", words, ""
 	}
+	// what stands is the same search's, which a second failure doesn't take away
+	again := words == "" && target.NamesOnly == namesOnly
 	target.NamesOnly = namesOnly
-	self.look(&fileViewLook{target: target})
+	self.look(&fileViewLook{target: target, isNamed: again})
 }
 
 // Paths and names are shown only after the actual core reply was validated.

@@ -388,6 +388,7 @@ func TestFileDocumentPageAndText(t *testing.T) {
 	if got := view.GetText().Text; got != string(core.content) || view.GetView().CanUndo {
 		t.Fatalf("taken back it is %q", got)
 	}
+	// upper and lower case are one: Title has two, tea one
 	view.Find("T", false)
 	found := view.GetView()
 	if found.MatchCount != 3 || found.Document.Found == nil || found.Document.Found.RowIndex != 0 {

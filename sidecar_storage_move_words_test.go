@@ -33,6 +33,42 @@ func testMoveWords(move *SidecarStorageMove) (lines []string, buttons []string) 
 	return
 }
 
+// A move of sam-phone's island to nas, with what change makes of it.
+func testMigration(state string, change func(migration *SidecarMigration)) *SidecarMigration {
+	migration := &SidecarMigration{
+		MigrationId: NewId(), Reason: "designated", State: state, Driver: true,
+		Source: SidecarStorageStoreIsland, SourceName: "sam-phone",
+		Destination: SidecarStorageStoreNetwork, DestinationId: NewId(), DestinationName: "nas",
+		Choices: NewSidecarDeviceList(), Repos: NewSidecarMigrationRepoList(), Clashes: NewSidecarMigrationClashList(), Readmit: NewSidecarDeviceList(),
+		RoomByteCount: -1,
+	}
+	if change != nil {
+		change(migration)
+	}
+	return migration
+}
+
+// The same move later, with what change makes of it.
+func testMigrationLater(migration *SidecarMigration, change func(migration *SidecarMigration)) *SidecarMigration {
+	later := *migration
+	later.Repos = NewSidecarMigrationRepoList()
+	for _, repo := range migration.Repos.getAll() {
+		next := *repo
+		later.Repos.Add(&next)
+	}
+	later.Clashes = NewSidecarMigrationClashList()
+	for _, clash := range migration.Clashes.getAll() {
+		next := *clash
+		later.Clashes.Add(&next)
+	}
+	change(&later)
+	return &later
+}
+
+func testMoveRepo(name string, step string, byteCount int64) *SidecarMigrationRepo {
+	return &SidecarMigrationRepo{RepoId: NewId(), Name: name, Kind: "REPO_KIND_GENERAL", Step: step, Admin: true, ByteCount: byteCount, ObjectCount: 1, Finished: step == "freed" || step == "skipped"}
+}
+
 // What one device alone means and when our copy goes stand before the yes, on every way to
 // a device; and a way that can't be taken offers no yes.
 func TestStorageMoveWordsBeforeTheYes(t *testing.T) {
@@ -207,6 +243,9 @@ func TestStorageMoveWordsUnderWay(t *testing.T) {
 			move.To, move.DirectionId = &SidecarStorageMovePlace{Name: "nas"}, SidecarStorageMoveDirectionDevice
 			move.PhaseId, move.WaitsForId, move.NotHere = SidecarStorageMovePhaseFetch, SidecarStorageMoveWaitsForDevice, true
 		}), []string{"waiting storage_device_wait", progress, kept}, nil},
+		{"the device it comes from is silent", own(func(move *SidecarStorageMove) {
+			move.From, move.PhaseId, move.WaitsForId = &SidecarStorageMovePlace{Name: "nas"}, SidecarStorageMovePhaseFetch, SidecarStorageMoveWaitsForDevice
+		}), []string{"waiting storage_device_wait", progress, kept}, nil},
 		{"a full disk", own(func(move *SidecarStorageMove) { move.WaitsForId = SidecarStorageMoveWaitsForRoom }),
 			[]string{"waiting storage_move_wait_room", progress, kept}, nil},
 		{"stopped", own(func(move *SidecarStorageMove) {
@@ -219,7 +258,7 @@ func TestStorageMoveWordsUnderWay(t *testing.T) {
 		{"up again, waiting for a plan", &SidecarStorageMove{
 			StepId: SidecarStorageMoveStepMoving, DirectionId: SidecarStorageMoveDirectionUp, ReasonId: sidecarMigrationUpgrade,
 			WaitsForId: SidecarStorageMoveWaitsForPayment, CanCancel: true,
-		}, []string{"waiting storage_move_wait_payment"}, []string{"open_payment", "cancel"}},
+		}, []string{"waiting storage_move_wait_payment"}, []string{"open_payment", "open_takeout", "cancel"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			lines, buttons := testMoveWords(c.move)
@@ -228,6 +267,9 @@ func TestStorageMoveWordsUnderWay(t *testing.T) {
 			for _, line := range c.move.Lines.getAll() {
 				if line.WordId == "storage_move_wait_credit" {
 					connect.AssertEqual(t, int64(10_000_000), line.NanoUsd)
+				}
+				if line.WordId == "storage_device_wait" {
+					connect.AssertEqual(t, "nas", line.Name)
 				}
 			}
 		})

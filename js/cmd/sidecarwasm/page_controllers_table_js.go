@@ -81,6 +81,8 @@ func (self pageControllerListener) GoAppsChanged() { self() }
 
 func (self pageControllerListener) HarnessesChanged() { self() }
 
+func (self pageControllerListener) HiddenTextsViewChanged() { self() }
+
 func (self pageControllerListener) HumanInputChanged() { self() }
 
 func (self pageControllerListener) LeftOpenChanged() { self() }
@@ -185,6 +187,8 @@ func (self pageControllerListener) RunQuestionsChanged() { self() }
 
 func (self pageControllerListener) RunRequestsChanged() { self() }
 
+func (self pageControllerListener) SecretSaveChanged() { self() }
+
 func (self pageControllerListener) SessionsChanged() { self() }
 
 func (self pageControllerListener) SetUpChanged() { self() }
@@ -194,6 +198,8 @@ func (self pageControllerListener) SettingsToConfirmChanged() { self() }
 func (self pageControllerListener) SkillGetChanged() { self() }
 
 func (self pageControllerListener) SkillImportChanged() { self() }
+
+func (self pageControllerListener) SkillLibraryChanged() { self() }
 
 func (self pageControllerListener) SkillsChanged() { self() }
 
@@ -224,6 +230,8 @@ func (self pageControllerListener) TakeoutChanged() { self() }
 func (self pageControllerListener) TeamAgentsChanged() { self() }
 
 func (self pageControllerListener) TeamAskChanged() { self() }
+
+func (self pageControllerListener) TeamAuditChanged() { self() }
 
 func (self pageControllerListener) TeamDeletionChanged() { self() }
 
@@ -2068,6 +2076,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"setCell", pageControllerParams{{"row", pageControllerArgInteger}, {"column", pageControllerArgInteger}, {"text", pageControllerArgText}}},
 			{"setRowKind", pageControllerParams{{"row_id", pageControllerArgInteger}, {"kind_id", pageControllerArgText}, {"level", pageControllerArgInteger}}},
 			{"show", pageControllerParams{{"words", pageControllerArgText}, {"agent", pageControllerArgText}, {"exact", pageControllerArgBool}}},
+			{"showDraft", pageControllerParams{{"path", pageControllerArgText}, {"agent", pageControllerArgText}, {"draft_id", pageControllerArgText}}},
 			{"showLine", pageControllerParams{{"path", pageControllerArgText}, {"agent", pageControllerArgText}, {"line", pageControllerArgInteger}}},
 			{"showSource", pageControllerParams{{"on", pageControllerArgBool}}},
 			{"styleSelection", pageControllerParams{{"kind_id", pageControllerArgText}, {"on", pageControllerArgBool}}},
@@ -2197,6 +2206,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.SetRowKind(args.integer("row_id"), args.text("kind_id"), int(args.integer("level")))
 					case "show":
 						controller.Show(args.text("words"), args.text("agent"), args.bool("exact"))
+					case "showDraft":
+						controller.ShowDraft(args.text("path"), args.text("agent"), args.text("draft_id"))
 					case "showLine":
 						controller.ShowLine(args.text("path"), args.text("agent"), int(args.integer("line")))
 					case "showSource":
@@ -2582,7 +2593,9 @@ var pageControllerTable = []pageControllerOpener{
 			{"refresh", nil},
 			{"say", pageControllerParams{{"how", pageControllerArgText}, {"text", pageControllerArgText}}},
 			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"stopJob", pageControllerParams{{"job_id", pageControllerArgText}}},
 			{"stopTurn", nil},
+			{"takeBack", pageControllerParams{{"message_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenHarnessThreadViewController(nil, args.text("harness_id"), args.text("agent_id"), args.text("run_id"))
@@ -2619,8 +2632,12 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Say(args.text("how"), args.text("text"))
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
+					case "stopJob":
+						controller.StopJob(args.text("job_id"))
 					case "stopTurn":
 						controller.StopTurn()
+					case "takeBack":
+						controller.TakeBack(args.text("message_id"))
 					}
 					return nil, nil
 				},
@@ -2664,6 +2681,40 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Search(args.text("filter"), args.text("text"))
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "hiddenTexts",
+		params: pageControllerParams{{"entry_ids", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"dismissNotice", nil},
+			{"keepErased", pageControllerParams{{"key", pageControllerArgText}, {"review", pageControllerArgText}}},
+			{"refresh", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenHiddenTextsViewController(nil, args.text("entry_ids"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "keepErased":
+						controller.KeepErased(args.text("key"), args.text("review"))
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},
@@ -3067,6 +3118,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"dismissTask", nil},
 			{"hideUses", nil},
 			{"loadMoreLogins", nil},
+			{"moveLogin", pageControllerParams{{"entry_id", pageControllerArgText}}},
 			{"openAddressRotation", nil},
 			{"putBack", pageControllerParams{{"entry_id", pageControllerArgText}}},
 			{"refresh", nil},
@@ -3105,6 +3157,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.HideUses()
 					case "loadMoreLogins":
 						controller.LoadMoreLogins()
+					case "moveLogin":
+						controller.MoveLogin(args.text("entry_id"))
 					case "openAddressRotation":
 						controller.OpenAddressRotation()
 					case "putBack":
@@ -3207,6 +3261,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"retryOutcomes", nil},
 			{"send", nil},
 			{"sendAgain", nil},
+			{"sendAnyway", nil},
 			{"sendToAllowed", pageControllerParams{{"domain", pageControllerArgText}}},
 			{"setFrom", pageControllerParams{{"address", pageControllerArgText}}},
 			{"setQuoteLine", pageControllerParams{{"line", pageControllerArgText}}},
@@ -3268,6 +3323,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Send()
 					case "sendAgain":
 						controller.SendAgain()
+					case "sendAnyway":
+						controller.SendAnyway()
 					case "sendToAllowed":
 						controller.SendToAllowed(args.text("domain"))
 					case "setFrom":
@@ -3553,6 +3610,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"searchFiles", pageControllerParams{{"query", pageControllerArgText}}},
 			{"showAsText", pageControllerParams{{"on", pageControllerArgBool}}},
 			{"showMessage", pageControllerParams{{"id", pageControllerArgText}}},
+			{"takePicture", pageControllerParams{{"id", pageControllerArgText}, {"number", pageControllerArgInteger}}},
 			{"undo", pageControllerParams{{"number", pageControllerArgInteger}}},
 			{"unsubscribeFrom", pageControllerParams{{"id", pageControllerArgText}}},
 		},
@@ -3593,6 +3651,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.ShowAsText(args.bool("on"))
 					case "showMessage":
 						controller.ShowMessage(args.text("id"))
+					case "takePicture":
+						return controller.TakePicture(args.text("id"), int(args.integer("number"))), nil
 					case "undo":
 						controller.Undo(args.integer("number"))
 					case "unsubscribeFrom":
@@ -4896,6 +4956,7 @@ var pageControllerTable = []pageControllerOpener{
 		actions: pageControllerActions{
 			{"closeSheet", nil},
 			{"confirm", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"keepText", pageControllerParams{{"version", pageControllerArgText}}},
 			{"loadNewerRuns", nil},
 			{"loadOlderRuns", nil},
 			{"narrow", pageControllerParams{{"key", pageControllerArgText}}},
@@ -4903,6 +4964,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"openRun", nil},
 			{"pickPlace", pageControllerParams{{"key", pageControllerArgText}}},
 			{"refresh", nil},
+			{"reviewRefine", pageControllerParams{{"on", pageControllerArgBool}, {"model", pageControllerArgText}}},
 			{"reviewTrust", nil},
 			{"revoke", pageControllerParams{{"key", pageControllerArgText}}},
 			{"setAtNewestRun", pageControllerParams{{"at_newest", pageControllerArgBool}}},
@@ -4937,6 +4999,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CloseSheet()
 					case "confirm":
 						controller.Confirm(args.integer("review_version"))
+					case "keepText":
+						controller.KeepText(args.text("version"))
 					case "loadNewerRuns":
 						controller.LoadNewerRuns()
 					case "loadOlderRuns":
@@ -4951,6 +5015,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.PickPlace(args.text("key"))
 					case "refresh":
 						controller.Refresh()
+					case "reviewRefine":
+						controller.ReviewRefine(args.bool("on"), args.text("model"))
 					case "reviewTrust":
 						controller.ReviewTrust()
 					case "revoke":
@@ -5776,6 +5842,7 @@ var pageControllerTable = []pageControllerOpener{
 		params: nil,
 		actions: pageControllerActions{
 			{"dismissNotice", nil},
+			{"keep", pageControllerParams{{"key", pageControllerArgText}, {"review", pageControllerArgText}}},
 			{"refresh", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -5794,8 +5861,46 @@ var pageControllerTable = []pageControllerOpener{
 					switch action {
 					case "dismissNotice":
 						controller.DismissNotice()
+					case "keep":
+						controller.Keep(args.text("key"), args.text("review"))
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:    "removedDeletionsSheet",
+		params:  nil,
+		actions: pageControllerActions{},
+		frame: pageControllerActions{
+			{"askUnlock", pageControllerParams{{"number", pageControllerArgInteger}}},
+			{"canUnlock", nil},
+			{"delete", pageControllerParams{{"key", pageControllerArgText}, {"review", pageControllerArgText}}},
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenRemovedDeletionsSheetViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "askUnlock":
+						controller.AskUnlock(args.integer("number"))
+					case "canUnlock":
+						return controller.CanUnlock(), nil
+					case "delete":
+						controller.Delete(args.text("key"), args.text("review"))
 					}
 					return nil, nil
 				},
@@ -6212,6 +6317,45 @@ var pageControllerTable = []pageControllerOpener{
 		},
 	},
 	{
+		name:    "secretSaveSheet",
+		params:  nil,
+		actions: pageControllerActions{},
+		frame: pageControllerActions{
+			{"canConfirm", nil},
+			{"choose", pageControllerParams{{"key", pageControllerArgText}}},
+			{"save", pageControllerParams{{"value", pageControllerArgBytes}}},
+			{"setName", pageControllerParams{{"name", pageControllerArgText}}},
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSecretSaveSheetViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "canConfirm":
+						return controller.CanConfirm(), nil
+					case "choose":
+						controller.Choose(args.text("key"))
+					case "save":
+						controller.Save(args.bytes("value"))
+					case "setName":
+						controller.SetName(args.text("name"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
 		name:   "sessionThread",
 		params: pageControllerParams{{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
 		actions: pageControllerActions{
@@ -6275,6 +6419,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"loadOlder", nil},
 			{"openRun", pageControllerParams{{"run_id", pageControllerArgText}, {"label", pageControllerArgText}}},
 			{"openTaken", nil},
+			{"planFromLastChecked", nil},
 			{"retry", nil},
 			{"search", nil},
 			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
@@ -6316,6 +6461,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.OpenRun(args.text("run_id"), args.text("label"))
 					case "openTaken":
 						controller.OpenTaken()
+					case "planFromLastChecked":
+						controller.PlanFromLastChecked()
 					case "retry":
 						controller.Retry()
 					case "search":
@@ -6618,6 +6765,46 @@ var pageControllerTable = []pageControllerOpener{
 						controller.SetLimit(args.text("text"))
 					case "talk":
 						controller.Talk()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "skillLibrary",
+		params: nil,
+		actions: pageControllerActions{
+			{"clearError", nil},
+			{"refresh", nil},
+			{"removeOwnSkill", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setReportOn", pageControllerParams{{"on", pageControllerArgBool}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillLibraryViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "clearError":
+						controller.ClearError()
+					case "refresh":
+						controller.Refresh()
+					case "removeOwnSkill":
+						controller.RemoveOwnSkill(args.text("key"))
+					case "setReportOn":
+						controller.SetReportOn(args.bool("on"))
 					}
 					return nil, nil
 				},
@@ -7587,6 +7774,40 @@ var pageControllerTable = []pageControllerOpener{
 		},
 	},
 	{
+		name:   "teamAudit",
+		params: nil,
+		actions: pageControllerActions{
+			{"namePerson", pageControllerParams{{"member_id", pageControllerArgText}, {"email", pageControllerArgText}}},
+			{"refresh", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamAuditViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "namePerson":
+						controller.NamePerson(args.text("member_id"), args.text("email"))
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
 		name:   "teamDeletion",
 		params: nil,
 		actions: pageControllerActions{
@@ -8232,6 +8453,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"removeRule", pageControllerParams{{"key", pageControllerArgText}}},
 			{"removeRulePart", pageControllerParams{{"field_id", pageControllerArgText}, {"text", pageControllerArgText}}},
 			{"review", nil},
+			{"seeRulesTaken", pageControllerParams{{"key", pageControllerArgText}}},
 			{"setAsker", pageControllerParams{{"key", pageControllerArgText}}},
 			{"setAskerQuery", pageControllerParams{{"query", pageControllerArgText}}},
 			{"setChangeUnderstood", pageControllerParams{{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}}},
@@ -8320,6 +8542,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.RemoveRulePart(args.text("field_id"), args.text("text"))
 					case "review":
 						controller.Review()
+					case "seeRulesTaken":
+						controller.SeeRulesTaken(args.text("key"))
 					case "setAsker":
 						controller.SetAsker(args.text("key"))
 					case "setAskerQuery":

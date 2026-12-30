@@ -199,7 +199,7 @@ func testModelSession(t *testing.T, change ...func(row *sidecar.InferPickerRow))
 	id := strings.Repeat("ab", 32)
 	row := &sidecar.InferPickerRow{}
 	if err := json.Unmarshal([]byte(fmt.Sprintf(`{
-		"id":"attached+%s","name":"Opus · Claude Code · work on laptop","group":"Attached sessions",
+		"id":"attached+%s","name":"Opus · Claude Code · work on laptop","group":"In your harnesses",
 		"price":"Your plan","privacy":"The harness provider sees the task","local":false,"free":false,
 		"whole_task":true,"tag":{},"worker":{
 			"kind":"attached","name":"harness/claude/opus","label":"none","provider":"harness:claude",
@@ -218,6 +218,41 @@ func testModelSession(t *testing.T, change ...func(row *sidecar.InferPickerRow))
 		change(row)
 	}
 	return row
+}
+
+// The core names the group of every row it lists, and each of its names is one of
+// this map's: a name it changes would put its rows among the providers.
+func TestSidecarModelGroupsAreTheCoresOwn(t *testing.T) {
+	session := testModelSession(t).Worker
+	session.DefaultEffort = session.Efforts[len(session.Efforts)-1]
+	picker, err := sidecar.BuildInferPicker(&sidecar.InferModelsListing{Entries: []*sidecar.InferModelsEntry{
+		testModelEntry("local", "local", "local"),
+		testModelEntry("tee", "tee", "A1"),
+		testModelEntry("plan", "plan", "none"),
+		testModelEntry("key", "key", "none"),
+		testModelEntry("direct", "direct", "none"),
+		// a kind of a later catalog, which the core lists with the harnesses
+		testModelEntry("later", "later", "none"),
+		session,
+	}}, nil, sidecar.PickerChat, true, "gone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups := map[string]string{
+		"local":  SidecarModelGroupDevice,
+		"tee":    SidecarModelGroupTee,
+		"plan":   SidecarModelGroupPlans,
+		"key":    SidecarModelGroupKeys,
+		"direct": SidecarModelGroupProviders,
+		"later":  SidecarModelGroupSessions,
+		"gone":   SidecarModelGroupGone,
+		sidecarModelOfferPrefix + session.Attached.Id: SidecarModelGroupSessions,
+	}
+	connect.AssertEqual(t, len(picker.Rows), len(groups))
+	for _, row := range picker.Rows {
+		connect.AssertEqual(t, sidecarModelGroups[row.Group], groups[row.Id])
+		connect.AssertEqual(t, sidecarModelPlaceOf(row), groups[row.Id])
+	}
 }
 
 func TestSidecarModelSessionTakesATaskOnlyAsItWasOffered(t *testing.T) {

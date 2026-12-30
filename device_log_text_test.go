@@ -11,7 +11,8 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// The text holds each process's newest lines, masked, whatever another one wrote, and never a line that was cut off.
+// The text holds each process's newest lines, masked, whatever another one wrote, and never a line that was cut off. The
+// app has just started, so its newest file is nearly empty and its lines are in the one before (§28.7).
 func TestDeviceLogTextHoldsEveryProcessMasked(t *testing.T) {
 	restoreTestingLogDir(t)
 	root := t.TempDir()

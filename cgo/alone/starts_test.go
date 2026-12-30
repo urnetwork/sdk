@@ -53,7 +53,8 @@ var appStarts = []*appStart{
 		call: regexp.MustCompile(`\b(?:it\.|it::)(set\w+)`),
 		calls: map[string]string{
 			"setLocale": "", "setConnectHost": "", "setCloudKeyHost": "the system's cloud key", "setGoAppEngineHost": "the web view",
-			"setLocalInferenceHost": "", "setSafetyClassifierHost": "",
+			"setGoAppEngineHostWithDownload": "the web view, of an app without the Go compiler",
+			"setLocalInferenceHost":          "", "setSafetyClassifierHost": "",
 			"setGivenFolderHost": "", "setPhoneTimeZone": "",
 		},
 	},
@@ -103,10 +104,19 @@ var appStarts = []*appStart{
 		calls: map[string]string{"setNotificationsAllowed": "", "setTimeZone": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
 	},
 	{
-		name: "windows", path: "windows/app/src/App/SdkHost.cpp",
-		from: "SdkHost::OpenSidecarDaemon(std::uint64_t epoch) {", to: "return {std::move(daemon), std::move(api)};",
-		setting:  regexp.MustCompile(`(?m)^\s+settings\.(\w+) = (.*);$`),
-		settings: map[string]string{"in_app": "true"},
+		name: "windows", path: "windows/app/src/App/Sidecar/Host/SidecarHost.cpp",
+		from: "void SidecarHost::Start(const std::string& languageTag) {", to: "\n}\n",
+		setting: regexp.MustCompile(`(?m)^\s+settings\.([\w>-]+) = (.*);$`),
+		call:    regexp.MustCompile(`\bhost_->(set\w+)\(`),
+		// the build for debugging, and the one that people have
+		settings: map[string]string{"developer_switch_allowed": "true|false"},
+		calls:    map[string]string{"setPageOpener": "", "setLocale": ""},
+	},
+	{
+		name: "windows' server and device", path: "windows/app/src/App/SdkHost.cpp",
+		from: "urnet::Api SdkHost::TellSidecarHost(const urnet::SidecarDesktopHost& host) {", to: "\n}\n",
+		call:  regexp.MustCompile(`\bhost\.(set\w+)\(`),
+		calls: map[string]string{"setNetworkSpace": "", "setDevice": ""},
 	},
 	{
 		name: "linux", path: "linux/app/src/SdkHost.cpp",
@@ -128,13 +138,6 @@ var appStarts = []*appStart{
 		from: "std::exchange(signOutAsked_, said.signOut) != said.signOut) {", to: "\n  }\n",
 		call:  regexp.MustCompile(`\bhost_\.(\w+)\(\)`),
 		calls: map[string]string{"Logout": ""},
-	},
-
-	{
-		name: "windows' sign-in pages", path: "windows/app/src/App/Sidecar/Host/SidecarHost.cpp",
-		from: "urnet::Sidecar sidecar = daemon_->getSidecar();", to: "generation_ = view.generation;",
-		call:  regexp.MustCompile(`\bsidecar\.(set\w+)\(`),
-		calls: map[string]string{"setPageOpener": ""},
 	},
 
 	{
@@ -170,20 +173,10 @@ var appStarts = []*appStart{
 		calls: map[string]string{"refreshAvailability": ""},
 	},
 	{
-		name: "windows' shell", path: "windows/app/src/App/SdkHost.cpp",
-		from: "SdkHost::OpenSidecarShell(std::uint64_t epoch) {", to: "\n}\n",
-		setting: regexp.MustCompile(`(?m)^\s+shell\.(\w+)\((.*)\);$`),
-		// the build for debugging, and the one that people have
-		settings: map[string]string{
-			"setBuild":          "/*developer_switch_allowed=*/true, /*test_channel=*/false|/*developer_switch_allowed=*/false, /*test_channel=*/false",
-			"setDeveloperShell": "length == 1 && developer[0] == L'1'",
-		},
-	},
-	{
-		name: "windows in front", path: "windows/app/src/App/Sidecar/Core/Gate.h",
-		from: "void SetForeground(bool foreground) {", to: "\n  }\n",
-		call:  regexp.MustCompile(`\bshell\.(\w+)\(\)`),
-		calls: map[string]string{"refreshAvailability": ""},
+		name: "windows in front", path: "windows/app/src/App/Sidecar/Host/SidecarHost.cpp",
+		from: "void SidecarHost::SetForeground(bool foreground, HWND window) {", to: "\n}\n",
+		call:  regexp.MustCompile(`\bhost\.host\(\)\.(\w+)\(`),
+		calls: map[string]string{"setForeground": "", "setWindow": "the window that Windows shows its prompt over"},
 	},
 
 	{
@@ -400,7 +393,6 @@ var processSettings = map[string]string{
 	"setMemoryProfileRate":           "a debug build's",
 	"setLogVerbosity":                "a developer's switch",
 	"setEgressInterfaceIndex":        "the VPN's own way around itself, and no VPN is on here",
-	"setSidecarInAppPromptWindow":    "the window that Windows shows its prompt over",
 	"setExtensionStartupTraceHost":   "Apple's tunnel, another process than the app",
 	"setExtensionMemoryReportDevice": "Apple's tunnel, another process than the app",
 }
