@@ -196,8 +196,10 @@ type sidecarInputDialogs struct {
 	owner      *sidecar.Sidecar
 	identity   *sidecar.SidecarIdentity
 	input      *sidecar.HumanInput
-	stateLock  sync.Mutex
-	queue      []*sidecarInputPrompt
+	// keeps input's runs from ending with ctx
+	keepRuns  func() bool
+	stateLock sync.Mutex
+	queue     []*sidecarInputPrompt
 	// the one the person answered last, whose check comes after its dialog has closed
 	answered *sidecarInputPrompt
 	ended    string
@@ -249,22 +251,31 @@ func (self *sidecarInputDialogs) end(reason string, presenceId string) {
 	self.notify()
 }
 
-// The broker of owner's requests, nil where it can't be made now. A failed enrollment is retryable.
+// The broker of owner's requests, nil where it can't be made now. A failed enrollment is retryable. One broker lasts as
+// long as the device's enrollment and ctx do: their end erases what its runs kept and withdraws what they still ask.
 func (self *sidecarInputDialogs) inputFor(owner *sidecar.Sidecar) *sidecar.HumanInput {
 	if self == nil || self.ctx.Err() != nil || owner == nil {
 		return nil
 	}
-	identity := owner.Identity()
-	if identity == nil {
-		return nil
-	}
-	self.brokerLock.Lock()
-	broker := self.input
-	if broker != nil && (self.owner != owner || !sameInputDevice(self.identity, identity)) {
-		broker = nil
-	}
-	self.brokerLock.Unlock()
-	if broker != nil {
+	var identity *sidecar.SidecarIdentity
+	broker, retired := func() (*sidecar.HumanInput, *sidecar.HumanInput) {
+		self.brokerLock.Lock()
+		defer self.brokerLock.Unlock()
+		// read under the lock, so that no reader of an earlier one retires a later one's broker
+		identity = owner.Identity()
+		if self.input == nil || self.owner != owner {
+			return nil, nil
+		}
+		if sameInputDevice(self.identity, identity) {
+			return self.input, nil
+		}
+		retired := self.input
+		self.keepRuns()
+		self.identity, self.input, self.keepRuns = nil, nil, nil
+		return nil, retired
+	}()
+	retired.EndRuns()
+	if broker != nil || identity == nil {
 		return broker
 	}
 	// Opening the private store may perform I/O. Do it outside both locks.
@@ -277,12 +288,19 @@ func (self *sidecarInputDialogs) inputFor(owner *sidecar.Sidecar) *sidecar.Human
 	if self.owner != nil && self.owner != owner {
 		return nil
 	}
-	if self.input == nil || !sameInputDevice(self.identity, identity) {
-		self.owner = owner
-		self.identity = identity
-		self.input = input
+	if self.input == nil {
+		self.keepWithLock(owner, identity, input)
+	}
+	if !sameInputDevice(self.identity, identity) {
+		return nil
 	}
 	return self.input
+}
+
+// Makes input the broker of owner's enrollment, until that or ctx ends.
+func (self *sidecarInputDialogs) keepWithLock(owner *sidecar.Sidecar, identity *sidecar.SidecarIdentity, input *sidecar.HumanInput) {
+	self.owner, self.identity, self.input = owner, identity, input
+	self.keepRuns = context.AfterFunc(self.ctx, input.EndRuns)
 }
 
 // An unlock, network switch or key replacement cannot confer a previous
@@ -301,14 +319,17 @@ func (self *sidecarInputDialogs) notify() {
 
 // Await the device's own screen without exposing a general reply method.
 func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.HumanInputRequest) (*sidecar.HumanInputAnswer, error) {
-	if ctx.Err() != nil || self.ctx.Err() != nil {
+	if ctx.Err() != nil {
 		return nil, sidecar.ErrHumanInputDeclined
+	}
+	if self.ctx.Err() != nil {
+		return nil, sidecar.ErrHumanInputUnavailable
 	}
 	if self.lost != nil {
 		// nobody types a password that this device could not send
 		if presenceId := self.lost(); presenceId != "" {
 			self.end(SidecarHumanInputNotConfirmed, presenceId)
-			return nil, sidecar.ErrHumanInputDeclined
+			return nil, sidecar.ErrHumanInputNotHere
 		}
 	}
 	pending := &sidecarInputPrompt{ctx: ctx, request: *request, ready: make(chan struct{})}
@@ -348,10 +369,15 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 			self.ended = SidecarHumanInputExpired
 		}
 	}
+	cancelled := pending.sent && answer == nil
 	self.stateLock.Unlock()
 	self.notify()
 	if answer == nil || self.ctx.Err() != nil || ctx.Err() != nil {
 		clearSidecarPrivateInputs(answer)
+		if self.ctx.Err() != nil && ctx.Err() == nil && !cancelled {
+			// the app or the page went, and the person declined nothing
+			return nil, sidecar.ErrHumanInputUnavailable
+		}
 		return nil, sidecar.ErrHumanInputDeclined
 	}
 	return answer, nil

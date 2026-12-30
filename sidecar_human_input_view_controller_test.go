@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -381,6 +382,59 @@ func TestSidecarHumanInputUnverifiedDoesNotEnd(t *testing.T) {
 	source.answered.request.NotAfterMs = 1
 	if _, err := check(nil); err == nil || view.GetSnapshot().EndedReason != SidecarHumanInputNotConfirmed {
 		t.Fatalf("the last try's end was not said: %v", err)
+	}
+}
+
+// An app or a page that ends with a request open, or that has lost its key, is no person who declined: the agent is told
+// that this device can't ask, and nothing counts against the field. Their Cancel stays their own word.
+func TestSidecarHumanInputEndDeclinesNothing(t *testing.T) {
+	for name, trial := range map[string]struct {
+		end   func(source *sidecarInputDialogs, cancel func()) error
+		wants error
+	}{
+		"the app ends": {wants: sidecar.ErrHumanInputUnavailable, end: func(source *sidecarInputDialogs, cancel func()) error {
+			cancel()
+			return nil
+		}},
+		"the person cancels": {wants: sidecar.ErrHumanInputDeclined, end: func(source *sidecarInputDialogs, cancel func()) error {
+			view := newSidecarHumanInputViewController(source)
+			defer view.Close()
+			view.Start()
+			return view.Decline(view.GetSnapshot().RequestVersion)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				source := &sidecarInputDialogs{ctx: ctx, listeners: connect.NewCallbackList[func()]()}
+				request := &sidecar.HumanInputRequest{RequestId: sidecar.NewId(), Destination: sidecar.HumanDestination{Origin: "https://demo.example:443"},
+					NotAfterMs: time.Now().Add(time.Hour).UnixMilli(), Fields: []sidecar.HumanInputField{{Kind: "password", Label: "Registry"}}}
+				ended := make(chan error, 1)
+				go func() {
+					_, err := source.prompt(t.Context(), request)
+					ended <- err
+				}()
+				synctest.Wait()
+				if err := trial.end(source, cancel); err != nil {
+					t.Fatal(err)
+				}
+				if err := <-ended; !errors.Is(err, trial.wants) || errors.Is(err, sidecar.ErrHumanInputDeclined) != (trial.wants == sidecar.ErrHumanInputDeclined) {
+					t.Errorf("it ended with %v", err)
+				}
+				if ctx.Err() == nil {
+					source.lost = func() string { return SidecarPresenceKeyLost }
+					if _, err := source.prompt(t.Context(), request); !errors.Is(err, sidecar.ErrHumanInputNotHere) || errors.Is(err, sidecar.ErrHumanInputDeclined) {
+						t.Errorf("an app without its key asked: %v", err)
+					}
+				} else if _, err := source.prompt(t.Context(), request); !errors.Is(err, sidecar.ErrHumanInputUnavailable) || errors.Is(err, sidecar.ErrHumanInputDeclined) {
+					t.Errorf("an app that ended asked: %v", err)
+				}
+				if len(source.queue) != 0 {
+					t.Error("a request still waits")
+				}
+			})
+		})
 	}
 }
 
