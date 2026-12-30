@@ -55,6 +55,10 @@ type SidecarNetworkMailViewController struct {
 func (self *Api) OpenSidecarNetworkMailViewController() *SidecarNetworkMailViewController {
 	team := sidecarTeamOfPage(self)
 	return newSidecarNetworkMailViewController(self.ctx, newSidecarViewPersonMember(nil, self), func(ctx context.Context, on bool) error {
+		// a page that opens no screen of the Team asks through its Team first here
+		if team.currentApi() != self {
+			team.SetApi(self)
+		}
 		refusal := team.switchNetworkMail(ctx, sidecarTeamCredentialOf(self.networkCredential()), on)
 		if refusal == nil {
 			return nil
