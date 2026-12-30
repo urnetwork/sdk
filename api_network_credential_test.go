@@ -782,6 +782,11 @@ func apiCredentialCases() []apiCredentialCase {
 		{"NetworkDelete", "POST /auth/network-delete", "/auth/network-delete", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*NetworkDeleteResult]) { api.NetworkDelete(cb) })
 		}},
+		// whether that deletion would be refused, asked before anything is ended for it (deletionRefused)
+		{"readDeletionRefusal", "GET /account/removal-teams", "/account/removal-teams", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.readDeletionRefusal(ctx, api.captureNetworkTarget())
+			return err
+		}},
 		{"TeamDelete", "POST /network/team-delete", "/network/team-delete", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*NetworkDeleteResult]) {
 				api.TeamDelete(credentialTestNetworkId, "credential-test", credentialTestUserId, cb)
