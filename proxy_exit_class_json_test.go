@@ -236,11 +236,20 @@ func TestResidentialLockWireMatchesTheConnectSpec(t *testing.T) {
 // connect spec pin"), from the sdk repo.
 const connectSpecPinPath = "js/connect-spec-pin/bringyour.yml"
 
+// The same of sidecar's api/sidecar.yml, which stands beside it.
+const sidecarSpecPinPath = "js/connect-spec-pin/sidecar.yml"
+
 // The pinned spec, parsed. It is never the connect beside the sdk, so a
 // connect merge alone does not change the verdict of a test that reads it.
 func readConnectSpecPin(t *testing.T) map[string]any {
 	t.Helper()
-	specBytes, err := os.ReadFile(connectSpecPinPath)
+	return readSpecPin(t, connectSpecPinPath)
+}
+
+// The pinned spec at path.
+func readSpecPin(t *testing.T, path string) map[string]any {
+	t.Helper()
+	specBytes, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

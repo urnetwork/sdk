@@ -399,19 +399,24 @@ func sdkKeyedApiUrls(t *testing.T, sdkDir string) []*sdkApiUrl {
 	return urls
 }
 
-// Every keyed call goes to a route that takes a key, as the pinned spec
-// documents it, but for the listed ones, which have another reason to be safe.
+// Every keyed call goes to a route that takes a key, as the pinned spec of the
+// api or of a sidecar's routes documents it, but for the listed ones, which have another reason to be safe.
 // A listed route whose spec documents the key is no exception any more.
 func TestKeyedCallsGoToRoutesThatDocumentTheKey(t *testing.T) {
 	const keyRef = "#/components/parameters/UrIdempotencyKey"
-	paths := testSpecMap(t, readConnectSpecPin(t), "paths")
+	specs := []map[string]any{
+		testSpecMap(t, readConnectSpecPin(t), "paths"),
+		testSpecMap(t, readSpecPin(t, sidecarSpecPinPath), "paths"),
+	}
 	documented := func(path string) bool {
-		operations, _ := paths[path].(map[string]any)
-		operation, _ := operations["post"].(map[string]any)
-		parameters, _ := operation["parameters"].([]any)
-		return slices.ContainsFunc(parameters, func(parameter any) bool {
-			fields, _ := parameter.(map[string]any)
-			return fields["$ref"] == keyRef
+		return slices.ContainsFunc(specs, func(paths map[string]any) bool {
+			operations, _ := paths[path].(map[string]any)
+			operation, _ := operations["post"].(map[string]any)
+			parameters, _ := operation["parameters"].([]any)
+			return slices.ContainsFunc(parameters, func(parameter any) bool {
+				fields, _ := parameter.(map[string]any)
+				return fields["$ref"] == keyRef
+			})
 		})
 	}
 
@@ -423,7 +428,7 @@ func TestKeyedCallsGoToRoutesThatDocumentTheKey(t *testing.T) {
 			continue
 		}
 		if _, ok := sdkKeyedCallsWithoutADocumentedKey[url.path]; !ok && !documented(url.path) {
-			t.Errorf("the sdk sends %s (%s) with an idempotency key, and the pinned spec documents none there", url.path, url.position)
+			t.Errorf("the sdk sends %s (%s) with an idempotency key, and neither pinned spec documents one there", url.path, url.position)
 		}
 	}
 	for path := range sdkKeyedCallsWithoutADocumentedKey {
