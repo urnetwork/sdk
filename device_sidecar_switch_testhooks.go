@@ -41,3 +41,13 @@ func SetSpaceSignInForTest(t testing.TB, space *NetworkSpace, state *AsyncLocalS
 	space.asyncLocalState = state
 	space.GetApi().setKeptPurchaseStore(state.localState.keptPurchases())
 }
+
+// NewSessionOnlyLocalStateForTest opens the store that Windows' and Linux's app keep in home (local_state_seal.go): once it
+// holds a device's client, no sign-in to the account is on the disk. The store is the caller's to close.
+func NewSessionOnlyLocalStateForTest(t testing.TB, home string) *AsyncLocalState {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSessionOnlyLocalStateForTest runs only in a test binary")
+	}
+	return newAsyncLocalState(home, newLocalAuthSettings(true, nil))
+}
