@@ -22,8 +22,9 @@ const (
 )
 
 // The value is redacted: the run's record and the events that are kept have its marker, and no word of a message that is
-// being written.
-func (self *sidecarTestThread) redact() {
+// being written. Not named redact: a source that embeds the thread would be a sidecarThreadRedactedSource by it, and the view
+// would redact the value itself.
+func (self *sidecarTestThread) redactValue() {
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	masked := func(text string) string {
@@ -109,7 +110,7 @@ func TestSidecarThreadDrawsARedactedValuesMarker(t *testing.T) {
 		sidecarViewSettle()
 		checkSidecarTestShowsValue(t, app, 6)
 
-		thread.redact()
+		thread.redactValue()
 		thread.emit(sidecarTestJsonObject{"type": "redaction", "state": "redacted", "seq": 1000})
 		sidecarViewSettle()
 		if output := app.GetSnapshot().Output; output == nil || output.State != SidecarReadContent || output.Text != "it says "+sidecarTestRedactedMarker {
@@ -202,7 +203,7 @@ func TestSidecarThreadOfARecordDrawsARedactedValuesMarker(t *testing.T) {
 				app.Start()
 				sidecarViewSettle()
 				checkSidecarTestShowsValue(t, app, 3)
-				redact(app, thread.redact, source)
+				redact(app, thread.redactValue, source)
 				sidecarViewSettle()
 				checkSidecarTestRedacted(t, what, app, thread, 3)
 				app.Close()
@@ -241,7 +242,7 @@ func TestSidecarLinkThreadDrawsARedactedValuesMarker(t *testing.T) {
 			sidecarTestPass(time.Second)
 			checkSidecarTestShowsValue(t, app, 3)
 
-			thread.redact()
+			thread.redactValue()
 			host.set(func(host *sidecarTestLinkHost) { host.redactedCount += 1 })
 			sidecarTestPass(time.Minute)
 			checkSidecarTestRedacted(t, harnessId, app, thread, 3)
@@ -271,7 +272,7 @@ func TestSidecarThreadReadsOnAfterARedactedRange(t *testing.T) {
 			"content": []sidecarTestJsonObject{{"type": "toolCall", "id": "opened", "name": "bash", "arguments": sidecarTestJsonObject{"command": "ls"}}}}), 0)
 		thread.result("opened", text, 100)
 		thread.noAgent = true
-		thread.redact()
+		thread.redactValue()
 		want := strings.ReplaceAll(text, sidecarTestRedactedValue, sidecarTestRedactedMarker)
 		app := newSidecarTestThreadApp(t, ownerCtx, thread, func(settings *sidecarThreadSettings, _ *sidecarListSettings) {
 			settings.OutputByteCount = 3 * len(line)
