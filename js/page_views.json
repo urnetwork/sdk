@@ -807,6 +807,7 @@
     "unversioned": ["loadMore", "refresh", "setQuery"]
   },
   "removedDeletions": {
+    "asked": {"keep": "review"},
     "unversioned": ["refresh", "dismissNotice"],
     "left_out": {
       "delete": "the key origin's own sheet does it, with the passkey (removedDeletionsSheet)",
