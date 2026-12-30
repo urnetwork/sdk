@@ -396,6 +396,9 @@ type sidecarCalendarsSource interface {
 	// Hears that they changed, while this device can tell; nil where it can't.
 	listenCalendars(changed func()) Sub
 	accounts(ctx context.Context) (*sidecarCalendarAccounts, error)
+	// Hears that other accounts may be offered, by a newer signed list of services; nil
+	// where none comes.
+	listenAccounts(changed func()) Sub
 	// Asks the calendar's server what is there. It writes nothing.
 	check(ctx context.Context, request *sidecarCalendarLinkRequest) (*sidecarCalendarChecked, error)
 	// A sidecarCalendarRefusedError says that nothing was written.
@@ -809,6 +812,11 @@ func (self *SidecarCalendarsViewController) AddListener(listener SidecarCalendar
 func (self *SidecarCalendarsViewController) start() {
 	if sub := self.source.listenCalendars(func() {
 		self.do(func() { self.reader.ask(false) })
+	}); sub != nil {
+		self.keep(sub)
+	}
+	if sub := self.source.listenAccounts(func() {
+		self.do(func() { self.accounts.ask(false) })
 	}); sub != nil {
 		self.keep(sub)
 	}
