@@ -451,6 +451,29 @@ func TestSidecarBridgeEnclaveKeepsItsRow(t *testing.T) {
 	})
 }
 
+// The network can list an enclave's device before it has a name for it. The row then has the name that its person gave it,
+// and the network's own once there is one.
+func TestSidecarBridgeEnclaveThatTheNetworkHasNoNameFor(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		own := testBridgeOwn("")
+		source := newTestBridgeSource(testBridgeList(own, `{"sidecar":"box","name":"","whose":"tagged","online":true,"entries":[]}`))
+		source.parts.cards = []sidecarBridgeCard{{id: "e1", sidecarId: "box", incarnation: 1, name: "build-box", stateId: SidecarBridgeEnclaveRunning}}
+		view := openTestBridgeView(t, ownerCtx, source)
+		if row := view.devices.rows[1]; row.Key != "enclave:e1" || row.Name != "build-box" {
+			t.Fatalf("without a name in the network %+v", row)
+		}
+		source.set(true, func(source *testBridgeSource) {
+			source.listJson = testBridgeList(own, testBridgeOther("box", "tagged"))
+		})
+		sidecarViewSettle()
+		view.shownDevices()
+		if row := view.devices.rows[1]; row.Key != "enclave:e1" || row.Name != "box" {
+			t.Fatalf("with a name in the network %+v", row)
+		}
+		view.app.checkGiven()
+	})
+}
+
 var testBridgeOffer = sidecarBridgeOffer{
 	name: "build-box-2", machine: "cpu-1", providerId: "cathedral", tierId: "light", hourNanoUsd: 6_000_000, monthNanoUsd: 4_320_000_000, origin: "as shown",
 }

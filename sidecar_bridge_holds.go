@@ -505,6 +505,8 @@ func (self *sidecarBridgeAnswer) with(holdings *sidecarBridgeHoldings) *sidecarB
 			device = &sidecarBridgeDevice{Name: card.name, PrivateName: card.privateName, Address: card.address, Whose: sidecarBridgeTagged}
 		} else {
 			isEnclave[card.sidecarId] = true
+			// the network has no name for it yet, and its person has
+			device.Name = cmp.Or(device.Name, card.name)
 		}
 		device.key, device.enclave = sidecarBridgeEnclaveKey(card.id), card
 		byKey[device.key] = device
