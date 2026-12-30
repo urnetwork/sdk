@@ -70,6 +70,8 @@ type sidecarTestThread struct {
 	leafId    string
 	// every text of the thread as it should be read, oldest first
 	texts []string
+	// what a range of a part is shown as, nil for as it is
+	shownPart func(data string) string
 }
 
 func newSidecarTestThread(t *testing.T) *sidecarTestThread {
@@ -231,6 +233,9 @@ func (self *sidecarTestThread) part(ctx context.Context, request *sidecarThreadP
 	}
 	data := []byte(text[offset:min(offset+byteCount, len(text))])
 	self.partByteCount += len(data)
+	if self.shownPart != nil {
+		return &sidecarThreadPart{data: []byte(self.shownPart(string(data))), byteCount: int64(len(data))}, nil
+	}
 	return &sidecarThreadPart{data: data}, nil
 }
 

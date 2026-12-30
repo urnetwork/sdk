@@ -73,6 +73,11 @@ type sidecarTestLinkHost struct {
 	sentCount  int
 	hereCount  int
 	hasNoVault bool
+
+	// how often the person redacted a value, by which this device's own views of the session are drawn again, and an event
+	// as the list shows it then
+	redactedCount int
+	shown         func(event *sidecar.HarnessEvent) *sidecar.HarnessEvent
 }
 
 type sidecarTestLinkView struct {
@@ -80,6 +85,7 @@ type sidecarTestLinkView struct {
 	watching bool
 	next     int
 	dialogs  int
+	redrawn  int
 }
 
 func newSidecarTestLinkHost(t *testing.T, harnessId string) *sidecarTestLinkHost {
@@ -230,6 +236,12 @@ func (self *sidecarTestLinkHost) call(ctx context.Context, method string, params
 		if view.watching {
 			reply.Events = self.eventsFrom(view.next, view)
 			view.next += len(reply.Events)
+			if view.redrawn < self.redactedCount {
+				view.redrawn = self.redactedCount
+				redraw, _ := json.Marshal(sidecarTestJsonObject{"type": "redaction", "state": "redacted", "agent": sidecarTestThreadAgentId,
+					"seq": view.next, "enclave": self.harnessId})
+				reply.Events = append(reply.Events, redraw)
+			}
 		}
 	case "command":
 		command := &sidecar.HarnessRemoteCommand{}
@@ -302,6 +314,7 @@ func (self *sidecarTestLinkHost) app(t *testing.T, ownerCtx context.Context, cha
 			caller.member = &sidecarHarnessMember{id: self.memberId}
 			return caller, nil
 		},
+		shown: self.shown,
 	}
 	return newSidecarTestThreadAppOf(t, openSidecarLinkThread(ownerCtx, source, sidecarTestThreadAgentId, sidecarTestThreadRunId, settings, listSettings, nil)), harness
 }

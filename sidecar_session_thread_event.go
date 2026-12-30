@@ -54,6 +54,7 @@ const (
 	sidecarThreadEventPlanCut          = "plan_cut"
 	sidecarThreadEventPlanLimit        = "plan_limit"
 	sidecarThreadEventProviderOnce     = "provider_once"
+	sidecarThreadEventRedaction        = "redaction"
 )
 
 const (

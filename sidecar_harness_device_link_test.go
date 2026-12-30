@@ -358,7 +358,7 @@ func TestSidecarHarnessDeviceThreadLinkAsksToo(t *testing.T) {
 	defer cancel()
 	world := newTestLinkWorld(t, ctx)
 	caller := world.harness.caller()
-	if _, err := caller.openThreadLink(ctx, world.name, world.run, nil); sidecarErrorIdOf(err) != SidecarReadNotAllowed {
+	if _, err := caller.openThreadLink(ctx, world.name, world.run, nil, nil); sidecarErrorIdOf(err) != SidecarReadNotAllowed {
 		t.Errorf("a thread for nobody: %v", err)
 	}
 	if world.device.askedCount() != 0 || len(world.device.wrong) != 0 {
@@ -372,7 +372,7 @@ func TestSidecarHarnessDeviceThreadLinkAsksToo(t *testing.T) {
 	defer leave()
 	opened := make(chan error, 1)
 	open := func(ctx context.Context) {
-		link, err := caller.openThreadLink(ctx, world.name, world.run, nil)
+		link, err := caller.openThreadLink(ctx, world.name, world.run, nil, nil)
 		if link != nil {
 			link.close()
 		}
@@ -406,7 +406,7 @@ func TestSidecarHarnessDeviceThreadLinkAsksToo(t *testing.T) {
 	world.device.reason = sidecar.HarnessLinkUnlockPrefix + "timed_out"
 	caller = world.harness.caller()
 	caller.member = world.member()
-	_, err := caller.openThreadLink(ctx, world.name, world.run, nil)
+	_, err := caller.openThreadLink(ctx, world.name, world.run, nil, nil)
 	if id := caller.threadLinkErrorId(ctx, world.name, "", world.run, err); id != SidecarUnlockTimedOut {
 		t.Errorf("a refused thread says %q, %v", id, err)
 	}
