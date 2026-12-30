@@ -6,7 +6,9 @@ package sdk
 // device ran (T10), and one that another device runs now, joined to watch it and prompt it.
 //
 //   - Every session, newest first, read when the page shows and when the person asks, never by a timer: the read syncs
-//     the history and checks its storage limits (QD-1799). The rows are sidecar_sessions_rows.go's.
+//     the history and checks its storage limits (QD-1799). The rows are sidecar_sessions_rows.go's. For a moment after the
+//     app's start a read can't say of any session who holds it, or says that this device does while its harness hasn't
+//     opened it again yet, and such a row offers nothing: it is read again a few times then (HolderReadCount).
 //   - A search over what was said and the files named, in the same rows with the same actions. It runs as the person
 //     types, and at once on Enter.
 //   - Choose does what the row showed, or nothing: it takes the row's version, so a row that changed under the finger
@@ -95,6 +97,11 @@ type sidecarSessionsSettings struct {
 	ContextWarnPercent int
 	// How long the words rest before a search runs. 300ms is past the gap between two keys and short of a wait.
 	SearchDelay time.Duration
+	// After a read that couldn't say who holds any session, or while the harness here opens one again: how long until the
+	// next, and how many of them until the page shows again or the person asks. 3s, five times, is past the link to the
+	// store coming up after the app's start, and past the harness's own next try (HarnessSettings.SessionClaimAskAgainAfter).
+	HolderReadDelay time.Duration
+	HolderReadCount int
 	// The most messages of a joined session kept. 400 is several hours of a conversation.
 	JoinMessageCount int
 	// The most characters of one joined message shown, its end kept. 65,536 as in the bot's own run.
@@ -113,6 +120,8 @@ func defaultSidecarSessionsSettings() *sidecarSessionsSettings {
 		FilterRowCount:       101,
 		ContextWarnPercent:   90,
 		SearchDelay:          300 * time.Millisecond,
+		HolderReadDelay:      3 * time.Second,
+		HolderReadCount:      5,
 		JoinMessageCount:     400,
 		JoinMessageCharCount: 65536,
 		JoinByteCount:        4 * 1024 * 1024,
@@ -563,7 +572,12 @@ type SidecarSessionsViewController struct {
 	agentReads     sidecarViewAsks
 	elsewhereReads sidecarViewAsks
 	answeredAt     time.Time
-	scope          sidecarSessionsScope
+	// the reads for the holders since the page showed or the person asked, and of all of them the one that waits
+	holderReads int
+	holderWait  int64
+	// how often the session chosen was looked for among the agents here since it was chosen, as one that is live here
+	liveReads int
+	scope     sidecarSessionsScope
 	// the runs of the last read, nil before one, and those of the device chosen
 	runs      *sidecarSessionRuns
 	shownRuns *sidecarSessionRuns
@@ -724,6 +738,7 @@ func (self *SidecarSessionsViewController) GetSnapshotSince(version int64) *Side
 // Reads the sessions again, and searches again when words are set.
 func (self *SidecarSessionsViewController) Retry() {
 	self.do(func() {
+		self.holderReads = 0
 		self.readSessions(true)
 		if self.searching() {
 			self.runSearch(0)
@@ -973,6 +988,7 @@ func (self *SidecarSessionsViewController) SetAtNewestJoined(atNewest bool) {
 
 // The screen shows: the sessions are read, and what a Stop cut short is asked again.
 func (self *SidecarSessionsViewController) shown() {
+	self.holderReads = 0
 	self.readSessions(false)
 	state := self.current()
 	if state.search == SidecarSessionSearchRunning {
@@ -1034,8 +1050,47 @@ func (self *SidecarSessionsViewController) readSessions(asked bool) {
 		self.place(read.sidecarSessionsRead, err)
 		if err == nil {
 			self.readElsewhere()
+			self.readHoldersLater()
 		}
 	})
+}
+
+// Whether the last read says of some session who holds it, and of none that this device does where no agent here has it.
+func (self *SidecarSessionsViewController) holdersKnown() bool {
+	known := false
+	for i := range self.runs.runs {
+		run := &self.runs.runs[i]
+		if !run.claimKnown {
+			continue
+		}
+		known = true
+		if self.scope.deviceId != "" && run.holder == sidecarSessionHolderDevice+self.scope.deviceId &&
+			!slices.ContainsFunc(self.scope.agents, func(agent sidecarSessionAgent) bool { return agent.runId == run.runId }) {
+			return false
+		}
+	}
+	return known
+}
+
+// Reads the sessions again soon where the store didn't answer yet who holds them, or the harness here is still to open one
+// that it holds: nothing tells when either is done.
+func (self *SidecarSessionsViewController) readHoldersLater() {
+	self.holderWait += 1
+	if len(self.runs.runs) == 0 || self.settings.HolderReadCount <= self.holderReads || self.holdersKnown() {
+		return
+	}
+	self.holderReads += 1
+	wait := self.holderWait
+	go func() {
+		if sidecarViewWait(self.ctx, self.settings.HolderReadDelay) != nil {
+			return
+		}
+		self.do(func() {
+			if !self.stopped && wait == self.holderWait {
+				self.readSessions(false)
+			}
+		})
+	}()
 }
 
 // Asks the member's other harnesses for the sessions open there. The rows are shown before they answer, and stay as the
@@ -1184,11 +1239,41 @@ func (self *SidecarSessionsViewController) place(read *sidecarSessionsRead, err 
 	case row.AgentId != "":
 		self.endSwitch()
 		self.openAgent(row.AgentId)
+	case row.Action == SidecarSessionActionSwitch && 0 < self.liveReads:
+		self.planSwitch()
 	case row.Action == SidecarSessionActionSwitch:
 		self.openSwitch(row)
+	case 0 < self.liveReads && self.findLive(runId):
 	default:
 		self.refuseSwitch(SidecarSessionErrorLiveUnknown)
 	}
+}
+
+// Looks for the session chosen among the agents here, soon, since the plan says that it is live on this device: after the
+// app's start the harness opens again by itself what was open. False once it was looked for often enough.
+func (self *SidecarSessionsViewController) findLive(runId string) bool {
+	if self.settings.HolderReadCount <= self.liveReads {
+		return false
+	}
+	wait := time.Duration(0)
+	if 0 < self.liveReads {
+		wait = self.settings.HolderReadDelay
+	}
+	self.liveReads += 1
+	reads := self.liveReads
+	go func() {
+		if 0 < wait && sidecarViewWait(self.ctx, wait) != nil {
+			return
+		}
+		self.do(func() {
+			switching := self.current().switching
+			if !self.stopped && reads == self.liveReads && switching != nil && switching.Key == runId && switching.State == SidecarSessionSwitchPlanning {
+				self.openingRunId = runId
+				self.readSessions(false)
+			}
+		})
+	}()
+	return true
 }
 
 // Sets what is planned; nil for nothing.
@@ -1220,11 +1305,13 @@ func (self *SidecarSessionsViewController) refuseSwitch(errorId string) {
 func (self *SidecarSessionsViewController) endSwitch() {
 	self.plans.drop()
 	self.openingRunId = ""
+	self.liveReads = 0
 	self.setSwitch(nil)
 }
 
 func (self *SidecarSessionsViewController) openSwitch(row *SidecarSessionRow) {
 	self.openingRunId = ""
+	self.liveReads = 0
 	self.chosenModel = ""
 	self.setSwitch(&SidecarSessionSwitch{
 		Key:        row.Key,
@@ -1251,8 +1338,11 @@ func (self *SidecarSessionsViewController) planSwitch() {
 			self.refuseSwitch(sidecarErrorIdOf(err))
 			return
 		}
-		self.planCount += 1
 		deviceId, deviceNames := self.scope.deviceId, self.scope.deviceNames
+		if plan.live && deviceId != "" && plan.deviceId == deviceId && self.findLive(runId) {
+			return
+		}
+		self.planCount += 1
 		self.changeSwitch(func(switching *SidecarSessionSwitch) {
 			switching.Plan = self.planCount
 			if plan.deviceId != "" && deviceId != "" {

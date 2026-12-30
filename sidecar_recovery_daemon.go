@@ -151,8 +151,10 @@ func (self *sidecarApprovalsCoreBackend) bindRecoveryCode(ctx context.Context, c
 	if err != nil {
 		return nil, err
 	}
-	return self.local.BindRecovery(ctx, binding, false, sidecar.SidecarActConfirmed,
+	rotation, err := self.local.BindRecovery(ctx, binding, false, sidecar.SidecarActConfirmed,
 		sidecarActCheckOf(signer, SidecarPresenceActRecoveryCode, ""))
+	self.local.AwaitRecoveryWraps(ctx, rotation)
+	return rotation, err
 }
 
 // See sidecarRecoveryCodeBinder.

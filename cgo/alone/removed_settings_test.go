@@ -34,7 +34,8 @@ func (self *App) KeepModelsInEurope() {
 	})
 }
 
-// This app has the person's choice, whichever device they made it on.
+// This app has the person's choice, whichever device they made it on. An open page doesn't follow what another device saves, so
+// the person has it read again.
 func (self *App) AwaitModelsInEurope() {
 	self.t.Helper()
 	if self.ur != nil {
@@ -43,9 +44,14 @@ func (self *App) AwaitModelsInEurope() {
 	}
 	page := self.openToRead("ModelSettings")
 	defer page.Close()
-	page.Await("Europe alone", func(page Snapshot) bool {
-		places := page.Texts("residency_saved.places")
-		return page.Text("residency_saved.rule") == "allow" && len(places) == 1 && places[0] == "EU/EEA"
+	self.Until("models that stay in Europe", func() bool {
+		now := page.Now()
+		places := now.Texts("residency_saved.places")
+		if now.Text("residency_saved.rule") == "allow" && len(places) == 1 && places[0] == "EU/EEA" {
+			return true
+		}
+		page.Act("Refresh")
+		return false
 	})
 }
 
@@ -86,6 +92,37 @@ func (self *App) ConfirmModelsInEurope() {
 	page.Act("Confirm", ready.Text("revision"))
 	if end := page.Await("that it is the person's", func(page Snapshot) bool {
 		return page.Text("failed_reason") != "" || !page.Bool("is_saving") && page.Row("settings", "setting.key", name) == nil
+	}); end.Text("failed_reason") != "" {
+		self.t.Fatalf("%s doesn't confirm a setting: %s", self.Name, end)
+	}
+}
+
+// What the removed device had set was kept, so the limit it set waits for nobody. What waits is what every removal of the device
+// that wrote last puts back at its strict value, also where nobody had changed it, and the person says yes to those.
+func (self *App) ConfirmWhatTheRemovalReset() {
+	self.t.Helper()
+	const reset, kept = "approvals", "models.residency"
+	if self.ur != nil {
+		self.Until("having only the strict values to confirm", func() bool {
+			shown := self.Ur("settings")
+			return strings.Contains(shown, reset) && !strings.Contains(shown, kept)
+		})
+		self.UrAnswering(self.signs(), "settings", "confirm")
+		return
+	}
+	page := self.Open("SettingsToConfirm")
+	defer page.Close()
+	waits := page.Await("only the strict values to confirm", func(page Snapshot) bool {
+		return isRead(page) && page.Bool("can_confirm") && page.Row("settings", "setting.key", reset) != nil && page.Row("settings", "setting.key", kept) == nil
+	})
+	for _, row := range waits.List("settings") {
+		if row.Text("setting.reason") != "reset" || row.Text("choice") != "keep" {
+			self.t.Errorf("%s asks about a setting that was kept: %s", self.Name, row)
+		}
+	}
+	page.Act("Confirm", waits.Text("revision"))
+	if end := page.Await("that they are the person's", func(page Snapshot) bool {
+		return page.Text("failed_reason") != "" || !page.Bool("is_saving") && len(page.List("settings")) == 0
 	}); end.Text("failed_reason") != "" {
 		self.t.Fatalf("%s doesn't confirm a setting: %s", self.Name, end)
 	}

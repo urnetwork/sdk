@@ -6,6 +6,7 @@ package alone
 // INTEGRATION.md BOT-5), and a task for a session that is open in the person's own harness (T19 to T22, BOT-6) while none is.
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -28,6 +29,7 @@ func TestJourneySeesAnAgentOnAnotherComputer(t *testing.T) {
 		computer.AwaitOnline()
 
 		bot := computer.NewBot(privateModel)
+		app.manages(computer)
 		bot.Script(turn{After: "say", Text: "The tests pass.", Hold: true})
 		bot.Say("Run the tests.")
 		app.awaitAgentThere(computer, bot.name, "working")
@@ -36,6 +38,48 @@ func TestJourneySeesAnAgentOnAnotherComputer(t *testing.T) {
 		bot.AwaitIdle()
 		app.awaitAgentThere(computer, bot.name, "idle")
 	})
+}
+
+// At this device, its person has the key of its harness stand in the network: under Harnesses, once the Bot was opened here. The
+// person's other devices list it from then on, and it can manage theirs.
+func (self *App) registerHarnessKey() {
+	self.t.Helper()
+	if self.ur != nil {
+		unlocking := self.unlocking(true)
+		unlocking.optional = true
+		self.UrAnswering([]typed{urYes, unlocking}, "harness", "register-key")
+		return
+	}
+	screen := self.openBotScreen()
+	defer screen.Close()
+	screen.Await("the Bot", func(page Snapshot) bool { return page.Text("read.state") == "content" })
+	page := self.Open("Harnesses")
+	defer page.Close()
+	page.Act("ReviewKey")
+	review := page.Await("this device's key", func(page Snapshot) bool { return slices.Contains([]string{"review", "failed"}, page.Text("key.state")) })
+	if review.Text("key.state") != "review" || review.Text("key.device_id") == "" || !strings.HasPrefix(review.Text("key.fingerprint"), "SHA256:") {
+		self.t.Fatalf("%s doesn't show its own key: %s", self.Name, review)
+	}
+	page.Act("DecideKey", int64(review.Number("key.review")), true)
+	end := page.Await("that the key stands", func(page Snapshot) bool {
+		return slices.Contains([]string{"registered", "failed"}, page.Text("key.state"))
+	})
+	if end.Text("key.state") != "registered" {
+		self.t.Fatalf("%s doesn't register its key: %s", self.Name, end)
+	}
+}
+
+// Has this device manage what computer, another of the person's, has open: both keys stand. Nothing where they are one.
+func (self *App) manages(computer *App) {
+	self.t.Helper()
+	if computer == self {
+		return
+	}
+	computer.registerHarnessKey()
+	if self.Name != "browser" {
+		// ur.io's page has its key registered by its harness's page, not by this list
+		self.registerHarnessKey()
+	}
 }
 
 // Harnesses: the agent name on computer, once it is as status says.

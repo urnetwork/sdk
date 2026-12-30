@@ -33,6 +33,9 @@ import (
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
+// How long a test waits on a Sidecar before calling itself broken. Every wait is on an event or a channel.
+var testSidecarTimeout = testingScaled(30 * time.Second)
+
 // Answers every request 503, so a test's Forwarders follow nothing and dial nothing real.
 type testingForwardTransport struct{}
 

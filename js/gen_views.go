@@ -22,6 +22,8 @@
 //
 //   - An action takes string, bool, int, int32, int64 and float64, and answers nothing, one of them or an error.
 //   - One that names what the person saw, by a version, revision or digest, needs no entry.
+//   - One listed under "asked", with the parameter that names the question that the person answers,
+//     does nothing where the page asks another by now, or none.
 //   - Any other is listed under "unversioned", once somebody has read that it only changes what the screen shows, or
 //     that doing it on a page that is behind does no harm.
 //   - One the page cannot or must not ask is listed under "left_out" with why.
@@ -30,6 +32,7 @@
 //
 // "before_admission" opens a controller in a browser that is enrolled and not admitted, for what it needs to get there.
 // "after_deletion" opens one only in a browser whose network the server said is deleted, where nothing else opens.
+// "after_removal" opens one also in a browser that was removed from the network and still keeps its storage.
 //
 // Run it with make generate_views, and make check_views to compare.
 
@@ -109,9 +112,11 @@ func namesWhatWasSeen(name string) bool {
 // One controller of page_views.json.
 type pageView struct {
 	// the opener's name where it isn't Open<Name>ViewController, "" where it is
-	Opener      string            `json:"opener,omitempty"`
-	Unversioned []string          `json:"unversioned"`
-	LeftOut     map[string]string `json:"left_out,omitempty"`
+	Opener      string   `json:"opener,omitempty"`
+	Unversioned []string `json:"unversioned"`
+	// each one with the parameter that names the question it answers
+	Asked   map[string]string `json:"asked,omitempty"`
+	LeftOut map[string]string `json:"left_out,omitempty"`
 	// each one with why the page doesn't have it
 	Frame map[string]string `json:"frame,omitempty"`
 	// why the frame alone opens it, "" for one of the page's. All that it has is then the frame's, listed or not, and the
@@ -121,6 +126,8 @@ type pageView struct {
 	BeforeAdmission string `json:"before_admission,omitempty"`
 	// why it is for a network that was deleted, "" for any other
 	AfterDeletion string `json:"after_deletion,omitempty"`
+	// why a browser that was removed still has it, "" for what it hasn't
+	AfterRemoval string `json:"after_removal,omitempty"`
 	// the rows of a window whose name does not say them: "inbox_list" to "inboxes"
 	Lists map[string]string `json:"lists,omitempty"`
 }
@@ -162,6 +169,7 @@ type viewController struct {
 	// it opens on the enrollment alone
 	beforeAdmission bool
 	afterDeletion   bool
+	afterRemoval    bool
 }
 
 // The sdk's declarations on the page Worker's leg.
@@ -340,11 +348,11 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		return nil, fmt.Errorf("%s: *sdk.%s has no %s on the leg of %s", name, leg.owner, opener, leg.goPath)
 	}
 	controller := &viewController{opener: opener, Params: []*viewParam{}, Actions: map[string]*viewAction{},
-		Frame: map[string]*viewAction{}, FrameOnly: view.FrameOnly != "", beforeAdmission: view.BeforeAdmission != "", afterDeletion: view.AfterDeletion != ""}
-	if leg != pageLeg && (0 < len(view.Frame) || controller.FrameOnly || controller.beforeAdmission || controller.afterDeletion) {
-		fail("frame, frame_only, before_admission and after_deletion are the page Worker's")
+		Frame: map[string]*viewAction{}, FrameOnly: view.FrameOnly != "", beforeAdmission: view.BeforeAdmission != "", afterDeletion: view.AfterDeletion != "", afterRemoval: view.AfterRemoval != ""}
+	if leg != pageLeg && (0 < len(view.Frame) || controller.FrameOnly || controller.beforeAdmission || controller.afterDeletion || controller.afterRemoval) {
+		fail("frame, frame_only, before_admission, after_deletion and after_removal are the page Worker's")
 	}
-	if controller.FrameOnly && (0 < len(view.Unversioned) || controller.beforeAdmission || controller.afterDeletion) {
+	if controller.FrameOnly && (0 < len(view.Unversioned) || controller.beforeAdmission || controller.afterDeletion || controller.afterRemoval) {
 		fail("one that the frame alone opens is an admitted browser's, and has no action of the page's")
 	}
 	params, err := paramsOf(open.Type.Params, false)
@@ -427,6 +435,13 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 			continue
 		}
 		seen := slices.ContainsFunc(params, func(param *viewParam) bool { return namesWhatWasSeen(param.Name) })
+		if asked, ok := view.Asked[action]; ok {
+			listed[action] = true
+			if seen || !slices.ContainsFunc(params, func(param *viewParam) bool { return param.Name == asked && param.Kind == "text" }) {
+				fail("%s is listed under asked by %q, and takes no such text or a version beside it", action, asked)
+			}
+			seen = true
+		}
 		if unversioned := slices.Contains(view.Unversioned, action); unversioned == seen {
 			if seen {
 				fail("%s names what the person saw: take it from unversioned", action)
@@ -438,7 +453,7 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		}
 		controller.Actions[action] = &viewAction{Params: params, Answers: answers, method: method.Name.Name, fails: fails}
 	}
-	for _, action := range slices.Concat(view.Unversioned, slices.Collect(maps.Keys(view.LeftOut)), slices.Collect(maps.Keys(view.Frame))) {
+	for _, action := range slices.Concat(view.Unversioned, slices.Collect(maps.Keys(view.Asked)), slices.Collect(maps.Keys(view.LeftOut)), slices.Collect(maps.Keys(view.Frame))) {
 		if !listed[action] {
 			fail("%s is listed, and the controller has no such action", action)
 		}
@@ -642,6 +657,9 @@ type %sListener func()
 		}
 		if controller.afterDeletion {
 			opens += "afterDeletion: true,\n"
+		}
+		if controller.afterRemoval {
+			opens += "afterRemoval: true,\n"
 		}
 		all := maps.Clone(controller.Actions)
 		maps.Copy(all, controller.Frame)

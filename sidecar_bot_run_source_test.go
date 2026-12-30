@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,6 +108,16 @@ func TestSidecarBotRunFirstPassIsTheCardsOwn(t *testing.T) {
 	} {
 		if sidecarBotFirstPassReady(cardOf(change), runId.String()) {
 			t.Fatalf("%s is told", name)
+		}
+	}
+}
+
+// A long message doesn't go out a second time for its name, and no letter of it is cut in two.
+func TestSidecarBotRunFirstWords(t *testing.T) {
+	long := strings.Repeat("\u00fc", sidecarBotFirstWordsRunes)
+	for text, want := range map[string]string{"": "", "Fix the login": "Fix the login", long: long, long + "x": long} {
+		if words := sidecarBotFirstWords(text); words != want {
+			t.Errorf("%d bytes have the first words %q", len(text), words)
 		}
 	}
 }

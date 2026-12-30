@@ -1,4 +1,33 @@
 {
+  "accountSignIns": {
+    "params": [],
+    "actions": {
+      "endAll": {
+        "params": [
+          {
+            "name": "anyway",
+            "kind": "bool"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "state_id",
+      "sign_ins",
+      "sign_ins.repo_id",
+      "sign_ins.name",
+      "sign_ins.account",
+      "sign_ins.page_url",
+      "can_delete",
+      "can_delete_anyway",
+      "may_delete",
+      "answered_count"
+    ]
+  },
   "agent": {
     "params": [
       {
@@ -540,6 +569,7 @@
       "revision",
       "mentor",
       "default",
+      "mentor_note",
       "suggestion",
       "suggestion.model",
       "suggestion.tag",
@@ -4957,6 +4987,15 @@
       "unsaved_change_count",
       "changes_unread",
       "can_erase"
+    ]
+  },
+  "deviceClock": {
+    "params": [],
+    "actions": {},
+    "fields": [
+      "version",
+      "text_key",
+      "off_minutes"
     ]
   },
   "directLinks": {
@@ -12286,6 +12325,7 @@
       "revision",
       "mentor",
       "default",
+      "mentor_note",
       "suggestion",
       "suggestion.model",
       "suggestion.tag",
@@ -22693,6 +22733,8 @@
       "moving.state_id",
       "moving.holder_name",
       "apart_id",
+      "apart_names",
+      "apart_more_count",
       "join_state_id",
       "join_holder_kind_id",
       "join_holder_name",
@@ -22762,6 +22804,7 @@
       "export.byte_count",
       "export.written_byte_count",
       "export.kept_byte_count",
+      "export.left_out_count",
       "export.error_id",
       "export.error_text",
       "unread_part_ids",
@@ -22894,6 +22937,7 @@
       "made_at_millis",
       "device_name",
       "unknown_count",
+      "left_out_count",
       "admits_at_millis",
       "rows",
       "rows.key",
@@ -23060,8 +23104,19 @@
           }
         ]
       },
+      "cancelHolderLost": {
+        "params": []
+      },
       "cancelTakeOver": {
         "params": []
+      },
+      "confirmHolderLost": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       },
       "confirmTakeOver": {
         "params": [
@@ -23124,6 +23179,7 @@
       "rows.done_byte_count",
       "rows.total_byte_count",
       "rows.unread_count",
+      "rows.left_out_count",
       "rows.current_at_millis",
       "rows.checked_at_millis",
       "rows.heard_at_millis",
@@ -23140,7 +23196,13 @@
       "take_over_question.missing_count",
       "take_over_question.missing_names",
       "take_over_question.more_count",
+      "take_over_question.left_out_count",
       "take_over_question.can_confirm",
+      "other_holder",
+      "other_holder.key",
+      "other_holder.name",
+      "other_holder.short_id",
+      "other_holder.since_millis",
       "take_over_id",
       "take_over_name",
       "take_over_old_name",
@@ -23157,8 +23219,19 @@
   "storageEnclave": {
     "params": [],
     "actions": {
+      "cancelHolderLost": {
+        "params": []
+      },
       "cancelSignIn": {
         "params": []
+      },
+      "confirmHolderLost": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       },
       "refresh": {
         "params": []
@@ -23182,7 +23255,12 @@
       "ends_at_millis",
       "also_move_out",
       "error_id",
-      "error_text"
+      "error_text",
+      "other_holder",
+      "other_holder.key",
+      "other_holder.name",
+      "other_holder.short_id",
+      "other_holder.since_millis"
     ]
   },
   "storageJoin": {
@@ -23667,10 +23745,21 @@
       "cancel": {
         "params": []
       },
+      "cancelHolderLost": {
+        "params": []
+      },
       "check": {
         "params": [
           {
             "name": "file",
+            "kind": "text"
+          }
+        ]
+      },
+      "confirmHolderLost": {
+        "params": [
+          {
+            "name": "key",
             "kind": "text"
           }
         ]
@@ -23736,6 +23825,11 @@
       "act_id",
       "error_id",
       "error_act_id",
+      "other_holder",
+      "other_holder.key",
+      "other_holder.name",
+      "other_holder.short_id",
+      "other_holder.since_millis",
       "done_byte_count",
       "total_byte_count",
       "can_cancel",
@@ -24175,6 +24269,7 @@
       "agents.busy",
       "busy_ids",
       "failed_act_id",
+      "failed_reason",
       "failed_id",
       "erasure",
       "erasure.state_id",
@@ -24184,6 +24279,30 @@
       "erasure.team_keeps_row",
       "erasure.waits",
       "erasure.unread_count"
+    ]
+  },
+  "supportAutomatic": {
+    "params": [],
+    "actions": {
+      "set": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "shown",
+      "on",
+      "until_millis",
+      "day_count",
+      "network_off",
+      "can_set",
+      "failed",
+      "failed_reason"
     ]
   },
   "takeout": {

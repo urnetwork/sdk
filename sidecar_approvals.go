@@ -414,6 +414,11 @@ type sidecarApprovalsBackend interface {
 	openAdmission(ctx context.Context, sidecarId sidecar.Id, memberId sidecar.Id) (sidecar.Id, error)
 }
 
+// What a backend knows of the devices of the person's own that wait to be let in, those of nobody else.
+type sidecarApprovalsWaitingBackend interface {
+	waitingDevices(ctx context.Context) ([]*sidecar.SidecarWaitingDevice, error)
+}
+
 // The approvals of one Sidecar. Safe for concurrent use.
 type SidecarApprovals struct {
 	ctx      context.Context
@@ -1425,6 +1430,11 @@ func (self *sidecarApprovalsCoreBackend) memberDevices() ([]*SidecarDevice, erro
 	return sidecarDevicesWithRevokes(self.local, sidecarDevicesOf(memberDevices)), nil
 }
 
+// See sidecarApprovalsWaitingBackend.
+func (self *sidecarApprovalsCoreBackend) waitingDevices(ctx context.Context) ([]*sidecar.SidecarWaitingDevice, error) {
+	return self.local.WaitingDevices(ctx)
+}
+
 // See sidecarApprovalsBackend.
 func (self *sidecarApprovalsCoreBackend) nameDevice(ctx context.Context, sidecarId sidecar.Id, name string) (string, error) {
 	return self.local.SetDeviceName(ctx, sidecarId, name, sidecar.SidecarActConfirmed)
@@ -1478,6 +1488,7 @@ const (
 	sidecarControlMethodApprovalsAppRequests  = "approvals.app.requests"
 	sidecarControlMethodApprovalsAppRequest   = "approvals.app.request"
 	sidecarControlMethodDevicesList           = "devices.list"
+	sidecarControlMethodDevicesWaiting        = "devices.waiting"
 	sidecarControlMethodDevicesName           = "devices.name"
 	sidecarControlMethodDevicesPreview        = "devices.preview"
 	sidecarControlMethodDevicesKeep           = "devices.keep"
@@ -2078,6 +2089,20 @@ func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*Side
 	})
 }
 
+// devices.waiting's reply. Its params are devices.list's.
+type sidecarControlDevicesWaitingReply struct {
+	Devices []*sidecar.SidecarWaitingDevice `json:"devices"`
+}
+
+// See sidecarApprovalsWaitingBackend.
+func (self *sidecarApprovalsRemoteBackend) waitingDevices(ctx context.Context) ([]*sidecar.SidecarWaitingDevice, error) {
+	reply := &sidecarControlDevicesWaitingReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodDevicesWaiting, &sidecarControlDevicesParams{Network: self.network()}, false, reply); err != nil {
+		return nil, err
+	}
+	return reply.Devices, nil
+}
+
 // A daemon's devices, those it named.
 func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 	devices := []*SidecarDevice{}
@@ -2259,4 +2284,7 @@ func sidecarApprovalChannelName(channel protocol.ApprovalChannel) string {
 var (
 	_ sidecarApprovalsBackend = (*sidecarApprovalsCoreBackend)(nil)
 	_ sidecarApprovalsBackend = (*sidecarApprovalsRemoteBackend)(nil)
+
+	_ sidecarApprovalsWaitingBackend = (*sidecarApprovalsCoreBackend)(nil)
+	_ sidecarApprovalsWaitingBackend = (*sidecarApprovalsRemoteBackend)(nil)
 )

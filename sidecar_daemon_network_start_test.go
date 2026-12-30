@@ -5,6 +5,8 @@ package sdk
 import (
 	"context"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +24,8 @@ type testingStartingDaemon struct {
 	refuse       bool
 	// what a pairing leaves
 	after string
+	// see passes
+	passed atomic.Int64
 }
 
 func newTestingStartingDaemon(t *testing.T, networkStart string) *testingStartingDaemon {
@@ -80,11 +84,17 @@ func (self *testingStartingDaemon) looks(count int) {
 	}
 }
 
+// Has the hold's clock go on by wait, on top of the time that passes.
+func (self *testingStartingDaemon) passes(wait time.Duration) {
+	self.passed.Add(int64(wait))
+}
+
 // What the daemon says of the network's start is in the snapshot beside a Sidecar, which a page needs to start it, and
 // nothing is paired for it. Without this person's Sidecar nothing is said.
 func TestSidecarDaemonShowsTheNetworkStart(t *testing.T) {
 	test := newTestingStartingDaemon(t, "")
 	defer test.close()
+	test.hold.now = func() time.Time { return time.Now().Add(time.Duration(test.passed.Load())) }
 	test.daemon.start()
 	test.hold.start()
 	for _, networkStart := range []string{"", SidecarDaemonNetworkStartAbsent, SidecarDaemonNetworkStartAsked, SidecarDaemonNetworkStartStarted} {
@@ -99,6 +109,8 @@ func TestSidecarDaemonShowsTheNetworkStart(t *testing.T) {
 		t.Fatalf("%d clients were minted that nobody asked for", len(minted))
 	}
 
+	// not right after a start, where a daemon that isn't paired is waited for
+	test.passes(test.hold.tuning.IdentityTimeout)
 	test.daemon.set("unenrolled", "", 0)
 	test.hold.lookNow()
 	if snapshot := test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair); snapshot.NetworkStart != "" {
@@ -130,6 +142,86 @@ func TestSidecarDaemonPairsAgainAfterAStart(t *testing.T) {
 	if minted := test.device.minted(); len(minted) != 1 || !slices.Equal(test.daemon.paired(), minted) {
 		t.Fatalf("minted %d, paired %d", len(minted), len(test.daemon.paired()))
 	}
+}
+
+// The Sidecar of the page that starts the network stays while the daemon's client is replaced, which the daemon tells as
+// not paired for a moment, and also where the start's end is told before the new client runs. It doesn't stay over a
+// daemon that keeps saying so.
+func TestSidecarDaemonStaysWhileAStartReplacesTheClient(t *testing.T) {
+	test := newTestingStartingDaemon(t, SidecarDaemonNetworkStartAbsent)
+	defer test.close()
+	now := time.Now()
+	clock := sync.Mutex{}
+	test.hold.now = func() time.Time {
+		clock.Lock()
+		defer clock.Unlock()
+		return now
+	}
+	// no pairing of the hold's own ends the start here
+	test.hold.tuning.ReturnMaxCount = 0
+	test.daemon.start()
+	test.hold.start()
+	before := test.untilNetworkStart(SidecarDaemonNetworkStartAbsent)
+	owner := test.hold.GetSidecar()
+	stays := func(moment string) {
+		t.Helper()
+		if snapshot := test.hold.GetSnapshot(); test.hold.GetSidecar() != owner || snapshot.Generation != before.Generation || snapshot.State != SidecarDaemonStateReady {
+			t.Fatalf("%s: %+v", moment, snapshot)
+		}
+	}
+	for _, step := range []struct{ during, after string }{
+		{SidecarDaemonNetworkStartAsked, SidecarDaemonNetworkStartAsked},
+		{SidecarDaemonNetworkStartReturn, SidecarDaemonNetworkStartReturn},
+		{SidecarDaemonNetworkStartStarted, SidecarDaemonNetworkStartStarted},
+	} {
+		test.setNetworkStart(step.during)
+		test.daemon.set("unenrolled", "refused", 1)
+		test.looks(2)
+		stays("not paired at " + step.during)
+		// the server refused the old client first, and with it went the enrollment
+		test.daemon.set("unenrolled", "refused", 0)
+		test.looks(2)
+		stays("not enrolled at " + step.during)
+		test.daemon.set("online", "", 2)
+		test.setNetworkStart(step.after)
+		test.hold.lookNow()
+		test.untilNetworkStart(step.after)
+		stays("paired at " + step.after)
+	}
+	pass := func(wait time.Duration) {
+		clock.Lock()
+		defer clock.Unlock()
+		now = now.Add(wait)
+	}
+
+	// a look read the start's end before the server refused the old client
+	test.daemon.set("unenrolled", "refused", 0)
+	test.looks(2)
+	stays("not enrolled once the end was read")
+	test.daemon.set("online", "", 3)
+	test.hold.lookNow()
+	test.untilNetworkStart(SidecarDaemonNetworkStartStarted)
+	stays("paired once the end was read")
+
+	test.setNetworkStart(SidecarDaemonNetworkStartAsked)
+	test.hold.lookNow()
+	test.untilNetworkStart(SidecarDaemonNetworkStartAsked)
+	test.daemon.set("unenrolled", "refused", 2)
+	test.looks(2)
+	stays("not paired at last")
+	pass(test.hold.tuning.IdentityTimeout)
+	test.hold.lookNow()
+	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
+
+	// long after a start a daemon that isn't paired is taken at its word
+	test.daemon.set("online", "", 4)
+	test.setNetworkStart(SidecarDaemonNetworkStartStarted)
+	test.hold.lookNow()
+	test.untilNetworkStart(SidecarDaemonNetworkStartStarted)
+	pass(test.hold.tuning.IdentityTimeout)
+	test.daemon.set("unenrolled", "refused", 4)
+	test.hold.lookNow()
+	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
 }
 
 // Each start that the server refuses ends with a pairing of its own, however often the person asks again.

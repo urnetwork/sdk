@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime/pprof"
 	"strings"
 	"time"
 
@@ -552,6 +553,9 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
+	// as the apps report the network at their start: this computer's costs nothing by the byte
+	host.SetOffline(false)
+	host.SetMetered(false)
 	host.SetForeground(!self.config.Behind)
 	if !self.start.keepRunning {
 		// a phone's person lets the app show its notices, which the app says as it starts and each time it comes to the front
@@ -573,7 +577,18 @@ func (self *hostSidecar) sidecar() *sdk.Sidecar {
 	return self.host.GetSidecar(self.host.GetSnapshot().SessionId)
 }
 
-func (self *hostSidecar) snapshot() any { return self.host.GetSnapshot() }
+// With where the network's start stands, which the host says only until it is done: this device goes back to its app's own client
+// then, and a page that was open ends (sidecar_view_member.go).
+func (self *hostSidecar) snapshot() any {
+	standing := struct {
+		*sdk.SidecarAppHostSnapshot
+		NetworkStart string `json:"network_start"`
+	}{SidecarAppHostSnapshot: self.host.GetSnapshot()}
+	if owner := self.host.GetSidecar(standing.SessionId); owner != nil {
+		standing.NetworkStart = owner.GetNetworkStart()
+	}
+	return standing
+}
 
 // android SidecarAppGate.kt: follow, apple SidecarShell.swift: setForeground, and SdkSidecarHost.kt and SidecarAppConnection.swift
 func (self *hostSidecar) foreground(on bool) {
@@ -607,8 +622,14 @@ func (self *hostSidecar) close() error {
 	case <-closed:
 		return nil
 	case <-time.After(30 * time.Second):
-		return errors.New("the app's Sidecar has not closed")
+		return notEnded("the app's Sidecar has not closed")
 	}
+}
+
+// Something of the app goes on after its close. What each goroutine waits for goes to the app's log.
+func notEnded(what string) error {
+	pprof.Lookup("goroutine").WriteTo(os.Stderr, 2)
+	return errors.New(what)
 }
 
 func (self *app) standing() any {

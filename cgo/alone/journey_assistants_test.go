@@ -18,7 +18,7 @@ func TestJourneyLetsAnAssistantIn(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.AddApprovalKey()
 		computer := app.computerOfTheirs()
@@ -67,8 +67,8 @@ func TestJourneyTurnsAssistantsOff(t *testing.T) {
 		t.Parallel()
 		app.SignUp()
 		app.SetUpWithCode()
+		computer := app.computerAtHome()
 		app.AddApprovalKey()
-		computer := app.computerOfTheirs()
 		address := app.ServeAssistants(computer)
 
 		unwanted, assistant := app.OutsideAssistant("Unwanted"), app.OutsideAssistant("Wanted")

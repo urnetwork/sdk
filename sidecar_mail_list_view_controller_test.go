@@ -1121,7 +1121,7 @@ func TestMailListShowsTheMailThatWaits(t *testing.T) {
 			}
 		})
 
-		// more than a page waits: a list that is read again asks for the rows it holds and a page more, six here
+		// more waits than one read of the list has rows
 		box.do(func() {
 			box.waiting = []*sidecarDeskMail{waits(10), waits(9), waits(8), waits(7), waits(6), waits(5), waits(4)}
 		})

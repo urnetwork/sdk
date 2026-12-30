@@ -141,7 +141,18 @@ printf 'binding completed\n'
 func TestMobileBindTargetsUseBoundedRetry(t *testing.T) {
 	makefile, err := os.ReadFile("Makefile")
 	testingBuildNoError(t, err)
-	if strings.Count(string(makefile), `"$(GOMOBILE_BIND_RETRY)" gomobile bind`) != 3 {
-		t.Fatal("Android, Apple, and Apple extension binds must use the bounded wrapper")
+	wrapped := 0
+	for line := range strings.Lines(string(makefile)) {
+		command := strings.TrimSpace(line)
+		if strings.HasPrefix(command, "#") || !strings.Contains(command, "gomobile bind") {
+			continue
+		}
+		if !strings.HasPrefix(command, `"$(GOMOBILE_BIND_RETRY)" gomobile bind `) {
+			t.Errorf("a bind goes without the bounded wrapper: %s", command)
+		}
+		wrapped += 1
+	}
+	if wrapped != 4 {
+		t.Errorf("%d binds use the bounded wrapper, want the Android one, the Apple app's, the packet tunnel's and the AutoFill one", wrapped)
 	}
 }

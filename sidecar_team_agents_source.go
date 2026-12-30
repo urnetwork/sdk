@@ -351,7 +351,7 @@ func (self *sidecarTeamAgentsCoreSource) actOn(
 	if core == nil && remote != nil && device != (sidecar.Id{}) {
 		remote = self.owner.teamAgentsRemote(remote, device, self.settings.AskTimeout)
 	} else {
-		timed, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
+		timed, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.ActTimeout)
 		defer cancel()
 		ctx = timed
 	}

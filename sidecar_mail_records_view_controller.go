@@ -407,6 +407,8 @@ type sidecarMailRecordsSettings struct {
 	// at most 10 minutes.
 	CheckInterval time.Duration
 	CheckCount    int
+	// how long after a check that was asked for the server makes no other
+	CheckPause time.Duration
 	// While the page shows, whether the network's mail is on is read each 60 s: an
 	// Owner or Admin may turn it off or on elsewhere.
 	MailInterval time.Duration
@@ -424,6 +426,7 @@ func defaultSidecarMailRecordsSettings() *sidecarMailRecordsSettings {
 		LargeCount:       101,
 		CheckInterval:    30 * time.Second,
 		CheckCount:       20,
+		CheckPause:       time.Minute,
 		MailInterval:     60 * time.Second,
 		EventWait:        30 * 24 * time.Hour,
 		RecordEventCount: 32,
@@ -496,24 +499,27 @@ type SidecarMailRecordsViewController struct {
 	settings *sidecarMailRecordsSettings
 
 	// the view's goroutine's own
-	mailAsks    sidecarViewAsks
-	mailWaits   sidecarViewAsks
-	statusAsks  sidecarViewAsks
-	otherAsks   sidecarViewAsks
-	recordAsks  sidecarViewAsks
-	checkWaits  sidecarViewAsks
-	checkCount  int
-	fixAsks     sidecarViewAsks
-	hostAsks    sidecarViewAsks
-	stepAsks    sidecarViewAsks
-	stepWaits   sidecarViewAsks
-	sends       sidecarViewSends
-	domainKeep  sidecarRowKeeper[SidecarMailDomainRow]
-	rowKeep     sidecarRowKeeper[SidecarMailDnsRecord]
-	domainLimit int
-	rowLimit    int
-	answeredAt  time.Time
-	showing     bool
+	mailAsks   sidecarViewAsks
+	mailWaits  sidecarViewAsks
+	statusAsks sidecarViewAsks
+	otherAsks  sidecarViewAsks
+	recordAsks sidecarViewAsks
+	checkWaits sidecarViewAsks
+	checkCount int
+	// when the check that is followed was asked for, and when each domain was looked at before it
+	checkAskedAt  time.Time
+	checkedBefore map[string]int64
+	fixAsks       sidecarViewAsks
+	hostAsks      sidecarViewAsks
+	stepAsks      sidecarViewAsks
+	stepWaits     sidecarViewAsks
+	sends         sidecarViewSends
+	domainKeep    sidecarRowKeeper[SidecarMailDomainRow]
+	rowKeep       sidecarRowKeeper[SidecarMailDnsRecord]
+	domainLimit   int
+	rowLimit      int
+	answeredAt    time.Time
+	showing       bool
 }
 
 func newSidecarMailRecordsViewController(
@@ -864,6 +870,7 @@ func (self *SidecarMailRecordsViewController) ShowDomain(domain string) {
 		})
 		self.readHost()
 		self.readStep(false)
+		self.awaitListed()
 	})
 }
 
@@ -932,8 +939,8 @@ func (self *SidecarMailRecordsViewController) start() {
 	self.followMail()
 }
 
-// Follows whether the network's mail is on, which another device may change while
-// the page shows. A read that fails leaves what shows.
+// Follows whether the network's mail is on and whether another device takes it, which
+// may change elsewhere while the page shows. A read that fails leaves what shows.
 func (self *SidecarMailRecordsViewController) followMail() {
 	if !self.showing {
 		return
@@ -949,6 +956,9 @@ func (self *SidecarMailRecordsViewController) followMail() {
 			// which domains there are, and mail on this device, change with it
 			self.readMail()
 			self.readRecords(false)
+		} else {
+			// a device that the person lets take mail, or turns off, changes nothing of the network's own
+			self.readOthers(func(state *sidecarMailRecordsState) {})
 		}
 		self.followMail()
 	})
@@ -991,12 +1001,20 @@ func (self *SidecarMailRecordsViewController) readMail() {
 			}
 		})
 	})
+	self.readOthers(func(state *sidecarMailRecordsState) {
+		state.others = SidecarMailOthersUnknown
+	})
+}
+
+// Whether another device takes the network's mail. failed says what shows where that didn't read.
+func (self *SidecarMailRecordsViewController) readOthers(failed func(state *sidecarMailRecordsState)) {
 	sidecarViewAsk(self.sidecarView, &self.otherAsks, self.source.readOtherReceivers, func(others string, err error) {
 		self.change(func(state *sidecarMailRecordsState) {
-			state.others = SidecarMailOthersUnknown
-			if err == nil {
-				state.others = others
+			if err != nil {
+				failed(state)
+				return
 			}
+			state.others = others
 		})
 	})
 }
@@ -1024,6 +1042,7 @@ func (self *SidecarMailRecordsViewController) readRecords(refresh bool) {
 			return
 		}
 		self.take(records)
+		self.awaitListed()
 	})
 }
 
@@ -1499,15 +1518,48 @@ func (self *SidecarMailRecordsViewController) acted(records *sidecarDeskRecords,
 		return
 	}
 	self.take(records)
-	self.checkCount = 0
+	self.awaitCheck()
+}
+
+// Reads the records until every domain was looked at after what they say now.
+func (self *SidecarMailRecordsViewController) awaitCheck() {
+	self.checkCount, self.checkAskedAt = 0, time.Now()
+	self.checkedBefore = map[string]int64{}
+	if records := self.current().records; records != nil {
+		for _, domain := range records.domains {
+			self.checkedBefore[domain.domain] = domain.checkedMillis
+		}
+	}
 	self.followCheck()
+}
+
+// A domain that was shown to be the network's a moment ago is listed with its first check. The page that was opened for it waits
+// for that.
+func (self *SidecarMailRecordsViewController) awaitListed() {
+	if state := self.current(); state.domain != "" && state.records != nil && state.shown() == nil && !state.checking && !state.task.running() {
+		self.awaitCheck()
+	}
+}
+
+// Whether the check that is awaited is in the records. The server looks at most once a minute: a check asked for within a minute
+// of another is that one.
+func (self *SidecarMailRecordsViewController) checkDone() bool {
+	state := self.current()
+	if self.checkCount == 0 || state.records == nil || len(state.records.domains) == 0 || state.domain != "" && state.shown() == nil {
+		return false
+	}
+	recent := self.checkAskedAt.Add(-self.settings.CheckPause).UnixMilli()
+	return !slices.ContainsFunc(state.records.domains, func(domain *sidecarDeskDomain) bool {
+		moved := self.checkedBefore[domain.domain] < domain.checkedMillis
+		return !domain.departed() && !moved && (self.checkCount < 2 || domain.checkedMillis < recent)
+	})
 }
 
 func (self *SidecarMailRecordsViewController) followCheck() {
 	if !self.showing {
 		return
 	}
-	running := self.checkCount < self.settings.CheckCount
+	running := self.checkCount < self.settings.CheckCount && !self.checkDone()
 	self.change(func(state *sidecarMailRecordsState) {
 		state.checking = running
 	})

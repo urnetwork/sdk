@@ -29,13 +29,23 @@ var iosExtensionInitByteBudgets = map[string]int64{
 }
 
 // The budget of all the urnetwork packages' inits together, the two above
-// included: 200,752 to 204,816 bytes when it was set, with connect/releasesig's
-// 11,776, which the extension no longer links (release_signatures.go builds
-// only without ios_extension); 775,232 before. Most of the spread is
-// connect/protocol's descriptor registration, 114,472 bytes in most runs and up
-// to 121,432 as the registry's maps happen to grow, which the budget leaves
-// room for.
+// included and sidecar's not (iosExtensionSidecarInitByteBudget): 200,752 to
+// 204,816 bytes when it was set, with connect/releasesig's 11,776, which the
+// extension no longer links (release_signatures.go builds only without
+// ios_extension); 775,232 before. Most of the spread is connect/protocol's
+// descriptor registration, 114,472 bytes in most runs and up to 121,432 as
+// the registry's maps happen to grow, which the budget leaves room for.
 const iosExtensionUrnetworkInitByteBudget = 208 * 1024
+
+// The budget of the inits of github.com/urnetwork/sidecar's packages together,
+// which the extension links for its forwarding (owner decisions 215 and 216)
+// and which the budget above, set before that, leaves out: 749,816 to 801,024
+// bytes when it was set (2026-12-28, go1.27.5, linux/amd64). Nearly all of it
+// is the registration of the generated messages' descriptors, which can't wait
+// for a first use.
+const iosExtensionSidecarInitByteBudget = 800 * 1024
+
+const iosExtensionSidecarPackagePrefix = "github.com/urnetwork/sidecar"
 
 // One line of the runtime's init trace.
 var initTraceLinePattern = regexp.MustCompile(`^init (\S+) @\S+ ms, \S+ ms clock, (\d+) bytes, (\d+) allocs$`)
@@ -75,7 +85,7 @@ func TestIosExtensionInitAllocationBudget(t *testing.T) {
 	}
 
 	initByteCounts := map[string]int64{}
-	var urnetworkInitByteCount int64
+	var urnetworkInitByteCount, sidecarInitByteCount int64
 	for _, line := range strings.Split(trace.String(), "\n") {
 		match := initTraceLinePattern.FindStringSubmatch(line)
 		if match == nil {
@@ -86,7 +96,9 @@ func TestIosExtensionInitAllocationBudget(t *testing.T) {
 			t.Fatalf("read the init trace line %q: %v", line, err)
 		}
 		initByteCounts[match[1]] += byteCount
-		if strings.HasPrefix(match[1], "github.com/urnetwork/") {
+		if match[1] == iosExtensionSidecarPackagePrefix || strings.HasPrefix(match[1], iosExtensionSidecarPackagePrefix+"/") {
+			sidecarInitByteCount += byteCount
+		} else if strings.HasPrefix(match[1], "github.com/urnetwork/") {
 			urnetworkInitByteCount += byteCount
 		}
 	}
@@ -106,6 +118,16 @@ func TestIosExtensionInitAllocationBudget(t *testing.T) {
 		t.Errorf(
 			"the urnetwork inits allocated %d bytes, over their budget of %d",
 			urnetworkInitByteCount, iosExtensionUrnetworkInitByteBudget,
+		)
+	}
+	t.Logf("sidecar's inits allocated %d bytes (budget %d)", sidecarInitByteCount, iosExtensionSidecarInitByteBudget)
+	if sidecarInitByteCount == 0 {
+		t.Errorf("the init trace has no line for a package of %s:\n%s", iosExtensionSidecarPackagePrefix, trace.String())
+	}
+	if iosExtensionSidecarInitByteBudget < sidecarInitByteCount {
+		t.Errorf(
+			"sidecar's inits allocated %d bytes, over their budget of %d",
+			sidecarInitByteCount, iosExtensionSidecarInitByteBudget,
 		)
 	}
 }

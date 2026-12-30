@@ -13,7 +13,6 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
@@ -43,6 +42,10 @@ func (self *testingDesktopServices) isInApp() bool {
 func (self *testingDesktopServices) startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if err := ctx.Err(); err != nil {
+		// as the real one: who asked is gone
+		return err
+	}
 	if !self.inApp {
 		self.inApp = true
 		self.starts += 1
@@ -88,7 +91,8 @@ func (self *testingDesktopShellSource) available(ctx context.Context, signInId i
 	return true, nil
 }
 
-func (self *testingDesktopShellSource) remembered(signInId int64) bool          { return true }
+// Nobody was here before: only an answer opens the shell.
+func (self *testingDesktopShellSource) remembered(signInId int64) bool          { return false }
 func (self *testingDesktopShellSource) remember(signInId int64, available bool) {}
 
 type testingDesktopErase struct {
@@ -177,9 +181,8 @@ type resultRecorder chan *SidecarResult
 
 func (self resultRecorder) Result(result *SidecarResult, err error) { self <- result }
 
-// Signed in as the app is: the sign-in's own client on this computer is on file beside it.
+// Signs somebody in as the app does: this computer's own client of theirs is on file by then.
 func (self *testingDesktop) signIn(team bool) {
-	self.t.Helper()
 	client := testingDesktopClaims(team)
 	client["client_id"], client["device_id"] = credentialTestClientId, credentialTestDeviceId
 	if err := self.localState.SetByClientJwt(credentialTestJwt(self.t, client)); err != nil {
@@ -643,24 +646,23 @@ func TestSidecarDesktopHostSaysWhatAnEraseLeft(t *testing.T) {
 	}
 }
 
-// Whoever closes the host hears of its end, also where it was closed before: an app that waits for it can go on.
-func TestSidecarDesktopHostTellsEachCloseOfItsEnd(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		host := newSidecarDesktopHost(DefaultSidecarDesktopHostSettings(), defaultSidecarDesktopHostTuning(), nil)
-		for _, which := range []string{"first", "second"} {
-			closed := make(resultRecorder, 1)
-			host.Close(closed)
-			synctest.Wait()
-			select {
-			case result := <-closed:
-				if !result.Ok {
-					t.Errorf("the %s close: %+v", which, result)
-				}
-			default:
-				t.Errorf("the %s close was never answered", which)
+// Whoever closes the host waits for its answer, also where it is closed already.
+func TestSidecarDesktopHostAnswersEachClose(t *testing.T) {
+	test := newTestingDesktop(t, false, map[string]string{testingDesktopOwn: testingDesktopUser})
+	test.untilOnline()
+	for range 2 {
+		closed := make(resultRecorder, 1)
+		test.host.Close(closed)
+		select {
+		case result := <-closed:
+			if !result.Ok {
+				t.Fatalf("%+v", result)
 			}
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("a close was never answered")
 		}
-	})
+	}
+	test.host.Close(nil)
 }
 
 // An app that ended on the way goes on at its next start, with nobody signed in and each network that was confirmed: ur asks
@@ -724,6 +726,7 @@ func TestSidecarDesktopHostGoesOnAtTheNextStart(t *testing.T) {
 
 	// signed in to it again, it stands
 	test.signIn(true)
+	test.untilOnline()
 	test.eventually("the Team stands", func() bool { return len(test.records()) == 0 })
 	if !test.keeps(testingDesktopTeam) {
 		t.Fatal("the Team's storage went")
@@ -755,6 +758,64 @@ func TestSidecarDesktopHostOffersWhatWasDeletedElsewhere(t *testing.T) {
 	page.Erase(testingDesktopTeam)
 	test.eventually("it goes", func() bool { return !test.keeps(testingDesktopTeam) && len(test.records()) == 0 })
 	test.eventually("the services stop", func() bool { return !test.services.isInApp() })
+}
+
+// Another device signed this computer out. ur says no more than that it isn't paired, and nothing else asks the server for as
+// long as nobody opens a page that does: the host asks, once, and again as the person comes back.
+func TestSidecarDesktopHostAsksWhetherTheSignInStands(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		write func(w http.ResponseWriter)
+		ends  bool
+	}{
+		{"it was ended elsewhere", testingWriteSessionRevoked, true},
+		{"it stands", func(w http.ResponseWriter) { testingDesktopDeleted("")(w) }, false},
+		{"the server is out of order", func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) }, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			networks := map[string]string{testingDesktopTeam: testingDesktopMember}
+			test := newTestingDesktop(t, true, networks)
+			test.untilOnline()
+			asked := 0
+			test.set(func() {
+				test.answers["/network/sessions"] = func(w http.ResponseWriter) {
+					test.set(func() { asked += 1 })
+					c.write(w)
+				}
+			})
+			times := func() (count int) {
+				test.set(func() { count = asked })
+				return
+			}
+			test.host.Retry()
+			test.untilOnline()
+			connect.AssertEqual(t, times(), 0)
+			test.set(func() { delete(networks, testingDesktopTeam) })
+			test.host.Retry()
+			if c.ends {
+				test.untilSignOut(SidecarSignOutNoticeRemote)
+				connect.AssertEqual(t, times(), 1)
+				return
+			}
+			notPaired := func(snapshot *SidecarDesktopHostSnapshot) bool {
+				return snapshot.ReasonId == SidecarDaemonReasonNotPaired
+			}
+			test.until("it isn't paired", notPaired)
+			test.eventually("the server is asked", func() bool { return times() == 1 })
+			// ur says the same again and again, and the server isn't asked over it
+			for range 3 {
+				test.host.Retry()
+				test.until("it still isn't paired", notPaired)
+			}
+			connect.AssertEqual(t, times(), 1)
+			test.host.SetForeground(false)
+			test.host.SetForeground(true)
+			test.eventually("the server is asked again", func() bool { return times() == 2 })
+			if snapshot := test.host.GetSnapshot(); snapshot.SignOutId != 0 || !snapshot.SignedIn {
+				t.Fatalf("an answer that ends nothing signed out: %+v", snapshot)
+			}
+		})
+	}
 }
 
 // The answer to a deletion was lost, and the server then says that the network is gone: the person said yes to that here.

@@ -67,13 +67,22 @@ func (self *App) openBridge() *View {
 	self.t.Helper()
 	page := self.Open("Bridge")
 	start := page.Await("the network's devices", func(page Snapshot) bool {
-		return page.Text("read.state") == "content" || page.at("live.disclosure") != nil
+		// a browser is no computer of the network's, so a person who has nothing else sees an empty list
+		return page.Text("read.state") == "content" || page.at("live.disclosure") != nil || self.Name == "browser" && page.Text("read.state") == "empty"
 	})
 	// the text stays on the page once the person has said yes to it, and asks nothing more
 	if self.Name != "browser" && start.at("live.disclosure") != nil && !start.Bool("live.disclosure.acknowledged") {
 		version := start.Number("live.disclosure.version")
 		page.Act("OpenDisclosure", version)
-		page.Await("that the text is open", func(page Snapshot) bool { return page.Bool("live.can_acknowledge") })
+		page.Await("that the text is open", func(now Snapshot) bool {
+			if changed := now.Number("live.disclosure.version"); changed != version {
+				// it was read anew before the tap came, and the person taps once more
+				version = changed
+				page.Act("OpenDisclosure", version)
+				return false
+			}
+			return now.Bool("live.can_acknowledge")
+		})
 		page.Act("AcknowledgeDisclosure", version)
 	}
 	return page
@@ -136,10 +145,48 @@ func (self *App) changePort(port int, act func(page *View, key string)) {
 		return key != ""
 	})
 	if unconfirmed {
-		page.Act("ConfirmDevice")
-		page.Await("that the others are told", func(page Snapshot) bool { return !page.Bool("local.unconfirmed") })
+		page.confirmsDevice()
 	}
 	act(page, key)
+}
+
+// On Bridge, where this computer's own ports stand open: the person lets their other devices see them.
+func (self *View) confirmsDevice() {
+	self.app.t.Helper()
+	again := float64(0)
+	self.Act("ConfirmDevice")
+	self.Await("that the others are told", func(now Snapshot) bool {
+		id := now.Number("change.id")
+		switch asks := now.Text("change.act_id") == "confirm_device"; {
+		case asks && now.Text("change.state_id") == "confirm":
+			// the page shows the ports that the others will see, and asks
+			self.Act("ConfirmChange", id)
+			return false
+		case asks && now.Text("change.state_id") == "changed" && id != again:
+			// a program opened or closed a port meanwhile, so the page has another list to say yes to
+			again = id
+			self.Act("ConfirmDevice")
+			return false
+		}
+		return !now.Bool("local.unconfirmed")
+	})
+}
+
+// The person lets their other devices see what this computer has, at the computer itself: before that it is one of theirs
+// with no name and no port in Bridge.
+func (self *App) TellTheOthers() {
+	self.t.Helper()
+	if self.ur != nil {
+		self.urListener("this_device", 0)
+		return
+	}
+	page := self.openBridge()
+	defer page.Close()
+	here := page.Await("this computer", func(page Snapshot) bool { return page.Row("device_rows", "whose_id", "this_device") != nil })
+	page.Act("OpenDevice", here.Row("device_rows", "whose_id", "this_device").Text("key"))
+	if page.Await("its own ports", func(page Snapshot) bool { return page.at("local") != nil }).Bool("local.unconfirmed") {
+		page.confirmsDevice()
+	}
 }
 
 func (self *App) LabelPort(port int, label string) {
@@ -195,19 +242,31 @@ func (self *App) MoveStorage() {
 		}
 		return
 	}
-	page := self.Open("StorageMove")
+	page := self.startStorageMove("LookForPro")
 	defer page.Close()
-	page.Act("LookForPro")
+	page.awaitMove("that it moved", "done")
+}
+
+// The page of the move, as look opens it, once the person said yes to what it lists.
+func (self *App) startStorageMove(look string) (page *View) {
+	self.t.Helper()
+	page = self.Open("StorageMove")
+	page.Act(look)
 	offer := page.Await("what moves", func(page Snapshot) bool { return page.Bool("move.can_start") || page.Text("move.blocked_id") != "" })
 	if !offer.Bool("move.can_start") {
 		self.t.Fatalf("%s can't move the storage: %s", self.Name, offer)
 	}
 	page.Act("StartMove", offer.Number("move.plan_version"), "")
-	end := page.Await("that it moved", func(page Snapshot) bool {
-		return slices.Contains([]string{"done", "failed"}, page.Text("move.step_id"))
-	})
-	if end.Text("move.step_id") != "done" {
-		self.t.Fatalf("%s doesn't move the storage: %s", self.Name, end)
+	return page
+}
+
+// Waits until the move is at stepId, and not failed.
+func (self *View) awaitMove(what string, stepId string) {
+	self.app.t.Helper()
+	if end := self.Await(what, func(page Snapshot) bool {
+		return slices.Contains([]string{stepId, "failed"}, page.Text("move.step_id"))
+	}); end.Text("move.step_id") != stepId {
+		self.app.t.Fatalf("%s doesn't move the storage: %s", self.app.Name, end)
 	}
 }
 
@@ -239,14 +298,24 @@ func (self *App) AwaitEntry(port int, badges ...string) {
 	page.Close()
 }
 
-// The Team writes its access rules out, which until then are the ones every Team begins with.
+// The Team has access rules of its own from here on. A network that began as a Team has them since then (sidecar's
+// planFirstTeamAcl); one that became a Team later has those that count for every network, until somebody starts its own.
 func (self *App) StartRules() {
 	self.t.Helper()
 	if self.ur != nil {
-		self.UrSigningIn(self.signs(), "acl", "start")
+		if strings.Contains(self.Ur("acl", "show"), "ur acl start") {
+			self.UrAnswering(self.signs(), "acl", "start")
+		}
 		return
 	}
-	self.changeRules(func(rules *View) { rules.Act("StartPolicy") })
+	rules := self.Open("TeamRules")
+	shown := rules.Await("the access rules", func(page Snapshot) bool {
+		return page.Text("read.state") == "content" || page.Text("read.state") == "empty"
+	})
+	rules.Close()
+	if !shown.Bool("has_policy") {
+		self.changeRules(func(rules *View) { rules.Act("StartPolicy") })
+	}
 }
 
 // The id of ur's rule with note, whose lines stand under it.
@@ -254,7 +323,7 @@ func (self *App) urRule(note string) (id string) {
 	self.t.Helper()
 	self.Until("listing the rule", func() bool {
 		id = ""
-		for _, line := range strings.Split(self.UrSigningIn(nil, "acl", "show"), "\n") {
+		for _, line := range strings.Split(self.Ur("acl", "show"), "\n") {
 			if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "   ") {
 				id = strings.Fields(line)[0]
 			} else if strings.TrimSpace(line) == "note: "+note {

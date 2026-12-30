@@ -168,27 +168,36 @@ func TestSidecarWaitingDevicesSaysWhyThereIsNoRequest(t *testing.T) {
 	}
 }
 
-// Every device the log names is left out, a removed one too, and so are clients that hold no sidecar and quick burners. A
-// browser is listed as one (lead's decision 1550).
-func TestSidecarWaitingDevicesAreThoseTheLogDoesNotName(t *testing.T) {
-	ids := []*Id{NewId(), NewId(), NewId(), NewId()}
+// The devices that wait are the person's own, as the core has them: in a Team the network's clients are somebody else's too,
+// and none is listed for them. A quick burner is left out, and a browser is listed as one (lead's decision 1550). A Member
+// who may not read the clients has their devices all the same, by the names that they gave themselves.
+func TestSidecarWaitingDevicesAreThePersonsOwn(t *testing.T) {
+	pixel, phone, chrome, burner, others := NewId(), NewId(), NewId(), NewId(), NewId()
 	listOf := func(ids ...*Id) *IdList {
 		list := NewIdList()
 		list.addAll(ids...)
 		return list
 	}
-	at := func(ms int64) *Time { return newTime(time.UnixMilli(ms)) }
-	rows := sidecarWaitingDeviceRowsOf([]*NetworkClientInfo{
+	waits := func(id *Id, name string, ms int64) *sidecar.SidecarWaitingDevice {
+		return &sidecar.SidecarWaitingDevice{SidecarId: sidecar.Id(id.id), DeviceName: name, CreateTime: time.UnixMilli(ms)}
+	}
+	waiting := []*sidecar.SidecarWaitingDevice{nil, waits(pixel, "Pixel 11", 5), waits(phone, "Phone\u202e", 7), waits(chrome, "Chrome on Mac", 9), waits(burner, "Quick burner", 9)}
+	rows := sidecarWaitingDeviceRowsOf(waiting, []*NetworkClientInfo{
 		nil,
-		{DeviceName: "no sidecar", CreateTime: at(9)},
-		{DeviceName: "let in", SidecarIds: listOf(ids[0]), CreateTime: at(8)},
-		{DeviceDescription: "Pixel 11", SidecarIds: listOf(ids[1]), CreateTime: at(5)},
-		{DeviceDescription: "Pixel 11", DeviceName: "Phone\u202e", SidecarIds: listOf(ids[2], ids[0]), CreateTime: at(7)},
-		{DeviceDescription: "Chrome on Mac", DeviceSpec: "browser", SidecarIds: listOf(ids[3]), CreateTime: at(9)},
-		{DeviceDescription: "Quick burner", DeviceName: "Mine", DeviceSpec: "browser", SidecarIds: listOf(NewId()), CreateTime: at(9)},
-	}, func(sidecarId sidecar.Id) bool { return sidecarId == sidecar.Id(ids[0].id) })
+		{DeviceName: "no sidecar"},
+		{DeviceDescription: "Pixel 11", DeviceName: "Work phone", SidecarIds: listOf(pixel)},
+		{DeviceDescription: "Pixel 11", DeviceName: "Phone\u202e", SidecarIds: listOf(phone, others)},
+		{DeviceDescription: "Chrome on Mac", DeviceSpec: "browser", SidecarIds: listOf(chrome)},
+		{DeviceDescription: "Linux", DeviceName: "somebody else's", SidecarIds: listOf(NewId())},
+		{DeviceDescription: "Quick burner", DeviceName: "Mine", DeviceSpec: "browser", SidecarIds: listOf(burner)},
+	})
 	connect.AssertEqual(t, len(rows), 3)
-	connect.AssertEqual(t, rows[0], &SidecarWaitingDeviceRow{Key: ids[3].String(), Name: "Chrome on Mac", CreatedAtMillis: 9, Browser: true})
-	connect.AssertEqual(t, rows[1], &SidecarWaitingDeviceRow{Key: ids[2].String(), Name: sidecarShownText("Phone\u202e"), CreatedAtMillis: 7})
-	connect.AssertEqual(t, rows[2], &SidecarWaitingDeviceRow{Key: ids[1].String(), Name: "Pixel 11", CreatedAtMillis: 5})
+	connect.AssertEqual(t, rows[0], &SidecarWaitingDeviceRow{Key: chrome.String(), Name: "Chrome on Mac", CreatedAtMillis: 9, Browser: true})
+	connect.AssertEqual(t, rows[1], &SidecarWaitingDeviceRow{Key: phone.String(), Name: sidecarShownText("Phone\u202e"), CreatedAtMillis: 7})
+	connect.AssertEqual(t, rows[2], &SidecarWaitingDeviceRow{Key: pixel.String(), Name: "Work phone", CreatedAtMillis: 5})
+
+	rows = sidecarWaitingDeviceRowsOf(waiting, nil)
+	connect.AssertEqual(t, len(rows), 3)
+	connect.AssertEqual(t, rows[0], &SidecarWaitingDeviceRow{Key: chrome.String(), Name: "Chrome on Mac", CreatedAtMillis: 9})
+	connect.AssertEqual(t, rows[2], &SidecarWaitingDeviceRow{Key: pixel.String(), Name: "Pixel 11", CreatedAtMillis: 5})
 }

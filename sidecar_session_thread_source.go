@@ -17,9 +17,9 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The thread of a run, for the member signed in to api: an agent's current one
-// with runId "", or with agentId "" a run that has no agent on this device. It ends
-// with Close, or with the Sidecar.
+// The thread of a run, for the member signed in to api: an agent's current one with runId "", or with agentId "" the
+// run alone, live where an agent on this device is at it, as at a program's that just started, and its record where none
+// is. It ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenSessionThreadViewController(api *Api, agentId string, runId string) *SidecarSessionThreadViewController {
 	settings := defaultSidecarThreadSettings()
 	return newSidecarSessionThreadViewController(self.ctx, newSidecarHarnessThreadSource(self, settings.EventWait), agentId, runId,
@@ -69,7 +69,9 @@ var errSidecarThreadUnavailable = &sidecarReadError{state: SidecarReadUnavailabl
 
 func (self *sidecarHarnessThreadSource) open(ctx context.Context, agentId string, runId string) (*sidecarThreadStart, func(), error) {
 	if agentId == "" {
-		return sidecarThreadRecordStart(runId)
+		if _, _, err := sidecarThreadRecordStart(runId); err != nil {
+			return nil, nil, err
+		}
 	}
 	core, remote := self.backends()
 	switch {
@@ -77,6 +79,8 @@ func (self *sidecarHarnessThreadSource) open(ctx context.Context, agentId string
 		return self.openLocal(core, agentId, runId)
 	case remote != nil:
 		return self.daemon.open(ctx, remote, agentId, runId)
+	case agentId == "":
+		return sidecarThreadRecordStart(runId)
 	}
 	return nil, nil, errSidecarThreadUnavailable
 }
@@ -91,10 +95,18 @@ func sidecarThreadRecordStart(runId string) (*sidecarThreadStart, func(), error)
 
 func (self *sidecarHarnessThreadSource) openLocal(core *sidecar.Sidecar, agentId string, runId string) (*sidecarThreadStart, func(), error) {
 	harness, err := core.Harness()
+	if err != nil && agentId == "" {
+		return sidecarThreadRecordStart(runId)
+	}
 	if err != nil {
 		return nil, nil, sidecarThreadLocalError(core, err)
 	}
 	id, err := sidecar.ParseId(agentId)
+	if run, runErr := sidecar.ParseId(runId); agentId == "" && runErr == nil {
+		if agentOfRun, ok := harness.AgentOfRun(run); ok {
+			id, err = agentOfRun, nil
+		}
+	}
 	if err != nil {
 		return sidecarThreadRecordStart(runId)
 	}

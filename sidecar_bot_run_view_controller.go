@@ -427,6 +427,20 @@ type sidecarBotRunActivity struct {
 	wait       bool
 }
 
+// As much of a session's first message as its name is made from.
+const sidecarBotFirstWordsRunes = 200
+
+func sidecarBotFirstWords(text string) string {
+	runes := 0
+	for i := range text {
+		if runes == sidecarBotFirstWordsRunes {
+			return text[:i]
+		}
+		runes += 1
+	}
+	return text
+}
+
 // What a new session starts with.
 type sidecarBotRunSpec struct {
 	model         string

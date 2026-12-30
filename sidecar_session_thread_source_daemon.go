@@ -44,7 +44,11 @@ func (self *sidecarThreadDaemonSource) open(ctx context.Context, remote sidecarB
 			self.poll = nil
 		}
 	})
-	reply, err := self.call(ctx, remote, &sidecarControlHarnessEventsParams{Agent: agentId, Thread: true})
+	params := &sidecarControlHarnessEventsParams{Agent: agentId, Thread: true}
+	if agentId == "" {
+		params.Run = runId
+	}
+	reply, err := self.call(ctx, remote, params)
 	var refusal *sidecarControlError
 	switch {
 	case err == nil && reply.Thread != nil:
@@ -52,6 +56,10 @@ func (self *sidecarThreadDaemonSource) open(ctx context.Context, remote sidecarB
 	case err != nil && !errors.As(err, &refusal):
 		release()
 		return nil, nil, err
+	}
+	if agentId == "" {
+		release()
+		return sidecarThreadRecordStart(runId)
 	}
 	// a daemon from an earlier version, or an agent it does not have
 	if _, err = self.call(ctx, remote, &sidecarControlHarnessEventsParams{Agent: agentId}); err == nil {

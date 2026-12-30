@@ -6,6 +6,8 @@ package alone
 // change the same words, they look for a file, and they save what a run left on this device alone.
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -33,11 +35,14 @@ func TestJourneyEditsWhileAnAgentWaits(t *testing.T) {
 		bot.Script(
 			turn{After: "say", Has: "Ann", Calls: []call{{Name: "edit", Arguments: map[string]any{"path": "guests.txt",
 				"edits": []any{map[string]any{"oldText": "Lee\n", "newText": "Lee\nAnn\n"}}}}}},
-			turn{After: "result", Calls: readFile("guests.txt")},
+			turn{After: "result", Has: `"parked"`, Text: "I wait until you have saved."},
+			turn{After: "say", Has: savedAndRan, Calls: readFile("guests.txt")},
 			turn{After: "result", Has: "Sam", Text: "Now there are four."},
 		)
 		bot.Say("Ann comes too.")
 		file.AwaitWaiter()
+		// it hears at once that its change waits, and nothing more before the person has saved
+		bot.AwaitReply("I wait until you have saved.")
 		if left := bot.Heard().Left; left != 2 {
 			t.Fatalf("%s's agent went on while its person edits the file: %d turns left", app.Name, left)
 		}
@@ -106,24 +111,45 @@ func TestJourneyDecidesWhereTwoEditsMeet(t *testing.T) {
 }
 
 // T46: the person looks for a file by a part of its name, sees which there are, and opens one. Words that no file has find
-// nothing.
+// nothing. A file that the agent wrote as it said those words belongs to them as well (DESIGN-COMPUTE 39.8), so the garden's list
+// has a turn of its own.
 func TestJourneyFindsAFile(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(
-			turn{After: "say", Calls: slices.Concat(write("holiday-packing.txt", "Boots and a map\n"), write("holiday-budget.txt", "Two hundred for the train\n"), write("garden.txt", "Ivy\n"))},
-			turn{After: "result", Text: "Three lists are there."},
+			turn{After: "say", Has: "Start my lists", Calls: slices.Concat(write("holiday-packing.txt", "Boots and a map\n"), write("holiday-budget.txt", "Two hundred for the train\n"))},
+			turn{After: "result", Text: "Two lists are there."},
+			turn{After: "say", Has: "And one for the garden", Calls: write("garden.txt", "Ivy\n")},
+			turn{After: "result", Text: "The third is there too."},
 		)
 		bot.Say("Start my lists.")
-		bot.AwaitReply("Three lists are there.")
+		bot.AwaitReply("Two lists are there.")
+		bot.Say("And one for the garden.")
+		bot.AwaitReply("The third is there too.")
 		bot.AwaitIdle()
 		file := bot.FindFile("holiday", 2, "holiday-budget.txt")
 		file.AwaitText("Two hundred for the train\n")
 		file.Close()
 		if app.ur != nil {
-			if shown := app.Ur("find", "garden*"); !strings.Contains(shown, "garden.txt") || strings.Contains(shown, "holiday") {
+			// a shell finds what is in the folders that the person added
+			folder := filepath.Join(app.directory, "lists")
+			if err := os.MkdirAll(folder, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"garden-own.txt", "holiday-own.txt"} {
+				if err := os.WriteFile(filepath.Join(folder, name), []byte("Ivy\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "threads", "add", folder)
+			shown := ""
+			app.Until("finding the garden's list", func() bool {
+				shown = app.Ur("find", "garden*")
+				return strings.Contains(shown, "garden-own.txt")
+			})
+			if strings.Contains(shown, "holiday") {
 				t.Fatalf("ur finds something else for garden*: %s", shown)
 			}
 			return

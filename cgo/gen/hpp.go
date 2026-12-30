@@ -41,6 +41,15 @@ func cppName(name string) string {
 	return name
 }
 
+// cppParamName is a parameter of a method or function: handle() is every class's own, and a parameter of that name
+// would hide it in the method's body.
+func cppParamName(name string) string {
+	if name = cppName(snake(name)); name == "handle" {
+		return "handle_param"
+	}
+	return name
+}
+
 func lowerCamel(name string) string {
 	if name == "" {
 		return name
@@ -1392,7 +1401,7 @@ func (g *gen) hppSignature(e *export, class string, definition bool) string {
 	sig := e.sig
 	var params []string
 	for _, p := range sig.params {
-		n := cppName(snake(p.name))
+		n := cppParamName(p.name)
 		switch p.info.kind {
 		case kindBool:
 			params = append(params, "bool "+n)
@@ -1536,20 +1545,13 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 	}
 	var callArgs []string
 	if class != "" {
-		receiver := "handle()"
-		for _, p := range sig.params {
-			if cppName(snake(p.name)) == "handle" {
-				// the parameter hides the method of its name
-				receiver = "this->handle()"
-			}
-		}
-		callArgs = append(callArgs, receiver)
+		callArgs = append(callArgs, "handle()")
 	}
 
 	var retainLines []string // emitted after a handle result is constructed
 
 	for _, p := range sig.params {
-		n := cppName(snake(p.name))
+		n := cppParamName(p.name)
 		switch p.info.kind {
 		case kindBool, kindInt, kindTime, kindFloat64, kindFloat32:
 			callArgs = append(callArgs, n)

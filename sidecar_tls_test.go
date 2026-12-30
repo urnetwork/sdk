@@ -106,8 +106,8 @@ func TestSidecarServiceOriginsFollowTheSpace(t *testing.T) {
 	}{
 		{apiUrl: "https://api.sdktest.example", want: "https://certs.sdktest.example", compute: "https://compute.sdktest.example"},
 		{apiUrl: "https://test-api.sdktest.example:8443", want: "https://test-certs.sdktest.example:8443", compute: "https://test-compute.sdktest.example:8443"},
-		// certs' audience is an origin, and no broker answers under a path
-		{apiUrl: "https://test-api.sdktest.example:8443/v1", want: "https://test-certs.sdktest.example:8443", compute: ""},
+		// a broker's url never has a path
+		{apiUrl: "https://test-api.sdktest.example:8443/v1", want: "https://test-certs.sdktest.example:8443"},
 	} {
 		settings := sidecar.DefaultSidecarSettings()
 		if err := applySidecarServiceUrls(newTestSidecarSpace(c.apiUrl, "wss://connect.sdktest.example"), settings); err != nil {

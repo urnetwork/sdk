@@ -10,6 +10,7 @@ package sdk
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -89,5 +90,60 @@ func TestSidecarComputeAcceptTermsSendsTheVersionShown(t *testing.T) {
 	}
 	if err := newSidecarCompute(&sidecarComputeArgs{}).AcceptTerms("3"); err == nil {
 		t.Error("a Sidecar with no core accepted")
+	}
+}
+
+// A network that keeps its own storage: api reads the terms to its device, by which it knows nobody, and says to the
+// person's own sign-in whether they may accept. On any other network the device's answer stands, as it does while no
+// clause is published, and nobody's sign-in goes out.
+func TestSidecarComputeTermsAskThePersonWhereADeviceIsNobodys(t *testing.T) {
+	networkId := sidecar.NewId()
+	signIn := credentialTestNetworkJwt(t, networkId.String())
+	refuses := false
+	server := &computeApiTestServer{answer: func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if refuses || r.Header.Get("Authorization") != "Bearer "+signIn || r.Method+" "+r.URL.Path != "GET /compute/terms" {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"code":"credential_refused","retry_after_ms":0}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"terms_version":1,"web_search_clause":{"version":3,"text":"A synthetic clause, test only."},"accepted":[],"may_accept":true}`))
+	}}
+	_, api := newTestApi(t, server)
+	api.SetByJwt(signIn)
+	installTestDeviceByJwt(t, api, nil, credentialTestClientJwt(t, networkId.String(), "device"), nil)
+	for _, c := range []struct {
+		name      string
+		hosted    bool
+		none      bool
+		refuses   bool
+		mayAccept bool
+		sentCount int
+	}{
+		{name: "a clause waits", mayAccept: true, sentCount: 1},
+		{name: "a sign-in that api refuses", refuses: true, sentCount: 1},
+		{name: "no clause is published", none: true},
+		{name: "a network whose log api holds", hosted: true},
+	} {
+		refuses = c.refuses
+		terms := testComputeTerms()
+		terms.MayAccept, terms.OwnerSignIn = false, !c.hosted
+		if c.none {
+			terms.WebSearchClause = nil
+		}
+		compute := newSidecarCompute(&sidecarComputeArgs{remote: newTestComputeDaemon(map[string]any{
+			sidecarControlMethodComputeTerms: terms,
+			sidecarControlMethodComputeTiers: &sidecar.ComputeTiers{NetworkId: &networkId, OwnerSignIn: !c.hosted},
+		})})
+		compute.SetApi(api)
+		sentBefore := len(server.seen())
+		word, err := compute.Terms()
+		read := &sidecar.ComputeTerms{}
+		if err != nil || json.Unmarshal([]byte(word), read) != nil || read.MayAccept != c.mayAccept || (read.WebSearchClause == nil) != c.none {
+			t.Errorf("%s: %s, %v", c.name, word, err)
+		}
+		if sent := len(server.seen()) - sentBefore; sent != c.sentCount {
+			t.Errorf("%s: the sign-in went out %d times", c.name, sent)
+		}
 	}
 }

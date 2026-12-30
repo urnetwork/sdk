@@ -39,8 +39,8 @@ func TestSidecarComputeAndModelBindings(t *testing.T) {
 		// a plan is signed in to on each device that uses it (owner decision 1594), and Google AI is none (1599), whose
 		// machines had their acts here
 		"PersonalPlans": {
-			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "Connect", "ConnectAnother",
-			"OpenPageAgain", "TryAgain", "Disconnect", "SetLimitWait", "SetBackground", "SetAllowed", "Proceed", "Cancel",
+			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "Connect", "ConnectAnother", "Disconnect",
+			"SetLimitWait", "SetBackground", "TryAgain", "SetAllowed", "Proceed", "Cancel", "OpenPageAgain",
 		},
 		"AgentSettings": {
 			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "SetHedge", "SetWhenBusy",

@@ -32,8 +32,9 @@ func TestJourneyComesBackWithTheWords(t *testing.T) {
 		}
 		page := back.openWaiting()
 		page.Await("that a code can be entered", func(page Snapshot) bool { return page.Bool("can_enter_code") })
-		if page.Await("who lets it in", func(page Snapshot) bool { return page.Text("by_id") != "" }).Text("by_id") != "code" {
-			t.Errorf("%s says that something else than the words lets the only device in", back.Name)
+		// the network can't know that its only device is lost, so that one could let this one in as well as the words
+		if by := page.Await("who lets it in", func(page Snapshot) bool { return page.Text("by_id") != "" }).Text("by_id"); by != "device" {
+			t.Errorf("%s says that %q lets the device in", back.Name, by)
 		}
 
 		// a word that is on no list, words in another order, and another network's

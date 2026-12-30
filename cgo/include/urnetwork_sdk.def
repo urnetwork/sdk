@@ -3124,6 +3124,7 @@ EXPORTS
 	urnet_sidecar_harness_add_listener
 	urnet_sidecar_harness_agents
 	urnet_sidecar_harness_attach
+	urnet_sidecar_harness_attach_for_member
 	urnet_sidecar_harness_change_deadline
 	urnet_sidecar_harness_close
 	urnet_sidecar_harness_compact

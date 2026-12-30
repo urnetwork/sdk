@@ -73,15 +73,20 @@ func TestFileEditorPageHasTheTextOnce(t *testing.T) {
 // The record says of a copy what the page did with it, and nothing before it did. It has a download before the page starts it.
 func TestFileEditorPageSaysWhatBecameOfACopy(t *testing.T) {
 	for _, one := range []struct {
-		share  bool
-		kind   string
+		share bool
+		kind  string
+		// what the record has
+		told   string
 		failed string
 	}{
-		{kind: "download"},
+		{kind: "download", told: "download"},
 		{kind: "", failed: FileEditorActExport},
-		{share: true, kind: "share"},
+		// the page couldn't take the copy
+		{kind: "failed", failed: FileEditorActExport},
+		{share: true, kind: "failed", failed: FileEditorActExport},
+		{share: true, kind: "share", told: "share"},
 		// a browser without a sheet
-		{share: true, kind: "download"},
+		{share: true, kind: "download", told: "download"},
 		// the person closed the sheet
 		{share: true, kind: ""},
 	} {
@@ -126,7 +131,7 @@ func TestFileEditorPageSaysWhatBecameOfACopy(t *testing.T) {
 			}
 			kinds = append(kinds, destination.Kind)
 		}
-		if !slices.Equal(kinds, []string{one.kind}) {
+		if !slices.Equal(kinds, []string{one.told}) {
 			t.Fatalf("the record has %q for %q", kinds, one.kind)
 		}
 		view.Close()

@@ -71,11 +71,11 @@ type testPageSnapshot struct {
 
 type testPageControllers struct {
 	*pageControllers
-	identity                          pageRunIdentity
-	isAdmitted, isEnrolled, isDeleted bool
-	opened                            []*testPageController
-	posted                            []string
-	framedOwners                      int
+	identity                                     pageRunIdentity
+	isAdmitted, isEnrolled, isDeleted, isRemoved bool
+	opened                                       []*testPageController
+	posted                                       []string
+	framedOwners                                 int
 }
 
 func newTestPageControllers(t *testing.T) *testPageControllers {
@@ -129,15 +129,19 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 	early.beforeAdmission = true
 	last := counter
 	last.afterDeletion = true
+	kept := counter
+	kept.afterRemoval = true
 	sheet := counter
 	sheet.frameOnly, sheet.actions = true, nil
-	openers := map[string]*pageControllerOpener{"counter": &counter, "early": &early, "last": &last, "sheet": &sheet}
+	openers := map[string]*pageControllerOpener{"counter": &counter, "early": &early, "last": &last, "kept": &kept, "sheet": &sheet}
 	self.pageControllers = newPageControllers(t.Context(), openers, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isAdmitted
 	}, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isEnrolled
 	}, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isDeleted
+	}, func(ctx context.Context) (pageRunIdentity, bool) {
+		return self.identity, self.isRemoved
 	}, func(ctx context.Context, framed bool) *sdk.Sidecar {
 		if framed {
 			self.framedOwners += 1
@@ -347,6 +351,41 @@ func TestPageControllersOpenAfterADeletionOnlyWhatIsMarked(t *testing.T) {
 	controllers.SignedOut()
 	if controllers.opened[0].secret != "" {
 		t.Fatal("the sign-out left it open")
+	}
+}
+
+// A browser that was removed and still keeps the network's storage has the controller marked for that, and nothing else.
+// The same one is an admitted browser's too, and each ends with the state it opened in.
+func TestPageControllersOpenAfterARemovalOnlyWhatIsMarked(t *testing.T) {
+	controllers := newTestPageControllers(t)
+	open := func(name string) (map[string]any, string) {
+		return controllers.ask(t, `"op":"view_open","controller":"`+name+`","args":{"name":"n"}`)
+	}
+	if _, code := open("kept"); code != "" || len(controllers.opened) != 1 {
+		t.Fatalf("an admitted browser's answered %q", code)
+	}
+	controllers.isAdmitted, controllers.isEnrolled = false, false
+	if _, code := open("kept"); code != "unavailable" || controllers.opened[0].secret != "" {
+		t.Fatalf("a browser that keeps nothing answered %q", code)
+	}
+	controllers.isRemoved = true
+	for _, name := range []string{"counter", "early", "last"} {
+		if _, code := open(name); code != "unavailable" {
+			t.Fatalf("after the removal %s answered %q", name, code)
+		}
+	}
+	view, code := open("kept")
+	if code != "" || len(controllers.opened) != 2 {
+		t.Fatalf("the marked one answered %q", code)
+	}
+	add := `"op":"view_act","view":"` + view["id"].(string) + `","controller":"kept","action":"add","args":{"version":1,"on":true,"by":1}`
+	if _, code := controllers.ask(t, add); code != "" {
+		t.Fatalf("its action answered %q", code)
+	}
+	// signed out, or in again
+	controllers.isRemoved = false
+	if _, code := controllers.ask(t, add); code != "unavailable" || controllers.opened[1].secret != "" {
+		t.Fatalf("once the storage is gone it answered %q", code)
 	}
 }
 
@@ -591,7 +630,7 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 		// an invite's code (decision 1434)
 		"networkShares": {"inviteCode", "look"},
 		"publishName":   {"getNameLink"},
-		// the 12 words that open a storage
+		// an export that is brought back is opened with the recovery words
 		"storageBringBack": {"open"},
 	}
 	for name, opener := range pageControllerOpeners {
@@ -599,6 +638,7 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 		want, opensEarly := early[name]
 		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
 		connect.AssertEqual(t, opener.afterDeletion, name == "deletedNetwork")
+		connect.AssertEqual(t, opener.afterRemoval, name == "storage")
 		if !opensEarly {
 			if opener.frameOnly {
 				// the key origin's own, of which the page has nothing

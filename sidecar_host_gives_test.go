@@ -27,7 +27,6 @@ var sidecarHostGoesWithout = map[string]string{
 	"set TrustFirstUse":                     "OpenMemberReplica's follower trusts the first record as the daemon's does; the setting here is a cloud computer's",
 	"call FollowConfig":                     "OpenMemberReplica follows the network",
 	"call AddStoreListener":                 "the member replica points its own clients at a store that moved",
-	"call FollowDirectory":                  "OpenMemberReplica's follower hosts the team's directory as it binds the record (SidecarConfigFollower.hostDirectory)",
 	"call FollowBridgeNameZones":            "followForwardingNameZones follows them, over an interface, and hands them to the VPN's program (sidecar_forward_setup.go)",
 	"call InstallGroupRevokeEffects":        "OpenMemberReplica's replica installs it over its own group client",
 	"call InstallNetworkRecovery":           "FollowConfig's connect half installs it for a member replica",
@@ -41,11 +40,10 @@ var sidecarHostGoesWithout = map[string]string{
 	"component NewBridgeComponent":          "a phone's or a Mac's packets go through its VPN, whose program has the forwarding role (device_sidecar_forward.go)",
 	"component NewBridgeDiscoveryComponent": "it looks for routes and services beside a computer that stays up, which the bridge then offers",
 	"call NewExitAddressesComponent":        "an app's own core serves no exit to the network, so nobody asks it for an exit's addresses",
+	"call FollowDirectory":                  "OpenMemberReplica's follower hosts the directory for its person (SidecarConfigFollower.hostDirectory)",
+	"call FollowAssistants":                 "mcp.ServeOwnAssistants calls it for a Mac's app (serveSidecarAssistants, owner decision 1648), and a phone, which is there only while its app is open, serves no outside assistant",
 
 	// what an app has no use for
-	"set Enclave.AlwaysOn":                                             "only a daemon that its service manager keeps running keeps an enclave (DESIGN-COMPUTE 11.7), and an app ends with its person",
-	"set Enclave.UnitInstalled":                                        "the unit of ur's daemon, which an app is not",
-	"set LocalSettings.EgressOnly":                                     "a cloud VM's and an enclave's daemon opens no port of its own to the internet, and an app runs in neither",
 	"set LocalSettings.FirstPort":                                      "--port moves a daemon's local services; an app serves none on ports of the computer",
 	"set Ingest.Scrub.Environment":                                     "an app is started by the system and not from a person's terminal, so no secret of theirs is in its environment",
 	"set Connect.ClientStrategySettings.ConnectSettings.ProxySettings": "HTTPS_PROXY is a terminal's setting; an app has the network space's",
@@ -53,17 +51,13 @@ var sidecarHostGoesWithout = map[string]string{
 	"call StartEnclaveIndexer":                                         "a cloud computer's own daemon",
 	"call NewCloudAwsAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
 	"call NewCloudGcpAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
-}
-
-// What a Mac's app lacks against the design, each with what it waits for. Nobody decided that it goes without these, so an
-// entry leaves as the app gives it.
-var sidecarMacLacksYet = map[string]string{
-	"call ServeAssistants": "every desktop app is to serve the person's assistants (owner decision 1597; DESIGN-MCP.md 51.4 and 51.30), with the MCP server of the daemon that it runs in its own process. The Linux and Windows apps do (sidecar/cli/in_app.go). A Mac's app has no such daemon until owner decision 1227 is built there, and says so: ur on the same computer serves (AssistantServeRefusedApp)",
+	"set LocalSettings.EgressOnly":                                     "a cloud computer's own daemon",
+	"set Enclave.AlwaysOn":                                             "no service manager keeps an app running, so it keeps no enclave (DESIGN-COMPUTE §11.7)",
+	"set Enclave.UnitInstalled":                                        "the service unit of ur's daemon, which only a keeper of an enclave asks about",
 }
 
 // What a phone goes without besides, and the settings that the page does.
 var sidecarPhoneGoesWithout = map[string]string{
-	"call ServeAssistants":    "a phone approves assistants and serves nobody (owner decision 1597)",
 	"call SetFileFolderWatch": "a phone's app has no folders of a computer to watch, and reads its own when it comes to the front",
 	// it is there only while its app is open, so nothing of it is opened to others (sidecar_names_own.go)
 	"call RegisterEffectLookup": "a published port's request, and a phone gives no names to ports",
@@ -108,7 +102,7 @@ func TestAnAppsCoreIsGivenWhatUrsDaemonGives(t *testing.T) {
 		directories []string
 		without     map[string]string
 	}{
-		{"a Mac's app", "darwin", "sdk_mobile_bind", []string{"."}, sidecarMacLacksYet},
+		{"a Mac's app", "darwin", "sdk_mobile_bind", []string{"."}, nil},
 		{"Android's app", "android", "sdk_mobile_bind", []string{"."}, sidecarPhoneGoesWithout},
 		{"an iPhone's app", "ios", "sdk_mobile_bind", []string{"."}, sidecarPhoneGoesWithout},
 		// its components have a list of their own: js/cmd/sidecarwasm/page_components_list_test.go

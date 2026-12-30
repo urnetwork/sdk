@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -38,14 +39,43 @@ func password(t testing.TB) string {
 	return password
 }
 
+// The computer asks for its unlock, now or in a moment: at most a quarter of a minute from here, where a command does something else
+// first. It asks at most six times in a minute (sidecar's PersonUnlockSettings), which a journey can be too quick for: its person takes
+// that long over the sixth.
+func (self *App) unlockShows() {
+	const count, window = 6, time.Minute + 15*time.Second
+	wait := func() time.Duration {
+		self.callsLock.Lock()
+		defer self.callsLock.Unlock()
+		self.unlockTimes = slices.DeleteFunc(self.unlockTimes, func(at time.Time) bool { return window <= time.Since(at) })
+		wait := time.Duration(0)
+		if count <= len(self.unlockTimes)+1 {
+			wait = max(0, time.Until(self.unlockTimes[len(self.unlockTimes)+1-count].Add(window)))
+		}
+		self.unlockTimes = append(self.unlockTimes, time.Now().Add(wait))
+		return wait
+	}()
+	time.Sleep(wait)
+}
+
 // What the person types where ur asks for the computer's unlock: their password, or a wrong one for a no.
 func (self *App) unlocking(unlocks bool) typed {
 	self.t.Helper()
+	self.unlockShows()
 	password := password(self.t)
 	if !unlocks {
 		password = "not " + password
 	}
 	return typed{prompt: "Password: ", answer: password}
+}
+
+// ur.io keeps what agents follow only once this browser's passkey confirmed it (sdk sidecar_harness_save.go), so a person there makes
+// one before such a choice. The other apps confirm it themselves.
+func (self *App) addPageKey() {
+	self.t.Helper()
+	if self.Name == "browser" {
+		self.AddApprovalKey()
+	}
 }
 
 // Settings > Approval key: the person makes this device's key and confirms it, and the app shows that it stands. On Windows and Linux
@@ -82,6 +112,72 @@ func (self *App) AddApprovalKey() {
 func (self *App) Approve(action string, shows ...string) {
 	self.t.Helper()
 	self.decide(action, yes, shows)
+}
+
+// Whether this device's key approves what an agent asks and lasts, once AddApprovalKey ran. The journeys' Windows and Linux computers
+// have none: a person's own is Windows Hello's or a security key's. A Mac's own is good there only for what its lists show with a way
+// to take it back.
+func (self *App) hasApprovalKey() bool {
+	return slices.Contains([]string{"ios", "android", "android-play", "browser"}, self.Name)
+}
+
+// Whether this device holds a presence key of its person's, as its page says. ur asks for none, and ur.io's page has one once it is let
+// in.
+func (self *App) holdsKey() bool {
+	self.t.Helper()
+	if self.Name == "ur" || self.Name == "browser" {
+		return self.Name == "browser"
+	}
+	page := self.Open("PresenceKey")
+	defer page.Close()
+	return page.Await("where the key stands", func(page Snapshot) bool { return page.Text("state_id") != "" }).Text("state_id") == "ok"
+}
+
+// A computer's unlock is no yes to what an agent asks and lasts (owner decision 1472). Here, where no key is, the request offers none
+// and says instead what the person can do: instead is that note's name, and words are in its text.
+func (self *App) requireInstead(action string, instead string, words string) {
+	self.t.Helper()
+	ids := []string{}
+	self.Until("asked to "+action, func() bool {
+		ids = self.requests(action)
+		return len(ids) != 0
+	})
+	id := ids[0]
+	if self.ur != nil {
+		shown, err := self.ur.enter(self.t.Context(), []typed{{prompt: "[y/N] ", answer: "n"}}, "approve", id)
+		if err == nil || !strings.Contains(shown, words) || !strings.Contains(shown, "nothing was approved") {
+			self.t.Fatalf("ur approve %s doesn't say %q: %v: %s", id, words, err, shown)
+		}
+		return
+	}
+	page := self.Open("Approvals")
+	defer page.Close()
+	page.Await("the request in the list", func(page Snapshot) bool { return page.Row("rows", "key", id) != nil })
+	page.Act("Open", id)
+	detail := page.Await("what it asks", func(page Snapshot) bool { return page.Text("detail.key") == id })
+	if detail.Bool("detail.offers_approve") || detail.Text("detail.instead.id") != instead || !strings.Contains(detail.Text("detail.instead.text"), words) {
+		self.t.Fatalf("%s has no key for %s and should say %q instead: %s", self.Name, action, words, detail)
+	}
+}
+
+// The person's device that can say yes to what an agent asks and lasts: this one, and beside a computer without a key their phone.
+func (self *App) Approver() *App {
+	self.t.Helper()
+	if self.hasApprovalKey() {
+		return self
+	}
+	return self.PhoneWithKey()
+}
+
+// The person's phone, let in by this device, with a key that approves.
+func (self *App) PhoneWithKey() *App {
+	self.t.Helper()
+	phone := self.Beside("android")
+	phone.SignIn(self)
+	self.LetIn(phone, phone.AwaitWaiting())
+	phone.AwaitOnline()
+	phone.AddApprovalKey()
+	return phone
 }
 
 // As Approve, with a no: the act is not done, and asks no more.
@@ -231,6 +327,7 @@ func (self *App) showUnlocks(running *process) {
 			n, err := screen.Read(buffer)
 			shown = append(shown, buffer[:n]...)
 			if words, _, asked := bytes.Cut(shown, []byte("Password: ")); asked {
+				self.unlockShows()
 				answer := password
 				if !self.Person(Ask{Kind: "unlock", Act: string(words)}) {
 					answer = "not " + password

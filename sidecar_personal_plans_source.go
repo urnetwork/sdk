@@ -324,6 +324,15 @@ func sidecarPersonalPlanActError(err error) error {
 			return &sidecarPersonalPlanError{id: told.id}
 		}
 	}
+	var refusal *sidecar.PlanRefusal
+	if errors.As(err, &refusal) {
+		switch refusal.Code {
+		case sidecar.PlanCodeOff:
+			return &sidecarPersonalPlanError{id: SidecarPersonalPlanErrorOff}
+		case sidecar.PlanCodeNotAllowed:
+			return &sidecarPersonalPlanError{id: SidecarPersonalPlanErrorNotEligible}
+		}
+	}
 	var disclosure *sidecar.DisclosureRequiredError
 	var notice *sidecar.PlanNoticeRequiredError
 	if errors.As(err, &disclosure) || errors.As(err, &notice) {

@@ -32,7 +32,7 @@ func (self *App) MakeAuthKey() (secret string, id string) {
 	defer page.Close()
 	page.Act("OpenForm", "auth_key")
 	opened := page.Await("the form", func(page Snapshot) bool { return page.Text("form.state_id") == "edit" })
-	form, before := opened.Number("form.id"), len(opened.List("auth_keys"))
+	form := opened.Number("form.id")
 	page.Act("SetUses", form, 1)
 	page.Await("that it can be made", func(page Snapshot) bool { return page.Bool("form.can_send") && page.Number("form.uses") == 1 })
 	page.Act("Send", form)
@@ -43,14 +43,18 @@ func (self *App) MakeAuthKey() (secret string, id string) {
 		self.t.Fatalf("%s makes no key: %s", self.Name, made)
 	}
 	page.Act("CloseForm", form)
-	listed := page.Await("the key in the list", func(page Snapshot) bool { return page.at("form") == nil && len(page.List("auth_keys")) == before+1 })
+	// one that was ended before may leave the list at the same time
+	listed := page.Await("the key in the list", func(page Snapshot) bool {
+		id = ""
+		for _, key := range page.List("auth_keys") {
+			if opened.Row("auth_keys", "id", key.Text("id")) == nil {
+				id = key.Text("id")
+			}
+		}
+		return page.at("form") == nil && id != ""
+	})
 	if listed.shows(secret) {
 		self.t.Errorf("%s still shows the key once it is closed", self.Name)
-	}
-	for _, key := range listed.List("auth_keys") {
-		if opened.Row("auth_keys", "id", key.Text("id")) == nil {
-			id = key.Text("id")
-		}
 	}
 	return secret, id
 }
@@ -158,7 +162,8 @@ func (self *App) RemoveDomain(domain string, answer bool) {
 		person := self.Person
 		self.Person = func(ask Ask) bool { return ask.Kind != "consent" || answer }
 		defer func() { self.Person = person }()
-		if shown, err := self.UrTrySigningIn(self.signs(), "admin", "domains", "remove", domain); (err == nil) != answer {
+		// ur asks nothing here: allowing the command on the other terminal is the yes
+		if shown, err := self.UrTrySigningIn(nil, "admin", "domains", "remove", domain); (err == nil) != answer {
 			self.t.Fatalf("ur admin domains remove, answered %t: %s (%v)", answer, shown, err)
 		}
 		return
@@ -262,7 +267,7 @@ func (self *App) AddRule(from *App, to *App, port int, note string) {
 	self.t.Helper()
 	ports := "tcp:" + strconv.Itoa(port)
 	if self.ur != nil {
-		self.UrSigningIn(self.signs(), "acl", "rule", "add", "--note="+note, "--src="+from.Address, "--dst="+to.Address, "--allow=dial", "--ports="+ports)
+		self.UrAnswering(self.signs(), "acl", "rule", "add", "--note="+note, "--src="+from.Address, "--dst="+to.Address, "--allow=dial", "--ports="+ports)
 		return
 	}
 	self.changeRules(func(rules *View) {

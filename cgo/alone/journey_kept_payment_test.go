@@ -24,7 +24,7 @@ func TestJourneyFindsAPaymentAgain(t *testing.T) {
 			page := app.urBuys("mini", 0)
 			app.Crash()
 			app.AwaitOnline()
-			again := app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y", optional: true}}, "compute", "plan", "mini")
+			again := app.UrAnswering(app.urSells(typed{prompt: "[y/N] ", answer: "y", optional: true}), "compute", "plan", "mini")
 			if checkoutPattern.FindString(again) != page {
 				t.Errorf("ur doesn't show the page that it opened, %s: %s", page, again)
 			}
@@ -37,7 +37,7 @@ func TestJourneyFindsAPaymentAgain(t *testing.T) {
 		sheet := app.OpenPlans()
 		order := sheet.Press(sheet.Choose("mini", 0))
 		app.endsWhilePaying()
-		app.requireStillBuying("before the set-up", order)
+		app.requireStillBuying(beforeSetUp, order)
 		app.SetUp()
 		app.AwaitOnline()
 		app.requireStillBuying("with a Sidecar", order)
@@ -124,11 +124,11 @@ func TestJourneyFindsATeamsPaymentAgain(t *testing.T) {
 			app.AwaitRole(app, "owner")
 			return
 		}
+		moves := app.moveSettingsForTeam()
 		opens := app.pressTeamPlan(app.openTeamPlan())
 		app.endsWhilePaying()
 
 		page := app.openTeamPlan()
-		defer page.Close()
 		told := page.Await("the payment from before", func(page Snapshot) bool {
 			return page.Text("read.state") == "content" && page.Text("purchase.state_id") != "" && page.Text("button.state") != "busy"
 		})
@@ -144,6 +144,10 @@ func TestJourneyFindsATeamsPaymentAgain(t *testing.T) {
 		paid := app.payTeamPlan(page, opens)
 		if byJwt := paid.Text("by_jwt"); app.Name == "browser" && byJwt != "" {
 			app.must(&request{Op: "enter", Args: []any{byJwt}})
+		}
+		page.Close()
+		if moves {
+			app.awaitFilesOfTeam()
 		}
 		app.SetUp()
 		app.Restart()

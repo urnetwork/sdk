@@ -177,7 +177,7 @@ func TestAndroidBindCheckBindsOfflineWithTheReleaseFlags(t *testing.T) {
 		"bind", "-target", "android/arm64", "-o", outputPath,
 		"-androidapi", "24", "-tags", "sdk_mobile_bind",
 		"-javapkg", "com.bringyour", "-trimpath", "-gcflags", "-dwarf=false",
-		"-ldflags", "-w -X github.com/urnetwork/sdk.Version=test -X=runtime.godebugDefault=fixturedefault=1,memprofilerate=0 -compressdwarf=false -buildid= -checklinkname=0",
+		"-ldflags", "-w -X github.com/urnetwork/sdk.Version=test -X=runtime.godebugDefault=fixturedefault=1,memprofilerate=0,adaptivestackstart=0 -compressdwarf=false -buildid= -checklinkname=0",
 		"github.com/urnetwork/sdk", "github.com/urnetwork/sdk/hotspot",
 	}
 	if !slices.Equal(gomobileArgs, wantGomobileArgs) {

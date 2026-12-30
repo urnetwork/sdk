@@ -144,6 +144,7 @@ func (self *sidecarBotRunPageSource) start(ctx context.Context, spec *sidecarBot
 	}
 	agent, err := page.harness.NewAgent(page.ctx, &sidecar.HarnessAgentSpec{
 		Task:          spec.task,
+		FirstWords:    sidecarBotFirstWords(text),
 		SingleAttempt: spec.singleAttempt,
 		Fallback:      strings.TrimSpace(spec.fallback),
 		Model:         spec.model,

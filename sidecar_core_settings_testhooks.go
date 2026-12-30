@@ -25,6 +25,16 @@ func NewSidecarLocalWithCoreSettingsForTest(t testing.TB, space *NetworkSpace, k
 	})
 }
 
+// UseSidecarStorageEnginesForTest has every app that the test program opens hold its own store with the engines that
+// newEngines makes, as a phone's or a Mac's build has them (sidecar_storage_engines_app.go). A test's own system links
+// none, so without this its app never opens the store of a free network. Called once, before the program's first app.
+func UseSidecarStorageEnginesForTest(newEngines func(settings *sidecar.SidecarStorageSettings) sidecar.SidecarStorageEngines) {
+	if !testing.Testing() {
+		panic("UseSidecarStorageEnginesForTest runs only in a test binary")
+	}
+	sidecarAppStorageEngines = newEngines
+}
+
 // NewSidecarLocalWithMailForTest opens a native app whose mail runs with the settings that mail makes, as a host that
 // receives mail for its network sets it. A test binary asks no public resolver, so a test whose app sends or receives
 // internet mail names its own there.

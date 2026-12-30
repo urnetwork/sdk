@@ -25,11 +25,11 @@ func TestJourneyReadsWhoReadsAlong(t *testing.T) {
 		bot.Script(turn{After: "say", Text: "It stays between us."})
 		if bot.terminal != nil {
 			bot.Say("Can you keep a secret?")
-			bot.terminal.Await("or anything else for Not now: ")
+			bot.terminal.Await("or anything else for Not now")
 			if asks := bot.Heard().Asks; len(asks) != 0 {
 				t.Fatalf("%s sent a message before its person had read who reads along: %+v", app.Name, asks)
 			}
-			bot.terminal.Type("y")
+			bot.terminal.Type("I understand")
 			bot.AwaitReply("It stays between us.")
 			return
 		}
@@ -56,8 +56,8 @@ func TestJourneyReadsWhoReadsAlong(t *testing.T) {
 	})
 }
 
-// T60, T4, T24: a company's model under the person's own key, by this device's own connection. The company's service gets that key and
-// no other, and the talk costs the network's balance nothing.
+// T60, T4, T24: a company's model under the person's own key, which leaves by this device's own connection unless they choose another way.
+// The company's service gets that key and no other, and the talk costs the network's balance nothing.
 func TestJourneyUsesAKeyOfItsOwn(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
@@ -68,7 +68,6 @@ func TestJourneyUsesAKeyOfItsOwn(t *testing.T) {
 		app.AwaitOnline()
 		app.AcceptTiers()
 		key, host := app.world.providerKey(t, app.Address)
-		app.CallModelsDirectly()
 		app.AddOwnKey("work", "https://"+host+"/v1", key)
 		bot := app.NewBot(app.ownKeyModelName())
 		bot.Script(turn{After: "say", Text: "Your own key opens this."})
@@ -90,7 +89,6 @@ func TestJourneyPairsAMentor(t *testing.T) {
 		t.Parallel()
 		bot := app.StartBot()
 		key, host := app.world.providerKey(t, app.Address)
-		app.CallModelsDirectly()
 		app.AddOwnKey("work", "https://"+host+"/v1", key)
 		mentor := app.ownKeyModelName()
 		if app.ur == nil {

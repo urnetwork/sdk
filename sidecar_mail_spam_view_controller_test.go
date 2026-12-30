@@ -378,3 +378,27 @@ func TestMailSpamReportStates(t *testing.T) {
 		}
 	}
 }
+
+// Nobody but the machine reads the mail only where the device checked its whole code. Every other protected model names
+// the provider that can read it.
+func TestSidecarMailSpamSealedOnlyWhereTheWholeCodeIsChecked(t *testing.T) {
+	spam := sidecarDeskMailSpamOf(&sidecar.MailSpamResult{Models: []*sidecar.InferModelsEntry{
+		{Alias: "whole-reader", Provider: "vault", Kind: sidecar.InferCatalogKindTee, Tier: sidecar.ModelTierEnterprise},
+		{Alias: "miner-reader", Provider: "chutes", Kind: sidecar.InferCatalogKindTee, Tier: sidecar.ModelTierLight},
+		{Alias: "unlabeled-reader", Provider: "chutes", Kind: sidecar.InferCatalogKindTee},
+	}}, nil)
+	for i, want := range []struct {
+		id           string
+		kindId       string
+		providerName string
+	}{
+		{id: "whole-reader", kindId: SidecarMailSpamKindSealed, providerName: "vault"},
+		{id: "miner-reader", kindId: SidecarMailSpamKindProvider, providerName: "Chutes"},
+		{id: "unlabeled-reader", kindId: SidecarMailSpamKindProvider, providerName: "Chutes"},
+	} {
+		// after the filter and this device
+		if got := spam.models[2+i]; got.id != want.id || got.kindId != want.kindId || got.providerName != want.providerName {
+			t.Errorf("%s is read by %q (%s), want %q (%s)", want.id, got.providerName, got.kindId, want.providerName, want.kindId)
+		}
+	}
+}

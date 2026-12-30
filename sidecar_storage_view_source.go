@@ -16,14 +16,14 @@ type sidecarStoragePageSource struct {
 }
 
 // Opens Account > Storage for the member signed in to api. It shows nothing once
-// they are not.
+// they are not. On a device that is out of the network and still keeps its
+// storage it shows that alone, to export it (sidecar_storage_signed_out.go).
 func (self *Sidecar) OpenStorageViewController(api *Api) *SidecarStorageViewController {
-	return newSidecarStorageViewController(
-		self.Support().ctx(),
-		newSidecarViewMember(self, api),
-		&sidecarStoragePageSource{sidecarStorageCoreSource{owner: self}, sidecarStorageRepositoriesSource{owner: self}, sidecarStorageKeptCoreSource{owner: self}},
-		defaultSidecarViewSettings(),
-	)
+	self.thisName.readFrom(api)
+	member, source := self.storageViewOf(api, &sidecarStoragePageSource{
+		sidecarStorageCoreSource{owner: self}, sidecarStorageRepositoriesSource{owner: self}, sidecarStorageKeptCoreSource{owner: self},
+	})
+	return newSidecarStorageViewController(self.Support().ctx(), member, source, defaultSidecarViewSettings())
 }
 
 // See sidecarStorageViewSource.
@@ -68,6 +68,7 @@ func sidecarStorageReadingOf(view *sidecarStorageView) *sidecarStorageReading {
 			ByteCount:        export.ByteCount,
 			WrittenByteCount: export.WrittenByteCount,
 			KeptByteCount:    export.KeptByteCount,
+			LeftOutCount:     export.LeftOutCount,
 			ErrorId:          export.Code,
 			ErrorText:        sidecarShownText(export.Message),
 		}

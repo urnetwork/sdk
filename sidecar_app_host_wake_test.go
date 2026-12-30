@@ -63,11 +63,11 @@ func testAppApprovals(ids ...string) *sidecarAppWaiting {
 // didn't get to show it.
 func (self *testAppHost) wokenTo(waiting *sidecarAppWaiting, unshown bool) *SidecarWakeResult {
 	self.t.Helper()
-	return self.wokenToHolding(waiting, unshown, "hold-wakes")
+	return self.wokenToWith(waiting, unshown, "hold-wakes")
 }
 
-// As wokenTo, for a person who wants other notices than those of approvals and mail: holds is what the app then holds.
-func (self *testAppHost) wokenToHolding(waiting *sidecarAppWaiting, unshown bool, holds string) *SidecarWakeResult {
+// wokenTo of an app that has its wakes held as holds says it (testAppRole.holdWakes).
+func (self *testAppHost) wokenToWith(waiting *sidecarAppWaiting, unshown bool, holds string) *SidecarWakeResult {
 	self.t.Helper()
 	results, _ := self.wake(SidecarWakeClassEvs)
 	role := self.opened("online", "")

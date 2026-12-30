@@ -21,9 +21,10 @@ func TestJourneyServesAPageAtTheirOwnDomain(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()
-		app.SetUp()
+		app.SetUpWithCode()
+		computer := app.computerAtHome()
+		app.manages(computer)
 		app.AddApprovalKey()
-		computer := app.computerOfTheirs()
 		stranger := app.Beside(app.colleague())
 		port, domain := computer.StartServer(), "garden-"+app.kind+".example"
 		host := "www." + domain

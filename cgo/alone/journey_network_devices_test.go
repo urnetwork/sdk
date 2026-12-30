@@ -13,7 +13,9 @@ func TestJourneyFindsADevice(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()
-		app.SetUpWithCode()
+		// with a storage of its own, as on Community, a second device waits for nobody
+		app.Pay(Compute)
+		app.SetUp()
 		app.Second()
 		app.FindDevice()
 	})

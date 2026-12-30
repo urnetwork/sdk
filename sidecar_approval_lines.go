@@ -244,6 +244,8 @@ const (
 	// What a new enclave is for, and after how many minutes without work it stops.
 	SidecarApprovalFieldEnclaveFor = "enclave_for"
 	SidecarApprovalFieldIdleStop   = "idle_stop"
+	// How many minutes the setup of an import may take.
+	SidecarApprovalFieldSetupMinutes = "setup_minutes"
 	// Skills taken from the internet into an enclave: where they are from, which version, what they hold and under which
 	// licence, which parts are on, and the settings they get.
 	SidecarApprovalFieldImportSource  = "import_source"
@@ -427,8 +429,6 @@ const (
 	SidecarApprovalFieldAssistantChanges = "assistant_changes"
 	SidecarApprovalFieldAssistantDays    = "assistant_days"
 	SidecarApprovalFieldAssistantAddress = "assistant_address"
-	// After how many minutes an import's setup stops.
-	SidecarApprovalFieldSetupMinutes = "setup_minutes"
 	// A review's 1 to 5, and whether the fix works.
 	SidecarApprovalFieldRating = "rating"
 	SidecarApprovalFieldWorked = "worked"
@@ -515,6 +515,8 @@ const (
 	SidecarApprovalNoteDoesInternetNone   = "does_internet_none"
 	SidecarApprovalNoteDoesInternetChange = "does_internet_change"
 	SidecarApprovalNoteDoesInternetAfter  = "does_internet_after"
+	// The device receives the network's mail from then on.
+	SidecarApprovalNoteDoesReceiveMail = "does_receive_mail"
 	// Access between two networks, by which of them reaches the other, and to a device's agents.
 	SidecarApprovalNoteDoesShareOut     = "does_share_out"
 	SidecarApprovalNoteDoesShareIn      = "does_share_in"

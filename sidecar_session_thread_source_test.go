@@ -187,6 +187,24 @@ func TestSidecarThreadOfAnOlderDaemon(t *testing.T) {
 	}
 }
 
+// A program's page knows the run that it started, and not the agent: the thread is that agent's, live, while it is there.
+func TestSidecarThreadOfARunFindsItsAgent(t *testing.T) {
+	source, daemon := newSidecarThreadTestSource(map[string][]any{
+		sidecarControlMethodHarnessEvents: {`{"events":[],"next":3,"thread":{"agent":"` + sidecarTestThreadAgentId + `","run":"` + sidecarTestThreadRunId + `","after":3,"running":true}}`},
+	})
+	start, release, err := source.open(t.Context(), "", sidecarTestThreadRunId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if start.isRecord || start.agentId != sidecarTestThreadAgentId || start.runId != sidecarTestThreadRunId || !start.running {
+		t.Errorf("the thread starts at %+v", *start)
+	}
+	if len(daemon.asked) != 1 || !strings.Contains(daemon.asked[0], `"run":"`+sidecarTestThreadRunId+`"`) {
+		t.Errorf("asked %q", daemon.asked)
+	}
+}
+
 // An agent the daemon does not have leaves the record, an app that may not read one
 // is told so, and a daemon that is away is neither.
 func TestSidecarThreadOpenRefusals(t *testing.T) {

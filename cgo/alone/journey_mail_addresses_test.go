@@ -36,6 +36,10 @@ func (self *App) addresses() []string {
 	addresses := []string{}
 	for _, list := range []string{"inboxes", "groups", "categories"} {
 		for _, row := range page.List(list) {
+			if row.Text("kind") == "all" {
+				// "All inboxes", above them
+				continue
+			}
 			addresses = append(addresses, row.Text("address"))
 		}
 	}
@@ -105,7 +109,9 @@ func TestJourneyMakesAnAddressWhenApproved(t *testing.T) {
 		home.Act("SetSendWhenApproved", true)
 		ask := func(name string) {
 			home.Act("EditName", name)
-			home.Await("the name", func(page Snapshot) bool { return page.Bool("create.can_create") && page.Bool("send_when_approved") })
+			home.Await("the name", func(page Snapshot) bool {
+				return page.Text("create.text") == name && page.Bool("create.can_create") && page.Bool("send_when_approved")
+			})
 			home.Act("CreateAddress")
 			home.Await("the wait for the person", func(page Snapshot) bool { return page.Text("create.result") == "on_approval" })
 		}

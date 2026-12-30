@@ -22,9 +22,11 @@ func (self *World) serveAtHome(t *testing.T, calendar *outsideCalendar, name str
 	return &served
 }
 
-// The network's private name for the person's one other device, as this app shows it in Bridge.
+// The network's private name for the person's one other device, as this app shows it in Bridge once the person let their
+// devices see it there.
 func (self *App) PrivateName(other *App) (name string) {
 	self.t.Helper()
+	other.TellTheOthers()
 	if self.ur != nil {
 		self.UrAnswering([]typed{{prompt: "Not now: ", answer: "I understand", optional: true}, {prompt: "[y/N] ", answer: "y", optional: true}}, "listeners")
 		self.Until("naming the other device", func() bool {

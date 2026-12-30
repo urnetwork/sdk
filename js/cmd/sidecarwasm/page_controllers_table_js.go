@@ -13,6 +13,8 @@ import (
 // The listeners of the controllers below, each one function.
 type pageControllerListener func()
 
+func (self pageControllerListener) AccountSignInsChanged() { self() }
+
 func (self pageControllerListener) AgentApprovalsChanged() { self() }
 
 func (self pageControllerListener) AgentChanged() { self() }
@@ -58,6 +60,8 @@ func (self pageControllerListener) ComputeSpendChanged() { self() }
 func (self pageControllerListener) ConnectionsViewChanged() { self() }
 
 func (self pageControllerListener) DeletedNetworkChanged() { self() }
+
+func (self pageControllerListener) DeviceClockChanged() { self() }
 
 func (self pageControllerListener) DirectLinksViewChanged() { self() }
 
@@ -211,6 +215,8 @@ func (self pageControllerListener) StorageRestoreViewChanged() { self() }
 
 func (self pageControllerListener) StorageViewChanged() { self() }
 
+func (self pageControllerListener) SupportAutomaticChanged() { self() }
+
 func (self pageControllerListener) SupportChanged() { self() }
 
 func (self pageControllerListener) TakeoutChanged() { self() }
@@ -261,6 +267,37 @@ func (self pageControllerListener) WaitingChanged() { self() }
 
 // Every controller the page may open.
 var pageControllerTable = []pageControllerOpener{
+	{
+		name:   "accountSignIns",
+		params: nil,
+		actions: pageControllerActions{
+			{"endAll", pageControllerParams{{"anyway", pageControllerArgBool}}},
+			{"refresh", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAccountSignInsViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "endAll":
+						controller.EndAll(args.bool("anyway"))
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	{
 		name:   "agent",
 		params: pageControllerParams{{"name", pageControllerArgText}},
@@ -693,7 +730,10 @@ var pageControllerTable = []pageControllerOpener{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
-					snapshot := controller.GetSnapshot()
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1797,6 +1837,31 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Dismiss(args.text("key"))
 					case "erase":
 						controller.Erase(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:            "deviceClock",
+		params:          nil,
+		actions:         pageControllerActions{},
+		beforeAdmission: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenDeviceClockViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
 					}
 					return nil, nil
 				},
@@ -6705,6 +6770,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"saveCap", pageControllerParams{{"part_id", pageControllerArgText}, {"byte_count", pageControllerArgInteger}}},
 			{"setRepositoryKeptOffline", pageControllerParams{{"key", pageControllerArgText}, {"keep", pageControllerArgBool}}},
 		},
+		afterRemoval: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageViewController(nil)
 			if controller == nil {
@@ -6849,7 +6915,9 @@ var pageControllerTable = []pageControllerOpener{
 		actions: pageControllerActions{
 			{"add", pageControllerParams{{"key", pageControllerArgText}}},
 			{"askTakeOver", pageControllerParams{{"key", pageControllerArgText}}},
+			{"cancelHolderLost", nil},
 			{"cancelTakeOver", nil},
+			{"confirmHolderLost", pageControllerParams{{"key", pageControllerArgText}}},
 			{"confirmTakeOver", pageControllerParams{{"question_version", pageControllerArgInteger}}},
 			{"delete", pageControllerParams{{"key", pageControllerArgText}}},
 			{"dismissNotice", nil},
@@ -6878,8 +6946,12 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Add(args.text("key"))
 					case "askTakeOver":
 						controller.AskTakeOver(args.text("key"))
+					case "cancelHolderLost":
+						controller.CancelHolderLost()
 					case "cancelTakeOver":
 						controller.CancelTakeOver()
+					case "confirmHolderLost":
+						controller.ConfirmHolderLost(args.text("key"))
 					case "confirmTakeOver":
 						controller.ConfirmTakeOver(args.integer("question_version"))
 					case "delete":
@@ -6902,7 +6974,9 @@ var pageControllerTable = []pageControllerOpener{
 		name:   "storageEnclave",
 		params: nil,
 		actions: pageControllerActions{
+			{"cancelHolderLost", nil},
 			{"cancelSignIn", nil},
+			{"confirmHolderLost", pageControllerParams{{"key", pageControllerArgText}}},
 			{"refresh", nil},
 			{"signIn", nil},
 			{"unlock", nil},
@@ -6921,8 +6995,12 @@ var pageControllerTable = []pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "cancelHolderLost":
+						controller.CancelHolderLost()
 					case "cancelSignIn":
 						controller.CancelSignIn()
+					case "confirmHolderLost":
+						controller.ConfirmHolderLost(args.text("key"))
 					case "refresh":
 						controller.Refresh()
 					case "signIn":
@@ -7080,7 +7158,9 @@ var pageControllerTable = []pageControllerOpener{
 		params: nil,
 		actions: pageControllerActions{
 			{"cancel", nil},
+			{"cancelHolderLost", nil},
 			{"check", pageControllerParams{{"file", pageControllerArgText}}},
+			{"confirmHolderLost", pageControllerParams{{"key", pageControllerArgText}}},
 			{"giveUp", nil},
 			{"refresh", nil},
 		},
@@ -7108,8 +7188,12 @@ var pageControllerTable = []pageControllerOpener{
 					switch action {
 					case "cancel":
 						controller.Cancel()
+					case "cancelHolderLost":
+						controller.CancelHolderLost()
 					case "check":
 						controller.Check(args.text("file"))
+					case "confirmHolderLost":
+						controller.ConfirmHolderLost(args.text("key"))
 					case "giveUp":
 						controller.GiveUp()
 					case "goOn":
@@ -7278,6 +7362,34 @@ var pageControllerTable = []pageControllerOpener{
 						controller.ShowNewest()
 					case "showUnread":
 						controller.ShowUnread()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "supportAutomatic",
+		params: nil,
+		actions: pageControllerActions{
+			{"set", pageControllerParams{{"on", pageControllerArgBool}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSupportAutomaticViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "set":
+						controller.Set(args.bool("on"))
 					}
 					return nil, nil
 				},

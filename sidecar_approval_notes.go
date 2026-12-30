@@ -114,6 +114,9 @@ const (
 	SidecarApprovalNoteRequestUnread = "request_unread"
 	// what helps where this device takes no yes to an outside repository's use (SidecarApprovalDetail.Instead)
 	SidecarApprovalNoteInsteadGitList = "instead_git_list"
+	// the same for a change of the file that tells agents what to do, and for a higher budget
+	SidecarApprovalNoteInsteadRulesFile = "instead_rules_file"
+	SidecarApprovalNoteInsteadBudget    = "instead_budget"
 	// what it shows is not what it would do
 	SidecarApprovalNoteRequestMismatch = "request_mismatch"
 	// this device could not check the name it gives

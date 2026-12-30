@@ -22,6 +22,9 @@ type testCopiesSource struct {
 	marks     []string
 	removed   []sidecar.Id
 	deleted   []sidecar.Id
+	// a device that our servers refuse a yes by until it is signed out, nil for none, and what was signed out
+	other *sidecar.Id
+	lost  []sidecar.Id
 }
 
 func (self *testCopiesSource) follow(ctx context.Context, changed func()) {
@@ -65,6 +68,25 @@ func (self *testCopiesSource) takeOver(ctx context.Context, sidecarId sidecar.Id
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.marks = append(self.marks, missingMark)
+	if self.other != nil {
+		value := *self.value
+		value.OtherHolderId, value.OtherHolderName, value.OtherHolderSinceMs = self.other, "studio", 5000
+		self.value = &value
+		return &SidecarResult{Code: sidecar.StorageRefusalOtherHolder, Message: "synthetic"}, nil
+	}
+	return &SidecarResult{Ok: true}, nil
+}
+
+func (self *testCopiesSource) holderLost(ctx context.Context, sidecarId sidecar.Id) (*SidecarResult, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.other == nil || sidecarId != *self.other {
+		return &SidecarResult{Code: sidecar.StorageRefusalRefused, Message: "synthetic"}, nil
+	}
+	self.lost, self.other = append(self.lost, sidecarId), nil
+	value := *self.value
+	value.OtherHolderId, value.OtherHolderName, value.OtherHolderSinceMs = nil, "", 0
+	self.value = &value
 	return &SidecarResult{Ok: true}, nil
 }
 
@@ -73,7 +95,7 @@ func TestSidecarStorageCopiesTakeOverNamesWhatIsLost(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		copy := sidecar.StorageCopy{
 			SidecarId: sidecar.NewId(), Name: "attic", State: sidecar.StorageCopyBehind, UnreadCount: 1, CurrentAtMs: 1000, CanTakeOver: true,
-			MissingKnown: true, MissingCount: 3, MissingNames: []string{"taxes", "notes"}, MissingMark: "a",
+			MissingKnown: true, MissingCount: 3, MissingNames: []string{"taxes", "notes"}, MissingMark: "a", HolderUnreadCount: 2,
 		}
 		key := copy.SidecarId.String()
 		source := &testCopiesSource{}
@@ -94,6 +116,8 @@ func TestSidecarStorageCopiesTakeOverNamesWhatIsLost(t *testing.T) {
 		connect.AssertEqual(t, question.MissingNames.Len(), 2)
 		connect.AssertEqual(t, question.MissingNames.Get(0), "notes")
 		connect.AssertEqual(t, question.MoreCount, int64(1))
+		connect.AssertEqual(t, question.LeftOutCount, int64(2))
+		connect.AssertEqual(t, settled().Rows.Get(0).LeftOutCount, int64(2))
 		connect.AssertEqual(t, question.CanConfirm, true)
 
 		// more is missing than the person was shown: their yes was to another question

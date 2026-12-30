@@ -74,7 +74,7 @@ func (self *App) namePlatform() string {
 }
 
 func (self *App) urAsAccount(more ...typed) []typed {
-	return append([]typed{{prompt: "or a seed phrase: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}}, more...)
+	return append(self.personSigningIn(), more...)
 }
 
 // The network's name, where the person reads it.

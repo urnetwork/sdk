@@ -60,7 +60,7 @@ func TestLazyPatternsAreTheInitPatterns(t *testing.T) {
 // route's method and access, and none for a literal route.
 func TestLazyAdminRoutePatternsAreTheInitPatterns(t *testing.T) {
 	expectedRoutes := map[string]apiRouteAccess{}
-	for route, access := range apiAdminRouteAccess {
+	for route, access := range apiAdminRouteAccess() {
 		method, path, _ := strings.Cut(route, " ")
 		if regexp.QuoteMeta(path) != path {
 			expectedRoutes[method+" ^"+path+"$"] = access

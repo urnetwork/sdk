@@ -153,7 +153,8 @@ func (self *App) modelNameOf(model string) string {
 	self.t.Helper()
 	if self.ur != nil {
 		for _, field := range strings.Fields(self.Ur("models", "--all")) {
-			if strings.HasSuffix(field, "/"+model) {
+			// the login's name stands before it and an effort behind it
+			if strings.Contains(field, "-"+model+"-") {
 				return field
 			}
 		}

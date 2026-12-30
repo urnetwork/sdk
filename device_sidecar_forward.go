@@ -473,7 +473,11 @@ func (self *deviceLocalForwardingHost) openDirectory(deps *deviceForwardingDeps)
 			}
 			clear(self.roles)
 			self.stateLock.Unlock()
+			self.owner.endPlainWait()
 			self.releaseDirectory()
+			if deps.statusChanged != nil && deps.ctx.Err() == nil {
+				deps.statusChanged()
+			}
 		}
 	}()
 	if err := self.restoreRoles(restored, true); err != nil {

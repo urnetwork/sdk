@@ -6,8 +6,8 @@
 package sdk
 
 import (
-	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -47,62 +47,42 @@ func TestAccountPointsViewControllerSumsEveryPage(t *testing.T) {
 	}
 }
 
-// The pages of GET /network/clients in the server's order that were read: count of them, none twice and none longer than
-// a page.
-func (self *testingManageDevicesServer) assertRecentPages(t *testing.T, count int) {
-	t.Helper()
-	cursors := []string{}
-	for _, query := range self.sentQueries() {
-		if !query.Has("order") {
-			continue
-		}
-		connect.AssertEqual(t, query.Get("limit"), fmt.Sprint(networkClientsPageLimit))
-		if slices.Contains(cursors, query.Get("cursor")) {
-			t.Errorf("the page after %q was read twice", query.Get("cursor"))
-		}
-		cursors = append(cursors, query.Get("cursor"))
-	}
-	connect.AssertEqual(t, len(cursors), count)
-	self.change(func() {
-		if networkClientsPageLimit < self.answerMaxCount {
-			t.Errorf("an answer of %d devices", self.answerMaxCount)
-		}
-	})
-}
-
-// The manage devices list goes on to every page of the network's devices, in the server's order (manage_devices_pages.go).
+// The devices page reaches every page of the network's devices in the server's order (manage_devices_pages.go), a page at a
+// time, each device once.
 func TestManageDevicesListsEveryPageOfDevices(t *testing.T) {
 	devices := testingManagedClients(2*networkClientsPageLimit+50, func(i int) bool { return i%2 == 0 })
-	this := devices[len(devices)-1].ClientId
 	server := &testingManageDevicesServer{devices: slices.Clone(devices)}
-	pages := newTestingManageDevicesPages(t, server, this, nil)
+	// this device is on the last page
+	this := testingManagedOrder(nil, devices...)[len(devices)-1]
+	pages := newTestingManageDevicesPages(t, server, &this, nil)
 
 	snapshot := pages.vc.GetSnapshot()
 	for snapshot.HasMore {
 		count := snapshot.Devices.Len()
-		// this device, from the last page, is first before that page is read
-		connect.AssertEqual(t, *snapshot.Devices.Get(0).ClientId, *this)
+		// this device is first before its own page is read
+		connect.AssertEqual(t, *snapshot.Devices.Get(0).ClientId, this)
 		connect.AssertEqual(t, snapshot.TotalCount, len(devices))
 		pages.vc.LoadMore()
-		snapshot = pages.settled("the next devices never came")
+		snapshot = pages.settled("the next rows never came")
 		if snapshot.Devices.Len() <= count {
 			t.Fatalf("%d devices after %d", snapshot.Devices.Len(), count)
 		}
 	}
 	connect.AssertEqual(t, snapshot.ErrorId, ManageDevicesErrorNone)
-	connect.AssertEqual(t, snapshot.Devices.Len(), len(devices))
-	connect.AssertEqual(t, testingManagedClientIds(snapshot.Devices), testingManagedOrder(this, devices...))
+	connect.AssertEqual(t, snapshot.TotalCount, len(devices))
+	// this device first
+	connect.AssertEqual(t, testingManagedClientIds(snapshot.Devices), testingManagedOrder(&this, devices...))
 	connect.AssertEqual(t, snapshot.Devices.Get(0).ThisDevice, true)
-	server.assertRecentPages(t, 3)
+	server.assertPaged(t, 3)
 }
 
-// The network menu has the devices of every page without reading them all: this device, from the last page, and every
-// online peer counted. It reads the first page, whose answer has the counts, and this device by itself.
+// The network menu counts the devices of every page, this one named with its status, and reads one page for it, and this
+// device by itself.
 func TestNetworkMenuReadsEveryPageOfDevices(t *testing.T) {
 	devices := testingManagedClients(2*networkClientsPageLimit+50, func(i int) bool { return i%2 == 0 })
-	this := devices[len(devices)-1].ClientId
 	server := &testingManageDevicesServer{devices: slices.Clone(devices)}
-	api := newTestingNetworkMenuApi(t, this, testingNetworkMenuNetworkJwt)
+	this := testingManagedOrder(nil, devices...)[len(devices)-1]
+	api := newTestingNetworkMenuApi(t, &this, testingNetworkMenuNetworkJwt)
 	server.install(t, api)
 	menu := newTestingNetworkMenu(t, api, nil)
 
@@ -113,16 +93,33 @@ func TestNetworkMenuReadsEveryPageOfDevices(t *testing.T) {
 	if snapshot.ThisDevice == nil {
 		t.Fatal("no this device")
 	}
-	connect.AssertEqual(t, *snapshot.ThisDevice.ClientId, *this)
+	connect.AssertEqual(t, *snapshot.ThisDevice.ClientId, this)
 	onlinePeerCount := 0
-	for _, device := range devices[:len(devices)-1] {
-		if device.Connections.Len() != 0 {
+	for _, device := range devices {
+		if *device.ClientId != this && device.Connections.Len() != 0 {
 			onlinePeerCount += 1
 		}
 	}
 	connect.AssertEqual(t, snapshot.OnlinePeerCount, onlinePeerCount)
 	connect.AssertEqual(t, snapshot.Peers.Len()+snapshot.PeerOverflowCount, len(devices)-1)
-	server.assertRecentPages(t, 1)
+	server.assertPaged(t, 1)
+}
+
+// Each of pageCount pages was read once, after the one before it, and none is longer than a page.
+func (self *testingManageDevicesServer) assertPaged(t *testing.T, pageCount int) {
+	t.Helper()
+	cursors := map[string]bool{}
+	for _, query := range self.sentQueries() {
+		if !query.Has("order") {
+			continue
+		}
+		connect.AssertEqual(t, query.Get("limit"), strconv.Itoa(networkClientsPageLimit))
+		connect.AssertEqual(t, query.Get("cursor") == "", len(cursors) == 0)
+		connect.AssertEqual(t, cursors[query.Get("cursor")], false)
+		cursors[query.Get("cursor")] = true
+	}
+	connect.AssertEqual(t, len(cursors), pageCount)
+	self.change(func() { connect.AssertEqual(t, self.answerMaxCount <= networkClientsPageLimit, true) })
 }
 
 // Points past the walk's byte cap leave the points controller too long: no

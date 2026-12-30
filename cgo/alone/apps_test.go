@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,16 +54,20 @@ var appKinds = []appKind{
 
 // The app on an empty device with nobody signed in, not started yet. home is where its person lives.
 func (self appKind) on(t *testing.T, world *World, home string) *App {
-	return &App{t: t, Name: self.app, kind: self.name, world: world, directory: t.TempDir(), home: home,
+	app := &App{t: t, Name: self.app, kind: self.name, world: world, directory: t.TempDir(), home: home,
 		program: filepath.Join(os.Getenv(programsEnv), self.program), Person: func(ask Ask) bool { return true }}
+	if self.app == "ur" {
+		app.ur = &urApp{program: app.program, directory: app.directory, begin: app.begin}
+	}
+	return app
 }
 
-// Runs journey in every app, each with an empty device and no account yet.
+// Runs journey in every app, each with an empty device and no account yet. The app starts at the journey's first step in it
+// (begin): t.Parallel() is where a journey waits for its turn, and the apps of all that wait don't fit in a computer's memory.
 func forEachApp(t *testing.T, journey func(t *testing.T, app *App)) {
 	for _, kind := range appKinds {
 		t.Run(kind.name, func(t *testing.T) {
 			app := kind.on(t, openWorld(t), newHome())
-			app.start()
 			t.Cleanup(app.end)
 			journey(t, app)
 		})
@@ -97,7 +102,9 @@ type App struct {
 
 	// each page this app opened and each call made on it, for the list's check that the app's own screens do the same
 	callsLock sync.Mutex
-	calls     []string
+	// when its computer showed the prompts of the last minute for its unlock (unlockShows)
+	unlockTimes []time.Time
+	calls       []string
 
 	// the pages that stand open, for what they show where a journey failed
 	views []*View
@@ -114,8 +121,13 @@ type App struct {
 	world     *World
 	directory string
 	program   string
-	process   *process
-	ur        *urApp
+	// its first start, by begin or by start
+	begun sync.Once
+	// nil until then. Whoever needs the running app asks process().
+	running *process
+	ur      *urApp
+	// the id that sidecarId answered last, for an app that quit
+	lastSidecarId string
 }
 
 // A prompt of the platform's.
@@ -187,7 +199,25 @@ func newHome() string { return fmt.Sprintf("%d.%d", 1+mathrand.IntN(254), 1+math
 
 func (self *App) logPath() string { return filepath.Join(self.directory, "app.log") }
 
+// Starts the app where nothing has yet: at the first step in it.
+func (self *App) begin() {
+	self.t.Helper()
+	self.begun.Do(self.launch)
+}
+
+func (self *App) process() *process {
+	self.t.Helper()
+	self.begin()
+	return self.running
+}
+
 func (self *App) start() {
+	self.t.Helper()
+	self.begun.Do(func() {})
+	self.launch()
+}
+
+func (self *App) launch() {
 	self.t.Helper()
 	if self.Name == "ur" {
 		self.startUr()
@@ -218,7 +248,7 @@ func (self *App) start() {
 		self.t.Fatal(err)
 	}
 	running := &process{command: command, stdin: stdin, ended: make(chan struct{}), waiting: map[int64]chan *answer{}}
-	self.process, self.views, self.accountAsks = running, nil, 0
+	self.running, self.views, self.accountAsks = running, nil, 0
 	go func() {
 		lines := bufio.NewReader(stdout)
 		for {
@@ -317,7 +347,12 @@ func (self *App) must(request *request) json.RawMessage {
 	if request.Op == "act" && request.On != "" {
 		self.called(request.On + "." + request.Name)
 	}
-	value, err := self.process.send(request)
+	running := self.process()
+	if running == nil {
+		// a journey that asks an app of what it doesn't have ends alone, not the other journeys with it
+		self.t.Fatalf("%s: %s %s: no app runs", self.Name, request.Op, request.Name)
+	}
+	value, err := running.send(request)
 	if err != nil {
 		self.t.Fatalf("%s: %s %s: %v", self.Name, request.Op, request.Name, err)
 	}
@@ -329,7 +364,7 @@ const accountSignInKind = "account_sign_in"
 
 func (self *App) signInToAccount() {
 	self.t.Helper()
-	asked, err := self.process.send(accountSignIn(self))
+	asked, err := self.process().send(accountSignIn(self))
 	if err != nil {
 		self.t.Fatalf("%s: the sign-in to the account: %v", self.Name, err)
 	}
@@ -362,22 +397,28 @@ func (self *App) end() {
 			self.t.Logf("what the model was asked: %s", bot.asked())
 		}
 		for _, view := range self.views {
-			page, err := self.process.send(&request{Op: "read", View: view.id})
+			page, err := self.process().send(&request{Op: "read", View: view.id})
 			self.t.Logf("%s shows %v %.4000s", view.name, err, page)
 		}
 		self.t.Logf("the end of the app's log:\n%s", logEnd(self.logPath()))
 		self.keepLog()
 	}
 	if self.ur != nil {
-		self.ur.kill()
+		if self.ur.daemon != nil {
+			self.ur.kill()
+		}
 		return
 	}
-	self.kill()
+	if self.running != nil {
+		self.kill()
+	}
 }
 
 // Ends the app at once, with the processes a browser started.
 func (self *App) kill() {
-	self.process.command.Process.Kill()
+	running := self.process()
+	self.views = nil
+	running.command.Process.Kill()
 	commands, _ := filepath.Glob("/proc/[0-9]*/cmdline")
 	for _, path := range commands {
 		line, err := os.ReadFile(path)
@@ -388,7 +429,7 @@ func (self *App) kill() {
 			syscall.Kill(id, syscall.SIGKILL)
 		}
 	}
-	<-self.process.ended
+	<-running.ended
 }
 
 // The app's whole log, where the run asks for those of the journeys that failed.
@@ -416,6 +457,38 @@ func logEnd(path string) string {
 	return string(text[max(0, len(text)-16<<10):])
 }
 
+// What waits in a close, of the stacks at the end of a program's log: each with its own functions, the innermost first.
+func stillCloses(path string) string {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return err.Error()
+	}
+	shown, seen := []string{}, map[string]bool{}
+	for _, stack := range strings.Split(string(text), "\n\n") {
+		lines := strings.Split(stack[max(0, strings.Index(stack, "goroutine ")):], "\n")
+		if !strings.HasPrefix(lines[0], "goroutine ") || !closing.MatchString(stack) {
+			continue
+		}
+		calls := []string{}
+		for i := 1; i+1 < len(lines); i++ {
+			if name, _, ok := strings.Cut(strings.TrimPrefix(lines[i], "created by "), "github.com/urnetwork/"); ok && name == "" {
+				at := strings.Fields(lines[i+1])
+				if len(at) != 0 {
+					calls = append(calls, "  "+lines[i][:min(len(lines[i]), 120)]+" "+filepath.Base(at[0]))
+				}
+			}
+		}
+		if waits := strings.Join(calls, "\n"); waits != "" && !seen[waits] {
+			seen[waits] = true
+			shown = append(shown, lines[0]+"\n"+waits)
+		}
+	}
+	all := strings.Join(shown, "\n")
+	return all[:min(len(all), 24<<10)]
+}
+
+var closing = regexp.MustCompile(`urnetwork/\S*\.\(?\*?\S*(?i:close|stop|retire|join|await|wait)\w*\(`)
+
 // The person quits the app and starts it again.
 func (self *App) Restart() {
 	self.t.Helper()
@@ -429,10 +502,14 @@ func (self *App) Quit() {
 		self.ur.quit(self.t)
 		return
 	}
-	self.must(&request{Op: "quit"})
-	<-self.process.ended
-	if self.process.err != nil {
-		self.t.Fatalf("%s quit with %v", self.Name, self.process.err)
+	self.requireOwnProcess()
+	if _, err := self.process().send(&request{Op: "quit"}); err != nil {
+		self.t.Fatalf("%s: quit: %v; what still closes:\n%s", self.Name, err, stillCloses(self.logPath()))
+	}
+	self.views = nil
+	<-self.running.ended
+	if self.running.err != nil {
+		self.t.Fatalf("%s quit with %v", self.Name, self.running.err)
 	}
 }
 
@@ -450,8 +527,14 @@ func (self *App) Crash() {
 // A new account, made in the app: the form, the mailed code, and the person is signed in and has Burner and Bot.
 func (self *App) SignUp() {
 	self.t.Helper()
-	self.signUpAt("signup.example")
+	self.signUpAt(mailDomain())
 	self.AwaitShell(true)
+}
+
+// Where a person has their mail. The server sends the addresses of one domain 60 codes in an hour (model/auth_code_domain_limit.go),
+// and more people than that sign up in one world.
+func mailDomain() string {
+	return "signup-" + strings.ToLower(rand.Text()[:8]) + ".example"
 }
 
 // The same with an address of domain's.
@@ -492,11 +575,13 @@ func (self *App) awaitStanding(what string, is func(standing Snapshot) bool) Sna
 }
 
 func isSetUpDue(standing Snapshot) bool {
-	return standing.Text("state_id") == "set_up" || standing.Text("network_start") == "absent"
+	return standing.Text("state_id") == "set_up" || standing.Text("state_id") == "" && standing.Text("network_start") == "absent"
 }
 
+// Not while the device goes back to its app's own client after it started its network ("return"): the pages that are open end then.
 func isOnline(standing Snapshot) bool {
-	return standing.Text("state_id") == "online" && standing.Text("reason_id") == "" ||
+	return standing.Text("state_id") == "online" && standing.Text("reason_id") == "" && standing.Text("network_start") == "" &&
+		standing.Text("daemon.network_start") != "return" ||
 		standing.Text("state") == "ready" && standing.Text("network_start") == "started" && !standing.Bool("waiting")
 }
 

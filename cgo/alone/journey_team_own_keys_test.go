@@ -197,7 +197,7 @@ func (self *App) awaitOwnKeyModel(allowed bool) {
 	if self.ur != nil {
 		self.Until("offering the key's model as the Team says", func() bool {
 			for _, field := range strings.Fields(self.Ur("models")) {
-				if strings.HasSuffix(field, "/"+ownKeyModel) {
+				if strings.Contains(field, "-"+ownKeyModel+"-") {
 					return allowed
 				}
 			}

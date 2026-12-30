@@ -19,6 +19,9 @@ func (self *App) endsWhilePaying() {
 	self.Crash()
 }
 
+// When no Sidecar is set up yet, for requireStillBuying.
+const beforeSetUp = "before the set-up"
+
 // The plan sheet, opened anew, tells of order, which nobody paid yet, and sells nothing beside it. A payment page opens again
 // as the same page. Of the store's sheet nobody knows whether it took money, and the app says that.
 func (self *App) requireStillBuying(when string, order *computeOrder) {
@@ -26,8 +29,14 @@ func (self *App) requireStillBuying(when string, order *computeOrder) {
 	sheet := self.OpenPlans()
 	defer sheet.Close()
 	sheet.page.Act("Open", "tiers", "")
+	// windows and linux hold no sign-in to the account since they started again, and until Sidecar is set up they read no plans
+	// without one. The payment shows all the same
+	reads := func(page Snapshot) bool {
+		return page.Text("read.state") == "content" ||
+			when == beforeSetUp && (self.Name == "windows" || self.Name == "linux") && page.Text("read.error_id") == "sign_in_again"
+	}
 	shown := sheet.Await("the purchase from before "+when, func(page Snapshot) bool {
-		return page.Text("read.state") == "content" && page.Text("purchase.state") != "" && page.Text("button.state") != "busy"
+		return reads(page) && page.Text("purchase.state") != "" && page.Text("button.state") != "busy"
 	})
 	if act := shown.Text("button.act"); act == "buy_plan" || act == "buy_credits" {
 		self.t.Errorf("%s: %s sells beside a payment that is under way: %s", when, self.Name, shown)

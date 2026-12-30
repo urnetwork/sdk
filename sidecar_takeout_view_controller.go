@@ -39,6 +39,13 @@ var errSidecarTakeoutAsksWord = errors.New("takeout: this device has no unlock t
 // Why nothing was done, by a SidecarTakeoutError* or SidecarUnlock* value.
 type sidecarTakeoutRefusal struct {
 	id string
+	// the core's error it was made of, nil for none
+	cause error
+}
+
+// The core's error, so that a storage that is moving is still found in it.
+func (self *sidecarTakeoutRefusal) Unwrap() error {
+	return self.cause
 }
 
 func (self *sidecarTakeoutRefusal) Error() string {
@@ -126,9 +133,9 @@ type SidecarTakeoutViewController struct {
 	counting sidecarViewAsks
 	// Measure was called, and nothing has counted since
 	counts bool
-	// whether the page follows its source: from start until stop
-	follows bool
-	sends   sidecarViewSends
+	// between Start and Stop
+	shown bool
+	sends sidecarViewSends
 }
 
 func newSidecarTakeoutViewController(
@@ -145,7 +152,7 @@ func newSidecarTakeoutViewController(
 		},
 		start: self.start,
 		stop: func() {
-			self.follows = false
+			self.shown = false
 			self.standing.drop()
 			self.rooms.drop()
 			self.counting.drop()
@@ -176,7 +183,7 @@ func newSidecarTakeoutViewController(
 func (self *SidecarTakeoutViewController) start() {
 	ctx, cancel := context.WithCancel(self.ctx)
 	self.keep(newSub(cancel))
-	self.follows = true
+	self.shown = true
 	self.standing.ask(false)
 	if self.counts {
 		self.count()
@@ -210,7 +217,7 @@ func (self *SidecarTakeoutViewController) Refresh() {
 func (self *SidecarTakeoutViewController) Measure() {
 	self.do(func() {
 		self.counts = true
-		if self.follows {
+		if self.shown {
 			self.count()
 		}
 	})

@@ -36,20 +36,16 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// A local Sidecar in a release whose support switch is off. This one's is on (owner decision 1196).
-func newTestSupportReleaseOffSidecar(t *testing.T) *Sidecar {
-	t.Helper()
-	return newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+func TestAppSupportStateGolden(t *testing.T) {
+	const file = "testdata/app/support/state-release-off.json"
+	world := newTestSidecarWorld(t)
+	local := world.openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.Support.ServiceEnabled = false
 		},
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 	})
-}
-
-func TestAppSupportStateGolden(t *testing.T) {
-	const file = "testdata/app/support/state-release-off.json"
-	state, err := newTestSupportReleaseOffSidecar(t).Support().State()
+	state, err := local.Support().State()
 	if err != nil {
 		t.Fatalf("read Support state with the release gate off: %v", err)
 	}
@@ -709,7 +705,9 @@ func TestAppSupportGoldens(t *testing.T) {
 	// each refusal's fields as the core's SendAnswer makes them, which ur daemon's support.send answers;
 	// TestSidecarSupportSendRefusalsCarryTheirFields holds the same fields from the core's own scan and limits on both
 	// backends, and the rate limit's wait here is fixed where the core's moves with its clock
-	local := newTestSidecarWorld(t).open(t)
+	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) { settings.Support.ServiceEnabled = false },
+	})
 	core, err := local.Core().Support()
 	if err != nil {
 		t.Fatal(err)
@@ -890,7 +888,7 @@ func TestAppSupportGoldens(t *testing.T) {
 		}
 	}
 
-	releaseOffJson, err := newTestSupportReleaseOffSidecar(t).Support().Send(`{"text":"The VPN drops after sleep."}`)
+	releaseOffJson, err := local.Support().Send(`{"text":"The VPN drops after sleep."}`)
 	if err != nil {
 		t.Fatal(err)
 	}

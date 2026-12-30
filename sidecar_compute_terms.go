@@ -8,7 +8,9 @@
 //	                     published now with its whole text (none while unpublished, when no search runs), every clause
 //	                     the network accepted with the member who accepted it and when, whether this person may accept,
 //	                     and whether the network accepted the clause, and the version published now; remote:
-//	                     compute.terms
+//	                     compute.terms. On a network that keeps its own storage api knows no person by a device, so
+//	                     it is asked once more there with the person's own sign-in, which says whether they may
+//	                     (SetApi)
 //	AcceptTerms(version) the web search clause accepted at version, the decimal form of the version Terms answered
 //	                     (CSURF's signature for §15.3's AcceptTerms(version)), an Owner's or Admin's act in the app's
 //	                     compute settings after the app showed the clause's whole text (§15.4); remote: the Confirm
@@ -83,13 +85,16 @@ func (self *SidecarCompute) terms(ctx context.Context) (string, error) {
 
 // answer, the terms as api reads them to a device, or as it reads them to the person's sign-in where the device may not
 // accept them and api takes that sign-in for it: whether this person may accept is their sign-in's to say there. The
-// terms are worth showing without it, so a sign-in api doesn't answer now leaves the device's own.
+// terms are worth showing without it, so a sign-in that api refuses or doesn't answer now leaves the device's own. With no
+// clause published there is nothing to accept.
 func (self *SidecarCompute) termsSignedIn(ctx context.Context, answer string) string {
 	terms := struct {
 		MayAccept   bool `json:"may_accept"`
 		OwnerSignIn bool `json:"owner_sign_in"`
+
+		WebSearchClause *sidecar.ComputeTermsClause `json:"web_search_clause"`
 	}{}
-	if json.Unmarshal([]byte(answer), &terms) != nil || terms.MayAccept || !terms.OwnerSignIn {
+	if json.Unmarshal([]byte(answer), &terms) != nil || terms.MayAccept || !terms.OwnerSignIn || terms.WebSearchClause == nil {
 		return answer
 	}
 	command, body, err := self.viewSignedIn(ctx, &sidecarComputeRefusal{Code: sidecar.ComputeRefusalRoleRequired}, sidecar.ComputeTermsCommand)

@@ -36,6 +36,8 @@ func TestJourneyKeepsWhatARemovedDeviceSet(t *testing.T) {
 		app.AwaitModelsInEurope()
 		if app.Name == "browser" {
 			app.ConfirmModelsInEurope()
+		} else {
+			app.ConfirmWhatTheRemovalReset()
 		}
 		app.AwaitNothingToConfirm()
 		app.Restart()

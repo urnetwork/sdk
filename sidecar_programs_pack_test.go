@@ -133,9 +133,9 @@ func TestSidecarListenersMapWaitsApart(t *testing.T) {
 	}
 }
 
-// An import reads its whole export and an export of what is left writes all of it, however large, so each takes a
-// session of its own with no bound, and the app's shared one goes on answering (HOME-6; DESIGN 5.8's RequestTimeout).
-func TestStorageImportAndLeftExportGoApart(t *testing.T) {
+// The giving up of an import deletes its whole copy and an export of what is left writes all of it, however large, so each takes
+// a session of its own with no bound, and the app's shared one goes on answering (HOME-6; DESIGN 5.8's RequestTimeout).
+func TestStorageGivingUpAndLeftExportGoApart(t *testing.T) {
 	remote := &testPackRemote{testingListenersDaemon: newTestingListenersDaemon(nil), own: newTestingListenersDaemon(nil)}
 	storage := &sidecarStorageRemoteBackend{remote: remote}
 	var apart []string
@@ -149,7 +149,7 @@ func TestStorageImportAndLeftExportGoApart(t *testing.T) {
 			t.Errorf("another call during %s: %v", method, err)
 		}
 		if method == sidecarControlMethodStorageImport {
-			return &sidecar.DaemonStorageImportReply{Import: &sidecar.DaemonStorageImportCheck{}, Restored: sidecar.StorageRestoredWords}, nil
+			return &sidecar.DaemonStorageImportReply{}, nil
 		}
 		return &sidecar.DaemonStorageLeftReply{Dir: "/x/kept", Unwritten: 2}, nil
 	}
@@ -159,10 +159,10 @@ func TestStorageImportAndLeftExportGoApart(t *testing.T) {
 		}
 		return true, nil
 	}
-	restored, importErr := storage.importExport(t.Context(), "/x", nil)
+	giveUpErr := storage.giveUpImport(t.Context())
 	left, leftErr := storage.exportLeft(t.Context(), "/x")
-	if err := errors.Join(importErr, leftErr); err != nil || restored != sidecar.StorageRestoredWords || left != (sidecarStorageLeft{dir: "/x/kept", unwritten: 2}) {
-		t.Fatalf("restored %q, wrote %+v: %v", restored, left, err)
+	if err := errors.Join(giveUpErr, leftErr); err != nil || left != (sidecarStorageLeft{dir: "/x/kept", unwritten: 2}) {
+		t.Fatalf("wrote %+v: %v", left, err)
 	}
 	if strings.Join(apart, " ") != "storage.import storage.left.export" || remote.opened != 2 || remote.closed != 2 || len(remote.taken()) != 2 {
 		t.Fatalf("apart %v, %d sessions opened, %d closed, %d calls on the shared one", apart, remote.opened, remote.closed, len(remote.taken()))

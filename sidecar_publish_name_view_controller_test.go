@@ -948,9 +948,9 @@ func TestSidecarBridgeRowsOfferPublicNames(t *testing.T) {
 			attached: []sidecarBridgeHarness{{deviceKey: "phone", key: "a", name: "Codex", statusId: SidecarHarnessReady}},
 			cards: []sidecarBridgeCard{
 				{id: "an-id", name: "cloud", sidecarId: "cloud", stateId: SidecarBridgeEnclaveRunning, forAgents: true},
-				// the network's mail alone, and one for agents that doesn't run
-				{id: "mail-id", name: "mail", stateId: SidecarBridgeEnclaveRunning},
-				{id: "off-id", name: "off", stateId: SidecarBridgeEnclaveStopped, forAgents: true},
+				{id: "stopped", name: "stopped", stateId: SidecarBridgeEnclaveStopped, forAgents: true},
+				// the network's mail
+				{id: "mail", name: "mail", stateId: SidecarBridgeEnclaveRunning},
 			},
 		}
 		view := openTestBridgeView(t, ownerCtx, source)
@@ -962,7 +962,7 @@ func TestSidecarBridgeRowsOfferPublicNames(t *testing.T) {
 			}
 			return strings.Join(texts, " ")
 		}
-		if offered := offers(); offered != testBridgeDeviceId+"= home=can phone= enclave:an-id=can enclave:mail-id= enclave:off-id=enclave theirs=" {
+		if offered := offers(); offered != testBridgeDeviceId+"= home=can phone= enclave:an-id=can enclave:mail= enclave:stopped=enclave theirs=" {
 			t.Fatalf("%q", offered)
 		}
 		// ur runs here too

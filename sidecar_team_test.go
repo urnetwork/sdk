@@ -2371,13 +2371,6 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 		sidecarControlMethodAdminMemberAct:       map[string]any{"entry_version": 9},
 		sidecarControlMethodAdminMemberStatement: map[string]any{"statement": []byte("signed too")},
 	}}
-	// the calls since the last time
-	seen := 0
-	taken := func() []testAuthFeaturesCall {
-		calls := daemon.taken()[seen:]
-		seen += len(calls)
-		return calls
-	}
 	core := &sidecarTeamRemoteCore{remote: daemon}
 	if _, ok := core.networkId(); ok {
 		t.Error("a paired network that is no id read as one")
@@ -2403,7 +2396,7 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 		t.Fatal(err)
 	}
 	connect.AssertEqual(t, revocation.EntryVersion, uint64(9))
-	calls := taken()
+	calls := daemon.take()
 	connect.AssertEqual(t, len(calls), 3)
 	for i, expected := range []struct {
 		method    string
@@ -2422,7 +2415,7 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 	if _, err := core.holdMemberRemoval(context.Background(), memberId, plan.PlanId, true); err != nil {
 		t.Fatal(err)
 	}
-	connect.AssertEqual(t, string(taken()[0].params), `{"member_id":"`+teamTestOtherMemberId+`","plan_id":"shown","lose_inboxes":true}`)
+	connect.AssertEqual(t, string(daemon.take()[0].params), `{"member_id":"`+teamTestOtherMemberId+`","plan_id":"shown","lose_inboxes":true}`)
 
 	// what the server asks for before the other acts
 	for _, asked := range []struct {
@@ -2438,7 +2431,7 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 		if err != nil || string(statement) != "signed too" {
 			t.Errorf("%s: %q, %v", asked.act, statement, err)
 		}
-		calls := taken()
+		calls := daemon.take()
 		connect.AssertEqual(t, len(calls), 1)
 		connect.AssertEqual(t, calls[0].method, sidecarControlMethodAdminMemberStatement)
 		connect.AssertEqual(t, calls[0].confirmed, true)
@@ -2451,7 +2444,7 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 	if err != nil || !slices.Equal(owed, []sidecar.Id{teamTestSidecarId(t, teamTestOwedMemberId)}) {
 		t.Errorf("owed: %v, %v", owed, err)
 	}
-	calls = taken()
+	calls = daemon.take()
 	connect.AssertEqual(t, len(calls), 1)
 	connect.AssertEqual(t, calls[0].confirmed, false)
 	connect.AssertEqual(t, string(calls[0].params), `{"member_ids":["`+teamTestOtherMemberId+`"]}`)

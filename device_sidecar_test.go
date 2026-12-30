@@ -1147,8 +1147,8 @@ func TestPendingForAnotherNetworkRefused(t *testing.T) {
 	}
 }
 
-// A device with no storage to keep its posture in takes none, since that would come back legacy after a restart: its VPN
-// runs without the role, and every bridge call is refused with why.
+// A device with no storage to keep its posture in doesn't run the role: each call that sets a posture is refused, since
+// the posture would come back legacy after a restart.
 func TestBridgeWithoutStorageRefused(t *testing.T) {
 	role := newTestingDeviceRole(t)
 	space := newNetworkSpace(context.Background(), *NewNetworkSpaceKey("device-role-memory.test", "test"),
@@ -1160,22 +1160,22 @@ func TestBridgeWithoutStorageRefused(t *testing.T) {
 	settings.setBridgeReleaseGates(true, false, false)
 	device, err := newDeviceLocalWithOverrides(space, role.clientJwt, "device-role", "test", "0", NewId(), settings, connect.NewId())
 	if err != nil {
-		t.Fatalf("a device with nowhere to keep a posture was refused: %v", err)
+		t.Fatal(err)
 	}
-	t.Cleanup(func() { testingJoinDeviceRole(t, device) })
+	defer testingJoinDeviceRole(t, device)
+	if device.sendRoute.Load().bridge != nil || device.bridgeOwner.store != nil {
+		t.Fatal("a device ran the role with nowhere to keep its posture")
+	}
 	for _, err := range []error{
 		device.setBridgePending(role.vectors.pending),
 		device.setBridgeState(role.vectors.state(t, 3, testingBridgeRules()), role.vectors.log(1, 3)),
 		device.applyBridgeDeltas(role.vectors.log(4, 4)),
 	} {
 		if !errors.Is(err, errDeviceBridgeStorage) {
-			t.Errorf("a bridge call on a device with nowhere to keep a posture gave %v", err)
+			t.Errorf("a bridge call on a device with nowhere to keep its posture gave %v", err)
 		}
 	}
 	if _, err := device.bridgeStatus(); !errors.Is(err, errDeviceBridgeStorage) {
-		t.Errorf("status on a device with nowhere to keep a posture gave %v", err)
-	}
-	if device.sendRoute.Load().bridge != nil || device.bridgeOwner.store != nil {
-		t.Error("a device ran the role with nowhere to keep its posture")
+		t.Errorf("status on a device with nowhere to keep its posture gave %v", err)
 	}
 }

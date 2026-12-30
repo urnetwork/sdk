@@ -120,7 +120,11 @@ func (self *App) AddRepository(address string) {
 	self.t.Helper()
 	fingerprint := self.world.gitFingerprint(self.t)
 	if self.ur != nil {
-		answers, host := []typed{{prompt: "[y/N] ", answer: "y"}, {prompt: fingerprint, answer: "y"}}, []string{gitHost, "--own-connection"}
+		// they compare the key, and answer once ur asks
+		matches := func(shown string) bool {
+			return strings.Contains(shown, fingerprint) && strings.HasSuffix(shown, "Does it match? [y/N] ")
+		}
+		answers, host := []typed{{prompt: "[y/N] ", answer: "y"}, {does: matches, answer: "y"}}, []string{gitHost, "--own-connection"}
 		if strings.HasPrefix(address, "ssh://") {
 			answers, host = answers[1:], []string{gitHost + ":" + gitCarriedPort}
 		}

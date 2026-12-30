@@ -7,10 +7,10 @@ import "testing"
 // the checked-in C ABI for all private actions.
 func TestSidecarRedactionsBindings(t *testing.T) {
 	g := testingPreferenceGenerator(t)
-	for _, name := range []string{"Sidecar", "SidecarRedactions", "SidecarPrivacyViewController", "SidecarRecordEraseViewController"} {
+	for _, name := range []string{"Sidecar", "SidecarRedactions", "SidecarPrivacyViewController", "SidecarRecordEraseViewController", "SidecarSecretSaveViewController"} {
 		g.emitType(testingPreferenceType(t, g, name))
 	}
-	for _, method := range []string{"Redactions", "OpenPrivacyViewController", "OpenRecordEraseViewController"} {
+	for _, method := range []string{"Redactions", "OpenPrivacyViewController", "OpenRecordEraseViewController", "OpenSecretSaveViewController"} {
 		if testingPreferenceExport(t, g, "Sidecar", method).sig.result.kind != kindHandle {
 			t.Errorf("%s returned data in place of a handle", method)
 		}
@@ -37,6 +37,10 @@ func TestSidecarRedactionsBindings(t *testing.T) {
 		"SidecarRecordEraseViewController.ChooseScope", "SidecarRecordEraseViewController.SetHelpers", "SidecarRecordEraseViewController.TakeSession",
 		"SidecarRecordEraseViewController.TakeTeam", "SidecarRecordEraseViewController.Erase", "SidecarRecordEraseViewController.Retry",
 		"SidecarRecordEraseViewController.Back",
+		"Sidecar.OpenSecretSaveViewController",
+		"SidecarSecretSaveViewController.Start", "SidecarSecretSaveViewController.Stop", "SidecarSecretSaveViewController.Close",
+		"SidecarSecretSaveViewController.AddListener", "SidecarSecretSaveViewController.GetSnapshot", "SidecarSecretSaveViewController.Refresh",
+		"SidecarSecretSaveViewController.Choose", "SidecarSecretSaveViewController.SetName", "SidecarSecretSaveViewController.Save",
 	} {
 		if _, ok := exported[name]; !ok {
 			t.Errorf("%s absent from generated bindings", name)

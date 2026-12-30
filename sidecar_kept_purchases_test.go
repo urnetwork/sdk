@@ -100,21 +100,21 @@ func (self testKeptBuying) press(holder *testComputePlansHolder) {
 	}
 }
 
-// What takes the money is open, or was sent. bought is the store's sheet, nil for another payment.
-func (self testKeptBuying) opened(holder *testComputePlansHolder) (bought *SidecarComputeHandoff) {
+// What takes the money is open, or was sent. Answers what the app shows for it, nil for nothing.
+func (self testKeptBuying) opened(holder *testComputePlansHolder) (shown *SidecarComputeHandoff) {
 	holder.t.Helper()
 	switch {
 	case self.store():
-		bought = holder.take(SidecarComputeHandoffBuyInStore)
+		shown = holder.take(SidecarComputeHandoffBuyInStore)
 	case self.inPlace:
 		holder.purchase(SidecarComputePurchaseChecking)
 	case self.restarted == SidecarComputePurchaseInvoice:
 		holder.purchase(SidecarComputePurchaseInvoice)
 	default:
-		holder.take(SidecarComputeHandoffOpenUrl)
+		shown = holder.take(SidecarComputeHandoffOpenUrl)
 	}
 	holder.settle()
-	return bought
+	return shown
 }
 
 // The sheet tells of the payment and sells nothing beside it, also not when it is pressed.
@@ -238,13 +238,14 @@ func TestSidecarComputeTwoWindowsSellOnce(t *testing.T) {
 			store := newTestKeptPurchases(t, "")
 			first := openTestComputePlansOf(ownerCtx, t, buying.distribution, source, store, SidecarComputeGuestNo)
 			second := openTestComputePlansOf(ownerCtx, t, buying.distribution, source, store, SidecarComputeGuestNo)
-			// each looks for what is kept as it starts: both have, before anybody pays
-			synctest.Wait()
+			// both are open before either pays: one that starts later finds the payment, and has nothing to press
+			first.settle()
+			second.settle()
 			buying.press(first)
-			bought := buying.opened(first)
+			shown := buying.opened(first)
 			url := first.vc.GetSnapshot().Purchase.Url
 			buying.press(second)
-			// its own press may ask the service for a page, and finds the first one's payment as it would open that
+			// a page is asked for before the first one's is found, and doesn't open
 			synctest.Wait()
 			buying.requireTold(second, "in the second window")
 			connect.AssertEqual(t, second.vc.GetSnapshot().Purchase.Url, url)
@@ -253,9 +254,10 @@ func TestSidecarComputeTwoWindowsSellOnce(t *testing.T) {
 			}
 
 			close(answered)
-			if bought != nil {
-				// while its sheet is open the store alone can say how it went: it closes, paid, and its proof is still to come
-				first.vc.HandoffDone(bought.HandoffId, bought.Kind, SidecarComputeOutcomeDone)
+			if buying.store() {
+				// the sheet waits for the store's own answer, whatever the plans say meanwhile: it closes, paid, and its proof is
+				// still to come
+				first.vc.HandoffDone(shown.HandoffId, SidecarComputeHandoffBuyInStore, SidecarComputeOutcomeDone)
 				first.purchase(SidecarComputePurchaseCrediting)
 			}
 			switch {

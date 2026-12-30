@@ -30,6 +30,8 @@ type bot struct {
 	terminal *terminal
 	// known once the first message was taken
 	agentId string
+	// the run that took its last message, by which the list of sessions has it once the app has started again
+	lastRunId string
 	// ur's run, once a journey asked for it
 	run string
 }
@@ -54,8 +56,15 @@ func (self *App) openBotScreen() *View {
 // A person with an account, credits and the page of the privacy tiers read and accepted, before their Bot.
 func (self *App) StartBot() *bot {
 	self.t.Helper()
+	return self.StartBotOn(Pro)
+}
+
+// StartBot on plan. On Compute alone do we keep the network's storage and rules: there a second device of theirs waits to be
+// let in, where with less each begins with a storage of its own, and a budget can be raised.
+func (self *App) StartBotOn(plan Plan) *bot {
+	self.t.Helper()
 	self.SignUp()
-	self.Pay(Pro)
+	self.Pay(plan)
 	self.SetUp()
 	self.AwaitOnline()
 	self.world.credit(self.t, self.NetworkId, 5*usd)
@@ -78,8 +87,19 @@ func (self *App) AcceptTiers() {
 	if start.Bool("accepted") {
 		return
 	}
-	page.Act("Accept", int64(start.Number("text_version")))
-	end := page.Await("the person's yes", func(page Snapshot) bool { return page.Bool("accepted") || page.Text("error_id") != "" })
+	accept := func() Snapshot {
+		self.t.Helper()
+		page.Act("Accept", int64(start.Number("text_version")))
+		return page.Await("the person's yes", func(page Snapshot) bool { return page.Bool("accepted") || page.Text("error_id") != "" })
+	}
+	end := accept()
+	if self.Name == "browser" && end.Text("error_id") == "presence" {
+		// this browser has no passkey yet, and the page says so: nothing is kept until the person made one and says yes again
+		page.Act("ClearError")
+		page.Await("no refusal", func(page Snapshot) bool { return page.Text("error_id") == "" && !page.Bool("accepted") })
+		self.addPageKey()
+		end = accept()
+	}
 	if !end.Bool("accepted") {
 		self.t.Fatalf("%s doesn't take the person's yes to the tiers: %s", self.Name, end)
 	}
@@ -97,9 +117,8 @@ func (self *App) NewBot(model string) *bot {
 	if self.ur != nil {
 		if model == privateModel {
 			made.model = privateModelWhole
-			if listed := self.Ur("models", "--all"); !strings.Contains(listed, made.model) {
-				self.t.Fatalf("ur lists no %s: %s", made.model, listed)
-			}
+			// "can't be read right now. Try again later", while the computer has only just come online
+			self.awaitUr("the model "+made.model, func() bool { return strings.Contains(self.Ur("models", "--all"), made.model) })
 		}
 		made.openTerminal()
 		return made
@@ -192,7 +211,8 @@ func plansFirst(turns []turn) []turn {
 				planned = append(planned, turn{After: "say", Has: next.Has, Calls: []call{{Name: "work_plan", Arguments: map[string]any{
 					"goal": "What the person asks for", "done": "They have it", "deadline": "propose", "estimate": 5,
 					"first_pass": []string{"What they ask for"}, "steps": []any{}, "open_ended": true}}}})
-				next.After, next.Has = "result", ""
+				// a result of anything else is another turn's, as of what the agent reads while this one waits to be said
+				next.After, next.Has = "result", "Work plan updated."
 			}
 		}
 		planned = append(planned, next)
@@ -205,11 +225,23 @@ func plansFirst(turns []turn) []turn {
 const (
 	approvedAndRan = "it was approved and ran"
 	refusedByThem  = "did not run"
+	// a change of a file that the person had open, once they saved it
+	savedAndRan = "the editor released the file and the checked write ran"
 )
 
 // What the model says while a call of its waits for the person's yes.
 func waitsForYes() turn {
 	return turn{After: "result", Has: `"parked"`, Text: "I wait for your yes."}
+}
+
+// Waits until the model has read that its last call waits. What becomes of the call reaches it as a message after that, and not in one
+// breath with the wait.
+func (self *bot) AwaitParked() {
+	self.app.t.Helper()
+	self.app.Until("the agent to go on while its call waits", func() bool {
+		asks := self.Heard().Asks
+		return len(asks) != 0 && strings.Contains(asks[len(asks)-1].Text, `"parked"`)
+	})
 }
 
 // What the model says while its question waits for the person.
@@ -251,6 +283,7 @@ func (self *bot) Say(text string) {
 	if id := end.Text("notice.failed_id"); id != "" {
 		self.app.t.Fatalf("%s's Bot takes no message: %s: %s", self.app.Name, id, end)
 	}
+	self.lastRunId = end.Text("session.run_id")
 	self.follow(end.Text("session.agent_id"))
 }
 
@@ -273,7 +306,7 @@ func (self *bot) requests() string {
 	}
 	said := []string{}
 	ask := func(request *request) json.RawMessage {
-		value, err := self.app.process.send(request)
+		value, err := self.app.process().send(request)
 		if err != nil {
 			said = append(said, err.Error())
 		}
@@ -467,9 +500,9 @@ func (self *bot) Reopen() {
 	row := Snapshot(nil)
 	sessions.Await("the session in the list", func(page Snapshot) bool {
 		for _, each := range page.List("rows") {
-			if each.Text("agent_id") == self.agentId || strings.Contains(each.Text("label"), self.talk) {
+			if each.Text("agent_id") == self.agentId || each.Text("key") == self.lastRunId {
 				row = each
-				return true
+				return each.Text("action") != "unavailable"
 			}
 		}
 		return false

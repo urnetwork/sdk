@@ -117,7 +117,7 @@ var (
 	})
 	subscriptionStoreCryptoRe = sync.OnceValue(func() *regexp.Regexp {
 		markets := []string{}
-		for _, coin := range cryptoAssetCoins {
+		for _, coin := range cryptoAssetCoins() {
 			if market := regexp.QuoteMeta(coin.market); !slices.Contains(markets, market) {
 				markets = append(markets, market)
 			}

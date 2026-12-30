@@ -799,7 +799,7 @@ func (self *SidecarTlsSignIn) refresh() {
 		return
 	}
 	read, err := func() (*sidecar.TlsSignInState, error) {
-		ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+		ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
 		defer cancel()
 		return self.core.state(ctx, call.scope.networkId)
 	}()
@@ -898,7 +898,7 @@ func (self *SidecarTlsSignIn) readPublisher(ctx context.Context, member sidecarV
 	if there == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, self.settings.CallTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.CallTimeout)
 	defer cancel()
 	if there.asksPerson(ctx) {
 		return
@@ -1344,7 +1344,7 @@ func (self *SidecarTlsSignIn) dropCharges(name string, left *sidecarTlsSignInCha
 
 // One more try to end what is left of name's charges, true once none are.
 func (self *SidecarTlsSignIn) endChargesOnce(name string, left *sidecarTlsSignInCharges) bool {
-	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
 	defer cancel()
 	read, err := left.publisher.state(ctx, left.scope.networkId)
 	if err != nil || read == nil {

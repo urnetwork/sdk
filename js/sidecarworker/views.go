@@ -115,6 +115,9 @@ type AdmissionView struct {
 	Mode          string `json:"mode,omitempty"`
 	// Beside the state "unenrolled": this browser's sign-in expired while it was away, and its data are still here.
 	Expired bool `json:"expired,omitempty"`
+	// Beside the state "revoked", or "unenrolled" where our servers refuse this browser: it still keeps the network's storage, which Account > Storage then exports, and
+	// nothing else of the network opens.
+	SignedOutStorage bool `json:"signed_out_storage,omitempty"`
 	// Where this browser stands with the network's first record, "" for a network that has one (sidecar.SidecarNetworkStart).
 	NetworkStart string `json:"network_start,omitempty"`
 	// The stores of its Community network a waiting browser found on other devices, which it may join (sidecar

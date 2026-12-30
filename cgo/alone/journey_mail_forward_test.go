@@ -6,6 +6,7 @@ package alone
 // answer that leaves from a category; and the address that an agent has of its own.
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ func TestJourneySendsTheirMailOnToAnotherAddress(t *testing.T) {
 		app.ForwardMail(address, other)
 		first := &letter{From: "bookings", To: address, Subject: "Your booking", Text: "Table for two at eight."}
 		app.world.deliver(t, first)
-		copied := app.world.awaitArrival(t, address, first.Text)
+		copied := app.AwaitArrival(address, first.Text)
 		if len(copied.To) != 1 || copied.To[0] != other || !strings.Contains(copied.Message, "(forwarded)") ||
 			!strings.Contains(copied.Message, "bookings@"+shopDomain) || !strings.Contains(copied.Message, "List-Unsubscribe:") {
 			t.Fatalf("%s sends on to %q: %s", app.Name, copied.To, copied.Message)
@@ -51,7 +52,7 @@ func (self *App) ForwardMail(address string, other string) {
 	self.t.Helper()
 	const before = "forward mail to this address: "
 	code := func() string {
-		_, after, _ := strings.Cut(self.world.awaitArrival(self.t, address, before).Message, before)
+		_, after, _ := strings.Cut(self.AwaitArrival(address, before).Message, before)
 		if fields := strings.Fields(after); len(fields) != 0 {
 			return fields[0]
 		}
@@ -119,7 +120,7 @@ func TestJourneySendsAMessageOnAndAnswersFromACategory(t *testing.T) {
 		menu := &letter{From: "bookings", To: address, Subject: "The menu", Text: "The menu is attached.", FileName: "menu.txt", FileText: "Soup, then fish.\r\n"}
 		app.world.deliver(t, menu)
 		app.SendOn(app.AwaitMail(menu.Subject), "kitchen@"+shopDomain, "Can you cook this?")
-		sent := app.world.awaitArrival(t, address, "Can you cook this?")
+		sent := app.AwaitArrival(address, "Can you cook this?")
 		if len(sent.To) != 1 || sent.To[0] != "kitchen@"+shopDomain || !strings.Contains(sent.Message, menu.FileName) || !strings.Contains(sent.Message, menu.Text) {
 			t.Fatalf("%s sends the message on to %q without all of it: %s", app.Name, sent.To, sent.Message)
 		}
@@ -137,7 +138,7 @@ func TestJourneySendsAMessageOnAndAnswersFromACategory(t *testing.T) {
 			list.Close()
 		}
 		app.SendApproved(&draft{answers: id, text: "Size nine, please."}, false)
-		answer := app.world.awaitArrival(t, category, "Size nine, please.")
+		answer := app.AwaitArrival(category, "Size nine, please.")
 		if len(answer.To) != 1 || answer.To[0] != "orders@"+shopDomain || strings.Contains(answer.Message, address) {
 			t.Fatalf("%s answers %q from the category and shows whose it is: %s", app.Name, answer.To, answer.Message)
 		}
@@ -182,14 +183,31 @@ func TestJourneyGivesAnAgentAnAddress(t *testing.T) {
 		_, domain, _ := strings.Cut(app.MakeAddress("dana"), "@")
 		name, _ := bot.LaunchHelper()
 		address := name + "@" + domain
-		app.requireAddress(address, false)
+		app.requireAgentAddress(name, address, false)
 		app.MakeAgentAddress(name)
-		app.requireAddress(address, true)
+		app.requireAgentAddress(name, address, true)
 		app.Restart()
 		app.AwaitOnline()
-		app.requireAddress(address, true)
+		app.requireAgentAddress(name, address, true)
 		app.RemoveAddress(address, yes)
-		app.requireAddress(address, false)
+		app.requireAgentAddress(name, address, false)
+	})
+}
+
+// The agent's page has its address, or none. Burner's list has it only while it holds mail that nobody read.
+func (self *App) requireAgentAddress(name string, address string, there bool) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.requireAddress(address, there)
+		return
+	}
+	page := self.Open("AgentMailAddress", name)
+	defer page.Close()
+	page.Await(fmt.Sprintf("%s to be the agent's: %t", address, there), func(page Snapshot) bool {
+		if !there {
+			return page.Text("state_id") == "none"
+		}
+		return page.Text("state_id") == "own" && page.Text("address") == address
 	})
 }
 

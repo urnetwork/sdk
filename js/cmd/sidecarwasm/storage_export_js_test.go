@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol"
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
 )
@@ -51,7 +52,7 @@ func testPageStorageExports(t *testing.T, partByteCount int64, identity *pageRun
 				return nil, err
 			}
 			progress(sidecar.StorageExportProgress{ObjectCount: 7, ByteCount: 11, Done: true})
-			return &sidecar.StorageExportResult{}, nil
+			return &sidecar.StorageExportResult{Manifest: &protocol.EvsStoreManifest{LeftOutCount: 3}}, nil
 		},
 	}
 }
@@ -147,13 +148,13 @@ func TestPageStorageExportParts(t *testing.T) {
 		}
 		request = &pageStorageExportRequest{}
 		if view.Part == 0 {
-			if !view.Done || view.ObjectCount != 7 || view.ByteCount != 11 {
+			if !view.Done || view.ObjectCount != 7 || view.ByteCount != 11 || view.LeftOutCount != 3 {
 				t.Errorf("the end: %+v", view)
 			}
 			break
 		}
 		partCount += 1
-		if view.Part != partCount || view.PartByteCount != int64(file.Get("size").Int()) {
+		if view.Part != partCount || view.PartByteCount != int64(file.Get("size").Int()) || view.Done != (view.LeftOutCount == 3) {
 			t.Errorf("part %d: %+v of %d bytes", partCount, view, file.Get("size").Int())
 		}
 		files := testPageStorageExportUnpack(t, file)

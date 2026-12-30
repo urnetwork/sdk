@@ -18,6 +18,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -84,18 +85,17 @@ func (self *testRootsSession) DialPinned(ctx context.Context, host string, port 
 	if host != testRootsHost || port != 443 {
 		return nil, errors.New("another site was dialed")
 	}
-	// as over a network, neither side waits for the other to read: a client may refuse the certificate while the site's
-	// answer is still on its way, which each side of a net.Pipe would wait for without end
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, err
+	client, near := net.Pipe()
+	far, site := net.Pipe()
+	// what one end has sent leaves it before the other has read it, as on any network, and as a pipe alone doesn't have it:
+	// who refuses a certificate says so while the site still has more to send
+	for _, way := range [][2]net.Conn{{near, far}, {far, near}} {
+		go func() {
+			io.Copy(way[0], way[1])
+			way[0].Close()
+		}()
 	}
 	go func() {
-		defer listener.Close()
-		site, err := listener.Accept()
-		if err != nil {
-			return
-		}
 		conn := tls.Server(site, &tls.Config{Certificates: []tls.Certificate{self.certificate}})
 		defer conn.Close()
 		request, err := http.ReadRequest(bufio.NewReader(conn))
@@ -108,11 +108,7 @@ func (self *testRootsSession) DialPinned(ctx context.Context, host string, port 
 		}
 		fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", contentType, len(body), body)
 	}()
-	client, err := (&net.Dialer{}).DialContext(ctx, "tcp", listener.Addr().String())
-	if err != nil {
-		listener.Close()
-	}
-	return client, err
+	return client, nil
 }
 
 func (self *testRootsSession) Close() error { return nil }

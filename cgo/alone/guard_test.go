@@ -158,26 +158,6 @@ func (self *openRequest) RequireOver() {
 	self.app.requireNoRequest(self.action)
 }
 
-// This device answers what the person's other device asks for, as the same person.
-func (self *App) ApproveOther(action string, shows ...string) {
-	self.t.Helper()
-	if self.ur == nil {
-		self.Approve(action, shows...)
-		return
-	}
-	self.AwaitRequests(action, 1)
-	id := self.requests(action)[0]
-	shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "approve", id)
-	for _, text := range shows {
-		if !strings.Contains(shown, text) {
-			self.t.Errorf("ur asks for %s and doesn't show %q: %s", action, text, shown)
-		}
-	}
-	if !strings.Contains(shown, id+": "+yes) {
-		self.t.Fatalf("ur approve %s: %s", id, shown)
-	}
-}
-
 // The person's no to what an agent on this device asks and only a key may approve. ur's own no to it takes that key too, and the
 // person takes it back there.
 func (self *App) RefuseLasting(action string, shows ...string) {
@@ -241,6 +221,19 @@ func (self *bot) Hears(calls []call) (text string) {
 	}
 	self.app.t.Fatalf("%s's agent hears nothing from %s", self.app.Name, calls[0].Name)
 	return ""
+}
+
+// The address by which an agent clones the network's repository, as its tool gives it.
+func (self *bot) addressOf(repoId string) (address string) {
+	self.app.t.Helper()
+	text, listed := self.Hears(evsRepos()), Snapshot{}
+	if err := json.NewDecoder(strings.NewReader(text)).Decode(&listed); err != nil {
+		self.app.t.Fatalf("%s's agent lists no repositories: %v: %s", self.app.Name, err, text)
+	}
+	if address = listed.Row("data.repos", "repo_id", repoId).Text("url"); address == "" {
+		self.app.t.Fatalf("%s's agent has no address of %s: %s", self.app.Name, repoId, text)
+	}
+	return address
 }
 
 // What an agent reads where nothing is.

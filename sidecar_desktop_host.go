@@ -16,6 +16,8 @@
 //	          looks again. A Team that wasn't paid for is tried again then, once in UnpaidTeamRest: each try makes a client
 //	          for this computer and removes it again. It is also tried once as soon as the Team's plan page reads that the
 //	          plan is on, since a payment may land after the person came back
+//	unpaired  once ur says that this computer isn't paired, the server is asked whether the sign-in stands, once until ur says
+//	          something else or the person comes back: where another device ended it, nothing else might ask for long
 //	deleted   the end of an account or a Team, confirmed here or elsewhere: sidecar_desktop_host_deleted.go
 //	sign-out  what ends a sign-in, in one place: sidecar_desktop_host_sign_out.go
 //	account   which pages ask for the account's own sign-in, which such an app keeps for the session alone:
@@ -189,6 +191,8 @@ type SidecarDesktopHost struct {
 	opener       SidecarPageOpener
 	unpaidTeamAt time.Time
 	teamPlan     sidecarDesktopTeamPlan
+	// the server was asked whether the sign-in stands, since ur said that this computer isn't paired
+	signInAsked bool
 
 	signOut      sidecarDesktopSignOut
 	signOutCount int64
@@ -375,6 +379,7 @@ func (self *SidecarDesktopHost) SetForeground(on bool) {
 			self.owner.SetForeground(on)
 		}
 		if returned {
+			self.signInAsked = false
 			self.shell.RefreshAvailability()
 			self.returned()
 		}
@@ -447,6 +452,23 @@ func (self *SidecarDesktopHost) pairPaidTeam() {
 	self.daemon.Pair()
 }
 
+// Asks the server for what only a sign-in that stands reads. The API ends one that the server refuses, which the host hears as
+// for every other request (followSignOuts); any other answer, and none, changes nothing.
+func (self *SidecarDesktopHost) askSignInStands() {
+	switch {
+	case self.daemon == nil || !self.isSignedIn() || self.daemonSaid.State == SidecarDaemonStateStarting:
+		return
+	case self.daemonSaid.Reason != SidecarDaemonReasonNotPaired:
+		self.signInAsked = false
+		return
+	case self.signInAsked:
+		return
+	}
+	self.signInAsked = true
+	api := self.api
+	go connect.HandleError(func() { _, _ = api.networkSessions(api.ctx) })
+}
+
 type sidecarDesktopTeamPlanListener func(networkId string, on bool)
 
 func (self sidecarDesktopTeamPlanListener) teamPlanRead(networkId string, on bool) {
@@ -502,8 +524,14 @@ func (self *SidecarDesktopHost) Retry() {
 }
 
 // The app ends: the hold and the shell close, and nothing is asked of either any more. What runs in the app's own process
-// ends with CloseSidecarInApp. callback hears once all of it was told, also where the host was closed before, and may be nil.
+// ends with CloseSidecarInApp. callback hears once all of it was told, and may be nil.
 func (self *SidecarDesktopHost) Close(callback SidecarResultCallback) {
+	if callback != nil {
+		// a host that is closed does no step any more, and answers all the same
+		context.AfterFunc(self.ctx, func() {
+			connect.HandleError(func() { callback.Result(&SidecarResult{Ok: true}, nil) })
+		})
+	}
 	self.do(func() {
 		self.leaveSpace()
 		func() {
@@ -513,28 +541,12 @@ func (self *SidecarDesktopHost) Close(callback SidecarResultCallback) {
 		}()
 		self.cancel()
 	})
-	if callback != nil {
-		self.take(func() { callback.Result(&SidecarResult{Ok: true}, nil) })
-	}
 }
 
 // --- its goroutine ---
 
-// Does step after those before it, and then takes and publishes where everything stands. A closed host does none.
+// Does step after those before it, and then takes and publishes where everything stands.
 func (self *SidecarDesktopHost) do(step func()) {
-	self.take(func() {
-		if self.ctx.Err() != nil {
-			return
-		}
-		trace(step)
-		if self.ctx.Err() == nil {
-			trace(self.reconcile)
-		}
-	})
-}
-
-// Does step after those before it, of a closed host too.
-func (self *SidecarDesktopHost) take(step func()) {
 	start := func() bool {
 		self.stepLock.Lock()
 		defer self.stepLock.Unlock()
@@ -563,7 +575,13 @@ func (self *SidecarDesktopHost) run() {
 		return step
 	}
 	for step := next(); step != nil; step = next() {
+		if self.ctx.Err() != nil {
+			continue
+		}
 		trace(step)
+		if self.ctx.Err() == nil {
+			trace(self.reconcile)
+		}
 	}
 }
 
@@ -596,6 +614,8 @@ func (self *SidecarDesktopHost) followSignIn(ctx context.Context, api *Api) {
 		changed := api.byJwtChanged()
 		self.do(func() {
 			if self.api == api {
+				// whether the network has the sidecar is asked anew for each sign-in, and nobody else says that there is one
+				self.shell.RefreshAvailability()
 				self.readSignIn()
 			}
 		})
@@ -647,7 +667,7 @@ func (self *SidecarDesktopHost) readSignIn() {
 
 // Somebody signed in, or another person did, or the same one again under a new client.
 func (self *SidecarDesktopHost) signedIn(signIn *sidecarDesktopSignIn) {
-	self.unpaidTeamAt, self.teamPlan = time.Time{}, sidecarDesktopTeamPlan{}
+	self.unpaidTeamAt, self.teamPlan, self.signInAsked = time.Time{}, sidecarDesktopTeamPlan{}, false
 	self.signOut, self.unknownDeletions = sidecarDesktopSignOut{}, nil
 	self.networkStands(signIn.networkId)
 }
@@ -671,6 +691,7 @@ func (self *SidecarDesktopHost) reconcile() {
 		self.closeDaemon()
 	}
 	self.takeSidecar()
+	self.askSignInStands()
 	self.pairPaidTeam()
 	self.publish(open)
 }

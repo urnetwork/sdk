@@ -240,12 +240,12 @@ func TestSidecarTeamJoinShowsWhatTheInvitationIsFor(t *testing.T) {
 		source := newTestTeamJoinSource()
 		view := openTestTeamJoinView(t, ownerCtx, source)
 		invite := testTeamInvite(7)
-		source.delay = time.Second
+		// longer than one look at the page
+		source.delay = 90 * time.Second
 		view.SetInvite(invite + "#the-device's-own-part")
 		view.SetInvite(invite)
 		view.Join(invite)
-		time.Sleep(100 * time.Millisecond)
-		if snapshot := view.GetSnapshot(); snapshot.Invitation == nil || snapshot.Invitation.StateId != SidecarTeamInvitationReading || snapshot.CanJoin || len(source.joined) != 0 {
+		if snapshot := view.shown(); snapshot.Invitation == nil || snapshot.Invitation.StateId != SidecarTeamInvitationReading || snapshot.CanJoin || len(source.joined) != 0 {
 			t.Fatalf("while it is read: %s", sidecarTestJson(t, snapshot))
 		}
 		snapshot := view.shown()

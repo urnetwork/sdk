@@ -267,6 +267,43 @@ func TestMentorDefaultAsksForNoDisclosure(t *testing.T) {
 	})
 }
 
+// What no check shows of a mentor's machines stands beside it wherever the page
+// names it: suggested, chosen, or followed as the default.
+func TestMentorPageSaysWhatNoGpuCheckShows(t *testing.T) {
+	const sentence = "We can’t prove where the GPU is."
+	source := newTestMentorSource()
+	read := func(agentsOwn string, default_ string) *sidecarMentorRead {
+		mentors := &sidecar.HarnessMentors{Default: default_, Agents: map[string]string{}}
+		if agentsOwn != "" {
+			mentors.Agents["writer"] = agentsOwn
+		}
+		return &sidecarMentorRead{agent: source.session, mentors: mentors, picker: &sidecar.InferPicker{Rows: source.rows}}
+	}
+	connect.AssertEqual(t, "", read("large", "").mentorNote())
+	source.rows[2].Worker.GpuNotes = []sidecar.AttestGpuNote{{Key: sidecar.AttestGpuNoteKeyPlacement, Provider: "Chutes", Text: sentence}}
+
+	connect.AssertEqual(t, "Improve the result · "+sentence, read("", "").suggestion().Reason)
+	for _, test := range []struct {
+		agentsOwn string
+		default_  string
+		says      string
+	}{
+		{agentsOwn: "large", says: sentence},
+		{default_: "large", says: sentence},
+		{agentsOwn: "same", default_: "large"},
+		{agentsOwn: SidecarMentorNone, default_: "large"},
+		{},
+	} {
+		connect.AssertEqual(t, test.says, read(test.agentsOwn, test.default_).mentorNote())
+	}
+	silent := *source.rows[2]
+	silentWorker := *silent.Worker
+	silentWorker.GpuNotes = nil
+	silent.Worker = &silentWorker
+	// a choice made before the sentence stood there is shown again
+	connect.AssertEqual(t, false, sidecarMentorRowSame(source.rows[2], &silent))
+}
+
 func TestMentorSuggestionIsAWholeSignedPair(t *testing.T) {
 	suggested := func(change func(source *testMentorSource)) *SidecarMentorSuggestion {
 		source := newTestMentorSource()

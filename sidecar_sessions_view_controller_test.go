@@ -340,6 +340,118 @@ func TestSidecarSessionsReadWhenShownAndOnRetryNeverPolled(t *testing.T) {
 	})
 }
 
+// Right after the app's start the store may not say yet who holds a session, and then no row offers anything.
+func TestSidecarSessionsReadAgainWhileNoHolderIsKnown(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		unknown := func(run *sidecarSessionRun) { run.claimKnown = false }
+		source := newTestSessionsSource(testSessionRun("a", 1, unknown), testSessionRun("b", 2, unknown))
+		screen := openTestSessions(t, ownerCtx, source)
+		// two seconds are past a read's answer and short of the next read
+		asks := func(expected string) {
+			t.Helper()
+			time.Sleep(2 * time.Second)
+			synctest.Wait()
+			if calls := source.take(); calls != expected {
+				t.Fatalf("the source was asked %q, not %q", calls, expected)
+			}
+		}
+		screen.Start()
+		asks("read")
+		if row := screen.row("a"); row.Action != SidecarSessionActionUnavailable {
+			t.Fatalf("a session that anybody may hold offers %s", row.Action)
+		}
+		// five times more, and then not until the person asks
+		screen.calls("read, read, read, read, read")
+		time.Sleep(24 * time.Hour)
+		screen.calls("")
+
+		// they ask, and it is known by the second read
+		screen.Retry()
+		asks("read")
+		source.set(func(source *testSessionsSource) {
+			source.answer.runs = []sidecarSessionRun{testSessionRun("a", 1), testSessionRun("b", 2, unknown)}
+		})
+		time.Sleep(24 * time.Hour)
+		screen.calls("read")
+		if row := screen.row("a"); row.Action != SidecarSessionActionSwitch {
+			t.Fatalf("a session that nobody holds offers %s", row.Action)
+		}
+
+		// not while the page is away
+		source.set(func(source *testSessionsSource) {
+			source.answer.runs = []sidecarSessionRun{testSessionRun("a", 1, unknown)}
+		})
+		screen.Retry()
+		asks("read")
+		screen.Stop()
+		time.Sleep(24 * time.Hour)
+		screen.calls("")
+		screen.Close()
+	})
+}
+
+// After a crash the store says at once that this device holds the session, and its harness opens it again a little later.
+func TestSidecarSessionsReadAgainUntilTheHarnessHereHasItsOwn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestSessionsSource(testSessionRun("a", 1, testSessionHeldBy(testSessionsHere)), testSessionRun("b", 2))
+		screen := openTestSessions(t, ownerCtx, source)
+		defer screen.Close()
+		screen.Start()
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if row := screen.row("a"); row.Action != SidecarSessionActionUnavailable {
+			t.Fatalf("a session that no agent has yet offers %s", row.Action)
+		}
+		source.set(func(source *testSessionsSource) {
+			source.answer.agents = []sidecarSessionAgent{{agentId: "a9", runId: "a"}}
+		})
+		time.Sleep(24 * time.Hour)
+		screen.calls("read, read")
+		if row := screen.row("a"); row.Action != SidecarSessionActionOpen || row.AgentId != "a9" {
+			t.Fatalf("a session that is open here again offers %s, %q", row.Action, row.AgentId)
+		}
+	})
+}
+
+// The list was read before the harness here opened the session again: what the person chose is shown once it stands.
+func TestSidecarSessionsASessionThatIsLiveHereIsOpened(t *testing.T) {
+	for _, opens := range []bool{true, false} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestSessionsSource(testSessionRun("a", 1))
+			source.planned = testSessionPlan()
+			source.planned.deviceId, source.planned.live = testSessionsHere, true
+			screen := openTestSessions(t, ownerCtx, source)
+			defer screen.Close()
+			screen.Start()
+			screen.calls("read")
+			screen.choose("a")
+			// the first look is at once, the second three seconds later
+			time.Sleep(2 * time.Second)
+			synctest.Wait()
+			if calls := source.take(); calls != "plan a, read, plan a" {
+				t.Fatalf("the source was asked %q", calls)
+			}
+			if switching := screen.app.read().Switching; switching == nil || switching.State != SidecarSessionSwitchPlanning || switching.CanSwitch {
+				t.Fatalf("while it is looked for: %+v", switching)
+			}
+			if opens {
+				source.set(func(source *testSessionsSource) {
+					source.answer.agents = []sidecarSessionAgent{{agentId: "a9", runId: "a"}}
+				})
+				screen.calls("read")
+				if snapshot := screen.settled(); snapshot.Switching != nil || snapshot.OpenAgentId != "a9" {
+					t.Fatalf("once it is open here: %+v, %q", snapshot.Switching, snapshot.OpenAgentId)
+				}
+				return
+			}
+			screen.calls("read, plan a, read, plan a, read, plan a, read, plan a")
+			if switching := screen.settled().Switching; switching.State != SidecarSessionSwitchRefused || switching.ErrorId != SidecarSessionErrorLive {
+				t.Fatalf("one that nothing here opens: %+v", *switching)
+			}
+		})
+	}
+}
+
 func TestSidecarSessionsReadStates(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestSessionsSource()

@@ -113,7 +113,7 @@ func (self *sidecarMailOwnerSource) readMailRulePreview(ctx context.Context, rul
 		return nil, sidecarMailReadErrorOf(err)
 	}
 	// another call may hold the model at first, and then it answers
-	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout+2*sidecar.DefaultMailListRuleSettings().AskTimeout)
+	callCtx, cancel := sidecar.WithRequestTimeout(ctx, nil, mail.settings.CallTimeout+2*sidecar.DefaultMailListRuleSettings().AskTimeout)
 	defer cancel()
 	reply, err := mail.ruleRequest(callCtx, &sidecar.MailListRuleRequest{Action: "preview_next", Review: review})
 	if err != nil {

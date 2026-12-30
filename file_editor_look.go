@@ -29,7 +29,7 @@ type fileViewLook struct {
 	typed bool
 	// when the whole answer is asked for
 	at time.Time
-	// what stands is of these words, and stays where the whole answer fails; under the controller's lock
+	// its names stand, or an earlier answer of the same search, under the controller's lock
 	isNamed bool
 }
 
@@ -53,9 +53,10 @@ func (self *FileEditorViewController) Type(words string) {
 	self.look(&fileViewLook{target: target, typed: true, at: time.Now().Add(fileLookRest)})
 }
 
-// Looks once more, in the repos too whose names this device put away (AwayCount). They
-// are fetched first, which may take a while: SearchingMore is true until then. What was
-// found stays, also where this fails, and Search with no words does it again.
+// Looks for the same again, in the repos too whose names this device put away (AwayCount),
+// and reads those names for it, which may take a while: SearchingMore is true until then.
+// What was found stands meanwhile, and stays when they can't be read; Search with no words
+// tries that again. Other words are looked for in what the device keeps, as before.
 func (self *FileEditorViewController) SearchMore() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()

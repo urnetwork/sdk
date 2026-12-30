@@ -1395,7 +1395,8 @@ func (self *sidecarThreadLive) setServedWithLock(event *sidecarThreadEvent) {
 	}
 	served := sidecarThreadServed{
 		label: sidecarThreadWords(event.Label), tierId: sidecarModelTierIdOf(sidecar.ModelTier(event.Tier)),
-		holderText: sidecarThreadWords(event.Holder),
+		// what the check couldn't show of the machine's GPUs stands beside who holds it
+		holderText: sidecarThreadWords(sidecarModelFacts(event.Holder, sidecar.AttestGpuNotesText(sidecar.AttestGpuNotesOfEvent(event.Result)))),
 	}
 	if event.Provider != "" {
 		served.providerName = sidecarThreadWords(sidecarModelProviderNameOf(event.Provider))

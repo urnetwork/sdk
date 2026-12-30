@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -8,11 +8,12 @@ package sdk
 // nothing can once the account is gone. The question before the deletion lists them, and
 // the app ends them by the person's own Leave before it asks for the deletion. One that
 // its company did not end is named, and the deletion waits until the person tries again
-// or goes on without it.
+// or goes on without it. A browser ends what it holds a copy of; the others it names, as a device does.
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 
@@ -34,6 +35,8 @@ const (
 	// they couldn't be read, so nobody can say what would be left standing
 	SidecarAccountSignInsUnread = "unread"
 )
+
+var errSidecarAccountSignInsPlan = errors.New("the plan of a leave names no connections")
 
 type SidecarAccountSignInsListener interface {
 	AccountSignInsChanged()
@@ -70,6 +73,10 @@ type SidecarAccountSignInsSnapshot struct {
 	CanDelete bool `json:"can_delete"`
 	// offer "Delete anyway" beside it: End(true)
 	CanDeleteAnyway bool `json:"can_delete_anyway"`
+	// for a page, which takes no callback: what EndAll answered last, and how many times it did. The page asks for the
+	// deletion once for each answer after its own press that says so, and at no other time
+	MayDelete     bool  `json:"may_delete"`
+	AnsweredCount int64 `json:"answered_count"`
 }
 
 // What stands now, as LeavePlan said it: planJson is what a Leave takes.
@@ -89,6 +96,9 @@ type sidecarAccountSignInsSource interface {
 type sidecarAccountSignInsState struct {
 	stateId string
 	read    sidecarAccountSignInsRead
+	// see SidecarAccountSignInsSnapshot
+	mayDelete     bool
+	answeredCount int64
 }
 
 // The sign-ins that go with the account. Its methods return at once and are safe for concurrent use.
@@ -99,19 +109,13 @@ type SidecarAccountSignInsViewController struct {
 	sends  sidecarViewSends
 }
 
-// The sign-ins of the person signed in to api on this device. A device whose Sidecar isn't open holds none: the app
-// doesn't open it there.
-func (self *Sidecar) OpenAccountSignInsViewController(api *Api) *SidecarAccountSignInsViewController {
-	return newSidecarAccountSignInsViewController(self.ctx, &sidecarAccountSignInsCoreSource{
-		sidecarNetworkMember: newSidecarNetworkMember(self, api), connections: self.Connections()}, defaultSidecarViewSettings())
-}
-
 func newSidecarAccountSignInsViewController(ownerCtx context.Context, source sidecarAccountSignInsSource, settings *sidecarViewSettings) *SidecarAccountSignInsViewController {
 	self := &SidecarAccountSignInsViewController{source: source}
 	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarAccountSignInsState{stateId: SidecarAccountSignInsReading}, sidecarViewHooks[sidecarAccountSignInsState]{
 		member: source,
 		left: func(state *sidecarAccountSignInsState) {
-			*state = sidecarAccountSignInsState{stateId: SidecarAccountSignInsUnread}
+			state.shows(SidecarAccountSignInsUnread, sidecarAccountSignInsRead{})
+			state.mayDelete = false
 		},
 		start: func() { self.ask(nil) },
 	})
@@ -162,14 +166,28 @@ func (self *SidecarAccountSignInsViewController) End(anyway bool, callback Sidec
 	})
 }
 
+// End for a page, which reads the answer in the snapshot: MayDelete, new with each AnsweredCount.
+func (self *SidecarAccountSignInsViewController) EndAll(anyway bool) {
+	self.End(anyway, sidecarAccountSignInsAnswer(func(mayDelete bool) {
+		self.change(func(state *sidecarAccountSignInsState) {
+			state.mayDelete = mayDelete
+			state.answeredCount += 1
+		})
+	}))
+}
+
+type sidecarAccountSignInsAnswer func(mayDelete bool)
+
+func (self sidecarAccountSignInsAnswer) Result(mayDelete bool) {
+	self(mayDelete)
+}
+
 // Reads what stands. answer is told whether there is none, nil for nobody.
 func (self *SidecarAccountSignInsViewController) ask(answer func(mayDelete bool)) {
 	if answer == nil {
 		answer = func(mayDelete bool) {}
 	}
-	self.change(func(state *sidecarAccountSignInsState) {
-		*state = sidecarAccountSignInsState{stateId: SidecarAccountSignInsReading}
-	})
+	self.show(SidecarAccountSignInsReading, sidecarAccountSignInsRead{})
 	sidecarViewAsk(self.sidecarView, &self.reads, func(ctx context.Context) (sidecarAccountSignInsRead, error) {
 		return self.standing()
 	}, func(read sidecarAccountSignInsRead, err error) {
@@ -222,8 +240,12 @@ func (self *SidecarAccountSignInsViewController) end(shown sidecarAccountSignIns
 
 func (self *SidecarAccountSignInsViewController) show(stateId string, read sidecarAccountSignInsRead) {
 	self.change(func(state *sidecarAccountSignInsState) {
-		*state = sidecarAccountSignInsState{stateId: stateId, read: read}
+		state.shows(stateId, read)
 	})
+}
+
+func (self *sidecarAccountSignInsState) shows(stateId string, read sidecarAccountSignInsRead) {
+	self.stateId, self.read = stateId, read
 }
 
 func (self *SidecarAccountSignInsViewController) standing() (sidecarAccountSignInsRead, error) {
@@ -246,6 +268,8 @@ func (self *SidecarAccountSignInsViewController) GetSnapshot() *SidecarAccountSi
 		SignIns:         signIns,
 		CanDelete:       state.stateId != SidecarAccountSignInsReading && state.stateId != SidecarAccountSignInsEnding,
 		CanDeleteAnyway: state.offersAnyway(),
+		MayDelete:       state.mayDelete,
+		AnsweredCount:   state.answeredCount,
 	}
 }
 
@@ -267,7 +291,7 @@ func sidecarAccountSignInsReadOf(planJson string) (sidecarAccountSignInsRead, er
 		return sidecarAccountSignInsRead{}, err
 	}
 	if plan.Connections == nil {
-		return sidecarAccountSignInsRead{}, errSidecarConnectRequest
+		return sidecarAccountSignInsRead{}, errSidecarAccountSignInsPlan
 	}
 	read := sidecarAccountSignInsRead{planJson: planJson}
 	for _, connection := range plan.Connections {
@@ -300,17 +324,4 @@ func sidecarAccountSignInsEnded(answerJson string) bool {
 	}
 	stands := func(raw json.RawMessage) bool { return len(raw) != 0 && string(raw) != "null" }
 	return !stands(answer.Refusal) && stands(answer.Connections)
-}
-
-type sidecarAccountSignInsCoreSource struct {
-	*sidecarNetworkMember
-	connections *SidecarConnections
-}
-
-func (self *sidecarAccountSignInsCoreSource) leavePlan() (string, error) {
-	return self.connections.LeavePlan()
-}
-
-func (self *sidecarAccountSignInsCoreSource) leave(planJson string, anyway bool) (string, error) {
-	return self.connections.Leave(planJson, anyway)
 }

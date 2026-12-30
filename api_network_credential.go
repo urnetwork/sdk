@@ -58,255 +58,259 @@ const (
 // takes any credential. TestApiAdminRoutesMatchTheServer compares the two
 // tables at the pinned server commit (testdata/server-route-pin.txt). A route
 // no sdk call sends yet is listed too, so a later call to it carries the
-// network credential from its first request.
-var apiAdminRouteAccess = map[string]apiRouteAccess{
-	"GET /lag/drift-test":                     apiRouteAccessNetwork,
-	"POST /lag/drift-test":                    apiRouteAccessNetwork,
-	"GET /network/sessions":                   apiRouteAccessNetwork,
-	"POST /network/revoke-session":            apiRouteAccessNetwork,
-	"POST /network/revoke-other-sessions":     apiRouteAccessNetwork,
-	"GET /network/session-operations/([^/]+)": apiRouteAccessNetwork,
-	// account deletion and the sign-in method routes: network only on the
-	// server since decision 1, step 1 (AUTHZ-CLIENT.md, Transition). The sdk
-	// sends the network credential on both classes, so a device's client token
-	// never reaches them from here either way.
-	"POST /auth/network-delete":               apiRouteAccessNetwork,
-	"POST /auth/code-create":                  apiRouteAccessNetwork,
-	"POST /auth/terminal-sign-in":             apiRouteAccessNetwork,
-	"POST /auth/add-auth":                     apiRouteAccessNetwork,
-	"POST /auth/remove-auth":                  apiRouteAccessNetwork,
-	"POST /auth/regenerate-seedphrase":        apiRouteAccessNetwork,
-	"POST /auth/generate-seedphrase":          apiRouteAccessNetwork,
-	"GET /network/clients":                    apiRouteAccessAppAdmin,
-	"GET /network/user":                       apiRouteAccessAppAdmin,
-	"POST /network/ranking-visibility":        apiRouteAccessAppAdmin,
-	"POST /network/points-ranking-visibility": apiRouteAccessAppAdmin,
-	"POST /network/emoji":                     apiRouteAccessAppAdmin,
-	"POST /network/block-location":            apiRouteAccessAppAdmin,
-	"POST /network/unblock-location":          apiRouteAccessAppAdmin,
-	"POST /preferences/set-preferences":       apiRouteAccessAppAdmin,
-	"POST /stripe/customer-portal":            apiRouteAccessAppAdmin,
-	// the epoch earnings email setting (api.go EpochEarningsEmailUpdate)
-	"POST /preferences/set-epoch-earnings-email": apiRouteAccessAppAdmin,
-	// the server's class for the USDC payout wallet routes, which the sdk no
-	// longer calls since USDC payouts ended (2026-11-12); drop these with the
-	// server's routes
-	"POST /account/payout-wallet":          apiRouteAccessAppAdmin,
-	"GET /account/payout-wallet":           apiRouteAccessAppAdmin,
-	"POST /account/wallet":                 apiRouteAccessAppAdmin,
-	"GET /account/wallets":                 apiRouteAccessAppAdmin,
-	"POST /account/wallets/remove":         apiRouteAccessAppAdmin,
-	"POST /account/wallets/verify-seeker":  apiRouteAccessAppAdmin,
-	"GET /account/payments":                apiRouteAccessAppAdmin,
-	"GET /account/unlink-referral-network": apiRouteAccessAppAdmin,
-	"POST /account/set-referral":           apiRouteAccessAppAdmin,
-	"POST /account/change-name":            apiRouteAccessAppAdmin,
-	"POST /account/claim-name":             apiRouteAccessAppAdmin,
-	"GET /account/balance-codes":           apiRouteAccessAppAdmin,
-	// purchases paid with the network's own money: an ephemeral key of the
-	// network's Stripe customer, which uses its saved payment methods, and the
-	// network's Gamma deposit. App admin on the server since 2026-12-15
-	// (server AUTHZ1.md section 12)
-	"POST /stripe/payment-intent":             apiRouteAccessAppAdmin,
-	"POST /subscription/stripe/payment-sheet": apiRouteAccessAppAdmin,
-	"POST /subscription/stripe/trial-answer":  apiRouteAccessAppAdmin,
-	"POST /pay/gamma/intent":                  apiRouteAccessAppAdmin,
-	"POST /pay/gift/gamma-intent":             apiRouteAccessAppAdmin,
-	"GET /pay/gift/gamma-orders":              apiRouteAccessAppAdmin,
+// network credential from its first request. Made on first use, so it isn't
+// carried from init (the ios network extension's memory budget). Read-only once
+// returned.
+var apiAdminRouteAccess = sync.OnceValue(func() map[string]apiRouteAccess {
+	return map[string]apiRouteAccess{
+		"GET /lag/drift-test":                     apiRouteAccessNetwork,
+		"POST /lag/drift-test":                    apiRouteAccessNetwork,
+		"GET /network/sessions":                   apiRouteAccessNetwork,
+		"POST /network/revoke-session":            apiRouteAccessNetwork,
+		"POST /network/revoke-other-sessions":     apiRouteAccessNetwork,
+		"GET /network/session-operations/([^/]+)": apiRouteAccessNetwork,
+		// account deletion and the sign-in method routes: network only on the
+		// server since decision 1, step 1 (AUTHZ-CLIENT.md, Transition). The sdk
+		// sends the network credential on both classes, so a device's client token
+		// never reaches them from here either way.
+		"POST /auth/network-delete":               apiRouteAccessNetwork,
+		"POST /auth/code-create":                  apiRouteAccessNetwork,
+		"POST /auth/terminal-sign-in":             apiRouteAccessNetwork,
+		"POST /auth/add-auth":                     apiRouteAccessNetwork,
+		"POST /auth/remove-auth":                  apiRouteAccessNetwork,
+		"POST /auth/regenerate-seedphrase":        apiRouteAccessNetwork,
+		"POST /auth/generate-seedphrase":          apiRouteAccessNetwork,
+		"GET /network/clients":                    apiRouteAccessAppAdmin,
+		"GET /network/user":                       apiRouteAccessAppAdmin,
+		"POST /network/ranking-visibility":        apiRouteAccessAppAdmin,
+		"POST /network/points-ranking-visibility": apiRouteAccessAppAdmin,
+		"POST /network/emoji":                     apiRouteAccessAppAdmin,
+		"POST /network/block-location":            apiRouteAccessAppAdmin,
+		"POST /network/unblock-location":          apiRouteAccessAppAdmin,
+		"POST /preferences/set-preferences":       apiRouteAccessAppAdmin,
+		"POST /stripe/customer-portal":            apiRouteAccessAppAdmin,
+		// the epoch earnings email setting (api.go EpochEarningsEmailUpdate)
+		"POST /preferences/set-epoch-earnings-email": apiRouteAccessAppAdmin,
+		// the server's class for the USDC payout wallet routes, which the sdk no
+		// longer calls since USDC payouts ended (2026-11-12); drop these with the
+		// server's routes
+		"POST /account/payout-wallet":          apiRouteAccessAppAdmin,
+		"GET /account/payout-wallet":           apiRouteAccessAppAdmin,
+		"POST /account/wallet":                 apiRouteAccessAppAdmin,
+		"GET /account/wallets":                 apiRouteAccessAppAdmin,
+		"POST /account/wallets/remove":         apiRouteAccessAppAdmin,
+		"POST /account/wallets/verify-seeker":  apiRouteAccessAppAdmin,
+		"GET /account/payments":                apiRouteAccessAppAdmin,
+		"GET /account/unlink-referral-network": apiRouteAccessAppAdmin,
+		"POST /account/set-referral":           apiRouteAccessAppAdmin,
+		"POST /account/change-name":            apiRouteAccessAppAdmin,
+		"POST /account/claim-name":             apiRouteAccessAppAdmin,
+		"GET /account/balance-codes":           apiRouteAccessAppAdmin,
+		// purchases paid with the network's own money: an ephemeral key of the
+		// network's Stripe customer, which uses its saved payment methods, and the
+		// network's Gamma deposit. App admin on the server since 2026-12-15
+		// (server AUTHZ1.md section 12)
+		"POST /stripe/payment-intent":             apiRouteAccessAppAdmin,
+		"POST /subscription/stripe/payment-sheet": apiRouteAccessAppAdmin,
+		"POST /subscription/stripe/trial-answer":  apiRouteAccessAppAdmin,
+		"POST /pay/gamma/intent":                  apiRouteAccessAppAdmin,
+		"POST /pay/gift/gamma-intent":             apiRouteAccessAppAdmin,
+		"GET /pay/gift/gamma-orders":              apiRouteAccessAppAdmin,
 
-	"POST /auth/network-refresh":            apiRouteAccessNetwork,
-	"GET /stats/providers":                  apiRouteAccessNetwork,
-	"POST /stats/providers-last-n":          apiRouteAccessNetwork,
-	"POST /stats/provider-last-n":           apiRouteAccessNetwork,
-	"POST /stats/providers-overview-last-n": apiRouteAccessNetwork,
-	"GET /stats/providers-overview-last-90": apiRouteAccessNetwork,
-	"POST /stats/provider-last-90":          apiRouteAccessNetwork,
-	"POST /network/register-client-v1":      apiRouteAccessNetwork,
-	"POST /network/remove-clients":          apiRouteAccessNetwork,
-	"GET /network/proxies":                  apiRouteAccessNetwork,
-	"POST /network/proxy/rotate-exit":       apiRouteAccessNetwork,
-	"POST /network/proxy/wg-config":         apiRouteAccessNetwork,
-	"POST /network/user/update":             apiRouteAccessNetwork,
-	"POST /network/client-data-cap":         apiRouteAccessNetwork,
-	"GET /network/client-data-caps":         apiRouteAccessNetwork,
-	"POST /network/client-acl-group":        apiRouteAccessNetwork,
-	"GET /network/embed":                    apiRouteAccessNetwork,
-	"POST /network/embed/request":           apiRouteAccessNetwork,
-	"POST /network/embed/accept":            apiRouteAccessNetwork,
-	"GET /wallet/balance":                   apiRouteAccessNetwork,
-	"POST /wallet/circle-init":              apiRouteAccessNetwork,
-	"POST /wallet/circle-transfer-out":      apiRouteAccessNetwork,
-	"POST /test/balance-drain":              apiRouteAccessNetwork,
-	"POST /test/balance-restore":            apiRouteAccessNetwork,
-	"GET /subscription/details":             apiRouteAccessNetwork,
-	"POST /subscription/cancel":             apiRouteAccessNetwork,
-	"POST /subscription/resume":             apiRouteAccessNetwork,
-	// the change of a monthly card plan to yearly: what it costs, and the
-	// charge (plan_change_api.go)
-	"POST /subscription/stripe/plan-change/preview": apiRouteAccessNetwork,
-	"POST /subscription/stripe/plan-change":         apiRouteAccessNetwork,
-	"POST /device/add":                              apiRouteAccessNetwork,
-	"POST /device/create-share-code":                apiRouteAccessNetwork,
-	"GET /device/share-code/([^/]+)/qr.png":         apiRouteAccessNetwork,
-	"POST /device/share-status":                     apiRouteAccessNetwork,
-	"POST /device/confirm-share":                    apiRouteAccessNetwork,
-	"GET /device/associations":                      apiRouteAccessNetwork,
-	"POST /device/remove-association":               apiRouteAccessNetwork,
-	"POST /device/set-association-name":             apiRouteAccessNetwork,
-	"POST /sn/wallet/network-consent":               apiRouteAccessNetwork,
-	// a proxy's OpenVPN profiles, as its WireGuard config above (api.go
-	// CreateProxyOpenVpnProfile, RevokeProxyOpenVpnProfiles)
-	"POST /network/proxy/openvpn-profile":        apiRouteAccessNetwork,
-	"POST /network/proxy/openvpn-profile/revoke": apiRouteAccessNetwork,
-	// the payout wallet disconnect and the account email change, network
-	// credential only (api_sn_wallet_disconnect.go, api_email_change.go)
-	"POST /sn/wallet/disconnect-code":   apiRouteAccessNetwork,
-	"POST /sn/wallet/disconnect":        apiRouteAccessNetwork,
-	"GET /auth/email-change":            apiRouteAccessNetwork,
-	"POST /auth/email-change":           apiRouteAccessNetwork,
-	"POST /auth/email-change/confirm":   apiRouteAccessNetwork,
-	"POST /auth/email-change/cancel":    apiRouteAccessNetwork,
-	"GET /sn/fleet/claim":               apiRouteAccessNetwork,
-	"POST /sn/fleet/authorization":      apiRouteAccessNetwork,
-	"POST /sn/fleet/hotkey-signatures":  apiRouteAccessNetwork,
-	"POST /sn/fleet/top-up":             apiRouteAccessNetwork,
-	"POST /sn/wallet/hotkey-consent":    apiRouteAccessNetwork,
-	"POST /sn/wallet/hotkey-delegation": apiRouteAccessNetwork,
-	"POST /account/api-key":             apiRouteAccessNetwork,
-	"POST /account/api-key/remove":      apiRouteAccessNetwork,
-	"GET /account/api-keys":             apiRouteAccessNetwork,
-	// agent keys: the one-switch revoke, the caps, and each key's usage
-	"POST /account/api-key/revoke": apiRouteAccessNetwork,
-	"POST /account/api-key/policy": apiRouteAccessNetwork,
-	"GET /account/usage":           apiRouteAccessNetwork,
-	"POST /oauth/authorize":        apiRouteAccessNetwork,
-	"POST /oauth/consent":          apiRouteAccessNetwork,
-	// Pay with Gamma's automatic charge switches
-	"GET /pay/gamma/settings":       apiRouteAccessNetwork,
-	"POST /pay/gamma/settings":      apiRouteAccessNetwork,
-	"GET /network/auth-keys":        apiRouteAccessNetwork,
-	"POST /network/auth-keys":       apiRouteAccessNetwork,
-	"POST /network/auth-key-revoke": apiRouteAccessNetwork,
-	// names an auth key in bytes only the network's devices read, which a
-	// device or ur.io sends with the network credential
-	"POST /network/auth-key-name": apiRouteAccessNetwork,
-	// ur.io's consent page reads and answers ur-cli's device grant with the
-	// person's sign-in, as it does the two routes above (§7.8)
-	"POST /oauth/device_consent": apiRouteAccessNetwork,
-	"POST /oauth/device_approve": apiRouteAccessNetwork,
-	// Account › Connected apps: the person's own sign-ins at the TLS edge and
-	// its charge grants (server oauth/charge_grant.go), which tls-signin-sdk
-	// calls
-	"GET /oauth/charge-grants":        apiRouteAccessNetwork,
-	"POST /oauth/charge-grant-revoke": apiRouteAccessNetwork,
-	// BR5's Off cutover (QD-1868): TlsSignIn sends it with the person's network credential
-	"POST /oauth/endpoint-charges-end": apiRouteAccessNetwork,
+		"POST /auth/network-refresh":            apiRouteAccessNetwork,
+		"GET /stats/providers":                  apiRouteAccessNetwork,
+		"POST /stats/providers-last-n":          apiRouteAccessNetwork,
+		"POST /stats/provider-last-n":           apiRouteAccessNetwork,
+		"POST /stats/providers-overview-last-n": apiRouteAccessNetwork,
+		"GET /stats/providers-overview-last-90": apiRouteAccessNetwork,
+		"POST /stats/provider-last-90":          apiRouteAccessNetwork,
+		"POST /network/register-client-v1":      apiRouteAccessNetwork,
+		"POST /network/remove-clients":          apiRouteAccessNetwork,
+		"GET /network/proxies":                  apiRouteAccessNetwork,
+		"POST /network/proxy/rotate-exit":       apiRouteAccessNetwork,
+		"POST /network/proxy/wg-config":         apiRouteAccessNetwork,
+		"POST /network/user/update":             apiRouteAccessNetwork,
+		"POST /network/client-data-cap":         apiRouteAccessNetwork,
+		"GET /network/client-data-caps":         apiRouteAccessNetwork,
+		"POST /network/client-acl-group":        apiRouteAccessNetwork,
+		"GET /network/embed":                    apiRouteAccessNetwork,
+		"POST /network/embed/request":           apiRouteAccessNetwork,
+		"POST /network/embed/accept":            apiRouteAccessNetwork,
+		"GET /wallet/balance":                   apiRouteAccessNetwork,
+		"POST /wallet/circle-init":              apiRouteAccessNetwork,
+		"POST /wallet/circle-transfer-out":      apiRouteAccessNetwork,
+		"POST /test/balance-drain":              apiRouteAccessNetwork,
+		"POST /test/balance-restore":            apiRouteAccessNetwork,
+		"GET /subscription/details":             apiRouteAccessNetwork,
+		"POST /subscription/cancel":             apiRouteAccessNetwork,
+		"POST /subscription/resume":             apiRouteAccessNetwork,
+		// the change of a monthly card plan to yearly: what it costs, and the
+		// charge (plan_change_api.go)
+		"POST /subscription/stripe/plan-change/preview": apiRouteAccessNetwork,
+		"POST /subscription/stripe/plan-change":         apiRouteAccessNetwork,
+		"POST /device/add":                              apiRouteAccessNetwork,
+		"POST /device/create-share-code":                apiRouteAccessNetwork,
+		"GET /device/share-code/([^/]+)/qr.png":         apiRouteAccessNetwork,
+		"POST /device/share-status":                     apiRouteAccessNetwork,
+		"POST /device/confirm-share":                    apiRouteAccessNetwork,
+		"GET /device/associations":                      apiRouteAccessNetwork,
+		"POST /device/remove-association":               apiRouteAccessNetwork,
+		"POST /device/set-association-name":             apiRouteAccessNetwork,
+		"POST /sn/wallet/network-consent":               apiRouteAccessNetwork,
+		// a proxy's OpenVPN profiles, as its WireGuard config above (api.go
+		// CreateProxyOpenVpnProfile, RevokeProxyOpenVpnProfiles)
+		"POST /network/proxy/openvpn-profile":        apiRouteAccessNetwork,
+		"POST /network/proxy/openvpn-profile/revoke": apiRouteAccessNetwork,
+		// the payout wallet disconnect and the account email change, network
+		// credential only (api_sn_wallet_disconnect.go, api_email_change.go)
+		"POST /sn/wallet/disconnect-code":   apiRouteAccessNetwork,
+		"POST /sn/wallet/disconnect":        apiRouteAccessNetwork,
+		"GET /auth/email-change":            apiRouteAccessNetwork,
+		"POST /auth/email-change":           apiRouteAccessNetwork,
+		"POST /auth/email-change/confirm":   apiRouteAccessNetwork,
+		"POST /auth/email-change/cancel":    apiRouteAccessNetwork,
+		"GET /sn/fleet/claim":               apiRouteAccessNetwork,
+		"POST /sn/fleet/authorization":      apiRouteAccessNetwork,
+		"POST /sn/fleet/hotkey-signatures":  apiRouteAccessNetwork,
+		"POST /sn/fleet/top-up":             apiRouteAccessNetwork,
+		"POST /sn/wallet/hotkey-consent":    apiRouteAccessNetwork,
+		"POST /sn/wallet/hotkey-delegation": apiRouteAccessNetwork,
+		"POST /account/api-key":             apiRouteAccessNetwork,
+		"POST /account/api-key/remove":      apiRouteAccessNetwork,
+		"GET /account/api-keys":             apiRouteAccessNetwork,
+		// agent keys: the one-switch revoke, the caps, and each key's usage
+		"POST /account/api-key/revoke": apiRouteAccessNetwork,
+		"POST /account/api-key/policy": apiRouteAccessNetwork,
+		"GET /account/usage":           apiRouteAccessNetwork,
+		"POST /oauth/authorize":        apiRouteAccessNetwork,
+		"POST /oauth/consent":          apiRouteAccessNetwork,
+		// Pay with Gamma's automatic charge switches
+		"GET /pay/gamma/settings":       apiRouteAccessNetwork,
+		"POST /pay/gamma/settings":      apiRouteAccessNetwork,
+		"GET /network/auth-keys":        apiRouteAccessNetwork,
+		"POST /network/auth-keys":       apiRouteAccessNetwork,
+		"POST /network/auth-key-revoke": apiRouteAccessNetwork,
+		// names an auth key in bytes only the network's devices read, which a
+		// device or ur.io sends with the network credential
+		"POST /network/auth-key-name": apiRouteAccessNetwork,
+		// ur.io's consent page reads and answers ur-cli's device grant with the
+		// person's sign-in, as it does the two routes above (§7.8)
+		"POST /oauth/device_consent": apiRouteAccessNetwork,
+		"POST /oauth/device_approve": apiRouteAccessNetwork,
+		// Account › Connected apps: the person's own sign-ins at the TLS edge and
+		// its charge grants (server oauth/charge_grant.go), which tls-signin-sdk
+		// calls
+		"GET /oauth/charge-grants":        apiRouteAccessNetwork,
+		"POST /oauth/charge-grant-revoke": apiRouteAccessNetwork,
+		// BR5's Off cutover (QD-1868): TlsSignIn sends it with the person's network credential
+		"POST /oauth/endpoint-charges-end": apiRouteAccessNetwork,
 
-	// §7.5-§7.11's team routes (§7.17), sent by a person signed in to the
-	// team through the Account and Team screens' SidecarTeam (sidecar_team.go,
-	// api_team.go), as are GET /network/dns, GET /network/usage and the team's
-	// checkout below. The server's role gate (TEAM-M6-03) checks that person's
-	// role and answers a role that does not permit the route
-	// RolePermissionRefused, a 403 that leaves the person signed in. The sdk
-	// holds one network credential, the person's own, and never picks another
-	// member's
-	"POST /network/team-create":          apiRouteAccessNetwork,
-	"POST /network/team-delete":          apiRouteAccessNetwork,
-	"GET /network/members":               apiRouteAccessNetwork,
-	"POST /network/member-invite":        apiRouteAccessNetwork,
-	"GET /network/member-invites":        apiRouteAccessNetwork,
-	"POST /network/member-invite-revoke": apiRouteAccessNetwork,
-	"POST /network/member-remove":        apiRouteAccessNetwork,
-	"POST /network/member-leave":         apiRouteAccessNetwork,
-	"POST /network/member-suspend":       apiRouteAccessNetwork,
-	"POST /network/member-restore":       apiRouteAccessNetwork,
-	"POST /network/idp":                  apiRouteAccessNetwork,
-	"POST /network/idp-secret":           apiRouteAccessNetwork,
-	"POST /network/idp-key":              apiRouteAccessNetwork,
-	"POST /network/idp-key-use":          apiRouteAccessNetwork,
-	"POST /network/idp-remove":           apiRouteAccessNetwork,
-	"POST /network/sso-required":         apiRouteAccessNetwork,
-	"POST /network/member-readmit":       apiRouteAccessNetwork,
-	"GET /network/domains":               apiRouteAccessNetwork,
-	"POST /network/domain-add":           apiRouteAccessNetwork,
-	"POST /network/domain-verify":        apiRouteAccessNetwork,
-	"POST /network/domain-remove":        apiRouteAccessNetwork,
-	"POST /network/scim-token":           apiRouteAccessNetwork,
-	"GET /network/scim-changes":          apiRouteAccessNetwork,
-	"GET /network/team-charges":          apiRouteAccessNetwork,
-	"POST /network/team-charges":         apiRouteAccessNetwork,
-	"POST /mail/disable":                 apiRouteAccessNetwork,
-	"GET /oauth/applications":            apiRouteAccessNetwork,
-	"POST /oauth/application-revoke":     apiRouteAccessNetwork,
-	"GET /network/oauth-clients":         apiRouteAccessNetwork,
-	"POST /network/oauth-clients":        apiRouteAccessNetwork,
-	"POST /network/oauth-client-revoke":  apiRouteAccessNetwork,
-	"GET /network/admin-events":          apiRouteAccessNetwork,
-	"POST /network/audit-webhook":        apiRouteAccessNetwork,
-	// AN-12's reads: a team's IdP, SCIM, domains and seats for its Owners
-	// and Admins, and the networks the person signs in to, which every role
-	// may read. The server takes no client token, API key or admin token on
-	// either
-	"GET /network/team-settings": apiRouteAccessNetwork,
-	"GET /account/networks":      apiRouteAccessNetwork,
-	"GET /account/removal-teams": apiRouteAccessNetwork,
-	// a person's own sign-in, which every role may send (§7.5): the invitee's,
-	// which joins it to a team from an invite, and the caller's, which buys it
-	// a credential of another network it signs in to. The server takes no
-	// client token, API key or admin token on either
-	"POST /network/member-invite-accept": apiRouteAccessNetwork,
-	"POST /auth/network-switch":          apiRouteAccessNetwork,
+		// §7.5-§7.11's team routes (§7.17), sent by a person signed in to the
+		// team through the Account and Team screens' SidecarTeam (sidecar_team.go,
+		// api_team.go), as are GET /network/dns, GET /network/usage and the team's
+		// checkout below. The server's role gate (TEAM-M6-03) checks that person's
+		// role and answers a role that does not permit the route
+		// RolePermissionRefused, a 403 that leaves the person signed in. The sdk
+		// holds one network credential, the person's own, and never picks another
+		// member's
+		"POST /network/team-create":          apiRouteAccessNetwork,
+		"POST /network/team-delete":          apiRouteAccessNetwork,
+		"GET /network/members":               apiRouteAccessNetwork,
+		"POST /network/member-invite":        apiRouteAccessNetwork,
+		"GET /network/member-invites":        apiRouteAccessNetwork,
+		"POST /network/member-invite-revoke": apiRouteAccessNetwork,
+		"POST /network/member-remove":        apiRouteAccessNetwork,
+		"POST /network/member-leave":         apiRouteAccessNetwork,
+		"POST /network/member-suspend":       apiRouteAccessNetwork,
+		"POST /network/member-restore":       apiRouteAccessNetwork,
+		"POST /network/idp":                  apiRouteAccessNetwork,
+		"POST /network/idp-secret":           apiRouteAccessNetwork,
+		"POST /network/idp-key":              apiRouteAccessNetwork,
+		"POST /network/idp-key-use":          apiRouteAccessNetwork,
+		"POST /network/idp-remove":           apiRouteAccessNetwork,
+		"POST /network/sso-required":         apiRouteAccessNetwork,
+		"POST /network/member-readmit":       apiRouteAccessNetwork,
+		"GET /network/domains":               apiRouteAccessNetwork,
+		"POST /network/domain-add":           apiRouteAccessNetwork,
+		"POST /network/domain-verify":        apiRouteAccessNetwork,
+		"POST /network/domain-remove":        apiRouteAccessNetwork,
+		"POST /network/scim-token":           apiRouteAccessNetwork,
+		"GET /network/scim-changes":          apiRouteAccessNetwork,
+		"GET /network/team-charges":          apiRouteAccessNetwork,
+		"POST /network/team-charges":         apiRouteAccessNetwork,
+		"POST /mail/disable":                 apiRouteAccessNetwork,
+		"GET /oauth/applications":            apiRouteAccessNetwork,
+		"POST /oauth/application-revoke":     apiRouteAccessNetwork,
+		"GET /network/oauth-clients":         apiRouteAccessNetwork,
+		"POST /network/oauth-clients":        apiRouteAccessNetwork,
+		"POST /network/oauth-client-revoke":  apiRouteAccessNetwork,
+		"GET /network/admin-events":          apiRouteAccessNetwork,
+		"POST /network/audit-webhook":        apiRouteAccessNetwork,
+		// AN-12's reads: a team's IdP, SCIM, domains and seats for its Owners
+		// and Admins, and the networks the person signs in to, which every role
+		// may read. The server takes no client token, API key or admin token on
+		// either
+		"GET /network/team-settings": apiRouteAccessNetwork,
+		"GET /account/networks":      apiRouteAccessNetwork,
+		"GET /account/removal-teams": apiRouteAccessNetwork,
+		// a person's own sign-in, which every role may send (§7.5): the invitee's,
+		// which joins it to a team from an invite, and the caller's, which buys it
+		// a credential of another network it signs in to. The server takes no
+		// client token, API key or admin token on either
+		"POST /network/member-invite-accept": apiRouteAccessNetwork,
+		"POST /auth/network-switch":          apiRouteAccessNetwork,
 
-	// Web setup requires the signed-in network's billing contact. Reading
-	// usage through GET /compute/paygo keeps the current credential.
-	"POST /compute/paygo": apiRouteAccessNetwork,
+		// Web setup requires the signed-in network's billing contact. Reading
+		// usage through GET /compute/paygo keeps the current credential.
+		"POST /compute/paygo": apiRouteAccessNetwork,
 
-	// §12.8's record API stays the console's and network credentials'. A
-	// sidecar reads and writes its zone with a service token at /dns/ instead
-	"GET /network/dns":                     apiRouteAccessNetwork,
-	"POST /network/dns/connect":            apiRouteAccessNetwork,
-	"POST /network/dns/dmarc-manage":       apiRouteAccessNetwork,
-	"POST /network/dns/records":            apiRouteAccessNetwork,
-	"POST /network/dns/label-reclaim":      apiRouteAccessNetwork,
-	"POST /network/dns/alias-claim":        apiRouteAccessNetwork,
-	"POST /network/dns/alias-release":      apiRouteAccessNetwork,
-	"POST /network/dns/custom-host-add":    apiRouteAccessNetwork,
-	"POST /network/dns/custom-host-remove": apiRouteAccessNetwork,
+		// §12.8's record API stays the console's and network credentials'. A
+		// sidecar reads and writes its zone with a service token at /dns/ instead
+		"GET /network/dns":                     apiRouteAccessNetwork,
+		"POST /network/dns/connect":            apiRouteAccessNetwork,
+		"POST /network/dns/dmarc-manage":       apiRouteAccessNetwork,
+		"POST /network/dns/records":            apiRouteAccessNetwork,
+		"POST /network/dns/label-reclaim":      apiRouteAccessNetwork,
+		"POST /network/dns/alias-claim":        apiRouteAccessNetwork,
+		"POST /network/dns/alias-release":      apiRouteAccessNetwork,
+		"POST /network/dns/custom-host-add":    apiRouteAccessNetwork,
+		"POST /network/dns/custom-host-remove": apiRouteAccessNetwork,
 
-	// the owner's or a Team admin's act that turns the mail on again after
-	// POST /mail/disable (§15.15)
-	"POST /mail/enable-again": apiRouteAccessNetwork,
+		// the owner's or a Team admin's act that turns the mail on again after
+		// POST /mail/disable (§15.15)
+		"POST /mail/enable-again": apiRouteAccessNetwork,
 
-	// a Team admin's direct MX (§15.4, §15.15), an outward action, while
-	// POST /mail/enable and GET /mail/status take a device's client token
-	"POST /mail/direct-mx":   apiRouteAccessNetwork,
-	"DELETE /mail/direct-mx": apiRouteAccessNetwork,
-	// an Owner's or Admin's appeals and the network's abuse cases, never a
-	// client token (§14.8, §21.8, §21.16), while GET /smtp/status and
-	// GET /abuse/status take one
-	"POST /smtp/appeal":  apiRouteAccessNetwork,
-	"GET /abuse/cases":   apiRouteAccessNetwork,
-	"POST /abuse/appeal": apiRouteAccessNetwork,
-	// the network's usage and a team's checkout (§20.14). A device reads its
-	// network's limits at GET /sidecar/limits with its client token
-	"GET /network/usage":             apiRouteAccessNetwork,
-	"POST /network/team-checkout":    apiRouteAccessNetwork,
-	"GET /network/team-billing":      apiRouteAccessNetwork,
-	"POST /network/team-seats-quote": apiRouteAccessNetwork,
-	"POST /network/team-seats":       apiRouteAccessNetwork,
-	// Both choices for the Team launch notice require the network credential.
-	"POST /team-launch/notice": apiRouteAccessNetwork,
-	// the network's name, a claim on one and the holder's answer to a claim
-	// (DESIGN-NAMES.md): a person's acts, never a device's
-	"GET /network/name":               apiRouteAccessNetwork,
-	"POST /network/name/x-start":      apiRouteAccessNetwork,
-	"POST /network/name/x-finish":     apiRouteAccessNetwork,
-	"POST /network/name/claim":        apiRouteAccessNetwork,
-	"POST /network/name/claim-cancel": apiRouteAccessNetwork,
-	"POST /network/name/hand-over":    apiRouteAccessNetwork,
-	"POST /network/name/object":       apiRouteAccessNetwork,
-	"POST /network/name/show-handle":  apiRouteAccessNetwork,
-}
+		// a Team admin's direct MX (§15.4, §15.15), an outward action, while
+		// POST /mail/enable and GET /mail/status take a device's client token
+		"POST /mail/direct-mx":   apiRouteAccessNetwork,
+		"DELETE /mail/direct-mx": apiRouteAccessNetwork,
+		// an Owner's or Admin's appeals and the network's abuse cases, never a
+		// client token (§14.8, §21.8, §21.16), while GET /smtp/status and
+		// GET /abuse/status take one
+		"POST /smtp/appeal":  apiRouteAccessNetwork,
+		"GET /abuse/cases":   apiRouteAccessNetwork,
+		"POST /abuse/appeal": apiRouteAccessNetwork,
+		// the network's usage and a team's checkout (§20.14). A device reads its
+		// network's limits at GET /sidecar/limits with its client token
+		"GET /network/usage":             apiRouteAccessNetwork,
+		"POST /network/team-checkout":    apiRouteAccessNetwork,
+		"GET /network/team-billing":      apiRouteAccessNetwork,
+		"POST /network/team-seats-quote": apiRouteAccessNetwork,
+		"POST /network/team-seats":       apiRouteAccessNetwork,
+		// Both choices for the Team launch notice require the network credential.
+		"POST /team-launch/notice": apiRouteAccessNetwork,
+		// the network's name, a claim on one and the holder's answer to a claim
+		// (DESIGN-NAMES.md): a person's acts, never a device's
+		"GET /network/name":               apiRouteAccessNetwork,
+		"POST /network/name/x-start":      apiRouteAccessNetwork,
+		"POST /network/name/x-finish":     apiRouteAccessNetwork,
+		"POST /network/name/claim":        apiRouteAccessNetwork,
+		"POST /network/name/claim-cancel": apiRouteAccessNetwork,
+		"POST /network/name/hand-over":    apiRouteAccessNetwork,
+		"POST /network/name/object":       apiRouteAccessNetwork,
+		"POST /network/name/show-handle":  apiRouteAccessNetwork,
+	}
+})
 
 type apiAdminRoutePattern struct {
 	method  string
@@ -320,7 +324,7 @@ type apiAdminRoutePattern struct {
 // returned.
 var apiAdminRoutePatterns = sync.OnceValue(func() []apiAdminRoutePattern {
 	patterns := []apiAdminRoutePattern{}
-	for route, access := range apiAdminRouteAccess {
+	for route, access := range apiAdminRouteAccess() {
 		method, pattern, _ := strings.Cut(route, " ")
 		if regexp.QuoteMeta(pattern) == pattern {
 			continue
@@ -354,7 +358,7 @@ var apiSessionRenewingRoutes = map[string]bool{
 }
 
 func apiRouteAccessFor(method string, path string) apiRouteAccess {
-	if access, ok := apiAdminRouteAccess[method+" "+path]; ok {
+	if access, ok := apiAdminRouteAccess()[method+" "+path]; ok {
 		return access
 	}
 	for _, route := range apiAdminRoutePatterns() {

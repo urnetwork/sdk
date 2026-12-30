@@ -210,15 +210,15 @@ func TestSidecarAppLetsInADeviceWithTheUnlock(t *testing.T) {
 	setTestAppUnlock(t, nil)
 	local, authority, api := newTestApprovalsSidecar(t, nil)
 	core, _ := local.backends()
+	// the number that both devices show is over the network's genesis
+	genesis := sha256.Sum256([]byte("synthetic genesis"))
+	if err := local.Core().TrustFirstUse(genesis[:]); err != nil {
+		t.Fatal(err)
+	}
 	local.stateLock.Lock()
 	local.approvalsBackend = &sidecarApprovalsCoreBackend{local: core, deviceNames: local.deviceNames,
 		unlocker: func() sidecarApprovalUnlocker { return &sidecarAppUnlocker{owner: local} }}
 	local.stateLock.Unlock()
-	// the number is over the genesis of the log that this device follows
-	genesis := sha256.Sum256([]byte("fixture unlock genesis"))
-	if err := local.Core().TrustFirstUse(genesis[:]); err != nil {
-		t.Fatal(err)
-	}
 	approvals := local.GetApprovals()
 	if approvals.decideTimeout(SidecarDecisionApprove) != approvals.approveTimeout() || approvals.decideTimeout(SidecarDecisionDeny) != approvals.settings.CallTimeout {
 		t.Error("a yes has no time for the prompt, or a no waits for one")

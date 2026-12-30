@@ -188,7 +188,7 @@ func sidecarAppUnlockRefusalOf(err error) error {
 	if !ok {
 		id = SidecarUnlockFailed
 	}
-	return &sidecarReadError{id: id}
+	return &sidecarReadError{id: id, cause: err}
 }
 
 // See sidecarBrowsersHolder.

@@ -6,6 +6,7 @@ package alone
 // what they say to each other, and what a run left open.
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -103,12 +104,33 @@ func (self *runCard) SetDue(due time.Time) {
 	})
 }
 
+// A step of a run's plan as ur harness plan shows it: its number, and its title without what follows it.
+var planStepPattern = regexp.MustCompile(`(?m)^ +(\d+)  \[[^\]]+\] (.+?)(?: · .*)?\r?$`)
+
 // The person moves the later step called title before another.
 func (self *runCard) MoveStep(title string, before string) {
 	app := self.bot.app
 	app.t.Helper()
 	if self.page == nil {
-		app.t.Fatal("ur has no command that moves a step of a run's plan")
+		// each step by the number in front of it, in the plan's order
+		numbers := func(shown string) (numbers map[string]string, titles []string) {
+			numbers = map[string]string{}
+			for _, row := range planStepPattern.FindAllStringSubmatch(shown, -1) {
+				numbers[row[2]], titles = row[1], append(titles, row[2])
+			}
+			return numbers, titles
+		}
+		shown := app.Ur("harness", "plan", self.bot.name)
+		steps, _ := numbers(shown)
+		if steps[title] == "" || steps[before] == "" {
+			app.t.Fatalf("ur's plan has no step %q or %q: %s", title, before, shown)
+		}
+		app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "harness", "plan", self.bot.name, "move", steps[title], "--before="+steps[before])
+		shown = app.Ur("harness", "plan", self.bot.name)
+		if _, titles := numbers(shown); slices.Index(titles, title) < 0 || slices.Index(titles, title)+1 != slices.Index(titles, before) {
+			app.t.Fatalf("ur didn't move %q before %q: %s", title, before, shown)
+		}
+		return
 	}
 	ids := map[string]string{}
 	order := func(card Snapshot) (titles []string) {
@@ -170,7 +192,7 @@ func (self *feed) AwaitAgents(names ...string) {
 func (self *feed) Tell(name string, text string) {
 	self.app.t.Helper()
 	if self.page == nil {
-		self.app.Ur("agents", "send", name, text)
+		self.app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "agents", "send", name, text)
 		return
 	}
 	self.page.Act("MessageAgent", name)
@@ -286,7 +308,8 @@ func (self *leftOpen) urId(title string) string {
 	id := ""
 	self.app.awaitShown("the open item "+title, func(shown string) bool {
 		for _, line := range strings.Split(shown, "\n") {
-			if before, _, found := strings.Cut(line, "  "+title); found {
+			// a problem says that it is one
+			if before, _, found := strings.Cut(strings.Replace(line, "  Problem: ", "  ", 1), "  "+title); found {
 				id = strings.TrimSpace(before)
 				return id != ""
 			}
@@ -320,14 +343,44 @@ func (self *leftOpen) Decide(verb string, title string, words string) {
 	self.requireDone(verb, title, self.confirm(verb))
 }
 
-// Finish for a branch: the person takes a merge, sees what it does, and approves it with the device's unlock.
-func (self *leftOpen) Merge(title string) {
+// What the work is called that a run left on its own branch as it ended.
+var savedPattern = regexp.MustCompile(`Work saved on ur/[0-9a-f]{32}/open`)
+
+// Waits until a run's saved work stands there beside known, and answers its title.
+func (self *leftOpen) awaitSaved(known []string) (title string) {
+	self.app.t.Helper()
+	saved := func(titles []string) bool {
+		at := slices.IndexFunc(titles, func(title string) bool { return !slices.Contains(known, title) })
+		if 0 <= at {
+			title = titles[at]
+		}
+		return 0 <= at
+	}
+	if self.page == nil {
+		self.app.awaitShown("the work that a run left", func(shown string) bool { return saved(savedPattern.FindAllString(shown, -1)) }, "threads")
+		return title
+	}
+	self.page.Await("the work that a run left", func(page Snapshot) bool {
+		titles := []string{}
+		for _, row := range page.List("rows") {
+			titles = append(titles, savedPattern.FindAllString(row.Text("title"), 1)...)
+		}
+		return saved(titles)
+	})
+	return title
+}
+
+// Finish for a branch: the person takes a merge where they are asked how it goes in, sees what it does, and approves it with the
+// device's unlock.
+func (self *leftOpen) Merge(title string, asks bool) {
 	self.app.t.Helper()
 	const kind = "threads_finish"
 	if self.page == nil {
 		screen := self.app.Terminal("threads", "finish", self.urId(title))
-		screen.Await("Choose merge or pull. Leave blank to cancel.")
-		screen.Type("merge")
+		if asks {
+			screen.Await("Choose merge or pull. Leave blank to cancel.")
+			screen.Type("merge")
+		}
 		screen.Await("Confirm finish? [y/N]")
 		screen.Type("y")
 		self.app.Approve(kind)
@@ -335,10 +388,12 @@ func (self *leftOpen) Merge(title string) {
 		return
 	}
 	self.review("Finish", title)
-	review := self.page.Await("how to finish the branch", func(page Snapshot) bool {
-		return page.Text("review.need_id") == "practice" && page.Bool("review.can_set_practice")
-	})
-	self.page.Act("SetPractice", int64(review.Number("review.version")), "merge")
+	if asks {
+		review := self.page.Await("how to finish the branch", func(page Snapshot) bool {
+			return page.Text("review.need_id") == "practice" && page.Bool("review.can_set_practice")
+		})
+		self.page.Act("SetPractice", int64(review.Number("review.version")), "merge")
+	}
 	self.page.Await("what a merge does", func(page Snapshot) bool {
 		return page.Text("review.practice") == "merge" && page.Number("review.step_count") == 1
 	})

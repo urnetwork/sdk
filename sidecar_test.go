@@ -21,9 +21,6 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// How long a test waits on a Sidecar before calling itself broken. Every wait is on an event or a channel.
-var testSidecarTimeout = testingScaled(30 * time.Second)
-
 // One test's app: a state directory, an app key store, and a space.
 type testSidecarWorld struct {
 	stateDir string
@@ -67,13 +64,6 @@ func (self *testSidecarWorld) openWith(t *testing.T, settings *SidecarSettings, 
 
 // What the tests' cores read their callers' processes from; nil takes the system's (sidecar_process_top_test.go).
 var testSidecarProcesses sidecar.ProcessTable
-
-// How a test's daemon that hosts no network reads its callers' processes, as the tests' cores do.
-func newTestDaemonIngest() *sidecar.SidecarIngestSettings {
-	ingest := sidecar.DefaultSidecarSettings().Ingest
-	ingest.Processes = testSidecarProcesses
-	return ingest
-}
 
 // newSidecarLocal with the test's own processes and no address of the signed list, unless the test gives it others.
 func newTestSidecarLocal(ctx context.Context, space *NetworkSpace, keyStore SidecarKeyStore, signer SidecarPresenceSigner, settings *SidecarSettings, options *sidecarLocalOptions) (*Sidecar, error) {
@@ -587,12 +577,14 @@ func TestNoSidecarTypeCrosses(t *testing.T) {
 }
 
 // No leg the sdk ships links mcp/, cli/ or sidecarctl (R-SDK-4) but the library of the Windows and Linux apps, which
-// holds ur's daemon (cgo/in_app_daemon.go; owner decisions 1226 and 1227) and so mcp/ and cli/, and the iOS extension's links of the sidecar module
+// holds ur's daemon (cgo/in_app_daemon.go; owner decisions 1226 and 1227) and so mcp/ and cli/, and the Mac app's, which
+// serves outside assistants by mcp/ and has no cli/ (owner decision 1648), and the iOS extension's links of the sidecar module
 // only the forwarding role: sidecar/device and protocol/bridge, and the root and protocol, whose files the sidecar
 // module's ios_extension leg list holds (D-SDK-20, DESIGN-DETAILS 4.2.3; owner decision 197), which
 // TestSdkImportsTheSidecarModuleByRole's list rule checks file by file. The sidecar role is !ios_extension.
 //
-// The legs that hold it are sidecarDaemonLegNames.
+// The legs that hold the daemon are sidecarDaemonLegNames, and those of the Mac's app sidecarMcpLegNames, each of which
+// must hold mcp/: a leg of another name that takes it, an extension's among them, fails.
 func TestBindingsLinkNoMcpOrCli(t *testing.T) {
 	refused := []string{
 		"github.com/urnetwork/sidecar/mcp",
@@ -612,9 +604,16 @@ func TestBindingsLinkNoMcpOrCli(t *testing.T) {
 			continue
 		}
 		packages, _ := messagingBoundaryLegPackages(t, ".", leg)
+		servesAssistants := slices.Contains(sidecarMcpLegNames, leg.name)
+		if servesAssistants && !slices.Contains(packages, refused[0]) {
+			t.Errorf("%s has no %s, so a Mac's app serves no assistant", leg.name, refused[0])
+		}
 		for _, packagePath := range packages {
 			for _, root := range refused {
 				if slices.Contains(sidecarDaemonLegNames, leg.name) && strings.HasPrefix(root, sidecarImportModulePath+"/") {
+					continue
+				}
+				if servesAssistants && root == refused[0] {
 					continue
 				}
 				if packagePath == root || strings.HasPrefix(packagePath, root+"/") {

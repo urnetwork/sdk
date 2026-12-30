@@ -65,7 +65,7 @@ func (self *App) awaitNotice(kind string) Snapshot {
 	for end := time.Now().Add(mailTimeout); ; time.Sleep(time.Second) {
 		for _, came := range self.wakes()[seen:] {
 			seen += 1
-			if self.process.hasEnded() {
+			if self.process().hasEnded() {
 				self.behind = true
 				self.start()
 				self.behind = false

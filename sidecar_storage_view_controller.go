@@ -60,6 +60,8 @@ type SidecarStorageExport struct {
 	// what this run wrote, and what was in the folder already
 	WrittenByteCount int64 `json:"written_byte_count"`
 	KeptByteCount    int64 `json:"kept_byte_count"`
+	// not 0 once it is done: "Part of your storage can't be read any more where it was kept, so it's missing here."
+	LeftOutCount int64 `json:"left_out_count"`
 	// why it failed, in the core's words
 	ErrorId   string `json:"error_id"`
 	ErrorText string `json:"error_text"`
@@ -86,6 +88,9 @@ type SidecarStorageSnapshot struct {
 	Moving *SidecarStorageMoving `json:"moving"`
 	// a SidecarStorageApart* value, whose sentence stands below Where, "" for none
 	ApartId string `json:"apart_id"`
+	// with SidecarStorageApartSomeLeft the names below its sentence, and how many more there are
+	ApartNames     *StringList `json:"apart_names"`
+	ApartMoreCount int64       `json:"apart_more_count"`
 	// this device has a storage of its own beside its network's: where bringing it in stands, a SidecarStorageJoin* value,
 	// whose row opens OpenStorageJoinViewController; "" for none. The row's line names what holds the network's storage: a
 	// SidecarStorageHolder* value for the kind, and its name, "" for our servers
@@ -162,6 +167,9 @@ type sidecarStorageReading struct {
 	exportDir string
 	// a browser that does not hold the store: only the one it holds leaves it
 	noExport bool
+	// the storage of a device that is out of the network, which the person can export and nothing more
+	// (sidecar_storage_signed_out.go)
+	signedOut bool
 }
 
 // Where the controller reads and acts. Safe for concurrent use.
@@ -182,6 +190,9 @@ type sidecarStorageViewSource interface {
 	sidecarStorageRepositorySource
 	sidecarStorageKeptSource
 }
+
+// How often a page that shows reads again what nothing tells of (readWhileShown).
+const sidecarStorageReadInterval = 10 * time.Second
 
 type sidecarStorageViewState struct {
 	read    sidecarRead
@@ -260,6 +271,28 @@ func (self *SidecarStorageViewController) start() {
 	self.take()
 	self.askOwner()
 	self.repositories.ask(false)
+	go self.readWhileShown(ctx)
+}
+
+// Nothing tells that a store grew, nor that a list which could not be read would be read now, as once a device that signed in
+// has its keys. Both are read again while the page shows.
+func (self *SidecarStorageViewController) readWhileShown(ctx context.Context) {
+	for sidecarViewWait(ctx, sidecarStorageReadInterval) == nil {
+		self.do(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			// the page's own reads, which hold no keychain open as the person's do
+			self.asking(true, func() {
+				if !self.refreshes.asking() {
+					self.refresh(false)
+				}
+				if self.current().repositories.read.failed {
+					self.repositories.ask(false)
+				}
+			})
+		})
+	}
 }
 
 func (self *SidecarStorageViewController) askOwner() {
@@ -474,6 +507,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		Repositories:       state.repositories.snapshot(&state.kept, sidecarStorageCanKeepOffline(reading.status)),
 	}
 	snapshot.UnreadPartIds.addAll(reading.unreadPartIds...)
+	snapshot.ApartNames, snapshot.ApartMoreCount = sidecarStorageApartNamesOf(reading.status)
 	if snapshot.Moving != nil {
 		snapshot.Sync = nil
 	}
@@ -491,6 +525,10 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		snapshot.CanKeepCopies, snapshot.CopyCount = status.CopiesOffered && (state.owns || status.CopyStays), status.CopyCount
 		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted
 		snapshot.CanMoveToDevice = snapshot.CanChooseIndexer
+	}
+	if reading.signedOut {
+		// no cap to choose, and nothing to bring back into a network that this device isn't in
+		snapshot.Part, snapshot.CanBringBack = nil, false
 	}
 	return snapshot
 }

@@ -9,6 +9,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"runtime"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -152,6 +153,8 @@ func sidecarStoragePageResult(err error) (*SidecarResult, error) {
 		return &SidecarResult{Code: refusal.Code, Message: refusal.Message}, nil
 	case errors.Is(err, errSidecarPresenceRefused):
 		return &SidecarResult{Code: sidecarStorageCodeNotUnlocked}, nil
+	case runtime.GOOS == "js" && errors.Is(err, errSidecarPresenceNoSigner):
+		return &SidecarResult{Code: SidecarStorageNoticeNoKey}, nil
 	case errors.Is(err, sidecar.ErrSidecarActPresence), errors.Is(err, errSidecarPresenceNoSigner):
 		return &SidecarResult{Code: SidecarStorageNoticeNoUnlock}, nil
 	}
@@ -271,4 +274,8 @@ func (self *sidecarStorageCopiesCoreSource) takeOver(ctx context.Context, sideca
 	return sidecarStoragePageResult(self.backend.copiesAct(ctx, &sidecar.StorageCopiesAct{
 		Act: sidecar.StorageCopiesActTakeOver, SidecarId: &sidecarId, MissingMark: missingMark,
 	}))
+}
+
+func (self *sidecarStorageCopiesCoreSource) holderLost(ctx context.Context, sidecarId sidecar.Id) (*SidecarResult, error) {
+	return sidecarStoragePageResult(self.backend.copiesAct(ctx, &sidecar.StorageCopiesAct{Act: sidecar.StorageCopiesActHolderLost, SidecarId: &sidecarId}))
 }

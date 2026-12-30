@@ -385,11 +385,7 @@ func TestSidecarStandingApprovalsThatEndElsewhere(t *testing.T) {
 
 // Up to 12 are one list, up to 100 are whole in their groups, and more are read in pages, with a filter and a search.
 func TestSidecarStandingApprovalsAtEverySize(t *testing.T) {
-	// one kind of each group
-	kindIds := []string{
-		SidecarStandingKindNetwork, SidecarStandingKindListen, SidecarStandingKindRepository, SidecarStandingKindTemplate, SidecarStandingKindProgramShare,
-		SidecarStandingKindAssistant,
-	}
+	kindIds := []string{SidecarStandingKindNetwork, SidecarStandingKindListen, SidecarStandingKindRepository, SidecarStandingKindTemplate, SidecarStandingKindProgramShare, SidecarStandingKindAssistant}
 	for _, check := range []struct {
 		count  int
 		sizeId string

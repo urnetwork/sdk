@@ -5,10 +5,11 @@ package alone
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
-// The person's agent changes their calendar only with their yes, each time (gate.txt row 25, 15-MAIL.md §23.6 to §23.9): after a
-// no nothing is there, after a yes the event is, and a removal asks again.
+// The person's agent, which has read their calendar, changes it only with their yes, each time (gate.txt row 25, 15-MAIL.md §23.6 to
+// §23.9): after a no nothing is there, after a yes the event is, and a removal asks again.
 func TestJourneyAnAgentChangesTheCalendar(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
@@ -19,10 +20,15 @@ func TestJourneyAnAgentChangesTheCalendar(t *testing.T) {
 		kept := app.world.addEvent(t, outside, "Dentist", day+"T09:00:00Z")
 		app.LinkCalendar("home", outside)
 
+		// an event may be anybody's words: who has read one writes no calendar without the person (D-MAILCAL-6)
+		if heard := agent.Hears([]call{{Name: "calendar_list", Arguments: map[string]any{"start": day, "end": calendarDay(app, day).AddDate(0, 0, 1).Format(time.DateOnly)}}}); !strings.Contains(heard, "Dentist") {
+			t.Fatalf("%s's agent doesn't read the calendar: %s", app.Name, heard)
+		}
+
 		titles := func() string { return strings.Join(app.world.events(t, outside), "\n") }
 		add := func(title string) turn {
 			return turn{After: "say", Has: title, Calls: []call{{Name: "calendar_add", Arguments: map[string]any{"events": []map[string]any{
-				{"title": title, "start": day + "T12:00:00", "end": day + "T13:00:00", "time_zone": "Europe/Berlin"}}}}}}
+				{"title": title, "start": day + "T12:00:00+01:00", "end": day + "T13:00:00+01:00", "time_zone": "Europe/Berlin"}}}}}}
 		}
 		agent.Script(add("Lunch with Sam"), waitsForYes(), turn{After: "say", Has: refusedByThem, Text: "It isn't in your calendar."},
 			add("Lunch with Kim"), waitsForYes(), turn{After: "say", Has: approvedAndRan, Text: "It is in your calendar."},

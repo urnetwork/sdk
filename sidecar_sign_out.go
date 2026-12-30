@@ -12,7 +12,9 @@ package sdk
 //	         good: the page says what goes, and SignOut(true, false) is the
 //	         person's own yes to that
 //	shared   others use it: no sign-out. The page names them and leads to moving
-//	         the storage, or to removing a device that is gone
+//	         the storage, or to removing a device that is gone. A page that has the
+//	         sentences for a removed device asks Removed first: with it the storage
+//	         may go by SignOut(true, false), once the page said what those lose
 //	unknown  it can't be read. SignOut(false, true) leaves it here for whoever
 //	         still needs it; KeptStorage lists it until the person deletes it
 //
@@ -111,8 +113,16 @@ type SidecarSignOutStorage struct {
 	MailboxCount int   `json:"mailbox_count"`
 	VaultCount   int   `json:"vault_count"`
 	ByteCount    int64 `json:"byte_count"`
-	// for shared
+	// for shared, and who else its log names on a removed device
 	Others *SidecarSignOutOtherList `json:"-"`
+	// this device was removed from its network and still has the storage it kept, which
+	// nobody else can use any more. The state is own, or shared where others are named:
+	// what they saved only here goes too, so the page says so in a sentence of its own
+	// (sign_out_storage_removed), names them, and has Export beside its buttons
+	Removed bool `json:"removed"`
+	// only URnetwork's servers say that it was removed, and its own records don't:
+	// sign_out_storage_removed_servers in place of the first
+	RemovedByServers bool `json:"removed_by_servers"`
 	// unknown because the storage is being moved, which the person can finish first
 	Moving bool `json:"moving"`
 }
@@ -185,6 +195,11 @@ func newSidecarSignOutStorage(held *sidecar.SidecarLogoutStorage) *SidecarSignOu
 		storage.StateId = SidecarSignOutStorageNone
 	case sidecar.SidecarLogoutStorageOwn:
 		storage.StateId = SidecarSignOutStorageOwn
+		storage.Removed, storage.RemovedByServers = held.Removed, held.Removed && held.RemovedByServers
+		if held.Removed && 0 < len(held.Others) {
+			// "only this device uses it" would be untrue
+			storage.StateId = SidecarSignOutStorageShared
+		}
 	case sidecar.SidecarLogoutStorageShared:
 		storage.StateId = SidecarSignOutStorageShared
 	}

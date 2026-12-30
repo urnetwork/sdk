@@ -73,6 +73,10 @@ func (self *sidecarPublishNameOwn) ask(ctx context.Context, method string, param
 	if err != nil {
 		return err
 	}
+	if method == sidecar.TlsMethodNamePublish {
+		// the person's own press, as the daemon marks the same call of its table: this computer's unlock may approve it
+		ctx = sidecar.WithPersonStart(ctx, sidecar.SidecarActionPublish)
+	}
 	reply, err := self.core.AnswerTlsNames(ctx, method, params)
 	if err != nil {
 		return err

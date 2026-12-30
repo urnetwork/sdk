@@ -48,7 +48,10 @@ func TestJourneyShowsAPort(t *testing.T) {
 		app.Pay(Compute)
 		app.SetUp()
 		if app.ur != nil {
-			shown := app.UrAnswering(app.signs(), "bridge", "expose", "192.168.77.0/24")
+			// ur asks only where a rule of the network wants the person's yes, which their own network has none of
+			answers := app.signs()
+			answers[0].optional = true
+			shown := app.UrAnswering(answers, "bridge", "expose", "192.168.77.0/24")
 			id := exposedPattern.FindStringSubmatch(shown)
 			if id == nil || !strings.Contains(app.Ur("bridge"), "192.168.77.0/24") {
 				t.Fatalf("ur opens nothing: %s", shown)
@@ -97,10 +100,10 @@ func TestJourneyOpensAPort(t *testing.T) {
 		app.StartRules()
 		if app.ur != nil {
 			rule := []string{"--src=" + app.Address, "--dst=" + member.Address, "--allow=dial", "--ports=" + fmt.Sprint(port)}
-			app.UrSigningIn(app.signs(), append([]string{"acl", "rule", "add", "--note=the garden page"}, rule...)...)
+			app.UrAnswering(app.signs(), append([]string{"acl", "rule", "add", "--note=the garden page"}, rule...)...)
 			id := app.urRule("the garden page")
-			app.UrSigningIn(app.signs(), "acl", "rule", "remove", id)
-			app.Until("without the rule", func() bool { return !strings.Contains(app.UrSigningIn(nil, "acl", "show"), id) })
+			app.UrAnswering(app.signs(), "acl", "rule", "remove", id)
+			app.Until("without the rule", func() bool { return !strings.Contains(app.Ur("acl", "show"), id) })
 			return
 		}
 		before := app.rulesSince(nil)

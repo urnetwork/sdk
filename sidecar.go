@@ -111,6 +111,8 @@ type Sidecar struct {
 	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
 	// backend, whose components never change
 	componentsNotify *sidecarComponentsNotify
+	// what the app's host waits for before its pages open anew (sidecar_app_host.go)
+	setUps sidecarSetUpsAtWork
 	// An app's host: calls each for every storage that other people left on this device, and says whether one more couldn't
 	// be read (SidecarAppHost.LeftStorage). Set before anything else has this Sidecar; nil without such a host.
 	leftByOthers func(ctx context.Context, each func(byteCount int64, lastUsedAtMillis int64)) (partial bool, err error)
@@ -118,6 +120,8 @@ type Sidecar struct {
 	host *sdkSidecarHost
 	// §18.4's host class
 	hostClass *sidecarHostClass
+	// what this device is called where its full store has no name (sidecar_storage_this_name.go)
+	thisName sidecarThisName
 	// closed once Close's teardown has finished
 	closeDone chan struct{}
 	// holds the local state directory through the end of teardown
@@ -148,6 +152,9 @@ type Sidecar struct {
 	instance *sidecar.SidecarInstance
 	// the remote backend (sidecar_backend.go, sidecar_remote.go); nil on the local one
 	remote sidecarBackend
+	// the private dialog of what waits in the daemon, made as a page first opens it (sidecar_human_input_remote.go); nil on
+	// the local one, whose host has its own
+	remoteInputs *sidecarInputDialogs
 	// where a remote backend's app keeps the invites its person accepted; nil for none (sidecar_team_join.go)
 	remoteTeamJoins *sidecarTeamJoins
 	// ends the core's event callback
@@ -167,6 +174,8 @@ type Sidecar struct {
 	socketsSettings *sidecarSocketsSettings
 	// the local backend's file links, served from when its sockets stand (sidecar_file_links.go); nil before
 	fileShares *sidecar.SidecarFileShares
+	// Ends the server of outside assistants (sidecar_assistants_mac.go); nil before it is up.
+	endAssistants func()
 	// the wrappers, made at their first Get
 	evs     *SidecarEvs
 	sockets *SidecarSockets
@@ -374,7 +383,7 @@ func newSidecarLocal(
 	supportLog.startWhenOpen(cancelCtx, instance)
 	// one network a Sidecar until several networks land (CORE-M6-01), or the one that started over (sidecar_start_over.go)
 	networkId := sidecarHostNetworkId(instance)
-	host := &sdkSidecarHost{human: newSidecarInputDialogs(cancelCtx, presenceSigner), store: instance.Store(networkId), keyStore: keyStoreAdapter}
+	host := &sdkSidecarHost{human: newSidecarInputDialogs(cancelCtx, presenceSigner, !hostClass.foregroundOnly), store: instance.Store(networkId), keyStore: keyStoreAdapter}
 	lifecycleHost := &sdkSidecarLifecycleHost{sdkSidecarHost: host, foreground: hostClass.foregroundSettings(settings)}
 	var coreHost sidecar.SidecarHost = lifecycleHost
 	if options.hostCredentialStores != nil {
@@ -451,6 +460,7 @@ func newSidecarLocal(
 	if err := installSidecarModelExits(cancelCtx, local); err != nil {
 		return nil, fmt.Errorf("the model exit dialer: %w", err)
 	}
+	self.endAssistants = serveSidecarAssistants(cancelCtx, local, hostClass, coreSettings)
 	// whatever components the app names, the network's label table, which every zone the core's DnsClient fetches
 	// writes, and the zone's hints, from the core's first client generation on (the core's dns component, §12.5's
 	// label row), as ur daemon adds it to each network's Sidecar; the core closes it with itself
@@ -796,6 +806,7 @@ func (self *Sidecar) Close() {
 		var computeWrappers []any
 		var tunings *sidecarTuningHere
 		var fileShares *sidecar.SidecarFileShares
+		var endAssistants func()
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -816,6 +827,7 @@ func (self *Sidecar) Close() {
 			computeWrappers = self.computeWrappersWithLock()
 			tunings = self.tunings
 			fileShares = self.fileShares
+			endAssistants = self.endAssistants
 			return false
 		}()
 		if alreadyClosed {
@@ -888,6 +900,10 @@ func (self *Sidecar) Close() {
 		// no file link is served after it, and each stands for the next run
 		if fileShares != nil {
 			fileShares.Close()
+		}
+		// what an assistant did here is recorded while the core still can
+		if endAssistants != nil {
+			endAssistants()
 		}
 		// a tuning stops before what it runs on, so it says that the app ended it
 		tunings.cancel()

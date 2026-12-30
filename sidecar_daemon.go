@@ -160,6 +160,9 @@ type SidecarDaemonSnapshot struct {
 	// the person asked for, and the Sidecar stays (sidecar_daemon_unlock.go).
 	Reason string `json:"reason"`
 	Action string `json:"action"`
+	// With Reason revoked, or not_paired where our servers refuse this computer: it still keeps the network's storage. Show a row to Account >
+	// Storage, whose page is OpenSignedOutStorageViewController's: the person can export it there, and nothing else.
+	SignedOutStorage bool `json:"signed_out_storage"`
 	// The action under way, "" for none.
 	Busy string `json:"busy"`
 	// Why the last action failed. Another action clears it.
@@ -367,6 +370,8 @@ type sidecarDaemonLook struct {
 	takeBackRefusal string
 	// attached, with an empty reason
 	attached *sidecarDaemonAttached
+	// with the reason revoked or not_paired: this computer still keeps the network's storage, which the Sidecar opens for the export alone
+	signedOut *sidecarDaemonAttached
 	// the background switch, nil where the daemon did not say
 	background *string
 	// the daemon answers and does not know its sidecar_id yet
@@ -411,6 +416,8 @@ type SidecarDaemon struct {
 	stateLock sync.Mutex
 	snapshot  SidecarDaemonSnapshot
 	attached  *sidecarDaemonAttached
+	// what SignedOutStorage is about, beside no attached one. The app gets its page alone (OpenSignedOutStorageViewController)
+	signedOut *sidecarDaemonAttached
 	// whose HelpReasonId the snapshot has
 	helpIdentity sidecarDaemonIdentity
 	closed       bool
@@ -435,11 +442,13 @@ type SidecarDaemon struct {
 	startCount int
 	startTime  time.Time
 	// kept while that ur stays as it is: asked at every look, it would show starting each time
-	refusedStart  *sidecarDaemonRefusedStart
-	pendingTime   time.Time
-	otherVersion  string
-	otherUrStamp  string
-	otherUrAnswer *sidecarDaemonUrAnswer
+	refusedStart *sidecarDaemonRefusedStart
+	pendingTime  time.Time
+	// when a look last found the network being started on this computer
+	networkStartTime time.Time
+	otherVersion     string
+	otherUrStamp     string
+	otherUrAnswer    *sidecarDaemonUrAnswer
 	// the pairings after a network start, and whose
 	returnCount  int
 	returnTime   time.Time
@@ -509,6 +518,24 @@ func (self *SidecarDaemon) GetSidecar() *Sidecar {
 		return nil
 	}
 	return self.attached.owner
+}
+
+// Account > Storage on a computer that is out of the network and still keeps its storage (SignedOutStorage): the
+// person exports it there, and the page has nothing else. nil where there is none, or for anybody else's sign-in.
+func (self *SidecarDaemon) OpenSignedOutStorageViewController(api *Api) *SidecarStorageViewController {
+	person := self.person()
+	owner := func() *Sidecar {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.closed || self.signedOut == nil || self.signedOut.identity.sidecarPerson != person {
+			return nil
+		}
+		return self.signedOut.owner
+	}()
+	if owner == nil {
+		return nil
+	}
+	return owner.OpenStorageViewController(api)
 }
 
 func (self *SidecarDaemon) AddListener(listener SidecarDaemonListener) Sub {
@@ -611,16 +638,18 @@ func (self *SidecarDaemon) pair(ctx context.Context, person sidecarPerson) strin
 func (self *SidecarDaemon) Close() {
 	self.cancel()
 	setSidecarSignOutAsker(self, false)
-	attached := func() *sidecarDaemonAttached {
+	attached, signedOut := func() (*sidecarDaemonAttached, *sidecarDaemonAttached) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.closed = true
-		attached := self.attached
-		self.attached = nil
-		return attached
+		attached, signedOut := self.attached, self.signedOut
+		self.attached, self.signedOut = nil, nil
+		return attached, signedOut
 	}()
-	if attached != nil {
-		attached.owner.Close()
+	for _, held := range []*sidecarDaemonAttached{attached, signedOut} {
+		if held != nil {
+			held.owner.Close()
+		}
 	}
 }
 
@@ -770,25 +799,27 @@ func (self *SidecarDaemon) followSignIn() {
 	}
 }
 
-// Ends a hold that is not the signed-in person's. True if it ended one.
+// Ends a hold that is not the signed-in person's, that of a removed computer's storage among them. True if it ended one.
 func (self *SidecarDaemon) detachOther() bool {
 	person := self.person()
-	var ended *Sidecar
+	ended := []*Sidecar{}
 	self.change(func(snapshot *SidecarDaemonSnapshot) bool {
-		if self.attached == nil || self.attached.identity.sidecarPerson == person {
-			return false
+		if self.signedOut != nil && self.signedOut.identity.sidecarPerson != person {
+			ended = append(ended, self.signedOut.owner)
+			self.signedOut, snapshot.SignedOutStorage = nil, false
 		}
-		ended = self.attached.owner
-		self.attached = nil
-		snapshot.State, snapshot.Reason, snapshot.Action = SidecarDaemonStateStarting, "", ""
-		snapshot.forget()
-		return true
+		if self.attached != nil && self.attached.identity.sidecarPerson != person {
+			ended = append(ended, self.attached.owner)
+			self.attached = nil
+			snapshot.State, snapshot.Reason, snapshot.Action = SidecarDaemonStateStarting, "", ""
+			snapshot.forget()
+		}
+		return 0 < len(ended)
 	})
-	if ended == nil {
-		return false
+	for _, owner := range ended {
+		owner.Close()
 	}
-	ended.Close()
-	return true
+	return 0 < len(ended)
 }
 
 // Leaves nobody but who pressed an action to read which one it is and what became of it. One that still runs goes on: cut
@@ -1037,7 +1068,7 @@ func (self *SidecarDaemon) lookAt(identity sidecarDaemonIdentity, touched bool) 
 		return look
 	}
 	look := self.lookOver(ctx, owner, backend, identity)
-	if look.attached == nil {
+	if look.attached == nil && look.signedOut == nil {
 		owner.Close()
 	}
 	return look
@@ -1065,6 +1096,15 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 	}
 	enrollment, read := owner.readEnrollmentIn(ctx)
 	owned := identity.owns(&enrollment)
+	networkStart := sidecarDaemonNetworkStartOf(status, newId(identity.networkId))
+	if sidecarDaemonStartsNetwork(networkStart) {
+		self.networkStartTime = self.now()
+	}
+	keepsSignedOut := func() {
+		if sidecarId := backend.sidecarId(); owned && sidecarId != nil && self.keepsSignedOutStorage(ctx, backend, identity) {
+			look.signedOut = &sidecarDaemonAttached{owner: owner, backend: backend, identity: identity, sidecarId: sidecarId}
+		}
+	}
 	switch {
 	case identity.other(&enrollment):
 		// whatever its state, that is the other person's to know, and the old devices it keeps are theirs
@@ -1075,12 +1115,22 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 		// one that names nobody while it is locked waits to be opened
 		look.lock = sidecarDaemonLockOf(status)
 		return look
-	case look.reason == SidecarDaemonReasonRevoked, look.reason == SidecarDaemonReasonKeystoreLost:
+	case (look.reason == SidecarDaemonReasonNotPaired || look.reason == SidecarDaemonReasonRevoked) && (owned || !enrollment.Enrolled) &&
+		self.startReplacesClient(networkStart):
+		// where the server refuses the old client before the new one runs, the daemon has no enrollment for that moment
+		look.reason, look.action, look.pending = "", "", true
+		return look
+	case look.reason == SidecarDaemonReasonRevoked:
+		keepsSignedOut()
+		return look
+	case look.reason == SidecarDaemonReasonKeystoreLost:
 		return look
 	case look.reason == SidecarDaemonReasonNotPaired && (owned || !enrollment.Enrolled && (read || !sidecarDaemonHosts(backend, status, identity))):
 		if self.pairingRefused(identity, enrollment) {
 			look.reason, look.action = SidecarDaemonReasonOtherSignIn, ""
+			return look
 		}
+		keepsSignedOut()
 		return look
 	case !owned || backend.sidecarId() == nil:
 		// it does not say whose it is, or not yet
@@ -1094,7 +1144,7 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 		return look
 	}
 	look.background = self.lookBackground(ctx, backend)
-	look.networkStart = sidecarDaemonNetworkStartOf(status, newId(identity.networkId))
+	look.networkStart = networkStart
 	if row := status.networkOf(newId(identity.networkId).String()); row != nil {
 		look.waiting, look.waitingBy = row.waitsToBeLetIn()
 		look.logUnread = row.LogUnread
@@ -1104,6 +1154,17 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 		look.lock = sidecarDaemonLockOf(status)
 	}
 	return look
+}
+
+// Whether the daemon's device, which is out of the network, still keeps its storage. Where the daemon doesn't say, it
+// is as the look before found it, so an export goes on.
+func (self *SidecarDaemon) keepsSignedOutStorage(ctx context.Context, backend *sidecarRemoteBackend, identity sidecarDaemonIdentity) bool {
+	if status, err := (&sidecarStorageRemoteBackend{remote: backend}).status(ctx); err == nil && status != nil {
+		return status.Apart == SidecarStorageApartSignedOut
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.signedOut != nil && self.signedOut.identity.sidecarPerson == identity.sidecarPerson
 }
 
 // Whether the daemon refused identity's pairing as another member's and still holds what it refused it for.
@@ -1123,16 +1184,37 @@ func (self *SidecarDaemon) pairingRefused(identity sidecarDaemonIdentity, enroll
 // A daemon that hosts the network and does not know its identity yet, as while it starts: looked at again soon, and a
 // failure past IdentityTimeout.
 func (self *SidecarDaemon) pendingLook(look *sidecarDaemonLook) *sidecarDaemonLook {
-	now := self.now()
-	if self.pendingTime.IsZero() {
-		self.pendingTime = now
-	}
-	if now.Sub(self.pendingTime) < self.tuning.IdentityTimeout {
+	if self.awaitsIdentity() {
 		look.pending = true
 		return look
 	}
 	look.reason, look.action = SidecarDaemonReasonFailed, SidecarDaemonActionRetry
 	return look
+}
+
+// Whether the daemon has had less than IdentityTimeout since the first look that found no identity of its own there.
+func (self *SidecarDaemon) awaitsIdentity() bool {
+	now := self.now()
+	if self.pendingTime.IsZero() {
+		self.pendingTime = now
+	}
+	return now.Sub(self.pendingTime) < self.tuning.IdentityTimeout
+}
+
+// Whether the daemon this holds reads as not paired only because its network starts: the client that starts it takes the
+// place of the daemon's own, and a client of this app that one's place afterwards (followNetworkStart). The page that
+// started it still has to bind the person's code, so its Sidecar stays, for IdentityTimeout at most. The daemon tells the
+// start's end as it takes the last pairing, and the server refuses the client before it only then: so also for as long
+// after a look that found the start.
+func (self *SidecarDaemon) startReplacesClient(networkStart string) bool {
+	if self.GetSidecar() == nil {
+		return false
+	}
+	started := !self.networkStartTime.IsZero() && self.now().Sub(self.networkStartTime) < self.tuning.IdentityTimeout
+	if !started && !sidecarDaemonStartsNetwork(networkStart) && !sidecarDaemonStartsNetwork(self.GetSnapshot().NetworkStart) {
+		return false
+	}
+	return self.awaitsIdentity()
 }
 
 // Whether the daemon's status lists a sidecar of identity's network.
@@ -1406,6 +1488,30 @@ func (self *sidecarDaemonAttached) stays(identity sidecarDaemonIdentity, look *s
 	return sidecarDaemonMayReturn(look.reason)
 }
 
+// The removed computer's storage after look, for identity, and the Sidecar that is no longer needed for it. The one before
+// goes on where it is the same device's, or where the daemon may be back with it, so an export goes on. Under the
+// SidecarDaemon's stateLock.
+func (self *SidecarDaemon) takeSignedOutWithLock(identity sidecarDaemonIdentity, look *sidecarDaemonLook) (ended *Sidecar) {
+	held, found := self.signedOut, look.signedOut
+	stays := held != nil && held.identity.sidecarPerson == identity.sidecarPerson && self.attached == nil
+	if found != nil {
+		stays = stays && sidecarControlSameId(held.sidecarId, found.sidecarId)
+	} else {
+		stays = stays && (look.again || look.pending || sidecarDaemonMayReturn(look.reason))
+	}
+	if stays {
+		if found != nil {
+			ended = found.owner
+		}
+		return ended
+	}
+	self.signedOut = found
+	if held != nil {
+		ended = held.owner
+	}
+	return ended
+}
+
 // The snapshot's HelpReasonId for the person of identity, zero for nobody.
 func (self *SidecarDaemon) helpReasonWithLock(identity sidecarDaemonIdentity, snapshot *SidecarDaemonSnapshot) string {
 	same := self.helpIdentity == identity
@@ -1424,7 +1530,11 @@ func (self *SidecarDaemon) helpReasonWithLock(identity sidecarDaemonIdentity, sn
 // Takes a look's result: attaches, keeps or ends the Sidecar, and publishes.
 func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 	identity, _ := self.identity()
-	var ended *Sidecar
+	var ended, signedOutEnded *Sidecar
+	if look.signedOut != nil {
+		// nothing takes it once this is closed
+		signedOutEnded = look.signedOut.owner
+	}
 	taken := false
 	self.change(func(snapshot *SidecarDaemonSnapshot) bool {
 		if look.daemonVersion != "" {
@@ -1483,11 +1593,22 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 				snapshot.Waiting, snapshot.WaitingBy = true, waitId
 			}
 		}
+		signedOutEnded = self.takeSignedOutWithLock(identity, look)
+		snapshot.SignedOutStorage = self.signedOut != nil
 		snapshot.HelpReasonId = self.helpReasonWithLock(identity, snapshot)
 		return true
 	})
 	if ended != nil {
 		ended.Close()
+	}
+	if signedOutEnded != nil {
+		signedOutEnded.Close()
+	}
+	if look.signedOut != nil {
+		// a sign-in that changed since identity was read, as below
+		if self.detachOther() {
+			self.lookNow()
+		}
 	}
 	if taken && self.asksItsUr() {
 		self.localState.setSidecarLeft(true)

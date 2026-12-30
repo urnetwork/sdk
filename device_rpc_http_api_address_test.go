@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -169,5 +170,9 @@ func TestDeviceApiRequestsOfAnAppAreSentAsTheyCome(t *testing.T) {
 		} else if err != nil || string(body) != "other/redirected" {
 			t.Fatalf("%s: a redirect answered %q, err = %v", call.name, body, err)
 		}
+	}
+	redirected := slices.DeleteFunc(other.recorded(), func(request string) bool { return !strings.Contains(request, " /redirected ") })
+	if !slices.Equal(redirected, []string{"GET /redirected "}) {
+		t.Fatalf("the redirect's address was sent %q", redirected)
 	}
 }

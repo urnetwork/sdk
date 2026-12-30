@@ -90,6 +90,14 @@ func newSidecarViewMember(owner *Sidecar, api *Api) sidecarViewMember {
 	})
 }
 
+// The member signed in to api on a device of theirs that is out of the network: for the storage it kept, and for
+// nothing else (sidecar_storage_signed_out.go).
+func newSidecarViewRemovedMember(owner *Sidecar, api *Api) sidecarViewMember {
+	return newSidecarViewSignedIn(api, func() (sidecarViewEnrollment, bool) {
+		return sidecarViewRemovedEnrollmentOf(owner)
+	})
+}
+
 // Who member is, which an act over a daemon names: zero for nobody.
 func sidecarViewMemberId(member sidecarViewMember) sidecar.Id {
 	if signedIn, ok := member.(*sidecarViewSignedIn); ok {

@@ -392,6 +392,27 @@ func TestSidecarFillKeepsWhatWaitsForItsPerson(t *testing.T) {
 	})
 }
 
+// A sign-out that can't read what waits keeps the keys that open it, and says that it failed.
+func TestSidecarFillKeepsItsKeysWhereWhatWaitsCantBeRead(t *testing.T) {
+	testSidecarFill(t, func(t *testing.T, host *testFill) {
+		role := host.front("online", "")
+		host.settle()
+		saved := filepath.Join(host.store.Dir, "saved")
+		if err := os.RemoveAll(saved); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(saved, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		host.SetDevice(nil)
+		role.finishClose()
+		host.settle()
+		if !host.store.HasSaved() || host.system.secrets[SidecarFillSecretApp] == "" || host.fillNow().getState().problemId != SidecarFillProblemFailed {
+			t.Fatal("what can't be read counts as nothing")
+		}
+	})
+}
+
 // A device that was removed has nothing of the vault any more, also while the app is open.
 func TestSidecarFillEndsWithTheDevice(t *testing.T) {
 	testSidecarFill(t, func(t *testing.T, host *testFill) {

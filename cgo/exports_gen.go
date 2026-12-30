@@ -54750,6 +54750,21 @@ func urnet_sidecar_harness_attach(self C.uint64_t, harness *C.char, sessionId *C
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_harness_attach_for_member
+func urnet_sidecar_harness_attach_for_member(self C.uint64_t, expectedMemberId *C.char, harness *C.char, sessionId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_attach_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_attach_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.AttachForMember(goString(expectedMemberId), goString(harness), goString(sessionId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_change_deadline
 func urnet_sidecar_harness_change_deadline(self C.uint64_t, agentId *C.char, runId *C.char, changeJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_harness_change_deadline")
@@ -72632,20 +72647,6 @@ func urnet_sidecar_storage_give_up_import(self C.uint64_t, callback_result C.urn
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.GiveUpImport(callback_)
-}
-
-//export urnet_sidecar_storage_import
-func urnet_sidecar_storage_import(self C.uint64_t, dir *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
-	defer cgoGuard("urnet_sidecar_storage_import")
-	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_import")
-	if !ok {
-		return
-	}
-	var callback_ sdk.SidecarResultCallback
-	if callback_result != nil {
-		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
-	}
-	self_.Import(goString(dir), callback_)
 }
 
 //export urnet_sidecar_storage_keeps_offline

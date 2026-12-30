@@ -99,6 +99,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarRemoteKnown":               func(err error) error { return sidecarRemoteKnown(err, sidecar.ErrThreadVaultUnavailable) },
 		"sidecarRemoteReviewError":         sidecarRemoteReviewError,
 		"sidecarRepositoryFoldersActError": func(err error) error { return sidecarRepositoryFoldersActError(err, true) },
+		"sidecarSecretReadError":           sidecarSecretReadError,
 		"sidecarSessionEndedErr":           func(err error) error { return sidecarSessionEndedErr(nil, err) },
 		"sidecarSessionErrorOf":            sidecarSessionErrorOf,
 		"sidecarSetUpAppFailure":           sidecarSetUpAppFailure,
@@ -151,11 +152,12 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarMailNotStarted":        "it says that nothing was sent to the daemon, and what a daemon answered stays as it is",
 		"sidecarStorageFailureOfCore":  "it is what tells",
 		"sidecarComputeTierRefusal":    "nil for any error but the two refusals of a tier, and what asked goes on with its own",
-		"sidecarComputeRoomRefusal":    "nil for any error but the refusals of the balance and of the plan's devices, and what asked goes on with its own",
 		"sidecarTeamSeatsError":        "nil for any error but the refusal of a paid seat, and what asked goes on with its own",
-		"sidecarSshRefusal":            "a terminal that isn't opened says this device's own reason alone, and nothing of another failure or of a paired host's",
 		"linuxServiceRootError":        "the system's installer failed, and no store of the person's",
 		"sidecarAppUnlockErrOf":        "the system's own prompt failed, and no store of the person's",
+		"sidecarComputeRoomRefusal":    "nil for any error but the two refusals of a start's room, and what asked goes on with its own",
+		"sidecarSshRefusal":            "a refused review says no more than that it was refused, and nothing of a paired host's is passed on",
+		"sidecarSshUnlockRefusal":      "it says why this computer wasn't unlocked, and nothing else of a paired host's is passed on",
 	}
 
 	fileSet, files := testSidecarSources(t)

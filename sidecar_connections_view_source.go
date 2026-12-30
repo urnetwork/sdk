@@ -21,6 +21,7 @@ import (
 	"slices"
 	"sync/atomic"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -74,7 +75,7 @@ func (self *sidecarConnectionsCoreSource) connections(ctx context.Context) ([]*s
 	var err error
 	switch core, remote := self.owner.viewBackends(); {
 	case core != nil:
-		views, err = core.ConnectionViews(ctx)
+		views, err = sidecar.SettledConnectionRead(ctx, core, core.ConnectionViews)
 	case remote != nil:
 		views, err = sidecarConnectionsCall[[]*sidecar.ConnectionView](ctx, remote, sidecar.DaemonMethodConnectionsLs, false, func(network string) any {
 			return &sidecar.DaemonConnectionsParams{Network: network}
@@ -94,13 +95,17 @@ func (self *sidecarConnectionsCoreSource) services(ctx context.Context) ([]*Side
 	var err error
 	switch core, remote := self.owner.viewBackends(); {
 	case core != nil:
-		listed, err = core.ConnectionServicesWithDisclosures(ctx, self.owner.disclosureMemoryOf().localeNow())
+		listed, err = sidecar.SettledConnectionRead(ctx, core, func(ctx context.Context) ([]*sidecar.ConnectionServiceWithDisclosure, error) {
+			return core.ConnectionServicesWithDisclosures(ctx, self.owner.disclosureMemoryOf().localeNow())
+		})
 	case remote != nil:
 		listed, err = sidecarConnectionsRemoteShown(ctx, remote, self.owner.disclosureMemoryOf().localeNow())
 	default:
 		err = errSidecarViewUnavailable
 	}
 	if err != nil {
+		// the page names the refusal alone, not what was amiss
+		connect.DefaultLogger().Warningf("[connections]the services weren't read: %v", err)
 		return nil, sidecarConnectionsReadErr(err)
 	}
 	return sidecarConnectServicesOf(listed), nil
@@ -113,7 +118,7 @@ func (self *Sidecar) connectionReplaces(ctx context.Context) ([]*SidecarConnecti
 	var err error
 	switch core, remote := self.viewBackends(); {
 	case core != nil:
-		views, err = core.ConnectionReplaceViews(ctx)
+		views, err = sidecar.SettledConnectionRead(ctx, core, core.ConnectionReplaceViews)
 	case remote != nil:
 		views, err = sidecarConnectionsCall[[]*sidecar.ConnectionReplaceView](ctx, remote, sidecar.DaemonMethodConnectionsReplaceLs, false, func(network string) any {
 			return &sidecar.DaemonConnectionsParams{Network: network}

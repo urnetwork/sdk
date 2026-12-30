@@ -263,6 +263,22 @@ func (self *app) do(request *Request) (any, error) {
 		return self.renameNetwork(request.Args)
 	case "standing":
 		return self.waitChange(request, func() (any, error) { return self.standing(), nil })
+	case "device_id":
+		target, err := self.target(&Request{On: "sidecar"})
+		if err != nil {
+			return nil, err
+		}
+		return target.Interface().(*sdk.Sidecar).GetSidecarId(), nil
+	case "sign_in_ended":
+		// why the server ended the sign-in, which the sign-in page then says; "" while it stands. android SignInNotice.kt,
+		// apple SignedOutNotice.swift
+		self.stateLock.Lock()
+		device := self.device
+		self.stateLock.Unlock()
+		if device == nil {
+			return nil, errors.New("nobody is signed in")
+		}
+		return device.GetAuthLogoutCause(), nil
 	case "open":
 		return self.openView(request)
 	case "read":
@@ -391,6 +407,14 @@ func (self *app) target(request *Request) (reflect.Value, error) {
 	return reflect.Value{}, fmt.Errorf("the app has no %s now", request.On)
 }
 
+// Whether owner's device is a member's by now.
+func isMembers(owner *sdk.Sidecar) bool {
+	enrollment := struct {
+		MemberId string `json:"member_id"`
+	}{}
+	return json.Unmarshal([]byte(owner.GetEnrollment()), &enrollment) == nil && enrollment.MemberId != ""
+}
+
 // Opens the controller Open<Name>ViewController of request.On, or of the first that has it, and starts it as a screen does.
 func (self *app) openView(request *Request) (any, error) {
 	if request.Name == "NetworkMenu" {
@@ -416,6 +440,15 @@ func (self *app) openView(request *Request) (any, error) {
 			continue
 		}
 		method := target.MethodByName("Open" + request.Name + "ViewController")
+		if owner, ok := target.Interface().(*sdk.Sidecar); ok && request.Name == "ComputePlans" && !isMembers(owner) {
+			// the plans stand on the person's account until the device is their network's: android PlansViewModel.kt openForAccount,
+			// apple ComputePlansController.swift, windows and linux Plans.cpp OpenAlone
+			missing = append(missing, "the app's sidecar is nobody's yet")
+			continue
+		}
+		if !method.IsValid() && place == "api" {
+			method = target.MethodByName("OpenSidecar" + request.Name + "ViewController")
+		}
 		if !method.IsValid() {
 			continue
 		}
@@ -440,6 +473,12 @@ func (self *app) openView(request *Request) (any, error) {
 				device := self.device
 				self.stateLock.Unlock()
 				support.SetDeviceLogsDevice(device)
+			}
+		}
+		if rows, ok := out[0].Interface().(*sdk.SidecarAccountRowsViewController); ok {
+			// android AccountRowValues.kt, apple SidecarAccountList.swift, windows and linux AccountList.cpp
+			if owner, err := self.target(&Request{On: "sidecar"}); err == nil {
+				rows.AttachSidecar(owner.Interface().(*sdk.Sidecar))
 			}
 		}
 		if plan, ok := out[0].Interface().(*sdk.SidecarTeamPlanViewController); ok {

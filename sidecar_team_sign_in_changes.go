@@ -62,8 +62,12 @@ type SidecarTeamSignInChange struct {
 	// from then on
 	EndsRequired bool `json:"ends_required"`
 	// remove: what it does to the people's access, to read before it is confirmed,
-	// and once it is done what it did, nil until that is known
+	// and once it is done what it did, nil until that is known and in a repair
+	// (TeamRepairSnapshot), which can't read it
 	Effect *SidecarTeamProviderEffect `json:"effect"`
+	// remove: it is asked about with no Effect, so the page says before the yes
+	// that who keeps their access isn't known
+	EffectUnknown bool `json:"effect_unknown"`
 	// readmit: whom, and once it is done how many of them were let in
 	People     *SidecarTeamLatePersonList `json:"people"`
 	LetInCount int64                      `json:"let_in_count"`
@@ -86,8 +90,9 @@ type sidecarTeamSignInChange struct {
 	issuer       string
 	endsRequired bool
 	effect       *sidecarTeamProviderEffect
-	// where the send of a removal puts what it did, read once it ended. nil where nobody can say it: an Owner's repair of
-	// the provider that keeps them out has no session to read the people with
+	// a removal in a repair: nothing says what it does, so it waits for nothing
+	effectUnknown bool
+	// where the send of a removal puts what it did, read once it ended
 	made   *sidecarTeamProviderEffect
 	secret *sidecarTeamSecret
 	// of the secret, 0 for none
@@ -132,19 +137,16 @@ func (self *sidecarTeamSignInChange) open() bool {
 		self.err != nil && self.err.code != SidecarTeamErrorUnknown
 }
 
-// Whether it is whole, so that a press sends it. A removal whose effect the person has to read first is at
-// SidecarTeamStepChecking until it is there, and failed where it can't be read.
+// Whether it is whole, so that a press sends it.
 func (self *sidecarTeamSignInChange) whole(settings *sidecarTeamSignInSettings) bool {
-	return self.open() && self.step != SidecarTeamStepChecking && (self.act != SidecarTeamSignInRenew || 0 < self.secretByteCount && self.secretByteCount <= settings.SecretByteCount)
+	return self.open() && self.step != SidecarTeamStepChecking && (self.act != SidecarTeamSignInRemove || self.effect != nil || self.effectUnknown) && (self.act != SidecarTeamSignInRenew || 0 < self.secretByteCount && self.secretByteCount <= settings.SecretByteCount)
 }
 
 // The change as it is sent.
 func (self *sidecarTeamSignInChange) sending() *sidecarTeamSignInChange {
 	next := *self
 	next.step, next.err = SidecarTeamStepSending, nil
-	if self.effect != nil {
-		next.made = &sidecarTeamProviderEffect{}
-	}
+	next.made = &sidecarTeamProviderEffect{}
 	return &next
 }
 
@@ -154,7 +156,7 @@ func (self *sidecarTeamSignInChange) sent(letInCount int, err error) *sidecarTea
 	next.step, next.letInCount, next.err = SidecarTeamStepDone, letInCount, sidecarTeamErrorOf(err)
 	if err != nil {
 		next.step = SidecarTeamStepFailed
-	} else if self.act == SidecarTeamSignInRemove {
+	} else if self.act == SidecarTeamSignInRemove && !self.effectUnknown {
 		next.effect = self.made
 	}
 	return &next
@@ -165,7 +167,7 @@ func (self *sidecarTeamSignInChange) snapshot(settings *sidecarTeamSignInSetting
 	change := &SidecarTeamSignInChange{
 		Id: self.id, ActId: self.act, StateId: self.step, ProviderId: self.providerId, Issuer: self.issuer,
 		NeedsSecret: self.act == SidecarTeamSignInRenew, HasSecret: 0 < self.secretByteCount, EndsRequired: self.endsRequired,
-		Effect: self.effect.snapshot(),
+		Effect: self.effect.snapshot(), EffectUnknown: self.act == SidecarTeamSignInRemove && self.step == SidecarTeamStepConfirm && self.effect == nil,
 		People: sidecarTeamLatePersonListOf(self.people), LetInCount: int64(self.letInCount), CanSend: notNow == "" && self.whole(settings),
 		KeyFresh: self.keyFresh,
 	}

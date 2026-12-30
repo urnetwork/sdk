@@ -528,15 +528,12 @@ func TestSidecarTeamAccessNamesPeopleOfEveryPage(t *testing.T) {
 
 // A waiting change that the apps have no words for says so and is signed on no page: what a newer daemon names.
 func TestSidecarTeamAccessChangeWithoutWords(t *testing.T) {
+	memberId := sidecar.NewId()
 	for change, words := range map[string]bool{
 		sidecar.TeamAccessChangeMemberRemove: true, sidecar.TeamAccessChangeRoleRights: true,
 		sidecar.TeamAccessChangeRecoveryCode: true, sidecar.TeamAccessChangeRoleFollow: true, "a later kind": false,
 	} {
-		// a recovery code is signed only where its member is said (TestSidecarTeamChangeSaysOfWhom)
-		member := sidecar.NewId()
-		access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{
-			ProposalId: "ab", Change: change, Shown: true, MaySign: true, Digest: "cd", MemberId: &member,
-		}}})
+		access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{ProposalId: "ab", Change: change, Shown: true, MaySign: true, Digest: "cd", MemberId: &memberId}}})
 		if proposal := access.proposals[0]; proposal.shown != words || !words && proposal.notSignable(true) != SidecarTeamChangeNotShown {
 			t.Errorf("%s: shown %t, %q", change, proposal.shown, proposal.notSignable(true))
 		}

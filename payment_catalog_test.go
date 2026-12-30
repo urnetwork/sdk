@@ -125,7 +125,7 @@ func TestClassifySubscriptionStoreGiftIsNoOtherFamilys(t *testing.T) {
 // time: a coin added without its market in the crypto family would offer a
 // manage link for a payment that never renews.
 func TestClassifySubscriptionStoreKnowsEveryCoinsMarket(t *testing.T) {
-	for _, asset := range cryptoAssetOrder {
+	for _, asset := range cryptoAssetOrder() {
 		market := CryptoAssetMarket(asset)
 		if got := ClassifySubscriptionStore(market); got != SubscriptionStoreCrypto {
 			t.Errorf("the market %q of %q classifies as %q, want %q", market, asset, got, SubscriptionStoreCrypto)

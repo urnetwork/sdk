@@ -3449,6 +3449,7 @@ export interface SidecarMentorSnapshot {
   revision: number;
   mentor: string;
   default: string;
+  mentor_note: string;
   suggestion: SidecarMentorSuggestion | null;
   terms: SidecarMentorTerms | null;
   review: SidecarReview | null;

@@ -36,15 +36,14 @@ const (
 	SidecarTeamAuditNetworkNameReturned = "network_name_returned"
 	// another name of the network was claimed, released or ended
 	SidecarTeamAuditNetworkAliasChanged = "network_alias_changed"
-	// a name was claimed for the network, such a claim was taken back, and one of
-	// another network was objected to
+	// this network claims a name that another one has, and takes that back
 	SidecarTeamAuditNameClaimed        = "name_claimed"
 	SidecarTeamAuditNameClaimWithdrawn = "name_claim_withdrawn"
-	SidecarTeamAuditNameClaimObjected  = "name_claim_objected"
-	// the network got a name, or another one in its place, by a claim or a decision
+	// another network claims this one's name, and somebody here objected
+	SidecarTeamAuditNameClaimObjected = "name_claim_objected"
+	// a name went to another network: both networks' lists have it
 	SidecarTeamAuditNameMoved = "name_moved"
-	// what the network said in a dispute about a name: its answer or more time for it,
-	// and its appeal
+	// what a person here sent in a case about a name
 	SidecarTeamAuditNameCaseAnswered = "name_case_answered"
 	SidecarTeamAuditNameCaseAppealed = "name_case_appealed"
 
@@ -78,13 +77,13 @@ const (
 	SidecarTeamAuditRemovalSigned     = "removal_signed"
 	SidecarTeamAuditPersonAccessEnded = "person_access_ended"
 	SidecarTeamAuditDeviceAccessEnded = "device_access_ended"
-	// a signed suspension of a person or a device, which can be lifted
+	// a device or a person may not connect for now, by a signed change
 	SidecarTeamAuditAccessSuspended = "access_suspended"
 	// a device has another member who answers for it
 	SidecarTeamAuditDeviceOwnerChanged = "device_owner_changed"
 	// a key or a client may approve devices
 	SidecarTeamAuditPreapprovalAdded = "preapproval_added"
-	// it may no longer
+	// and may no longer
 	SidecarTeamAuditPreapprovalRemoved = "preapproval_removed"
 	SidecarTeamAuditChangeProposed     = "change_proposed"
 	SidecarTeamAuditChangeSigned       = "change_signed"
@@ -146,14 +145,11 @@ const (
 	// after a site was lost: the project did not come back, or not whole
 	SidecarTeamAuditProjectNotRestored    = "project_not_restored"
 	SidecarTeamAuditProjectPartlyRestored = "project_partly_restored"
-	// the Team's cloud computer that keeps its search index started again
-	SidecarTeamAuditIndexerRestarted = "indexer_restarted"
-
-	// a payment page for the Team's plan was opened, and its seats are more, or less
-	// from the next period on
+	// the plan's payment page, which says nothing of a payment yet
 	SidecarTeamAuditCheckoutOpened = "checkout_opened"
 	SidecarTeamAuditSeatsAdded     = "seats_added"
-	SidecarTeamAuditSeatsRemoved   = "seats_removed"
+	// with the plan's next period
+	SidecarTeamAuditSeatsRemoved = "seats_removed"
 	// the Team pays, or no longer, for data on other networks' sites
 	SidecarTeamAuditChargesOn  = "charges_on"
 	SidecarTeamAuditChargesOff = "charges_off"
@@ -161,6 +157,8 @@ const (
 	SidecarTeamAuditAppDisconnected   = "app_disconnected"
 	SidecarTeamAuditRestrictionAdded  = "restriction_added"
 	SidecarTeamAuditRestrictionLifted = "restriction_lifted"
+	// a device started the network's mail indexer again by itself, on a new computer
+	SidecarTeamAuditIndexerRestarted = "indexer_restarted"
 )
 
 // The result of an event that says nothing more.

@@ -258,10 +258,8 @@ func (self *FileEditorViewController) run(source fileViewAccess) {
 			apply := op.run(source)
 			live := source.valid()
 			self.stateLock.Lock()
-			again := false
 			if op.check {
-				again = self.editor.checkAgain
-				self.editor.checking, self.editor.checkAgain = false, false
+				self.editor.checking = false
 			} else {
 				self.editor.Busy = false
 			}
@@ -269,15 +267,19 @@ func (self *FileEditorViewController) run(source fileViewAccess) {
 			if held := self.elsewhere; held != nil && (self.editor.Revision == nil || self.editor.Revision.Path != held.of) {
 				self.dropElsewhere()
 			}
+			if op.check && self.editor.checkAgain {
+				self.editor.checkAgain = false
+				// also after Stop, which counts on it. A save that began meanwhile takes the edits itself
+				if live && !self.closed && self.editor.pending && !self.editor.Busy {
+					self.checkpoint()
+				}
+			}
 			if !live {
 				self.editor.pending = false
 				self.started = false
 				self.stateLock.Unlock()
 				self.revoke()
 				return
-			}
-			if again && self.editor.pending && self.ready() {
-				self.checkpoint()
 			}
 			if !self.closed {
 				self.publish()
@@ -438,7 +440,8 @@ func (self *FileEditorViewController) Search(words string, namesOnly bool) {
 	}
 	target := *self.editor.Selection
 	if words != "" {
-		target.Path, target.Query, target.DraftId, target.More = "", words, "", false
+		target.More = target.More && target.Path == "" && target.Query == words
+		target.Path, target.Query, target.DraftId = "", words, ""
 	}
 	// what stands is the same search's, which a second failure doesn't take away
 	again := words == "" && target.NamesOnly == namesOnly
@@ -609,8 +612,8 @@ func (self *FileEditorViewController) Save(choice string) {
 	if editor.Conflict != nil {
 		switch choice {
 		case "resolve":
-			if document := editor.document; document != nil && !document.isText() {
-				// there is no text to join by hand (FileEditorConflict.CanResolve)
+			if editor.document != nil && !editor.document.isText() {
+				// there is no text of both to change by hand
 				return
 			}
 			editor.reset(editor.Conflict.Text)
@@ -712,7 +715,7 @@ func (self *FileEditorViewController) HandOver(path string, share bool) {
 		return
 	}
 	target := *editor.Selection
-	target.Path, target.Query, target.DraftId, target.HandOver = path, "", "", true
+	target.Path, target.Query, target.DraftId, target.More, target.HandOver = path, "", "", false, true
 	data, _ := json.Marshal(target)
 	action := "export"
 	if share {
@@ -791,8 +794,8 @@ func (self *FileEditorViewController) checkpoint() {
 		return
 	}
 	if editor.checking {
-		// it may have left with the text of before the last edit
-		editor.checkAgain = editor.checkAgain || editor.pending
+		// what was edited since that one began goes with the next
+		editor.checkAgain = true
 		return
 	}
 	id, pending, epoch := editor.Revision.SessionId, editor.pending, editor.editEpoch

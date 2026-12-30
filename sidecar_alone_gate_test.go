@@ -231,6 +231,7 @@ func (self *testAlonePhone) open() {
 					// what the broker and the zone service take a token of
 					&settings.AuthUrl:                 self.coreUrl,
 					&settings.PlatformUrl:             "wss://127.0.0.1:1",
+					&settings.SocketsUrl:              "https://127.0.0.1:1",
 					&settings.DnsUrl:                  self.zone.server.URL,
 					&settings.Infer.ComputeServiceUrl: self.broker.server.URL,
 				} {
@@ -373,17 +374,14 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionThreadsFinish:          "",
 	sidecar.SidecarActionGitRepositoryUse:       "",
 	sidecar.SidecarActionGitPush:                "",
-	sidecar.SidecarActionAssistantUse:           "only a daemon serves an outside assistant",
+	sidecar.SidecarActionAssistantUse:           "only a computer serves an outside assistant: a phone's app has no server for one",
 	sidecar.SidecarActionGivenFolderChange:      "",
 }
 
 // The page a kind is asked from, whose first read brings the kind's part of the core, before anything can be asked there.
 var testAloneFirstUse = map[sidecar.SidecarActionKind]func(phone *testAlonePhone){
-	sidecar.SidecarActionAliasCreate:         testAloneMailPage,
-	sidecar.SidecarActionAliasDelete:         testAloneMailPage,
-	sidecar.SidecarActionEnclaveDelete:       testAloneCloudPage,
-	sidecar.SidecarActionEgressChange:        testAloneCloudPage,
-	sidecar.SidecarActionEnclaveEgressDirect: testAloneCloudPage,
+	sidecar.SidecarActionAliasCreate: testAloneMailPage,
+	sidecar.SidecarActionAliasDelete: testAloneMailPage,
 }
 
 func testAloneMailPage(phone *testAlonePhone) {
@@ -391,11 +389,6 @@ func testAloneMailPage(phone *testAlonePhone) {
 		_, err := mail.burners(context.Background())
 		return err
 	})
-}
-
-// The machines themselves aren't sold in the test; the page asks for them all the same.
-func testAloneCloudPage(phone *testAlonePhone) {
-	_, _ = phone.local.Enclaves().Machines()
 }
 
 // No kind that the app can reach meets the closed gate, or a gate that can't let it pass whatever the person says: before
@@ -993,8 +986,8 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 	}
 }
 
-// Support takes no message while the signed list has no line for it (DESIGN-COMPUTE.md §28.10), from an app as from ur: that
-// refuses it, not the gate, so nothing is asked. The message at the gate is TestSupportMessageWaitsAtTheApprovalGate's.
+// Support's conversation opens by a line of the signed list, which this app has none of: that refuses the message, not the
+// gate, so nothing is asked. The message at the gate is TestSupportMessageWaitsAtTheApprovalGate's.
 func TestAPhoneAloneHoldsNoSupportMessageBack(t *testing.T) {
 	phone := newTestAlonePhone(t)
 	client, err := phone.local.Core().Support()
@@ -1009,7 +1002,7 @@ func TestAPhoneAloneHoldsNoSupportMessageBack(t *testing.T) {
 		t.Fatalf("a message to support: %+v, %v", result, err)
 	}
 	if err := phone.local.Core().OutwardActionReady(sidecar.SidecarActionSupportSend); err != nil {
-		t.Fatalf("the gate, once support is open: %v", err)
+		t.Fatalf("the gate, once the list has the line: %v", err)
 	}
 }
 

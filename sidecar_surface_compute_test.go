@@ -126,8 +126,7 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"Sidecar", "Plans", "() *SidecarPlans", "PLAN-M12-16"},
 	{"Sidecar", "ModelEgresses", "() string", "PLAN-M12-16"},
 	{"SidecarPlans", "List", "() (string,error)", "PLAN-M12-16"},
-	{"SidecarPlans", "Connect", "(id string, host string) error", "PLAN-M12-16"},
-	// another account takes a plan's place after the person agreed to it (§30.5; owner decision 1594)
+	{"SidecarPlans", "Connect", "(id string) error", "PLAN-M12-16"},
 	{"SidecarPlans", "ConnectAnother", "(id string) error", "PLAN-M12-16"},
 	{"SidecarPlans", "Disconnect", "(id string) error", "PLAN-M12-16"},
 	{"SidecarPlans", "SetGateway", "(id string, harness string, on bool) error", "PLAN-M12-16"},

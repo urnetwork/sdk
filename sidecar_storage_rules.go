@@ -2,7 +2,10 @@
 
 package sdk
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // sidecar_storage_rules.go -- what the storage's status means to a person: where
 // the network's data lives, what of it this device holds, and what waits
@@ -128,8 +131,8 @@ const (
 	SidecarStorageMovingWaitsUnnamed = "storage_moving_waits_unnamed"
 )
 
-// Why this device goes on with a storage of its own beside its network's (SidecarStorageSnapshot.ApartId). It works as
-// before, and nothing is lost.
+// Why this device goes on with a storage of its own beside its network's, or apart from where that goes on
+// (SidecarStorageSnapshot.ApartId). Nothing is lost by any of them, and it works as before, but for one that is signed out.
 const (
 	// "This device keeps its own storage. Its files can't move to your network's storage yet, so your other devices don't
 	// show them."
@@ -137,6 +140,17 @@ const (
 	// "This device keeps its own storage. It can't join your network's storage yet, so your other devices don't show what
 	// you save here."
 	SidecarStorageApartOutside = "outside"
+	// it has the network's storage and was signed out, so that a copy may have taken its place: "This device was signed out of
+	// your network. If another device went on with your storage, it doesn't have what was saved only here. That is still on this
+	// device, and you can export it." The page can be opened then, and exports
+	SidecarStorageApartSignedOut = "signed_out"
+	// a copy took the lost holder's place, and this device read more than it has: "Your network's storage goes on on another
+	// device, which doesn't have everything this one has read, so this one stays with what it has. To use the storage there,
+	// save elsewhere what only this device has, then sign out and in again."
+	SidecarStorageApartFurther = "further"
+	// a copy took the lost holder's place, and it didn't take all that this device sent it: "Not everything from this device
+	// could be added to your network's storage. It's still on this device:", above ApartNames
+	SidecarStorageApartSomeLeft = "some_left"
 )
 
 // This device changes over to the network's store: until it has, its reads and saves fail and none is lost.
@@ -262,10 +276,28 @@ func sidecarStorageApartOf(status *SidecarStorageStatus) string {
 		return ""
 	}
 	switch status.Apart {
-	case SidecarStorageApartKeeps, SidecarStorageApartOutside:
+	case SidecarStorageApartKeeps, SidecarStorageApartOutside, SidecarStorageApartSignedOut, SidecarStorageApartFurther, SidecarStorageApartSomeLeft:
 		return status.Apart
 	}
 	return ""
+}
+
+// The repositories that SidecarStorageApartSomeLeft is about, by name, and how many more there are, those without a name
+// among them, as with the ones that a full copy lacks; none for the others.
+func sidecarStorageApartNamesOf(status *SidecarStorageStatus) (*StringList, int64) {
+	names := NewStringList()
+	if sidecarStorageApartOf(status) != SidecarStorageApartSomeLeft {
+		return names, 0
+	}
+	moreCount := status.ApartMoreCount
+	for name := range strings.SplitSeq(status.ApartRepos, "\n") {
+		if shown := sidecarShownName(name); shown != "" {
+			names.Add(shown)
+		} else {
+			moreCount += 1
+		}
+	}
+	return names, moreCount
 }
 
 // The changes made here that aren't in the storage, 0 while the status isn't known.

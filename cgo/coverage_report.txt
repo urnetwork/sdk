@@ -3090,6 +3090,7 @@ urnet_sidecar_harness_abort <- SidecarHarness.Abort
 urnet_sidecar_harness_add_listener <- SidecarHarness.AddListener
 urnet_sidecar_harness_agents <- SidecarHarness.Agents
 urnet_sidecar_harness_attach <- SidecarHarness.Attach
+urnet_sidecar_harness_attach_for_member <- SidecarHarness.AttachForMember
 urnet_sidecar_harness_change_deadline <- SidecarHarness.ChangeDeadline
 urnet_sidecar_harness_close <- SidecarHarness.Close
 urnet_sidecar_harness_compact <- SidecarHarness.Compact

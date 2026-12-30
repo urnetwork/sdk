@@ -13,13 +13,35 @@ import (
 	"time"
 )
 
+// A person whose storage is with us, and their Bot. Where a network keeps its storage itself, as StartBot's does, their computer
+// proves to our server whose link it is (DESIGN-COMPUTE.md QD-1984), and here the log that we hold says it.
+func (self *App) startBotStoredWithUs() *bot {
+	self.t.Helper()
+	self.SignUp()
+	self.Pay(Compute)
+	self.SetUp()
+	self.AwaitOnline()
+	self.world.credit(self.t, self.NetworkId, 5*usd)
+	self.AcceptTiers()
+	return self.NewBot(privateModel)
+}
+
 // T13, T14, T16, kind 28: a link that anyone may open, refused once and then approved. The person's own computer answers it, and one
-// alone is enough for that (decision 1423).
-func TestJourneySharesAProgram(t *testing.T) {
+// alone is enough for that (decision 1423), wherever the network's storage is.
+func TestJourneySharesAProgramOnOwnStorage(t *testing.T) {
 	t.Parallel()
+	journeySharesAProgram(t, (*App).StartBot)
+}
+
+func TestJourneySharesAProgramOnCompute(t *testing.T) {
+	t.Parallel()
+	journeySharesAProgram(t, (*App).startBotStoredWithUs)
+}
+
+func journeySharesAProgram(t *testing.T, start func(app *App) *bot) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		bot := app.StartBot()
+		bot := start(app)
 		app.AddApprovalKey()
 		bot.Script(turn{After: "say", Text: "Water them on Monday."})
 		bot.Say("When do I water the plants?")
@@ -55,11 +77,20 @@ func TestJourneySharesAProgram(t *testing.T) {
 
 // Decisions 1472 and 1277: on one computer alone its own unlock says yes to a link that lasts, since the person started it. It
 // stands in the list of what lasts, where the same app ends it, and then the link answers nobody.
-func TestJourneyTakesBackALink(t *testing.T) {
+func TestJourneyTakesBackALinkOnOwnStorage(t *testing.T) {
 	t.Parallel()
+	journeyTakesBackALink(t, (*App).StartBot)
+}
+
+func TestJourneyTakesBackALinkOnCompute(t *testing.T) {
+	t.Parallel()
+	journeyTakesBackALink(t, (*App).startBotStoredWithUs)
+}
+
+func journeyTakesBackALink(t *testing.T, start func(app *App) *bot) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		bot := app.StartBot()
+		bot := start(app)
 		app.AddApprovalKey()
 		bot.Script(turn{After: "say", Text: "Water them on Monday."})
 		bot.Say("When do I water the plants?")

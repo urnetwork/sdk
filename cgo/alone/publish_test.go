@@ -36,6 +36,17 @@ func (self *App) computerOfTheirs() *App {
 	return computer
 }
 
+// The same with no plan: each device begins with a storage of its own, so the computer keeps the network's and this one joins it.
+func (self *App) computerAtHome() *App {
+	self.t.Helper()
+	if self.hasPorts() {
+		return self
+	}
+	computer := self.StorageOnAComputer()
+	self.JoinStorage(computer)
+	return computer
+}
+
 // Gives port of computer, a computer of the person's, a public name for an hour, and says yes to it. Answers its address.
 func (self *App) PublishPort(computer *App, port int, name string, audience string) (address string) {
 	self.t.Helper()
@@ -461,11 +472,9 @@ func (self *App) AwaitSite(address string, listed bool) {
 		}
 		return
 	}
-	page := self.Open("ConnectedApps")
+	page := self.openToRead("ConnectedApps")
 	defer page.Close()
-	page.Await("the sites", func(page Snapshot) bool {
-		return page.Text("read.state") != "loading" && (page.Row("rows", "key", address) != nil) == listed
-	})
+	page.Await("the sites", func(page Snapshot) bool { return isRead(page) && (page.Row("rows", "key", address) != nil) == listed })
 }
 
 // Has the site forgotten, or with a no leaves it.
@@ -481,7 +490,7 @@ func (self *App) ForgetSite(address string, answer bool) {
 		}
 		return
 	}
-	page := self.Open("ConnectedApps")
+	page := self.openToRead("ConnectedApps")
 	defer page.Close()
 	page.Await("the site", func(page Snapshot) bool { return page.Row("rows", "key", address) != nil })
 	page.Act("OpenSite", address)

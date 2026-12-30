@@ -32,7 +32,10 @@ func TestJourneyAnswersAnAgentWhoAsksForAService(t *testing.T) {
 			}
 		}
 
-		agent.Script(asks("did I order", "To read what you ordered"), turn{After: "result", Has: "connected", Calls: []call{serviceCall(ordersPath, nil)}},
+		// a sign-in of more than half a minute is a job by then, and its end a message
+		agent.Script(asks("did I order", "To read what you ordered"), turn{After: "result", Has: `"status":"running"`, Text: "I wait for your sign-in."},
+			turn{After: "result", Has: "connected", Calls: []call{serviceCall(ordersPath, nil)}},
+			turn{After: "say", Has: "connected", Calls: []call{serviceCall(ordersPath, nil)}},
 			turn{After: "result", Has: "ten tulips", Text: "You have ten tulips on their way."})
 		agent.Say("What did I order")
 		agent.ConnectAsked(account, "To read what you ordered")
@@ -73,6 +76,7 @@ func (self *bot) ConnectAsked(account *serviceAccount, reason string) {
 	self.app.t.Helper()
 	visit := self.app.visitsService(account, true)
 	if self.app.ur != nil {
+		self.terminal.Await("an agent asks to connect a service")
 		self.app.urConnectService(visit)
 		return
 	}

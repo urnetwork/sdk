@@ -2954,6 +2954,7 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_harness_add_listener(long a0, Raw.urnet_sidecar_harness_cb a1, Pointer a2);
     Pointer urnet_sidecar_harness_agents(long a0, PointerByReference a1);
     Pointer urnet_sidecar_harness_attach(long a0, String a1, String a2, PointerByReference a3);
+    Pointer urnet_sidecar_harness_attach_for_member(long a0, String a1, String a2, String a3, PointerByReference a4);
     Pointer urnet_sidecar_harness_change_deadline(long a0, String a1, String a2, String a3, PointerByReference a4);
     byte urnet_sidecar_harness_close(long a0, String a1, PointerByReference a2);
     byte urnet_sidecar_harness_compact(long a0, String a1, String a2, PointerByReference a3);
@@ -9012,6 +9013,7 @@ public final class RawImpl implements Raw {
   public long urnet_sidecar_harness_add_listener(long a0, Raw.urnet_sidecar_harness_cb a1, Pointer a2) { return part9.urnet_sidecar_harness_add_listener(a0, a1, a2); }
   public Pointer urnet_sidecar_harness_agents(long a0, PointerByReference a1) { return part9.urnet_sidecar_harness_agents(a0, a1); }
   public Pointer urnet_sidecar_harness_attach(long a0, String a1, String a2, PointerByReference a3) { return part9.urnet_sidecar_harness_attach(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_harness_attach_for_member(long a0, String a1, String a2, String a3, PointerByReference a4) { return part9.urnet_sidecar_harness_attach_for_member(a0, a1, a2, a3, a4); }
   public Pointer urnet_sidecar_harness_change_deadline(long a0, String a1, String a2, String a3, PointerByReference a4) { return part9.urnet_sidecar_harness_change_deadline(a0, a1, a2, a3, a4); }
   public byte urnet_sidecar_harness_close(long a0, String a1, PointerByReference a2) { return part9.urnet_sidecar_harness_close(a0, a1, a2); }
   public byte urnet_sidecar_harness_compact(long a0, String a1, String a2, PointerByReference a3) { return part9.urnet_sidecar_harness_compact(a0, a1, a2, a3); }

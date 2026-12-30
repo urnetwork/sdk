@@ -95,10 +95,12 @@ func TestNetworkMenuDesktopDaemon(t *testing.T) {
 // A desktop opens its sidecar as its token is renewed, and not once another device or network signed in meanwhile.
 func TestDesktopSidecarOpensAcrossATokenRenewal(t *testing.T) {
 	networkId, clientId, deviceId := sidecar.NewId().String(), NewId().String(), sidecar.NewId().String()
+	// the person whose daemon runs here
+	userId := sidecar.NewId().String()
 	token := func(network, client, device, issued string) string {
 		t.Helper()
 		signed, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, gojwt.MapClaims{
-			"network_id": network, "user_id": credentialTestUserId, "client_id": client, "device_id": device, "jti": issued,
+			"network_id": network, "user_id": userId, "client_id": client, "device_id": device, "jti": issued,
 		}).SignedString([]byte("synthetic-network-menu-key"))
 		if err != nil {
 			t.Fatal(err)
@@ -129,7 +131,7 @@ func TestDesktopSidecarOpensAcrossATokenRenewal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		daemon.networkId = id
+		daemon.networkId, daemon.memberId = id, userId
 		daemon.set("online", "", 1)
 		daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 			if request.Method == sidecarControlMethodStatus {

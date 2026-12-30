@@ -147,6 +147,13 @@ func (self *viewControllerManager) closeViewController(vc ViewController) {
 	delete(self.openedViewControllers, vc)
 }
 
+// Open a view with this device's lifetime. The sidecar supplies the enrollment.
+func (self *viewControllerManager) OpenFileEditorViewController() *FileEditorViewController {
+	view := newFileEditorViewController(self.ctx)
+	self.openViewController(view)
+	return view
+}
+
 func (self *viewControllerManager) OpenLocationsViewController() *LocationsViewController {
 	vm := newLocationsViewController(self.ctx, self.device)
 	self.openViewController(vm)

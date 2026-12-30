@@ -33,16 +33,15 @@ var updatePageLeg = flag.Bool("update-page-leg", false, "write !sidecar_page int
 // The files beside the sidecar's that the leg has.
 var sidecarPageLegBase = []string{
 	"api_recent_sign_in.go", // the Team's pages and mail's say when a new sign-in lifts a refusal
-	"diagnostics_redact.go", // the masks of a log line, with the three log files below
+	"diagnostics_redact.go", // the lines of this browser's own log are masked before Support shows them (sidecar_support_device_logs_page_js.go)
 	"exported_list.go",
 	"exported_time.go",
-	// a file that is more than plain text, on the editor's screen
+	// the editor of a file, which the page shows (sidecar_file_editor_page_js.go), also of one that is more than plain text
 	"file_document_actions.go",
 	"file_document_elsewhere.go",
 	"file_document_held.go",
 	"file_document_shown.go",
 	"file_document_view.go",
-	// the editor of a file, which the page shows (sidecar_file_editor_page_js.go)
 	"file_editor_buffer.go",
 	"file_editor_look.go",
 	"file_editor_view.go",
@@ -51,8 +50,8 @@ var sidecarPageLegBase = []string{
 	"id.go",
 	"id_list.go",
 	"lazy_regexp.go",
-	"local_state_model_task_page.go", // the picker's last task, for as long as the page is open
-	// what the page keeps of its log is masked as every log is that leaves a device (sidecar_support_device_logs_page_js.go)
+	"local_state_model_task_page.go", // the model picker's last task, for as long as the page is open
+	// the page's log is masked as every build's is
 	"log_line_mask.go",
 	"log_private_key_mask.go",
 	"log_secret_mask.go",

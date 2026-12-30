@@ -20,12 +20,19 @@ type editor struct {
 	path     string
 }
 
+// What ur's console writes once it has the whole terminal and reads each key.
+const takesKeys = "\x1b[?2004h"
+
 // Finds files by the person's words, and opens the one whose path ends in path. want is how many are found.
 func (self *bot) FindFile(words string, want int, path string) *editor {
 	self.app.t.Helper()
 	made := &editor{bot: self, path: path}
 	if self.app.ur != nil {
-		made.terminal = self.app.Terminal("open", words)
+		// ur's console opens a file of the session it shows. "ur open" in a shell knows the folders that the person added, and
+		// not the one in which an agent of theirs works
+		made.terminal = self.app.Terminal("harness", "--agent="+self.name)
+		made.terminal.Await(takesKeys)
+		made.terminal.press("/open " + words + "\r")
 		if 1 < want {
 			made.terminal.Await("Open number ")
 			made.terminal.Type(chosenNumber(made.terminal, path))
@@ -169,8 +176,13 @@ func (self *editor) Close() {
 		select {
 		case <-self.terminal.ended:
 		case <-time.After(3 * time.Second):
-			// nothing was saved: Esc leaves the editor
+			// nothing was saved: Esc leaves the editor. Ctrl-D leaves the console, which stands behind it
 			self.terminal.press("\x1b")
+			select {
+			case <-self.terminal.ended:
+			case <-time.After(3 * time.Second):
+				self.terminal.press("\x04")
+			}
 			self.terminal.AwaitEnd()
 		}
 	}

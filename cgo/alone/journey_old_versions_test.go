@@ -49,7 +49,8 @@ func TestJourneyDeletesOldVersions(t *testing.T) {
 		app.AwaitOnline()
 		bread = app.OpenOldVersions(repoId, "bread.txt", false)
 		bread.Stop()
-		bread.AwaitCount(2)
+		// a deletion writes the file that stands once more, which a stop doesn't undo
+		bread.AwaitCount(3)
 		bread.Close()
 
 		menus := app.OpenOldVersions(repoId, "menus", true)
@@ -67,7 +68,7 @@ func TestJourneyDeletesOldVersions(t *testing.T) {
 		}
 		bread = app.OpenOldVersions(repoId, "bread.txt", false)
 		defer bread.Close()
-		bread.AwaitCount(2)
+		bread.AwaitCount(3)
 	})
 }
 
@@ -77,7 +78,7 @@ func TestJourneyStopsADeletionFromAnotherDevice(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		other := app.Beside(app.next())
-		agent := other.StartBot()
+		agent := other.StartBotOn(Compute)
 		other.AddApprovalKey()
 		other.MakeRepository("kitchen")
 		repoId := other.RepositoryId("kitchen")
@@ -95,9 +96,10 @@ func TestJourneyStopsADeletionFromAnotherDevice(t *testing.T) {
 		here := app.OpenOldVersions(repoId, "bread.txt", false)
 		defer here.Close()
 		here.Stop()
-		here.AwaitCount(1)
+		// the one from before, and the file that stood as the deletion wrote it again
+		here.AwaitCount(2)
 		there.AwaitDeletion("stopped")
-		there.AwaitCount(1)
+		there.AwaitCount(2)
 	})
 }
 
@@ -107,17 +109,7 @@ func TestJourneyDecidesWhereTwoDevicesChangedAFile(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		holder := app.Beside(app.next())
-		holder.SignUp()
-		holder.SetUpWithCode()
-		app.world.credit(t, holder.NetworkId, 5*usd)
-		holder.AcceptTiers()
-		holder.MakeRepository("house")
-		repoId := holder.RepositoryId("house")
-		app.SignIn(holder)
-		holder.LetIn(app, app.AwaitWaiting())
-		app.AwaitOnline()
-		app.AcceptTiers()
+		holder, repoId := app.joinHouse()
 
 		names := []string{"mine.txt", "theirs.txt", "both.txt"}
 		there, here, versions := holder.NewBot(privateModel), app.NewBot(privateModel), map[string]int{}
@@ -168,18 +160,8 @@ func TestJourneyKeepsARepositoryOffline(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		holder := app.Beside(app.next())
-		holder.SignUp()
-		holder.SetUpWithCode()
-		app.world.credit(t, holder.NetworkId, 5*usd)
-		holder.AcceptTiers()
-		holder.MakeRepository("house")
-		repoId := holder.RepositoryId("house")
+		holder, repoId := app.joinHouse()
 		holder.NewBot(privateModel).writeVersions(repoId, "keys.txt", "Under the mat.")
-		app.SignIn(holder)
-		holder.LetIn(app, app.AwaitWaiting())
-		app.AwaitOnline()
-		app.AcceptTiers()
 		app.AwaitRepository("house")
 
 		app.KeepOffline("house", repoId, true)

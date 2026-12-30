@@ -419,7 +419,6 @@ func TestSidecarTakeoutOfAPage(t *testing.T) {
 		screen.source.set(func(source *testTakeoutSource) { source.where = sidecarTakeoutHost{partByteCount: 256, noLogins: true} })
 		screen.Start()
 		screen.Measure()
-		// the count and the folder's room are two reads, and the person picks once the page has read
 		screen.shows("measure")
 		screen.ChoosePlace("picked", "Copies")
 		screen.SetLogins(true)

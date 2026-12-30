@@ -50,6 +50,7 @@ type testSetUpSource struct {
 	bound string
 	// the code the start was told of
 	startWords string
+	setUps     sidecarSetUpsAtWork
 }
 
 func (self *testSetUpSource) set(change func()) {
@@ -116,6 +117,10 @@ func (self *testSetUpSource) bindCode(ctx context.Context, words string) (string
 	self.call("bind")
 	self.set(func() { self.bound = words })
 	return self.code, self.codeErr
+}
+
+func (self *testSetUpSource) atWork() (done func()) {
+	return self.setUps.begin()
 }
 
 func (self *testSetUpSource) awaitCode(ctx context.Context, words string) (string, error) {
@@ -210,6 +215,7 @@ func TestSidecarSetUpStartsOnceTheWordsAreWrittenDown(t *testing.T) {
 		connect.AssertEqual(t, view.shown(), "words presence")
 		connect.AssertEqual(t, view.words(), testSetUpWords)
 		connect.AssertEqual(t, source.called(), "")
+		connect.AssertEqual(t, source.setUps.some(), false)
 		view.WroteDown()
 		view.WroteDown()
 		connect.AssertEqual(t, view.shown(), "working")
@@ -223,7 +229,11 @@ func TestSidecarSetUpStartsOnceTheWordsAreWrittenDown(t *testing.T) {
 		connect.AssertEqual(t, source.bound, testSetUpWords)
 		connect.AssertEqual(t, view.words(), "")
 		view.requireNoWordTold()
+		// until its page closes, which would show other words if it opened anew
+		connect.AssertEqual(t, source.setUps.some(), true)
 		view.Close()
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.setUps.some(), false)
 	})
 }
 
@@ -626,6 +636,8 @@ type testSetUpCore struct {
 	// what a code that is bound is in the log as
 	binds []byte
 	waits bool
+	// a SidecarNetworkStart* value
+	start string
 }
 
 func (self *testSetUpCore) recoveryKeyWaits() bool {
@@ -650,6 +662,10 @@ func (self *testSetUpCore) starter() (string, bool) {
 
 func (self *testSetUpCore) startRefused() bool {
 	return false
+}
+
+func (self *testSetUpCore) networkStart() string {
+	return self.start
 }
 
 func (self *testSetUpCore) bindRecoveryCode(ctx context.Context, code *sidecar.RecoveryCode, check sidecar.SidecarPresenceCheck) (*sidecar.RecoveryRotation, error) {
@@ -737,6 +753,55 @@ func TestSidecarSetUpLooksEndWithoutAStore(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A code is bound on the client that stays: while the device goes back from the one that started the network, the binding waits.
+func TestSidecarSetUpBindsAfterTheWayBack(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		keySha256, err := sidecarSetUpKeySha256(testSetUpWords)
+		if err != nil {
+			t.Fatal(err)
+		}
+		begun, core := time.Now(), &testSetUpCore{starterId: "a-sidecar", binds: keySha256}
+		source := &sidecarSetUpCoreSource{
+			sidecarSetUpHost: &testSetUpHost{}, pollInterval: time.Second, bindTimeout: sidecarSetUpBindWait,
+			core: func(ctx context.Context) (sidecarSetUpCore, error) {
+				core.start = ""
+				if time.Since(begun) < 5*time.Second {
+					core.start = SidecarNetworkStartReturn
+				}
+				return core, nil
+			},
+		}
+		code, err := source.bindCode(ownerCtx, testSetUpWords)
+		if passed := time.Since(begun); code != SidecarSetUpCodeOn || err != nil || passed != 5*time.Second {
+			t.Fatalf("the code is %q after %s: %v", code, passed, err)
+		}
+	})
+}
+
+// The plan changed after the press to one whose store is this device's own: the ask counts for nothing, and the wait ends
+// for the page to say what that store means. One that finds no log before its ask is known goes on.
+func TestSidecarSetUpEndsWithAnAskThatCountsNoMore(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		begun, core := time.Now(), &testSetUpCore{}
+		source := &sidecarSetUpCoreSource{
+			sidecarSetUpHost: &testSetUpHost{}, pollInterval: time.Second,
+			core: func(ctx context.Context) (sidecarSetUpCore, error) {
+				switch passed := time.Since(begun); {
+				case passed < 2*time.Second, 9*time.Second <= passed:
+					core.start = SidecarNetworkStartAbsent
+				default:
+					core.start = SidecarNetworkStartAsked
+				}
+				return core, nil
+			},
+		}
+		_, err := source.awaitStarted(ownerCtx)
+		if passed := time.Since(begun); !errors.Is(err, errSidecarSetUpRefused) || passed != 9*time.Second {
+			t.Fatalf("ended after %s: %v", passed, err)
+		}
+	})
 }
 
 // The page sends the person to sign in again. Back from there it reads anew, and they set up.

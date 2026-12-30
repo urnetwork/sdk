@@ -49,12 +49,21 @@ func TestJourneySignsInThroughTheCompany(t *testing.T) {
 		app.AwaitOnline()
 		owner.AwaitRole(app, "member")
 
+		// the company's page signs their next device in, and they let it in themselves: nobody else can
+		second := app.Beside(app.next())
+		if end := second.SignInThroughCompany(app.Address, name); end.state != "done" {
+			t.Fatalf("%s doesn't sign somebody of the Team in through their company: %s", second.Name, end.state)
+		}
+		second.NetworkId, second.Address, second.password = owner.NetworkId, app.Address, app.password
+		app.LetIn(second, second.AwaitWaiting())
+		second.AwaitOnline()
+
 		app.SignOut(true)
 		if end := app.SignInThroughCompany(app.Address, name); end.state != "done" {
 			t.Fatalf("%s doesn't sign somebody of the Team in through their company: %s", app.Name, end.state)
 		}
 		app.NetworkId = owner.NetworkId
-		owner.LetIn(app, app.AwaitWaiting())
+		second.LetIn(app, app.AwaitWaiting())
 		app.AwaitOnline()
 	})
 }

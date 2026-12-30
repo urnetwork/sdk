@@ -23,7 +23,7 @@ type fileViewSelection struct {
 	NamesOnly bool   `json:"names_only,omitempty"`
 	// the names alone, while the words are typed
 	Typing bool `json:"typing,omitempty"`
-	// the repos too whose names this device put away. It holds for the same words, a list of all their names among them
+	// the names that this device put away are read too (SearchMore)
 	More bool `json:"more,omitempty"`
 	// Opens a file the editor can't take for Share and Export alone. No selection on screen has it.
 	HandOver bool `json:"hand_over,omitempty"`
@@ -128,13 +128,14 @@ type fileViewEditor struct {
 	// what is looked for and not all answered, nil for nothing
 	look *fileViewLook
 	// what of the state is made once, for the typed view
-	cards        *fileViewCards
-	failedAct    string
-	offline      bool
-	resolving    bool
-	pending      bool
-	checking     bool
-	checkAgain   bool // a checkpoint was asked for while one was on its way
+	cards     *fileViewCards
+	failedAct string
+	offline   bool
+	resolving bool
+	pending   bool
+	checking  bool
+	// a checkpoint was asked for while one was on its way
+	checkAgain   bool
 	editEpoch    uint64
 	historyBytes int
 	undo         []fileViewDelta

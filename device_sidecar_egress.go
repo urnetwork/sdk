@@ -10,10 +10,9 @@
 //	              closed for room (R-BRIDGE-11)
 //	LinkMemoryMax 4 in the iOS tunnel, no bound elsewhere. The system ends that process past about 50 MB, and the VPN
 //	              with it. It runs at 34 to 39 MiB (device_local_memory_profile.go), and a link holds 0.9 to 1.1 MiB
-//	              there and its direct connection 0.7 (sidecar_role_memory_t4_test.go, and the measurement of live
-//	              connections in connect's transport_p2p_webrtc_test.go), so four end below 47 MiB. A fifth device
-//	              takes the place of the one quiet longest, or is refused while all four are in use (owner decision
-//	              1625)
+//	              there and its direct connection 0.7 (sidecar_role_memory_t4_test.go, connect's
+//	              transport_p2p_webrtc_test.go), so four end below 47 MiB. A fifth device takes the place of
+//	              the one quiet longest, or is refused while all four are in use (owner decision 1625)
 //	clock         on iOS and Android the waits are uncapped, the VPN component calling DeviceLocal.CheckClock at each
 //	              wake and clock change; elsewhere, a low-memory device included, a desktop's ClockCheckInterval caps them
 //	              (owner decision 789, sidecar_clock_check.go)

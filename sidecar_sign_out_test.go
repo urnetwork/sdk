@@ -40,6 +40,23 @@ func TestSignOutStorageSaysWhatAPageAsks(t *testing.T) {
 	if storage.FolderCount != 2 || storage.MailboxCount != 1 || storage.VaultCount != 3 || storage.ByteCount != 5 || !storage.Moving || storage.Others.Len() != 2 {
 		t.Fatalf("%+v", storage)
 	}
+	// a removed device's storage may go, but no page says of it that nobody else uses it, where its log names others
+	others := []sidecar.SidecarLogoutOther{{SidecarId: sidecarId, MemberId: memberId, Name: "old laptop", Mine: true}}
+	for _, c := range []struct {
+		held             sidecar.SidecarLogoutStorage
+		want             string
+		removed, servers bool
+	}{
+		{sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageOwn, Removed: true}, SidecarSignOutStorageOwn, true, false},
+		{sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageOwn, Removed: true, Others: others}, SidecarSignOutStorageShared, true, false},
+		{sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageOwn, Removed: true, RemovedByServers: true, Others: others}, SidecarSignOutStorageShared, true, true},
+		// an old device's storage beside it that others still use: no yes takes that
+		{sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageShared, Removed: true, Others: others}, SidecarSignOutStorageShared, false, false},
+	} {
+		if storage := newSidecarSignOutStorage(&c.held); storage.StateId != c.want || storage.Removed != c.removed || storage.RemovedByServers != c.servers || storage.Others.Len() != len(c.held.Others) {
+			t.Errorf("%+v: %+v", c.held, storage)
+		}
+	}
 	device, person := storage.Others.Get(0), storage.Others.Get(1)
 	connect.AssertEqual(t, device, &SidecarSignOutOther{SidecarId: newId(sidecarId), MemberId: newId(memberId), Name: "old laptop", Mine: true})
 	connect.AssertEqual(t, person, &SidecarSignOutOther{MemberId: newId(memberId)})

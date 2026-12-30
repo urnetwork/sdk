@@ -64,6 +64,7 @@ func (self *webBrowser) host(ctx context.Context) *exec.Cmd {
 
 // The daemon of ur's asks through the system's prompt where no terminal of its person's is there.
 func (self *webBrowser) prompts() {
+	self.app.begin()
 	if self.app.ur != nil && self.prompted != self.app.ur.daemon {
 		self.prompted = self.app.ur.daemon
 		self.app.showUnlocks(&process{command: self.app.ur.daemon, ended: self.app.ur.ended})

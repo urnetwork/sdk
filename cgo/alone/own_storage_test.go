@@ -24,9 +24,29 @@ func (self *App) StorageOnAComputer(repositories ...string) (holder *App) {
 	for _, name := range repositories {
 		holder.MakeRepository(name)
 	}
-	holder.UrAnswering(holder.signs(), "indexer", "add", "--store")
-	holder.Until("keeping the network's storage", func() bool { return strings.Contains(holder.Ur("indexer", "ls"), "  store") })
+	holder.keepStorage()
 	return holder
+}
+
+// This computer's own storage is the network's from now on.
+func (self *App) keepStorage() {
+	self.t.Helper()
+	self.UrAnswering(self.signs(), "indexer", "add", "--store")
+	self.Until("keeping the network's storage", func() bool { return strings.Contains(self.Ur("indexer", "ls"), "  store") })
+}
+
+// The network's storage is on another computer of the person's, with their repository "house" in it, and this device uses it too.
+// Agents work on both.
+func (self *App) joinHouse() (holder *App, repoId string) {
+	self.t.Helper()
+	self.SignUp()
+	self.SetUpWithCode()
+	self.world.credit(self.t, self.NetworkId, 5*usd)
+	holder = self.StorageOnAComputer("house")
+	holder.AcceptTiers()
+	self.JoinStorage(holder)
+	self.AcceptTiers()
+	return holder, holder.RepositoryId("house")
 }
 
 // This computer keeps the network's storage: the one device that waits there comes in, once the person saw number here too.

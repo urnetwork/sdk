@@ -45,8 +45,7 @@ func (self *Sidecar) startNetwork(ctx context.Context, deviceApi *Api) error {
 		return &sidecarChildMintRefusal{code: SidecarCodeNetworkStartSignIn, message: "this sign-in can't start the network"}
 	}
 	if mode, _ := local.NetworkStartStore(); mode == sidecar.StorageModeIsland {
-		// its own store takes the log on the client it has, so nothing is minted, and the session that refreshes that
-		// client's token stays the host's. A plan that turned hosted meanwhile is refused, and the person asks again
+		// the device's own store takes its log from the client the app gave it, whose session goes on
 		return local.StartNetwork(ctx, sidecar.SidecarActConfirmed, func(context.Context) (*sidecar.SidecarAuthClientResult, error) {
 			return nil, sidecar.ErrSidecarEnrolled
 		})

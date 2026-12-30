@@ -28,7 +28,7 @@ func (self testSidecarInputListener) HumanInputChanged() { self() }
 // A second secure view cannot replay a tap, modify a request or submit
 // a code for reuse. Stopping a screen leaves the prompt pending.
 func TestSidecarHumanInputDialog(t *testing.T) {
-	if (&Sidecar{}).OpenHumanInputViewController() != nil || newSidecarInputDialogs(t.Context(), nil) != nil {
+	if (&Sidecar{}).OpenHumanInputViewController() != nil || newSidecarInputDialogs(t.Context(), nil, true) != nil {
 		t.Fatal("offered input without an authenticator")
 	}
 	source := &sidecarInputDialogs{ctx: t.Context(), listeners: connect.NewCallbackList[func()]()}
@@ -180,7 +180,6 @@ func TestSidecarHumanInputTaintedReuse(t *testing.T) {
 	source := &sidecarInputDialogs{ctx: t.Context(), listeners: connect.NewCallbackList[func()]()}
 	view := (&Sidecar{host: &sdkSidecarHost{human: source}}).OpenHumanInputViewController()
 	defer view.Close()
-	view.Start()
 	source.queue = []*sidecarInputPrompt{{
 		ctx: t.Context(), ready: make(chan struct{}),
 		request: sidecar.HumanInputRequest{
@@ -188,8 +187,7 @@ func TestSidecarHumanInputTaintedReuse(t *testing.T) {
 			Fields: []sidecar.HumanInputField{{Kind: "password", Label: "Registry"}},
 		},
 	}}
-	// a view that started looks at the queue again only once its version rose, as at every change of it
-	source.version++
+	view.Start()
 	shown := view.GetSnapshot()
 	if shown.Fields.Len() != 1 || shown.Fields.Get(0).CanUseForRun || !shown.Fields.Get(0).CanSave || !shown.InEnclave {
 		t.Fatalf("the dialog offers %+v", shown.Fields.Get(0))
@@ -211,7 +209,6 @@ func TestSidecarHumanInputTakenName(t *testing.T) {
 	source := &sidecarInputDialogs{ctx: t.Context(), listeners: connect.NewCallbackList[func()]()}
 	view := (&Sidecar{host: &sdkSidecarHost{human: source}}).OpenHumanInputViewController()
 	defer view.Close()
-	view.Start()
 	source.queue = []*sidecarInputPrompt{{
 		ctx: t.Context(), ready: make(chan struct{}),
 		request: sidecar.HumanInputRequest{
@@ -219,7 +216,7 @@ func TestSidecarHumanInputTakenName(t *testing.T) {
 			Fields: []sidecar.HumanInputField{{Kind: "token", Label: "taken"}, {Kind: "token", Label: "new"}}, SavedNames: []string{"taken"},
 		},
 	}}
-	source.version++
+	view.Start()
 	shown := view.GetSnapshot()
 	if shown.Fields.Len() != 2 || shown.Fields.Get(0).CanSave || !shown.Fields.Get(0).CanUseForRun || !shown.Fields.Get(1).CanSave {
 		t.Fatalf("the dialog offers %+v and %+v", shown.Fields.Get(0), shown.Fields.Get(1))

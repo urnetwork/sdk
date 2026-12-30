@@ -4,7 +4,7 @@ package sdk
 
 // sidecar_team_waiting_signs_out.go -- which browsers approving a waiting one
 // also signs out (sidecar's identity_signs_out.go): said on the request's page
-// before the yes, and what the yes then names.
+// before the yes, and what the yes then names (sidecar_team_waiting_signs_out_core.go).
 
 // A browser that letting another in signs out.
 type SidecarTeamSignedOutBrowser struct {

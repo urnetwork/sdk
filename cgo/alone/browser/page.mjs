@@ -15,6 +15,7 @@ import {existsSync, mkdirSync, mkdtempSync, readFileSync} from "node:fs";
 import {extname, join} from "node:path";
 import {createInterface} from "node:readline";
 import {left} from "./left.mjs";
+import {moves} from "./moves.mjs";
 import {rest} from "./rest.mjs";
 import {accountPages} from "./account.mjs";
 import {keyOriginSheets} from "./sheets.mjs";
@@ -102,6 +103,8 @@ for (const service of ["api", "auth", "evs", "gkm", "sockets", "dns", "compute"]
 }
 
 const page = await context.newPage();
+page.on("crash", () => console.error("page: it crashed"));
+context.on("close", () => console.error("page: the browser has ended"));
 // its own last lines, which a message to support can take along
 const pageLines = ["the page opened"];
 page.on("console", (message) => {
@@ -160,6 +163,9 @@ async function openMember() {
       const client = window.member = new window.MemberSidecarClient({document, window, keyOrigin, signIn: () => localStorage.getItem("by_jwt")});
       // pageApprovals.js: what waits for this browser's decision
       window.approvals = [];
+      // connection.js: the person had the page's program start anew
+      window.askedAnew = false;
+      client.watchMemberAccess((available, restart, asked) => { if (!available && asked) window.askedAnew = true; });
       client.addApprovalsListener(({approvals}) => { window.approvals = approvals?.items ?? []; });
       return client.open();
     }, keyOrigin);
@@ -372,12 +378,15 @@ const operations = {
     const given = controller === "setUp" && args.length === 0 ? [true] : args;
     const {view} = await request("view_open", {controller, args: named(controllers[controller].params, given, name)});
     views.set(view.id, controller);
+    // connection/WorkerComputeBar.jsx: the Worker's balance is read only while the page shows it
+    if (controller === "computeBar") await request("view_act", {view: view.id, controller, action: "setOn", args: {on: true}});
     if (controller === "support") {
       // areas/support: the page's own last lines, which the Worker masks
       await request("view_act", {view: view.id, controller, action: "setPageLogs", args: {lines: pageLines.join("\n")}});
     }
     // the Worker names a screen by a text of its own, the journeys by a number
     screens.push(view.id);
+    if (controller === "storageMove") storageMoves.open(view.id, screens.length);
     return screens.length;
   },
   read: async ({view}) => accountViews.has(view) ? account.read(view) : (await request("view_read", {view})).view.snapshot,
@@ -397,8 +406,15 @@ const operations = {
     if (entries[name] && ["waiting", "storageRestore"].includes(controller)) {
       return enterWords(view, entries[name], name === "EnterCode" ? Buffer.from(args[0], "base64").toString() : args[0]);
     }
+    // areas/storage/capEffect.js: which words the page has under a cap, by the sizes that it shows
+    if (controller === "storage" && name === "GetCapEffect") {
+      const {part} = (await request("view_read", {view})).view.snapshot;
+      const {capEffect} = await import(join(parts.client, "../../ur.io/react/src/app/sidecar/areas/storage/capEffect.js"));
+      return capEffect(part, args[0]);
+    }
     const action = controllers[controller]?.actions[camel(name)];
     if (!action) throw new Error(`${controller} has no ${name} in the page`);
+    if (controller === "storageMove") return storageMoves.act(view, camel(name), named(action.params, args, name));
     const reply = await request("view_act", {view, controller, action: camel(name), args: named(action.params, args, name)});
     if (controller === "connections") signsIn(view);
     return reply.value ?? null;
@@ -578,6 +594,8 @@ const operations = {
   }, [approvalId, decision, more]),
   add_key: async () => {
     const {ok, code, presence} = await page.evaluate(() => window.member.presenceStatus());
+    // it has one, and the page offers no second
+    if (ok && presence?.state === "ready") return true;
     if (!ok || presence?.state !== "enroll") throw new Error("the browser makes no key: " + (code ?? presence?.state ?? "unavailable"));
     const outcome = await addKey();
     if (outcome !== "added") throw new Error("the browser makes no key: " + outcome);
@@ -601,7 +619,17 @@ const operations = {
   },
 };
 
-Object.assign(operations, rest({page, api, signIn, open, request, overPage, confirmIn}),
+const storageMoves = moves({page, request, screens,
+  // connection.js, restart: a new client, whose frame starts the program that was chosen
+  startAnew: async () => {
+    await page.evaluate(() => { window.member?.close(); window.member = undefined; });
+    views.clear();
+    sheet = null;
+    await openMember();
+  },
+  isReady: async () => (await operations.standing()).state === "ready",
+  addKey: () => operations.add_key()});
+Object.assign(operations, rest({page, api, apiUrl: config.api_url, signIn, open, request, overPage, confirmIn}),
   left({page, keyOrigin, signIn, request, overPage, pressIn, ask, signedOut}));
 
 // read and standing answer once they are another value than the request's after, or its wait is over.

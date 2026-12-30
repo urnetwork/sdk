@@ -35,8 +35,7 @@ func TestSidecarTeamPlanBuysInAStore(t *testing.T) {
 		connect.AssertEqual(t, page.Button.NanoUsd, int64(0))
 		connect.AssertEqual(t, page.BuySeats, int64(3))
 		connect.AssertEqual(t, page.BuySeatsMost, int64(3))
-		// what no store bills is billed somewhere else there, and who bills it isn't said
-		testTeamPlanIs(t, testTeamPlanNotes(page), "becomes_team 0", "transfer_stops 0", "pro_beside 0 "+SidecarComputeMarketElsewhere)
+		testTeamPlanIs(t, testTeamPlanNotes(page), "becomes_team 0", "transfer_stops 0", "pro_beside 0 elsewhere")
 
 		view.Proceed(page.Button.OfferId)
 		handoff := view.take(SidecarComputeHandoffBuyInStore)

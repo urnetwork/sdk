@@ -29,7 +29,7 @@ func TestJourneyIsToldTheLimitOfDevices(t *testing.T) {
 		last := app.Beside("ur")
 		last.refusedAtDeviceLimit(app, communityDeviceCount)
 
-		if app.Name == "browser" {
+		if !app.countsAsDevice() {
 			computers[0].Quit()
 			last.connectOnceThereIsRoom(app)
 			app.requireNoDeviceLimit()
@@ -67,13 +67,19 @@ func TestJourneyReachesTheStorageAtTheLimitOfDevices(t *testing.T) {
 	})
 }
 
+// Whether the app is one of the connected devices that Community counts, by the connection of its own device client (owner decision
+// 1515). A page has none. An iPhone's, a Mac's, Windows' and Linux's stands only while the VPN is on, which it isn't in a journey, and
+// the Sidecar that runs in the app meanwhile is its device's child, which counts nothing by itself (DESIGN 20.8).
+func (self *App) countsAsDevice() bool {
+	return self.Name == "android" || self.Name == "ur"
+}
+
 // Connects computers of the person's until the network has as many devices connected as Community allows. On Community each
 // device begins with a storage and a log of its own, so none of them waits to be let in by another.
 func (self *App) connectAllDevices() (computers []*App) {
 	self.t.Helper()
 	count := communityDeviceCount - 1
-	if self.Name == "browser" {
-		// a page holds no connection of its own, so it is none of the four and is never held off
+	if !self.countsAsDevice() {
 		count = communityDeviceCount
 	}
 	for len(computers) < count {
@@ -92,9 +98,10 @@ func TestJourneyIsToldTheLimitOfPublicAddresses(t *testing.T) {
 	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.SetUp()
+		app.SetUpWithCode()
+		computer := app.computerAtHome()
+		app.manages(computer)
 		app.AddApprovalKey()
-		computer := app.computerOfTheirs()
 		port := computer.StartServer()
 
 		address := app.PublishPort(computer, port, "garden", "public")
@@ -163,9 +170,9 @@ func (self *App) refusedAtDeviceLimit(made *App, connected int) {
 func (self *App) connectOnceThereIsRoom(made *App) {
 	self.t.Helper()
 	self.NetworkId, self.Address, self.password = made.NetworkId, made.Address, made.password
-	key := self.keyForUr(self.NetworkId)
 	self.Until("connecting in the other device's place", func() bool {
-		_, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+key)
+		// ur takes the key's file away as it reads it, so each try has a key of its own
+		_, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+self.keyForUr(self.NetworkId))
 		return err == nil
 	})
 	self.AwaitOnline()

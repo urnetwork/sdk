@@ -207,8 +207,9 @@ type SidecarAppHostSnapshot struct {
 	Runs    bool `json:"runs"`
 	Shows   bool `json:"shows"`
 	Forgets bool `json:"forgets"`
-	// names the app's Sidecar, open or paused, for GetSidecar; another one has another number. 0 for none, and until the
-	// core has said whose it is
+	// names the app's Sidecar, open or paused, for GetSidecar; another one has another number, and so has the same one once
+	// the device is back on its own client after it started its network: what was opened before ends then. 0 for none, and
+	// until the core has said whose it is
 	SessionId int64 `json:"session_id"`
 	// the Sidecar that serves each window of the background, which can be the app's; 0 while none does. In front the
 	// app's own serves everything.
@@ -227,6 +228,9 @@ type SidecarAppHostSnapshot struct {
 	CoreStateId  string `json:"core_state_id"`
 	CoreReasonId string `json:"core_reason_id"`
 	SidecarId    string `json:"sidecar_id"`
+	// this device was removed from the network, or our servers refuse it, and it still keeps the network's storage. Show a row to Account > Storage, which
+	// the session's Sidecar then opens for the export alone (Sidecar.OpenStorageViewController)
+	SignedOutStorage bool `json:"signed_out_storage"`
 	// the person's sessions at work here, and whether they go on while the app isn't in front; never nil
 	Work *SidecarAppWork `json:"work"`
 }
@@ -281,6 +285,8 @@ type sidecarAppCore struct {
 	// it is locked because nobody used it for a while, and the next use opens it
 	idle      bool
 	sidecarId string
+	// it is out of its network and still keeps the network's storage
+	signedOutStorage bool
 	// a sidecar is recorded here, whether or not it can be opened
 	enrolled bool
 	// the device client it is enrolled under, "" while the core doesn't know
@@ -299,6 +305,8 @@ type sidecarAppCore struct {
 	logUnread bool
 	// it is sending a mail outside the network now (MailClient.OutsideSending)
 	sendingMail bool
+	// a page's set-up of the network is at work (sidecarSetUpsAtWork)
+	settingUp bool
 	// the person's sessions at work here
 	sessions sidecar.HarnessSessionsAtWork
 	// it ended by itself: a start over was taken back, and the old device opens in another one
@@ -494,6 +502,8 @@ type sidecarAppSession struct {
 	readLock sync.Mutex
 	// what the core said last, nil before it is read
 	core *sidecarAppCore
+	// it started its network, and since then the pages that were open have not been told that its own client is back
+	returns bool
 	// what is here is this person's (sidecarAppCore.isFor): from then on, and not before, the shell, the screens and the
 	// windows have the Sidecar
 	shown bool
@@ -555,6 +565,12 @@ func (self *sidecarAppSession) enrollAnew() {
 	self.enrollTried = self.enrolling
 }
 
+// Whether an enrollment that ended without one is asked for again without the person: nobody answered, or the Team isn't paid
+// yet, and nothing tells this device once it is, as on another device or our site.
+func (self *sidecarAppSession) asksAgain() bool {
+	return self.enrollRefusal != nil && (self.enrollUnanswered || self.enrollRefusal.code == SidecarErrorTeamUnpaid)
+}
+
 // Waits for the network's log anew.
 func (self *sidecarAppSession) endLogWait() {
 	self.logWaited = 0
@@ -592,7 +608,7 @@ type SidecarAppHost struct {
 	pauseKeep time.Duration
 	// foreground stays true, whatever the app reports
 	keepRunning bool
-	// what the app reported last, on every device
+	// what the app reported
 	inFront   bool
 	listeners *connect.CallbackList[SidecarAppHostListener]
 
@@ -875,10 +891,10 @@ func (self *SidecarAppHost) placeWithLock(place sidecarAppPlace) {
 // nothing, and coming back tries again what was refused.
 func (self *SidecarAppHost) SetForeground(on bool) {
 	self.update(func() {
-		back := on && !self.inFront
+		cameBack := on && !self.inFront
 		self.inFront = on
 		if self.keepRunning {
-			if back {
+			if cameBack {
 				self.retryWithLock()
 			}
 			return
@@ -1531,6 +1547,15 @@ func (self *SidecarAppHost) read(session *sidecarAppSession, set func()) {
 		}
 		session.core = &core
 		switch {
+		case core.start == SidecarNetworkStartReturn:
+			session.returns = true
+		case session.returns && core.enrolled && core.start != SidecarNetworkStartAsked && !core.settingUp &&
+			(core.stateId == SidecarAppHostOffline || core.stateId == SidecarAppHostOnline):
+			session.returns = false
+			self.sessionId += 1
+			session.id = self.sessionId
+		}
+		switch {
 		case mine:
 			session.openRefusal = nil
 			if !session.shown {
@@ -1635,7 +1660,7 @@ func (self *SidecarAppHost) followWithLock() {
 	self.followWakesWithLock(session)
 	self.followSeenWithLock(session)
 	if session.enrollRefusal != nil && (session.enrollRefusedOffline && session.core.stateId == SidecarAppHostOnline ||
-		session.enrollUnanswered && !self.offline && session.enrollReturnCount != self.returnCount) {
+		session.asksAgain() && !self.offline && session.enrollReturnCount != self.returnCount) {
 		// the refusal was the network's, which is back. A core that was never set up doesn't say so
 		session.enrollAnew()
 	}
@@ -1665,7 +1690,7 @@ func (self *SidecarAppHost) followWithLock() {
 					switch {
 					case session.enrollRefusal == nil:
 						self.setEnrolledWithLock(session.instance, session.account.clientId)
-					case session.enrollUnanswered:
+					case session.asksAgain():
 						self.enrollLaterWithLock(session)
 					}
 				})
@@ -1891,6 +1916,7 @@ func (self *SidecarAppHost) snapshotWithLock() *SidecarAppHostSnapshot {
 			snapshot.CoreReasonId = session.core.reasonId
 			if session.shown {
 				snapshot.SidecarId, snapshot.SendingMail = session.core.sidecarId, session.core.sendingMail
+				snapshot.SignedOutStorage = session.core.signedOutStorage
 			}
 		}
 	}

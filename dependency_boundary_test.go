@@ -24,7 +24,6 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -82,10 +81,10 @@ type messagingBoundaryLeg struct {
 // its own module file holds.
 //
 // The gomobile rows are the Makefile's binds in its order: the Android bind, the Apple bind and the
-// network extension's (QD-908). Each carries the bind's own tags and the tag gomobile adds for its
-// platform (cmd/gomobile/env.go's platformTags at the golang.org/x/mobile build/go.mod pins): ios on
-// the iPhone and simulator slices. Android's is android, which GOOS=android sets itself, so the
-// Android rows carry the bind's tags alone.
+// network extension's (QD-908), and the AutoFill extension's apart from them (fillBoundaryLegs). Each
+// carries the bind's own tags and the tag gomobile adds for its platform (cmd/gomobile/env.go's
+// platformTags at the golang.org/x/mobile build/go.mod pins): ios on the iPhone and simulator slices.
+// Android's is android, which GOOS=android sets itself, so the Android rows carry the bind's tags alone.
 //
 // gomobile runs each macOS slice in two configurations, and the bind fails if either does (QD-997):
 // its binding step, gobind's type-check of the package and its dependencies, runs with GOOS=ios and
@@ -130,8 +129,23 @@ var messagingBoundaryLegs = []messagingBoundaryLeg{
 	{name: "egress linux/amd64", moduleDirectory: "egress", environment: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}, test: true, patterns: []string{"./..."}, mustContain: "github.com/urnetwork/sdk/egress"},
 }
 
+// The AutoFill extension's bind, whose rows stand by themselves: it binds fillkit alone, so it links none of what every
+// other gomobile row is held to (the sdk, the dials, the components). fillkit/imports_test.go says what it links.
+var fillBoundaryLegs = []messagingBoundaryLeg{
+	{name: "gomobile ios/arm64 fillkit", moduleDirectory: ".", environment: []string{"GOOS=ios", "GOARCH=arm64", "CGO_ENABLED=1"}, tags: "ios", patterns: []string{"./fillkit"}, mustContain: "github.com/urnetwork/sdk/fillkit"},
+	{name: "gomobile iossimulator/arm64 fillkit", moduleDirectory: ".", environment: []string{"GOOS=ios", "GOARCH=arm64", "CGO_ENABLED=1"}, tags: "ios", patterns: []string{"./fillkit"}, mustContain: "github.com/urnetwork/sdk/fillkit"},
+	{name: "gomobile macos/arm64 fillkit binding step", moduleDirectory: ".", environment: []string{"GOOS=ios", "GOARCH=arm64", "CGO_ENABLED=1"}, tags: "macos", patterns: []string{"./fillkit"}, mustContain: "github.com/urnetwork/sdk/fillkit"},
+	{name: "gomobile macos/arm64 fillkit compile", moduleDirectory: ".", environment: []string{"GOOS=darwin", "GOARCH=arm64", "CGO_ENABLED=1"}, patterns: []string{"./fillkit"}, mustContain: "github.com/urnetwork/sdk/fillkit"},
+	{name: "gomobile macos/amd64 fillkit binding step", moduleDirectory: ".", environment: []string{"GOOS=ios", "GOARCH=amd64", "CGO_ENABLED=1"}, tags: "macos", patterns: []string{"./fillkit"}, mustContain: "github.com/urnetwork/sdk/fillkit"},
+	{name: "gomobile macos/amd64 fillkit compile", moduleDirectory: ".", environment: []string{"GOOS=darwin", "GOARCH=amd64", "CGO_ENABLED=1"}, patterns: []string{"./fillkit"}, mustContain: "github.com/urnetwork/sdk/fillkit"},
+}
+
 // The legs whose library holds ur's daemon (cgo/in_app_daemon.go).
 var sidecarDaemonLegNames = []string{"cgo linux/amd64", "cgo windows/amd64"}
+
+// The legs of the Mac app's library, direct and from the App Store: it serves outside assistants itself, with mcp and
+// without cli (sidecar_assistants_mac.go; owner decision 1648).
+var sidecarMcpLegNames = []string{"gomobile macos/arm64 binding step", "gomobile macos/arm64 compile", "gomobile macos/amd64 binding step", "gomobile macos/amd64 compile"}
 
 // The file holding the gomobile binds the gomobile rows answer to, from the repository root.
 const messagingBoundaryMakefilePath = "build/Makefile"
@@ -156,81 +170,59 @@ var messagingBoundaryBindPlatforms = map[string][]messagingBoundaryBindPlatform{
 	},
 }
 
-// The binds of a package beside the sdk's own, with why the gomobile rows, each a build of the sdk, have none for them.
-// Each of their targets is read all the same, for messaging and for the sdk, which none may link
-// (TestTheMessagingBoundaryLegsListEveryBoundTarget).
-var messagingBoundaryOwnBinds = map[string]string{
-	"github.com/urnetwork/sdk/fillkit": "Apple's AutoFill extension has little memory and links no sdk (DESIGN-UI.md B8, " +
-		"build/APPLE_FILL_MEMORY.md); fillkit/imports_test.go names all that it does link",
-}
-
 // The rows the Makefile's gomobile binds call for, each named for its target as the table names it,
-// "gomobile <platform>/<arch>" with " extension" for the bind tagged ios_extension and then what its
-// platform's row adds, and built as its bind builds it; those of messagingBoundaryOwnBinds apart, with the
-// package's name in the place of " extension"; or what in the Makefile cannot be read. A bind runs from
-// `gomobile bind` to the first package it binds, a recipe continuing every line between.
-func messagingBoundaryBoundRows(makefile string) (rows []messagingBoundaryLeg, ownRows []messagingBoundaryLeg, err error) {
-	const sdkPackage = "github.com/urnetwork/sdk"
+// "gomobile <platform>/<arch>" with " fillkit" for the bind of that package, " extension" for the bind tagged
+// ios_extension and then what its platform's row adds, and built as its bind builds it; or what in the Makefile cannot
+// be read. A bind runs from `gomobile bind` to the package it binds, a recipe continuing every line between.
+func messagingBoundaryBoundRows(makefile string) ([]messagingBoundaryLeg, error) {
+	const boundPackage = "github.com/urnetwork/sdk"
+	packagePattern := regexp.MustCompile(`"` + regexp.QuoteMeta(boundPackage) + `(?:/([^"]+))?"`)
 	targetPattern := regexp.MustCompile(`-target\s+(\S+)`)
 	tagsPattern := regexp.MustCompile(`-tags\s+(\S+)`)
-	packagePattern := regexp.MustCompile(`"(github\.com/[^"\s]+)"`)
 	binds := strings.Split(makefile, "gomobile bind")[1:]
 	if len(binds) == 0 {
-		return nil, nil, errors.New("no gomobile bind")
+		return nil, errors.New("no gomobile bind")
 	}
+	rows := []messagingBoundaryLeg{}
 	for _, bind := range binds {
-		at := packagePattern.FindStringSubmatchIndex(bind)
-		if at == nil {
-			return nil, nil, errors.New("a gomobile bind of no package")
+		bound := packagePattern.FindStringSubmatchIndex(bind)
+		if bound == nil {
+			return nil, fmt.Errorf("a gomobile bind of no %s", boundPackage)
 		}
-		flags, boundPackage := bind[:at[0]], bind[at[2]:at[3]]
-		_, isOwn := messagingBoundaryOwnBinds[boundPackage]
-		if !isOwn && boundPackage != sdkPackage {
-			return nil, nil, fmt.Errorf("a gomobile bind of %q, which is neither the sdk nor on the list of binds with no row", boundPackage)
-		}
-		pattern := "."
-		if isOwn {
-			pattern = "./" + strings.TrimPrefix(boundPackage, sdkPackage+"/")
+		flags, bindPattern, bindNameSuffix := bind[:bound[0]], ".", ""
+		if 0 <= bound[2] {
+			// a package under the sdk, which the bind's name says
+			bindPattern, bindNameSuffix = "./"+bind[bound[2]:bound[3]], " "+bind[bound[2]:bound[3]]
 		}
 		target := targetPattern.FindStringSubmatch(flags)
 		if target == nil {
-			return nil, nil, fmt.Errorf("a gomobile bind with no -target: %q", flags)
+			return nil, fmt.Errorf("a gomobile bind with no -target: %q", flags)
 		}
 		bindTags := []string{}
 		if tags := tagsPattern.FindStringSubmatch(flags); tags != nil {
 			bindTags = strings.Split(tags[1], ",")
 		}
-		bindNameSuffix := ""
 		if slices.Contains(bindTags, "ios_extension") {
-			bindNameSuffix = " extension"
-		}
-		if isOwn {
-			bindNameSuffix = " " + path.Base(boundPackage)
+			bindNameSuffix += " extension"
 		}
 		for _, platformArch := range strings.Split(target[1], ",") {
 			platformName, arch, found := strings.Cut(platformArch, "/")
 			platformRows, known := messagingBoundaryBindPlatforms[platformName]
 			if !found || arch == "" || !known {
-				return nil, nil, fmt.Errorf("a bound target the gomobile rows cannot build: %q", platformArch)
+				return nil, fmt.Errorf("a bound target the gomobile rows cannot build: %q", platformArch)
 			}
 			for _, platform := range platformRows {
-				row := messagingBoundaryLeg{
+				rows = append(rows, messagingBoundaryLeg{
 					name:            "gomobile " + platformArch + bindNameSuffix + platform.nameSuffix,
 					moduleDirectory: ".",
 					environment:     []string{"GOOS=" + platform.goos, "GOARCH=" + arch, "CGO_ENABLED=1"},
 					tags:            strings.Join(slices.Concat(bindTags, platform.tags), ","),
-					patterns:        []string{pattern},
-					mustContain:     boundPackage,
-				}
-				if isOwn {
-					ownRows = append(ownRows, row)
-				} else {
-					rows = append(rows, row)
-				}
+					patterns:        []string{bindPattern},
+				})
 			}
 		}
 	}
-	return rows, ownRows, nil
+	return rows, nil
 }
 
 // Where the table and the binds differ: a bound target with no row of its name, a row building other
@@ -675,10 +667,13 @@ func TestNoShippedBuildLinksAMessagingPackage(t *testing.T) {
 		t.Logf("%s requires nothing (%s): %d require, replace or tool entries", directory, why, len(entries))
 	}
 
-	for _, leg := range messagingBoundaryLegs {
+	for _, leg := range slices.Concat(messagingBoundaryLegs, fillBoundaryLegs) {
 		packages, findings := messagingBoundaryLegPackages(t, ".", leg)
 		if !slices.Contains(packages, leg.mustContain) {
 			t.Errorf("CONTROL FAILED: %s resolved %d packages and not %s", leg.name, len(packages), leg.mustContain)
+		}
+		if slices.ContainsFunc(fillBoundaryLegs, func(fill messagingBoundaryLeg) bool { return fill.name == leg.name }) && slices.Contains(packages, "github.com/urnetwork/sdk") {
+			t.Errorf("%s links the sdk, for which Apple's AutoFill extension has too little memory", leg.name)
 		}
 		for _, finding := range findings {
 			t.Errorf("%s", finding)
@@ -782,40 +777,20 @@ func TestTheMessagingBoundaryLegsListEveryBoundTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	boundRows, ownRows, err := messagingBoundaryBoundRows(string(makefile))
+	boundRows, err := messagingBoundaryBoundRows(string(makefile))
 	if err != nil {
 		t.Fatalf("%s: %v", messagingBoundaryMakefilePath, err)
 	}
-	// the sdk's three binds, each read: a reader that found fewer would pass a table that lists fewer
-	for _, name := range []string{"gomobile android/arm64", "gomobile ios/arm64", "gomobile ios/arm64 extension"} {
+	// the four binds, each read: a reader that found fewer would pass a table that lists fewer
+	for _, name := range []string{"gomobile android/arm64", "gomobile ios/arm64", "gomobile ios/arm64 extension", "gomobile ios/arm64 fillkit"} {
 		if !slices.ContainsFunc(boundRows, func(bound messagingBoundaryLeg) bool { return bound.name == name }) {
 			t.Fatalf("CONTROL FAILED: %s's binds read as %d targets, without %s", messagingBoundaryMakefilePath, len(boundRows), name)
 		}
 	}
-	for _, finding := range messagingBoundaryBoundRowFindings(boundRows, messagingBoundaryLegs) {
+	for _, finding := range messagingBoundaryBoundRowFindings(boundRows, slices.Concat(messagingBoundaryLegs, fillBoundaryLegs)) {
 		t.Errorf("%s", finding)
 	}
 	t.Logf("%d bound targets, each a row", len(boundRows))
-
-	// the binds of another package: each on the list is there, and none of its targets links messaging or the sdk
-	for boundPackage := range messagingBoundaryOwnBinds {
-		if !slices.ContainsFunc(ownRows, func(own messagingBoundaryLeg) bool { return own.mustContain == boundPackage }) {
-			t.Errorf("%s is listed as a bind with no row, and %s binds it nowhere", boundPackage, messagingBoundaryMakefilePath)
-		}
-	}
-	for _, own := range ownRows {
-		packages, findings := messagingBoundaryLegPackages(t, ".", own)
-		if !slices.Contains(packages, own.mustContain) {
-			t.Errorf("CONTROL FAILED: %s resolved %d packages and not %s", own.name, len(packages), own.mustContain)
-		}
-		for _, finding := range findings {
-			t.Errorf("%s", finding)
-		}
-		if slices.Contains(packages, "github.com/urnetwork/sdk") {
-			t.Errorf("%s links the sdk, so it is a build of the sdk and needs its row", own.name)
-		}
-		t.Logf("%s: %d packages, with no row: %s", own.name, len(packages), messagingBoundaryOwnBinds[own.mustContain])
-	}
 }
 
 // The rule finds what a fixture plants: a bound target with no row, a row lacking its platform's tag, a
@@ -831,29 +806,26 @@ func TestTheBoundTargetRuleFindsWhatAFixturePlants(t *testing.T) {
 		"\t\t-tags sdk_mobile_bind,ios_extension \\\n\t\t\"github.com/urnetwork/sdk\" \\\n\t\t\"github.com/urnetwork/sdk/hotspot\"; \\\n" +
 		"\t\"$(RETRY)\" gomobile bind \\\n\t\t-target ios/arm64,macos/arm64 \\\n\t\t\"github.com/urnetwork/sdk/fillkit\"\n" +
 		"\tgo mod download \"github.com/urnetwork/sdk\"\n"
-	boundRows, ownRows, err := messagingBoundaryBoundRows(makefile)
+	boundRows, err := messagingBoundaryBoundRows(makefile)
 	if err != nil {
 		t.Fatal(err)
-	}
-	// a bind of another package is not read as one of the sdk's, which a later line names
-	own := func(name string, goos string, tags string) messagingBoundaryLeg {
-		return messagingBoundaryLeg{
-			name: name, moduleDirectory: ".", environment: []string{"GOOS=" + goos, "GOARCH=arm64", "CGO_ENABLED=1"},
-			tags: tags, patterns: []string{"./fillkit"}, mustContain: "github.com/urnetwork/sdk/fillkit",
-		}
-	}
-	if want := []messagingBoundaryLeg{
-		own("gomobile ios/arm64 fillkit", "ios", "ios"),
-		own("gomobile macos/arm64 fillkit binding step", "ios", "macos"),
-		own("gomobile macos/arm64 fillkit compile", "darwin", ""),
-	}; !reflect.DeepEqual(ownRows, want) {
-		t.Errorf("the binds of another package read as %v, want %v", ownRows, want)
 	}
 	row := func(name string, goos string, goarch string, tags string) messagingBoundaryLeg {
 		return messagingBoundaryLeg{
 			name: name, moduleDirectory: ".", environment: []string{"GOOS=" + goos, "GOARCH=" + goarch, "CGO_ENABLED=1"},
 			tags: tags, patterns: []string{"."},
 		}
+	}
+	// a bind of a package under the sdk is not read as one of the sdk's own, which a later line names
+	fill := func(name string, goos string, tags string) messagingBoundaryLeg {
+		fillRow := row(name, goos, "arm64", tags)
+		fillRow.patterns = []string{"./fillkit"}
+		return fillRow
+	}
+	fillRows := []messagingBoundaryLeg{
+		fill("gomobile ios/arm64 fillkit", "ios", "ios"),
+		fill("gomobile macos/arm64 fillkit binding step", "ios", "macos"),
+		fill("gomobile macos/arm64 fillkit compile", "darwin", ""),
 	}
 	matching := []messagingBoundaryLeg{
 		row("gomobile android/arm", "android", "arm", "sdk_mobile_bind"),
@@ -863,6 +835,7 @@ func TestTheBoundTargetRuleFindsWhatAFixturePlants(t *testing.T) {
 		row("gomobile iossimulator/arm64 extension", "ios", "arm64", "sdk_mobile_bind,ios_extension,ios"),
 		{name: "root linux/amd64", moduleDirectory: ".", environment: []string{"GOOS=linux", "GOARCH=amd64"}, patterns: []string{"./..."}},
 	}
+	matching = append(matching, fillRows...)
 	if findings := messagingBoundaryBoundRowFindings(boundRows, matching); len(findings) != 0 {
 		t.Errorf("a table built as the binds are: %v", findings)
 	}
@@ -875,8 +848,10 @@ func TestTheBoundTargetRuleFindsWhatAFixturePlants(t *testing.T) {
 		row("gomobile iossimulator/arm64 extension", "ios", "arm64", "sdk_mobile_bind,ios_extension,ios"),
 		row("gomobile android/386", "android", "386", "sdk_mobile_bind"),
 	}
+	planted = append(planted, fillRows[1:]...)
 	want := []string{
 		"build/Makefile binds a target no row is named for: \"gomobile android/arm\"",
+		"build/Makefile binds a target no row is named for: \"gomobile ios/arm64 fillkit\"",
 		"gomobile android/386 is a gomobile row for a target build/Makefile binds nowhere",
 		"gomobile ios/arm64 builds [.] in . with [CGO_ENABLED=1 GOARCH=arm64 GOOS=ios] and tags \"sdk_mobile_bind\", and its bind [.] in . with [CGO_ENABLED=1 GOARCH=arm64 GOOS=ios] and tags \"ios,sdk_mobile_bind\"",
 		"gomobile macos/amd64 binding step builds [.] in . with [CGO_ENABLED=1 GOARCH=amd64 GOOS=darwin] and tags \"macos,sdk_mobile_bind\", and its bind [.] in . with [CGO_ENABLED=1 GOARCH=amd64 GOOS=ios] and tags \"macos,sdk_mobile_bind\"",
@@ -892,11 +867,10 @@ func TestTheBoundTargetRuleFindsWhatAFixturePlants(t *testing.T) {
 		"\tgomobile bind -target ios -tags sdk_mobile_bind \"github.com/urnetwork/sdk\"\n",
 		"\tgomobile bind -tags sdk_mobile_bind \"github.com/urnetwork/sdk\"\n",
 		"\tgomobile bind -target ios/arm64 -tags sdk_mobile_bind \"github.com/urnetwork/other\"\n",
-		"\tgomobile bind -target ios/arm64 \"github.com/urnetwork/sdk/other\"\n\tgo mod download \"github.com/urnetwork/sdk\"\n",
 		"build:\n\tgo build ./...\n",
 	} {
-		if rows, ownRows, err := messagingBoundaryBoundRows(unreadable); err == nil {
-			t.Errorf("%q read as %d rows, not refused", unreadable, len(rows)+len(ownRows))
+		if rows, err := messagingBoundaryBoundRows(unreadable); err == nil {
+			t.Errorf("%q read as %d rows, not refused", unreadable, len(rows))
 		}
 	}
 }
@@ -933,6 +907,10 @@ var sidecarWasmConnectRoots = map[string]string{
 	"gvisor.dev/gvisor":            "gVisor's IP stack",
 	"github.com/pion/sctp":         "the sctp fork in connect's tree",
 }
+
+// The one package of a connect root that the main itself may import: its connect part puts connect's client over the
+// browser's WebSocket (js/cmd/sidecarwasm/connect_js.go; sidecar §18.8, HARN-M13-03).
+const sidecarWasmMainConnect = "github.com/urnetwork/connect"
 
 // The one module whose packages may import a connect root on the leg.
 const sidecarWasmConnectCarrier = "github.com/urnetwork/operator-core"
@@ -980,7 +958,8 @@ func sidecarWasmLegImports(t *testing.T, repositoryRoot string, leg messagingBou
 }
 
 // Each import of a connect root by a first-party package that is neither under a connect root nor
-// operator-core's, as findings: connect reaches the leg through operator-core's Id and no other way.
+// operator-core's, as findings: connect reaches the leg through operator-core's Id and the main's own
+// client (sidecarWasmMainConnect), and no other way.
 // Connect's own third-party dependencies, which import its forks among themselves, are its closure's.
 func sidecarWasmConnectFindings(legName string, imports map[string][]string) []string {
 	findings := []string{}
@@ -995,6 +974,9 @@ func sidecarWasmConnectFindings(legName string, imports map[string][]string) []s
 			continue
 		}
 		for _, importPath := range imported {
+			if importer == sidecarWasmMainPath && importPath == sidecarWasmMainConnect {
+				continue
+			}
 			if root, under := sidecarWasmConnectRootOf(importPath); under {
 				findings = append(findings, fmt.Sprintf("%s: %s imports %s, under %s (%s), which only operator-core may bring",
 					legName, importer, importPath, root, sidecarWasmConnectRoots[root]))
@@ -1024,8 +1006,8 @@ func sidecarWasmClosureFindings(legName string, mainPath string, packages []stri
 }
 
 // sidecar.wasm links no sdk, net/rpc or template package, and links connect, gVisor and the sctp fork
-// only through operator-core's Id (owner decision 251), so a connect import in the main, or in anything
-// it reaches but operator-core, fails here as well as in sidecar's make check.
+// only through operator-core's Id (owner decision 251) and the main's own client (sidecarWasmMainConnect),
+// so a connect import in anything else it reaches fails here as well as in sidecar's make check.
 func TestTheSidecarWasmLegLinksNoSdkAndConnectOnlyThroughOperatorCore(t *testing.T) {
 	legIndex := slices.IndexFunc(messagingBoundaryLegs, func(leg messagingBoundaryLeg) bool {
 		return leg.name == sidecarWasmLegName
@@ -1232,6 +1214,9 @@ var (
 		"sidecar_go_app_build.go": {sidecarImportModulePath + "/goapp", sidecarImportModulePath + "/goappbuilder"},
 		// what the page's half keeps of the driver's settings, as it can't import it, is held against the driver's own
 		"sidecar_go_app_build_test.go": {sidecarImportModulePath + "/goapp"},
+		// a Mac's app serves the assistants outside URnetwork itself, as there may be no ur beside it (owner decisions 1597
+		// and 1648)
+		"sidecar_assistants_mac.go": {sidecarImportModulePath + "/mcp"},
 		// a phone or a Mac keeps its network's store by itself, which the core has no engines for
 		"sidecar_storage_engines_app.go": {sidecarImportModulePath + "/storageengines"},
 		// a phone that has nothing beside it, as the app starts it (owner decision 1423)
@@ -1241,18 +1226,15 @@ var (
 		// each device proves its own outside mail (owner decision 1214), but for ur.io's page and the network extension
 		"sidecar_smtp_prover.go":      {sidecarImportModulePath + "/smtpproof", sidecarImportModulePath + "/zk/vole"},
 		"sidecar_smtp_prover_test.go": {sidecarImportModulePath + "/zk/vole"},
-		// the core changes files that aren't text with filedoc, which it doesn't import: whoever starts a Sidecar gives it
-		// the package (SidecarSettings.FileDocuments), as ur does
+		// a Sidecar that an app holds gets the tools that change documents, which stand on the standard library alone
 		"sidecar.go": {sidecarImportModulePath + "/filedoc"},
-		// the sealed copy of the logins that Apple's AutoFill extension reads in a process of its own (DESIGN-UI.md B8,
-		// Q-UI-10, Q-UI-127)
+		// an app keeps the places that its system's AutoFill fills from
 		"sidecar_app_host_fill.go":      {sidecarImportModulePath + "/fill"},
 		"sidecar_app_host_fill_test.go": {sidecarImportModulePath + "/fill"},
-		// a desktop app's program is the native host that a browser starts for URnetwork's extension where no ur is, and
-		// answers it itself (DESIGN.md §18.8)
-		"sidecar_native_host.go":  {sidecarImportModulePath + "/nativehost"},
+		// a desktop app serves the browsers of its computer itself, as there may be no ur beside it
 		"sidecar_browsers_app.go": {sidecarImportModulePath + "/nativehost"},
-		// Android's app without the Go compiler downloads it (DESIGN-COMPUTE.md 58.3)
+		"sidecar_native_host.go":  {sidecarImportModulePath + "/nativehost"},
+		// a phone whose store lets it downloads the Go compiler, and takes the one version the core builds with
 		"sidecar_go_app_download.go":      {sidecarImportModulePath + "/goapp"},
 		"sidecar_go_app_download_test.go": {sidecarImportModulePath + "/goapp"},
 	}
@@ -1260,19 +1242,18 @@ var (
 	// that says which of two models did better.
 	sidecarImportTuningPrefixes = []string{"sidecar_tuning_", "sidecar_model_tuning_"}
 	sidecarImportTuningAllowed  = []string{sidecarImportModulePath + "/tuning", sidecarImportModulePath + "/bench/paired"}
-	// Files that are neither a sidecar-role file nor a forwarding file, by path.
+	// Files that are not of the role, by path: a desktop app runs the services of ur in its own process, so its library
+	// links ur's command.
 	sidecarImportOtherFileAllowed = map[string][]string{
-		// a desktop app runs the services of ur in its own process, so its library links ur's command
 		"cgo/in_app_daemon.go": {sidecarImportModulePath + "/cli"},
-		// the file editor's pages, grids, pictures and forms, off js or for the page Worker alone
-		// (TestTheBrowserProgramLinksNoCore)
+		// the file editor, which every app's Sidecar shows, reads and changes documents with a package that knows nothing
+		// of the core's stores or agents
 		"file_document_actions.go":   {sidecarImportModulePath + "/filedoc"},
 		"file_document_elsewhere.go": {sidecarImportModulePath + "/filedoc"},
 		"file_document_held.go":      {sidecarImportModulePath + "/filedoc"},
 		"file_document_shown.go":     {sidecarImportModulePath + "/filedoc"},
 		"file_document_test.go":      {sidecarImportModulePath + "/filedoc"},
-		// what Apple's AutoFill extension runs, which has the rules of filling and nothing else of the sidecar module
-		// (DESIGN-UI.md B8, fillkit/imports_test.go)
+		// Apple's AutoFill extension reads the sealed copy of the logins, and links nothing else of the core
 		"fillkit/controller.go":      {sidecarImportModulePath + "/fill"},
 		"fillkit/controller_test.go": {sidecarImportModulePath + "/fill"},
 		"fillkit/request.go":         {sidecarImportModulePath + "/fill"},
@@ -1527,7 +1508,7 @@ func sidecarImportFindings(t *testing.T, repositoryRoot string, leg messagingBou
 func TestSdkImportsTheSidecarModuleByRole(t *testing.T) {
 	roleSeen := false
 	extensionDeviceSeen := false
-	for _, leg := range messagingBoundaryLegs {
+	for _, leg := range slices.Concat(messagingBoundaryLegs, fillBoundaryLegs) {
 		if leg.name == sidecarWasmLegName {
 			continue
 		}

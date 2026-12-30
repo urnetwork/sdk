@@ -212,8 +212,7 @@ func TestSidecarAgentsFeedReadsAMessageAgainUntilItsSenderIsRead(t *testing.T) {
 		unread := verified
 		unread.fromName, unread.trust, unread.verified, unread.senderUnread = "", SidecarAgentTrustUntrusted, false, true
 		source.heard(unread)
-		// it came in the same millisecond as its sender's state, which the feed shows after it
-		if screen.settled(); len(screen.rows.rows) != 2 || screen.rows.rows[0].Kind != SidecarFeedKindThread || screen.rows.rows[0].Verified {
+		if screen.settled(); len(screen.rows.rows) != 2 || screen.rows.rows[0].Text != "Holding." || screen.rows.rows[0].Verified {
 			t.Errorf("before its sender is read: %s", sidecarTestJson(t, screen.rows.rows))
 		}
 		source.set(func(source *testAgentsFeedSource) {
@@ -221,7 +220,7 @@ func TestSidecarAgentsFeedReadsAMessageAgainUntilItsSenderIsRead(t *testing.T) {
 		})
 		source.changed()
 		screen.asked("agents, threads")
-		if screen.settled(); len(screen.rows.rows) != 2 || screen.rows.rows[0].Kind != SidecarFeedKindThread || !screen.rows.rows[0].Verified || screen.rows.rows[0].AgentName != "lint" {
+		if screen.settled(); len(screen.rows.rows) != 2 || screen.rows.rows[0].Text != "Holding." || !screen.rows.rows[0].Verified || screen.rows.rows[0].AgentName != "lint" {
 			t.Errorf("once its sender is read: %s", sidecarTestJson(t, screen.rows.rows))
 		}
 		// with every sender known a change of the agents reads no message again

@@ -116,6 +116,7 @@ func TestSidecarHarnessFollowsRemoteChildren(t *testing.T) {
 		!last.Decode("providerMove", &move) || move == "" {
 		t.Fatalf("the listener heard %s of the child: %v", raws[len(raws)-1], err)
 	}
+	// what the view knows of by itself: this daemon has no list of its agents
 	followed := func() map[string]string {
 		names := map[string]string{}
 		for _, state := range view.agentStates() {

@@ -203,8 +203,7 @@ func (self *testTeamWaitingView) request(i int) *SidecarTeamWaitingRequest {
 	self.OpenRequest(testTeamAdmission(i).id)
 	sidecarViewSettle()
 	request := self.GetSnapshot().Request
-	if request == nil || request.Row.Key != testTeamAdmission(i).id || request.StateId != SidecarTeamStepConfirm ||
-		request.CanApprove != (request.Row.ReasonId == "" && request.BrowserNoteId == "" && request.SignsOutNoteId == "") {
+	if request == nil || request.Row.Key != testTeamAdmission(i).id || request.CanApprove != (request.Row.ReasonId == "" && request.BrowserNoteId == "" && request.SignsOutNoteId == "") || request.StateId != SidecarTeamStepConfirm {
 		self.t.Fatalf("the request of %d opened as %s", i, sidecarTestJson(self.t, request))
 	}
 	return request

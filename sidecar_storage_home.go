@@ -489,10 +489,6 @@ func (self *sidecarMoveReading) setOwn() {
 		move.DirectionId, move.To.Enclave = SidecarStorageMoveDirectionEnclave, true
 	}
 	if move.StepId == SidecarStorageMoveStepOffer {
-		if migration.DestinationId == nil && 1 < len(self.places) {
-			// it goes to one of Places, and nobody chose which
-			move.To = nil
-		}
 		move.CanStart = move.CanStart && move.To != nil && move.To.BlockedId == ""
 	}
 	drives := !move.NotHere && !move.Waits

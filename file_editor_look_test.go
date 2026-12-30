@@ -241,6 +241,10 @@ func TestFileViewSearchesMore(t *testing.T) {
 			return view.GetView()
 		}
 		view.SearchMore()
+		synctest.Wait()
+		if asked := source.take(); len(asked) != 0 {
+			t.Fatalf("nothing to search asked %+v", asked)
+		}
 		view.Type("plan")
 		if now := view.GetView(); now.CanSearchMore || now.SearchingMore || now.AwayCount != 0 {
 			t.Fatalf("before the answer: %s", sidecarTestJson(t, now))
@@ -282,6 +286,11 @@ func TestFileViewSearchesMore(t *testing.T) {
 		close(fetched)
 		view.Search("", true)
 		wait()
+		// the same words again are the same search, as Enter after a press
+		view.Search("plan", false)
+		if now := wait(); now.AwayCount != 0 || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md", "away.md"}) {
+			t.Fatalf("the same words: %s", sidecarTestJson(t, now))
+		}
 		// other words, typed or searched for, look only where the names are, whatever the search before them did
 		view.Type("others")
 		wait()
@@ -293,8 +302,17 @@ func TestFileViewSearchesMore(t *testing.T) {
 		for _, one := range source.take() {
 			asked = append(asked, fmt.Sprint(one.Query, " ", one.NamesOnly, " ", one.Typing, " ", one.More))
 		}
-		if !slices.Equal(asked, []string{"plan true false true", "others false true false", "others false false false", "others false false true", "other false false false"}) {
+		if !slices.Equal(asked, []string{"plan true false true", "plan false false true", "others false true false", "others false false false", "others false false true", "other false false false"}) {
 			t.Fatalf("after it: %q", asked)
+		}
+		// a file of the repos that were read now opens as any other
+		view.SearchMore()
+		wait()
+		close(source.allowOpen)
+		view.Choose("away.md", "")
+		synctest.Wait()
+		if now := view.GetView(); now.File == nil || now.CanSearchMore || now.SearchingMore {
+			t.Fatalf("a file of theirs: %s", sidecarTestJson(t, now))
 		}
 	})
 }

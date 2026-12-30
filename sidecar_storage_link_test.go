@@ -79,7 +79,7 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 				"sidecar_storage_move_served.go", "sidecar_storage_move_view_controller.go",
 				// the account pages' answer, held to the core's by a test that needs both
 				"sidecar_storage_move_account.go",
-				// the storage's page, whose sentences and buttons are the same for every direction, and what a plan's end says
+				// what the move's view controller says, without the core
 				"sidecar_storage_home.go", "sidecar_storage_move_words.go", "sidecar_storage_stays.go",
 			}, name):
 				want = leg.types
@@ -88,10 +88,12 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 			}, name):
 				// the web app's own thread, which asks the Worker, and the account pages, which load no core
 				want = leg.types && !leg.controller && !leg.page
+			case name == "sidecar_storage_this_name_api.go":
+				want = leg.types && !leg.page
 			case slices.Contains([]string{
-				"sidecar_storage_repositories_source_none.go", "sidecar_storage_enclave_view_source_none.go", "sidecar_storage_engines_testhooks.go",
+				"sidecar_storage_repositories_source_none.go", "sidecar_storage_enclave_view_source_none.go",
 			}, name):
-				// a core without git, one that only asks over https (sidecar_http), and a test binary's: none of these builds is one
+				// a core without git, one that only asks over https (sidecar_http): none of these builds is one
 				want = false
 			case name == "sidecar_storage_engines_app.go":
 				want = leg.app
@@ -109,7 +111,8 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 				// what of the storage waits or was left out, and the pages that a person decides it on
 				"sidecar_storage_asked_page.go", "sidecar_storage_brought.go", "sidecar_storage_conflict_choices.go", "sidecar_storage_conflicts.go",
 				"sidecar_storage_conflicts_source.go", "sidecar_storage_enclave_view_source.go", "sidecar_storage_kept.go",
-				"sidecar_storage_kept_source.go", "sidecar_storage_pages_source.go",
+				"sidecar_storage_kept_source.go", "sidecar_storage_pages_source.go", "sidecar_storage_this_name.go",
+				"sidecar_storage_other_holder.go", "sidecar_storage_other_holder_source.go", "sidecar_storage_signed_out.go",
 			}, name) || strings.HasSuffix(name, "_view_controller.go"):
 				want = leg.controller || leg.page
 			}

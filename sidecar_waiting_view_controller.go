@@ -26,6 +26,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/urnetwork/glog"
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
@@ -391,6 +392,8 @@ func sidecarWaitingFailureOf(err error) string {
 		errors.Is(err, sidecar.ErrSidecarNoIdentity), errors.Is(err, sidecar.ErrSidecarClosed), errors.Is(err, errSidecarViewLeft):
 		return SidecarWaitingErrorFailed
 	}
+	// the page can't say more, so the app's log does
+	glog.Infof("[waiting]the code isn't through: %s", err)
 	return SidecarWaitingErrorOffline
 }
 

@@ -72,6 +72,7 @@ func newTestEnrolledDaemon(t *testing.T, local *Sidecar, methods ...*sidecar.Dae
 	daemon, err := sidecar.NewDaemon(t.Context(), &sidecar.DaemonSettings{
 		Instance: "default", StateDirectory: filepath.Join(t.TempDir(), "state"), SocketPath: socket,
 		Local: sidecar.DefaultSidecarSettings().LocalSettings, Version: testRemoteDaemonVersion, Log: sidecar.NewNoopLogger(),
+		Processes: testSidecarProcesses,
 		// a handler that keeps its params fails in every test here
 		EndedParamsFill: 0xff,
 	})

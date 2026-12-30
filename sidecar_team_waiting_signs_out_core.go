@@ -2,8 +2,7 @@
 
 package sdk
 
-// sidecar_team_waiting_signs_out_core.go -- see sidecar_team_waiting_signs_out.go: the core's values, which a page without
-// a core doesn't have (sidecar_team_waiting_signs_out_js.go).
+// What the browsers that an approval signs out are, as the core names them (sidecar_team_waiting_signs_out.go).
 
 import (
 	"encoding/json"

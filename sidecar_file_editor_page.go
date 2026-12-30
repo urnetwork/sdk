@@ -32,6 +32,9 @@ type fileEditorPageSnapshot struct {
 	Copy *fileEditorPageCopy `json:"copy"`
 }
 
+// What the page says of a copy that it couldn't take.
+const fileEditorPageCopyFailed = "failed"
+
 // A copy of the saved file, which waits for the page to say what became of it.
 type fileEditorPageCopy struct {
 	// for the page to take, once
@@ -62,10 +65,11 @@ func (self *FileEditorViewController) pageSnapshotSince(version int64) *fileEdit
 	return snapshot
 }
 
-// The page did with the copy of file what kind says: share, and "" for neither. The record
-// says of a copy what the page did, so nothing is assumed of it. With download the page says
-// what it is about to do, since a browser tells nothing of a download: it starts one, and says
-// started, once the copy is Recorded, and none whose copy went away instead.
+// The page did with the copy of file what kind says: share, "" where the person closed the
+// browser's sheet, and failed where the page couldn't take the copy. The record says of a
+// copy what the page did, so nothing is assumed of it. With download the page says what it is
+// about to do, since a browser tells nothing of a download: it starts one, and says started,
+// once the copy is Recorded, and none whose copy went away instead.
 func (self *FileEditorViewController) pageCopied(file string, kind string) {
 	self.stateLock.Lock()
 	source, ok := self.source.(*fileViewPage)
@@ -86,7 +90,7 @@ func (self *fileViewPage) valid() bool {
 	return self.owner.ctx.Err() == nil && self.member.current()
 }
 
-// A share sheet the person closed is no failure, as in the apps (fileViewSidecar.Export).
+// The screen shows no failure for a sheet that the person closed, as in the apps.
 func (self *fileViewPage) Export(id string, action string) (string, error) {
 	reply, err := self.handOut(id, action, func(packet *sidecar.FileExportData) (*sidecar.FileDestination, error) {
 		return self.host.give(packet, action == "share")
@@ -129,8 +133,8 @@ func newFileEditorPageHost(ctx context.Context, files *sidecarPageViewFiles, cha
 	return &fileEditorPageHost{ctx: ctx, files: files, changed: changed}
 }
 
-// Waits until the page answered, or the view ended. A page that did neither with a copy to share had its sheet closed by the
-// person, and one that couldn't download failed. The page takes the packet's own bytes: a Worker's heap has little room for a
+// Waits until the page answered, or the view ended. A page that did nothing with a copy to share had its sheet closed by the
+// person. One that couldn't take a copy, or didn't download one, failed. The page takes the packet's own bytes: a Worker's heap has little room for a
 // large file's copies.
 func (self *fileEditorPageHost) give(packet *sidecar.FileExportData, share bool) (*sidecar.FileDestination, error) {
 	file, err := self.files.hold(packet.Content)
@@ -146,7 +150,7 @@ func (self *fileEditorPageHost) give(packet *sidecar.FileExportData, share bool)
 	if kind == "" && share {
 		return nil, nil
 	}
-	if kind == "" {
+	if kind == "" || kind == fileEditorPageCopyFailed {
 		return nil, sidecar.ErrFileExportCanceled
 	}
 	return &sidecar.FileDestination{Kind: kind}, nil
@@ -205,7 +209,7 @@ func (self *fileEditorPageHost) copied(file string, kind string) {
 	if self.copy == nil || self.copy.File != file {
 		return
 	}
-	kinds := []string{"", "share", "download"}
+	kinds := []string{"", "share", "download", fileEditorPageCopyFailed}
 	if self.copy.Recorded {
 		kinds = []string{"started"}
 	}

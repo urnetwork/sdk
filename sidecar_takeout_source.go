@@ -124,7 +124,7 @@ func sidecarTakeoutRefusalOf(err error) error {
 	if refused.Problem == sidecar.TakeoutProblemWord {
 		return errSidecarTakeoutAsksWord
 	}
-	return &sidecarTakeoutRefusal{id: sidecarTakeoutErrorOfProblem(refused.Problem)}
+	return &sidecarTakeoutRefusal{id: sidecarTakeoutErrorOfProblem(refused.Problem), cause: err}
 }
 
 func (self *sidecarTakeoutCoreSource) measure(ctx context.Context) error {
@@ -153,7 +153,7 @@ func (self *sidecarTakeoutCoreSource) room(ctx context.Context, ask *sidecarTake
 }
 
 func (self *sidecarTakeoutCoreSource) begin(ctx context.Context, ask *sidecarTakeoutAsk) error {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.ActTimeout)
 	defer cancel()
 	takeout := self.here()
 	if takeout == nil {
@@ -172,7 +172,7 @@ func (self *sidecarTakeoutCoreSource) begin(ctx context.Context, ask *sidecarTak
 }
 
 func (self *sidecarTakeoutCoreSource) goOn(ctx context.Context, ask *sidecarTakeoutAsk) error {
-	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, self.settings.ActTimeout)
 	defer cancel()
 	takeout := self.here()
 	if takeout == nil {

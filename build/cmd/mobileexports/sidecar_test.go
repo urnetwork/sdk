@@ -92,6 +92,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarRedactions",
 	"SidecarPrivacyViewController",
 	"SidecarRecordEraseViewController",
+	"SidecarSecretSaveViewController",
 	"SidecarHumanInputViewController",
 	"SidecarPrivateInputs",
 	// The cloud setup wizard's calls (§18.5's CloudSetup(), D-SDK-38; DESIGN-UI CL1 to CL10).

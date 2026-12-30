@@ -32,7 +32,7 @@ type testFilesDaemon struct {
 	exporting func()
 	// why the record takes no disclosure, nil where it does
 	recordFailure error
-	changed   chan struct{}
+	changed       chan struct{}
 }
 
 func newTestFilesDaemon(t *testing.T) (*Sidecar, *testFilesDaemon) {

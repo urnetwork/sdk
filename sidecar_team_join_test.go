@@ -277,16 +277,30 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 		defer daemon.stateLock.Unlock()
 		daemon.answer = answer
 	}
-	answer(func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
-		if request.Method != sidecar.DaemonMethodPair {
-			return nil, nil, false
-		}
-		return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no pairing now"}, true
-	})
-	// the daemon was given no invite, so its refusal has none to repeat
-	var refusal *sidecarControlError
-	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); !errors.As(err, &refusal) || refusal.Message != "no pairing now" {
+	refuse := func(messageOf func(request testRemoteDaemonRequest) string) {
+		answer(func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+			if request.Method != sidecar.DaemonMethodPair {
+				return nil, nil, false
+			}
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: messageOf(request)}, true
+		})
+	}
+	// a daemon's own words come through
+	refuse(func(testRemoteDaemonRequest) string { return "no pairing now" })
+	var refused *sidecarControlError
+	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); !errors.As(err, &refused) || refused.Message != "no pairing now" {
 		t.Fatalf("a refused pairing: %v", err)
+	}
+	// but not where they repeat what it was given, which the invite is none of, as pairings() is held to below
+	refuse(func(request testRemoteDaemonRequest) string {
+		params := &sidecar.DaemonPairParams{}
+		if err := json.Unmarshal(request.Params, params); err != nil || params.ChildJwt == "" {
+			t.Errorf("the pairing is asked by no token: %v", err)
+		}
+		return "no pairing by " + params.ChildJwt
+	})
+	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); !errors.Is(err, errSidecarRemotePairRefused) {
+		t.Fatalf("a refusal repeating the token: %v", err)
 	}
 	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
 		t.Fatalf("a refused pairing lost the invite: %v", err)
@@ -296,7 +310,7 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, clientOnly, _ := strings.Cut(link, "#")
-	if sent := pairings(); len(sent) != 2 || strings.Contains(strings.Join(sent, ""), clientOnly) {
+	if sent := pairings(); len(sent) != 3 || strings.Contains(strings.Join(sent, ""), clientOnly) {
 		t.Errorf("%d pairings, and one of them may carry the invite", len(sent))
 	}
 	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
@@ -333,8 +347,18 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 	if shown["ok"] != true || shown["waiting"] != false || shown["admitted"] != true || shown["approve_safety_number"] != number || shown["safety_number"] != nil {
 		t.Errorf("the device an Admin let in reads %v", shown)
 	}
+	if invite, err := remote.teamJoins().inviteOf(connect.Id(daemon.networkId), credentialTestUserId); err != nil || invite != "" {
+		t.Errorf("the link of a device that is in is still kept: %v", err)
+	}
+	// the other Team's device isn't in yet, and with the last link the item goes
+	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
+		t.Errorf("the link to another Team went too: %v", err)
+	}
+	if err := remote.teamJoins().erase(networkId, credentialTestUserId); err != nil {
+		t.Fatal(err)
+	}
 	if status := keyStore.GetSecret(sidecarTeamJoinsItemName).Status; status != SidecarSecretAbsent {
-		t.Errorf("the link of a device that is in is still kept: %d", status)
+		t.Errorf("a store with no link keeps its item: %d", status)
 	}
 }
 

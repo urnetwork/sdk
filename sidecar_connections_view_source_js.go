@@ -44,7 +44,7 @@ func (self *sidecarConnectionsPageSource) connections(ctx context.Context) ([]*s
 	if core == nil {
 		return nil, errSidecarViewUnavailable
 	}
-	views, err := core.ConnectionViews(ctx)
+	views, err := sidecar.SettledConnectionRead(ctx, core, core.ConnectionViews)
 	if err != nil {
 		return nil, sidecarConnectionsReadErr(err)
 	}
@@ -58,11 +58,13 @@ func (self *sidecarConnectionsPageSource) services(ctx context.Context) ([]*Side
 	if core == nil {
 		return nil, errSidecarViewUnavailable
 	}
-	anywhere, err := core.ConnectionServicesAnywhere(ctx)
+	anywhere, err := sidecar.SettledConnectionRead(ctx, core, core.ConnectionServicesAnywhere)
 	if err != nil {
 		return nil, sidecarConnectionsReadErr(err)
 	}
-	here, err := core.ConnectionServicesWithDisclosures(ctx, self.owner.disclosureMemoryOf().localeNow())
+	here, err := sidecar.SettledConnectionRead(ctx, core, func(ctx context.Context) ([]*sidecar.ConnectionServiceWithDisclosure, error) {
+		return core.ConnectionServicesWithDisclosures(ctx, self.owner.disclosureMemoryOf().localeNow())
+	})
 	if err != nil {
 		return nil, sidecarConnectionsReadErr(err)
 	}
@@ -86,11 +88,11 @@ func (self *Sidecar) connectionReplaces(ctx context.Context) ([]*SidecarConnecti
 	if core == nil {
 		return nil, errSidecarViewUnavailable
 	}
-	views, err := core.ConnectionReplaceViews(ctx)
+	views, err := sidecar.SettledConnectionRead(ctx, core, core.ConnectionReplaceViews)
 	if err != nil {
 		return nil, sidecarConnectionsReadErr(err)
 	}
-	here, err := core.ConnectionServices(ctx)
+	here, err := sidecar.SettledConnectionRead(ctx, core, core.ConnectionServices)
 	if err != nil {
 		return nil, sidecarConnectionsReadErr(err)
 	}

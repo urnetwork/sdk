@@ -792,7 +792,6 @@ func TestSidecarTeamAgentsAnswerGoesOutByThePersonsWordAlone(t *testing.T) {
 		if stale.Notice == nil || stale.Notice.ErrorId != SidecarTeamProjectErrorGone || stale.Page.Answers.Get(0).Text != "Done, and more" {
 			t.Fatalf("a press on the earlier text: %+v", stale.Notice)
 		}
-		// once it was sent, the page's next reading is without it
 		screen.source.set(func(source *testTeamAgentsSource) { source.actDelay, source.acted = 10*time.Second, answers() })
 		now := stale.Page.Answers.Get(0).Id
 		screen.SendAnswer(now)

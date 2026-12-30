@@ -92,6 +92,18 @@ func (self *testLinkDevice) serve(ctx context.Context, call *sidecar.DaemonCall)
 		view = sidecar.NewId().String()
 		self.permitted[call.SessionDone] = view
 		reply.View, reply.Agent, reply.Agents = view, self.agent.Id.String(), []sidecar.HarnessManageAgent{self.agent}
+	case "attach":
+		var body struct {
+			Session string `json:"session"`
+		}
+		if json.Unmarshal(params.Body, &body) != nil || body.Session != self.agent.Run.String() {
+			return nil, sidecar.ErrHarnessRpcRefused
+		}
+		if params.View == "" {
+			view = sidecar.NewId().String()
+			self.permitted[call.SessionDone] = view
+		}
+		reply.Joined, reply.View, reply.Agent, reply.Agents = false, view, self.agent.Id.String(), []sidecar.HarnessManageAgent{self.agent}
 	case "manage":
 		view = sidecar.NewId().String()
 		self.permitted[call.SessionDone] = view
@@ -250,6 +262,9 @@ func TestSidecarHarnessDeviceLinksAlikeOnBothBackends(t *testing.T) {
 		if err := harness.ManageForMember(sidecar.NewId().String(), device); sidecarErrorIdOf(err) != SidecarReadNotAllowed {
 			t.Errorf("%s: another member's management: %v", name, err)
 		}
+		if _, err := harness.AttachForMember(sidecar.NewId().String(), device, run); sidecarErrorIdOf(err) != SidecarReadNotAllowed {
+			t.Errorf("%s: another member's session: %v", name, err)
+		}
 		// a device that is not the member's
 		agent := ""
 		err = testUntilAllowed(ctx, func() (err error) {
@@ -265,6 +280,9 @@ func TestSidecarHarnessDeviceLinksAlikeOnBothBackends(t *testing.T) {
 		}
 		if err := harness.ManageForMember("", device); !errors.Is(err, errSidecarHarnessRequest) {
 			t.Errorf("%s: nobody's management: %v", name, err)
+		}
+		if _, err := harness.AttachForMember("", device, run); !errors.Is(err, errSidecarHarnessRequest) {
+			t.Errorf("%s: nobody's session: %v", name, err)
 		}
 	}
 }
@@ -316,6 +334,44 @@ func TestSidecarHarnessDeviceLinkAsksOnceBesideTheAppsCalls(t *testing.T) {
 	}
 	world.end()
 	awaitTestLink(t, ctx, "the session's end with the Sidecar", connection)
+}
+
+// A whole session of a device opens as a join does: in the member's name, and after the person was asked, once for the
+// device. A caller that names nobody, or whose person said no, gets nothing.
+func TestSidecarHarnessDeviceSessionAttachesWithThePersonsPermission(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
+	defer cancel()
+	world := newTestLinkWorld(t, ctx)
+	member := world.device.memberId.String()
+	if _, err := world.harness.Attach(world.name, world.run); sidecarErrorIdOf(err) != SidecarReadNotAllowed {
+		t.Errorf("a session opened in nobody's name: %v", err)
+	}
+	if _, err := world.harness.AttachForMember(sidecar.NewId().String(), world.name, world.run); sidecarErrorIdOf(err) != SidecarReadNotAllowed {
+		t.Errorf("a session opened in another member's name: %v", err)
+	}
+	world.device.set(func(device *testLinkDevice) { device.reason = sidecar.HarnessLinkUnlockPrefix + "timed_out" })
+	if agent, err := world.harness.AttachForMember(member, world.name, world.run); agent != "" || sidecarErrorIdOf(err) != SidecarUnlockTimedOut {
+		t.Errorf("a session the person was asked for in vain: %q, %v", agent, err)
+	}
+	world.device.set(func(device *testLinkDevice) { device.reason = "" })
+	asked := world.device.askedCount()
+	agent, err := world.harness.AttachForMember(member, world.name, world.run)
+	if err != nil || agent != world.device.agent.Id.String() {
+		t.Fatalf("the person's own session: %q, %v", agent, err)
+	}
+	if err := world.harness.Prompt(agent, "run the tests"); err != nil {
+		t.Errorf("a prompt: %v", err)
+	}
+	if again, err := world.harness.AttachForMember(member, world.name, world.run); err != nil || again != agent {
+		t.Errorf("the same session again: %q, %v", again, err)
+	}
+	if count := world.device.askedCount(); count != asked+1 {
+		t.Errorf("the person was asked %d times more", count-asked)
+	}
+	if !slices.Equal(world.device.commands, []string{"run the tests"}) {
+		t.Errorf("the device got %q", world.device.commands)
+	}
+	world.end()
 }
 
 // Leaving takes the prompt off the screen, and the next time asks again.

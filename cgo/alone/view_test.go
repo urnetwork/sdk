@@ -19,6 +19,8 @@ type View struct {
 	app  *App
 	name string
 	id   int64
+	// when the person pulled on it last
+	pulledAt time.Time
 }
 
 // Opens a screen. args are the controller's own, without the Api and the device, which the app gives.
@@ -59,8 +61,23 @@ func (self *View) Await(what string, is func(page Snapshot) bool) Snapshot {
 	return self.app.await(self.name+": "+what, &request{Op: "read", View: self.id}, is)
 }
 
+// The person pulls on the page to read it again, while they wait for it to change: every few seconds, however often it changes by
+// itself. A pull begins the read again, so one at each change would never let it end.
+func (self *View) Pull() {
+	self.app.t.Helper()
+	if time.Since(self.pulledAt) < 5*time.Second {
+		return
+	}
+	self.pulledAt = time.Now()
+	self.Act("Refresh")
+}
+
+// One that ended with its app, which the person quit or started again, is closed already: its number may be another one's by now.
 func (self *View) Close() {
 	self.app.t.Helper()
+	if !slices.Contains(self.app.views, self) {
+		return
+	}
 	self.app.must(&request{Op: "close", View: self.id})
 	self.app.views = slices.DeleteFunc(self.app.views, func(open *View) bool { return open == self })
 }

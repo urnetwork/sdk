@@ -63,10 +63,12 @@ type sidecarDeskBook struct {
 	// nil where the source does not tell it
 	place *sidecarDeskPlace
 	// a receiver coverage value
-	coverage   string
-	addresses  []*sidecarDeskAddress
-	groups     []*sidecarDeskGroup
-	categories []*sidecarDeskCategory
+	coverage string
+	// admin@ of the network, whether or not that inbox was made; "" where the source does not tell it
+	adminAddress string
+	addresses    []*sidecarDeskAddress
+	groups       []*sidecarDeskGroup
+	categories   []*sidecarDeskCategory
 	// the logins under no category
 	entries []*sidecarDeskSite
 	// the ones in Trash, the last deleted first
@@ -471,6 +473,9 @@ func (self *sidecarDeskBook) notMine() string {
 func (self *sidecarDeskBook) zone() string {
 	if self == nil {
 		return ""
+	}
+	if _, domain, found := strings.Cut(self.adminAddress, "@"); found {
+		return domain
 	}
 	for _, address := range self.addresses {
 		if address.kind == sidecarDeskKindAdmin {

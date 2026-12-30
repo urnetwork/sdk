@@ -2049,6 +2049,27 @@ func TestSidecarAppHostAsksAServerThatDoesNotAnswerAgain(t *testing.T) {
 		time.Sleep(sidecarAppEnrollAgainMin)
 		connect.AssertEqual(t, role.called(), "enroll")
 	})
+	// the first device of a Team that nobody has paid for: it gets in by itself once somebody has, wherever they paid
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		unpaid := &SidecarResult{Code: SidecarErrorTeamUnpaid, Message: "pay first"}
+		role := host.front("unenrolled", "")
+		role.called()
+		role.enrolls[0](unpaid, nil)
+		connect.AssertEqual(t, host.state(), "unavailable team_unpaid")
+		time.Sleep(sidecarAppEnrollAgainMin)
+		connect.AssertEqual(t, role.called(), "enroll")
+		connect.AssertEqual(t, host.state(), "unavailable team_unpaid")
+		role.enrolls[1](unpaid, nil)
+		// a try that the lost network keeps back is made once it returns
+		host.SetOffline(true)
+		time.Sleep(2 * sidecarAppEnrollAgainMin)
+		connect.AssertEqual(t, role.called(), "")
+		host.SetOffline(false)
+		connect.AssertEqual(t, role.called(), "enroll")
+		role.platform.set(func() { role.said.stateId, role.said.reasonId = "online", "" })
+		role.enrolls[2](&SidecarResult{Ok: true}, nil)
+		connect.AssertEqual(t, host.state(), "online")
+	})
 	// one that failed here, or that the server refused, waits for the person
 	for _, refusal := range []*SidecarResult{{Message: "the disk is full"}, {Code: "too_many"}} {
 		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
@@ -2234,6 +2255,35 @@ func TestSidecarAppHostSetsUpTheNetwork(t *testing.T) {
 		role.enrolls[0](&SidecarResult{Ok: true, Value: "a-sidecar"}, nil)
 		connect.AssertEqual(t, host.state(), "online")
 		connect.AssertEqual(t, role.called(), "")
+	})
+}
+
+// What was opened before the device's own client is back can't use it: the same Sidecar has another number then, once, and
+// not while a page still sets the network up, whose person has words to write down.
+func TestSidecarAppHostOpensAnewOnceItsOwnClientIsBack(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		first := host.GetSnapshot().SessionId
+		owner := host.app()
+		core := newTestAppCore(testAppMemberId, "online", "")
+		say := func(stateId string, start string, parentClientId string, settingUp bool) {
+			core.stateId, core.start, core.parentClientId, core.settingUp = stateId, start, parentClientId, settingUp
+			role.saysAll(core)
+		}
+		say("online", SidecarNetworkStartAsked, "", true)
+		say("online", SidecarNetworkStartReturn, "", true)
+		say("offline", "", testAppClientId, true)
+		if now := host.GetSnapshot().SessionId; now != first {
+			t.Fatalf("the page that sets up is opened anew: %d, then %d", first, now)
+		}
+		say("online", "", testAppClientId, false)
+		second := host.GetSnapshot().SessionId
+		if second == first || host.GetSidecar(first) != nil || host.GetSidecar(second) != owner || role.isClosed() {
+			t.Fatalf("its own client is back, and the pages stay on the one before: %d, then %d", first, second)
+		}
+		say("offline", "", testAppClientId, false)
+		say("online", "", testAppClientId, false)
+		connect.AssertEqual(t, host.GetSnapshot().SessionId, second)
 	})
 }
 
@@ -2987,4 +3037,21 @@ func TestSidecarAppHostKeepsWhichClientEnrolled(t *testing.T) {
 	connect.AssertEqual(t, phone.enrolledUnder(testAppInstance), testAppClientId)
 	connect.AssertEqual(t, phone.enrolledUnder(testAppOtherInstance), "")
 	connect.AssertEqual(t, phone.account(nil) == nil, true)
+}
+
+// The row to a removed phone's storage stands while the storage does, and shows nobody anything after the sign-out.
+func TestSidecarAppHostTellsOfASignedOutStorage(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.front("online", "")
+		connect.AssertEqual(t, host.GetSnapshot().SignedOutStorage, false)
+		removed := newTestAppCore(testAppMemberId, "revoked", "signed")
+		removed.signedOutStorage = true
+		role.saysAll(removed)
+		snapshot := host.GetSnapshot()
+		connect.AssertEqual(t, snapshot.StateId, SidecarAppHostRevoked)
+		connect.AssertEqual(t, snapshot.SignedOutStorage && snapshot.SessionId != 0, true)
+		connect.AssertEqual(t, host.GetSidecar(snapshot.SessionId) == role.owner, true)
+		host.SetDevice(nil)
+		connect.AssertEqual(t, host.GetSnapshot().SignedOutStorage, false)
+	})
 }

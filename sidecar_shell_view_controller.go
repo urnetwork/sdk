@@ -417,6 +417,9 @@ func (self *SidecarShellViewController) AttachSidecar(owner *Sidecar) {
 		self.attach(nil)
 		return
 	}
+	if source, ok := self.source.(*sidecarShellApiSource); ok {
+		sidecarShellNames(owner, source.api)
+	}
 	self.attach(newSidecarShellOwner(owner))
 }
 

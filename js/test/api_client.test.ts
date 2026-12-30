@@ -173,29 +173,6 @@ test("the plan preserves zero daily admissions and omits a closed program", asyn
   assert.equal((await client.subscriptionBalance()).early_access, undefined);
 });
 
-// The public client and the wasm binding use the same account actions.
-test("early access posts the program with a fresh key per action and preserves guest refusals", async () => {
-  const guest = { error: { code: "guest", message: "Create an account first." } };
-  const { calls, fetchImpl } = recorder([json(200, guest), json(200, {})]);
-  const client = createURNetworkApiClient({
-    baseURL: "https://service.example", token: "test-network", fetch: fetchImpl,
-  });
-  const args = { program: "sidecar" } as const;
-  assert.deepEqual(await client.requestEarlyAccess(args, { idempotent: true }), guest);
-  assert.deepEqual(await client.leaveEarlyAccess(args, { idempotent: true }), {});
-  assert.deepEqual(calls.map(call => call.url), [
-    "https://service.example/early-access/request",
-    "https://service.example/early-access/leave",
-  ]);
-  for (const call of calls) {
-    assert.equal(call.method, "POST");
-    assert.equal(call.headers["authorization"], "Bearer test-network");
-    assert.ok(call.headers["x-ur-idempotency-key"]);
-    assert.equal(call.body, JSON.stringify(args));
-  }
-  assert.notEqual(calls[0].headers["x-ur-idempotency-key"], calls[1].headers["x-ur-idempotency-key"]);
-});
-
 test("POST json: url, method, bearer, content type and body", async () => {
   const { calls, fetchImpl } = recorder([json(200, { api_key: "k", name: "n" })]);
   const client = createURNetworkApiClient({

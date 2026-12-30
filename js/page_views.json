@@ -75,13 +75,13 @@
     "unversioned": [],
     "left_out": {
       "save": "the sheet turns Automatic on alone, and ask is the page's to set",
+      "getCheck": "a browser holds no model to check with",
+      "cancelGetCheck": "a browser holds no model to check with",
+      "markShouldHaveAsked": "the page shows what was approved",
       "cancelReview": "closing the sheet ends the change",
       "dismissNotice": "the sheet says how it went until it closes",
       "loadOlder": "the page shows what was approved",
-      "loadNewer": "the page shows what was approved",
-      "markShouldHaveAsked": "the page shows what was approved",
-      "getCheck": "a browser holds no model to check with",
-      "cancelGetCheck": "a browser holds no model to check with"
+      "loadNewer": "the page shows what was approved"
     },
     "lists": {"history": "rows"}
   },
@@ -385,6 +385,7 @@
   },
   "storage": {
     "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap", "setRepositoryKeptOffline"],
+    "after_removal": "a browser that was removed still keeps what was saved only there, and the person exports it",
     "left_out": {
       "getCapEffect": "the page says it by the sizes in the snapshot, and the core keeps the cap",
       "setBackupOn": "a phone's backup of the store it holds",
@@ -407,9 +408,6 @@
       "refresh", "resume", "useMobileData"
     ]
   },
-  "storageEnclave": {
-    "unversioned": ["cancelSignIn", "refresh", "signIn", "unlock"]
-  },
   "takeout": {
     "unversioned": [
       "begin", "cancel", "choosePlace", "choosePlaceAndBegin", "clearDone", "clearStopped", "fileSaved", "goOn", "measure", "refresh"
@@ -420,8 +418,10 @@
     }
   },
   "storageRestore": {
+    "asked": {"confirmHolderLost": "key"},
     "unversioned": [
       "cancel",
+      "cancelHolderLost",
       "check",
       "giveUp",
       "goOn",
@@ -1093,6 +1093,18 @@
   "directLinks": {
     "unversioned": ["setOn"]
   },
+  "supportAutomatic": {
+    "unversioned": ["set"]
+  },
+  "accountSignIns": {
+    "unversioned": ["endAll", "refresh"],
+    "left_out": {
+      "end": "it answers a callback: a page asks endAll, and the snapshot has the answer"
+    }
+  },
+  "deviceClock": {
+    "before_admission": "a clock that is wrong can be why this browser isn't let in"
+  },
   "storageJoin": {
     "unversioned": ["allowReaders", "askAgain", "bringStayed", "dismissNotice", "done", "leaveOut", "refresh"]
   },
@@ -1102,7 +1114,12 @@
       "open": "the recovery words are typed in the frame's own field"
     }
   },
+  "storageEnclave": {
+    "asked": {"confirmHolderLost": "key"},
+    "unversioned": ["cancelHolderLost", "cancelSignIn", "refresh", "signIn", "unlock"]
+  },
   "storageCopies": {
-    "unversioned": ["add", "askTakeOver", "cancelTakeOver", "delete", "dismissNotice", "refresh", "remove", "removeLost"]
+    "asked": {"confirmHolderLost": "key"},
+    "unversioned": ["add", "askTakeOver", "cancelHolderLost", "cancelTakeOver", "delete", "dismissNotice", "refresh", "remove", "removeLost"]
   }
 }

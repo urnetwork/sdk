@@ -1362,6 +1362,9 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 		if self.checking {
 			return sidecarComputeButton{act: SidecarComputeActCheck, state: SidecarComputeButtonBusy}
 		}
+		if self.readsAsAccount() {
+			return ready(SidecarComputeActAccountSignIn)
+		}
 		return ready(SidecarComputeActCheck)
 	}
 	act := SidecarComputeActPlan
@@ -1418,6 +1421,9 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 		return sidecarComputeButton{}
 	}
 	if self.catalog == nil {
+		if self.readsAsAccount() {
+			return ready(SidecarComputeActAccountSignIn)
+		}
 		if self.read.failed || self.read.offline || self.read.hidden != "" {
 			return ready(SidecarComputeActRetry)
 		}

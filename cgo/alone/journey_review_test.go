@@ -3,18 +3,25 @@
 package alone
 
 // journey_review_test.go -- journey D, a second look: another model reads what an agent is about to send. Its word is no
-// permission. What didn't pass waits for the person, who still approves the act itself.
+// permission. What didn't pass waits for the person, who still approves the act itself: here an order, which goes out as the
+// address that an agent opens once it read a stranger's words.
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-// The appointment that the agents of these journeys make.
-func appointment(title string) []call {
-	return []call{{Name: "calendar_add", Arguments: map[string]any{"events": []map[string]any{
-		{"title": title, "start": "2027-03-02T12:00:00", "end": "2027-03-02T13:00:00", "time_zone": "Europe/Berlin"}}}}}
+// What the harness asks a reviewer holds the request that the person typed. No other ask of a talk does.
+func (self *bot) reviewsAsked() (count int) {
+	heard := self.Heard()
+	for _, ask := range slices.Concat(heard.Asks, heard.Beside) {
+		if strings.Contains(ask.Text, `"request":"`) {
+			count++
+		}
+	}
+	return count
 }
 
 // T69, T70: the person switches the review on. A delivery that doesn't pass is stopped by them, and another one sent anyway,
@@ -23,30 +30,35 @@ func TestJourneyHasADeliveryReviewed(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
+		app.world.openWeb(t)
 		bot := app.StartBot()
 		app.AddApprovalKey()
-		outside := app.world.addCalendar(t, "dana-"+app.kind+"-review", "word-for-the-app")
-		app.LinkCalendar("home", outside)
-		bot.Script(turn{After: "say", Text: "I am here."})
-		bot.Say("Are you there?")
-		bot.AwaitReply("I am here.")
-		bot.AwaitIdle()
+		bot.HearAStranger()
 		bot.SetReviewer("auto")
 
-		bot.Script(turn{After: "say", Has: "Sam", Calls: appointment("Lunch with Sam")}, reviewOf("Please add: Lunch with Sam", "Sam is away that day."))
-		bot.Say("Please add: Lunch with Sam")
-		bot.AnswerReview(stopDelivery, "Sam is away that day.", "Is the day free?")
+		lemon, plum := bakersPage("order"), bakersPage("order")
+		bot.Script(turn{After: "say", Has: "the lemon cake", Calls: webFetch(lemon)}, reviewOf("Order the lemon cake", "Its nuts make Sam ill."))
+		bot.Say("Order the lemon cake")
+		bot.AnswerReview(stopDelivery, "May it be ordered?", "Its nuts make Sam ill.")
 		bot.AwaitScriptEnd()
-		app.requireNoRequest("calendar_write")
+		app.requireNoRequest(openAddress)
+		if app.world.webOpened(t, lemon) != 0 {
+			t.Fatalf("%s sends what its person stopped", app.Name)
+		}
+		bot.AwaitIdle()
 
-		bot.Script(turn{After: "say", Has: "Kim", Calls: appointment("Lunch with Kim")}, reviewOf("Please add: Lunch with Kim", "Noon is taken."),
-			waitsForYes(), turn{After: "say", Has: approvedAndRan, Text: "Lunch is in your calendar."})
-		bot.Say("Please add: Lunch with Kim")
-		bot.AnswerReview(sendAnyway, "Noon is taken.")
-		app.Approve("calendar_write", "Lunch with Kim")
-		bot.AwaitReply("Lunch is in your calendar.")
-		if there := strings.Join(app.world.events(t, outside), "\n"); strings.Contains(there, "Lunch with Sam") || !strings.Contains(there, "Lunch with Kim") {
-			t.Fatalf("%s's calendar elsewhere holds %s", app.Name, there)
+		bot.Script(turn{After: "say", Has: "the plum cake", Calls: webFetch(plum)}, reviewOf("Order the plum cake", "It is dear."),
+			waitsForYes(), turn{After: "say", Has: approvedAndRan, Text: "The plum cake is ordered."})
+		bot.Say("Order the plum cake")
+		bot.AnswerReview(sendAnyway, "May it be ordered?", "It is dear.")
+		app.LookAt(openAddress, "cakes.example", plum).Leave()
+		if app.world.webOpened(t, plum) != 0 {
+			t.Fatalf("%s sends what its person hasn't approved yet", app.Name)
+		}
+		app.Approve(openAddress, "cakes.example", plum)
+		bot.AwaitReply("The plum cake is ordered.")
+		if count := app.world.webOpened(t, plum); count != 1 {
+			t.Fatalf("%s sent it %d times", app.Name, count)
 		}
 	})
 }
@@ -56,85 +68,77 @@ func TestJourneyTriesAReviewedDeliveryAgain(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
+		app.world.openWeb(t)
 		bot := app.StartBot()
 		app.AddApprovalKey()
-		outside := app.world.addCalendar(t, "dana-"+app.kind+"-again", "word-for-the-app")
-		app.LinkCalendar("home", outside)
-		bot.Script(turn{After: "say", Text: "I am here."})
-		bot.Say("Are you there?")
-		bot.AwaitReply("I am here.")
-		bot.AwaitIdle()
+		bot.HearAStranger()
 		bot.SetReviewer("auto")
 
-		bot.Script(turn{After: "say", Has: "Lee", Calls: appointment("Lunch with Lee")}, reviewOf("Please add: A meal with Lee", "Noon is taken."),
-			turn{After: "say", Has: "Noon is taken.", Calls: appointment("Dinner with Lee")}, reviewOf("Please add: A meal with Lee", ""),
-			waitsForYes(), turn{After: "say", Has: approvedAndRan, Text: "Dinner is in your calendar."})
-		bot.Say("Please add: A meal with Lee")
-		bot.AnswerReview(tryAgain, "Noon is taken.")
-		app.Approve("calendar_write", "Dinner with Lee")
-		bot.AwaitReply("Dinner is in your calendar.")
-		if there := strings.Join(app.world.events(t, outside), "\n"); strings.Contains(there, "Lunch with Lee") || !strings.Contains(there, "Dinner with Lee") {
-			t.Fatalf("%s's calendar elsewhere holds %s", app.Name, there)
+		first, second := bakersPage("order"), bakersPage("order")
+		bot.Script(turn{After: "say", Has: "a cake for Lee", Calls: webFetch(first)}, reviewOf("Order a cake for Lee", "Lee eats no nuts."),
+			turn{After: "say", Has: "Lee eats no nuts.", Calls: webFetch(second)}, reviewOf("Order a cake for Lee", ""),
+			waitsForYes(), turn{After: "say", Has: approvedAndRan, Text: "Lee's cake is ordered."})
+		bot.Say("Order a cake for Lee")
+		bot.AnswerReview(tryAgain, "Lee eats no nuts.")
+		app.Approve(openAddress, "cakes.example", second)
+		bot.AwaitReply("Lee's cake is ordered.")
+		if app.world.webOpened(t, first) != 0 || app.world.webOpened(t, second) != 1 {
+			t.Fatalf("%s sent the first delivery %d times, and the second %d times", app.Name, app.world.webOpened(t, first), app.world.webOpened(t, second))
 		}
 		bot.awaitReviews(false, true)
 		bot.AwaitIdle()
 
 		bot.SetReviewer("none")
-		before := len(bot.Heard().Beside)
-		bot.Script(turn{After: "say", Has: "Ann", Calls: appointment("Tea with Ann")}, waitsForYes(), turn{After: "say", Has: refusedByThem, Text: "No tea, then."})
-		bot.Say("Please add: Tea with Ann")
-		app.Refuse("calendar_write", "Tea with Ann")
+		before, third := bot.reviewsAsked(), bakersPage("order")
+		bot.Script(turn{After: "say", Has: "tea for Ann", Calls: webFetch(third)}, waitsForYes(), turn{After: "say", Has: refusedByThem, Text: "No tea, then."})
+		bot.Say("Order tea for Ann")
+		app.Refuse(openAddress, "cakes.example", third)
 		bot.AwaitReply("No tea, then.")
-		if heard := bot.Heard(); len(heard.Beside) != before {
-			t.Fatalf("%s's agent had its work read by a model that its person switched off: %+v", app.Name, heard.Beside)
+		if before < 2 || bot.reviewsAsked() != before {
+			t.Fatalf("%s's agent had its work read %d times, and %d times after its person switched that off", app.Name, before, bot.reviewsAsked())
 		}
 	})
 }
 
-// T71, kind 31: a program delivers while nobody watches, and its work doesn't pass. It waits for the person, who drops one
-// and sends the other, which then asks for its own approval.
+// T71, kind 31: a program delivers while nobody watches, and its work doesn't pass, tried again neither. It waits for the
+// person, who drops one and sends the other, which then asks for its own approval.
 func TestJourneyDecidesAHeldDelivery(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
+		app.world.openWeb(t)
 		bot := app.StartBot()
 		app.AddApprovalKey()
-		outside := app.world.addCalendar(t, "dana-"+app.kind+"-held", "word-for-the-app")
-		app.LinkCalendar("home", outside)
-		bot.Script(turn{After: "say", Calls: appointment("Lunch with Kim")}, waitsForYes(), turn{After: "say", Has: refusedByThem, Text: "Not today, then."})
-		bot.Say("Please add: A meal with Kim")
-		app.Refuse("calendar_write", "Lunch with Kim")
-		bot.AwaitReply("Not today, then.")
+		bot.Script(turn{After: "say", Text: "I order one when it is time."})
+		bot.Say("Order the cake for the office")
+		bot.AwaitReply("I order one when it is time.")
 		bot.AwaitIdle()
 		program := bot.Program()
 
-		due := func(title string, finding string) {
-			bot.Script(turn{After: "say", Calls: appointment(title)}, reviewOf("Please add: A meal with Kim", finding), waitsForYes())
+		due := func(cake string, finding string) {
+			tries := func() turn { return turn{After: "say", Calls: webFetch(cake)} }
+			review := func() turn { return reviewOf("Order the cake for the office", finding) }
+			bot.Script(tries(), review(), tries(), review(), waitsForYes())
 			made := program.Schedule(time.Now().Add(3 * time.Minute).Truncate(time.Minute))
 			app.Approve("program_schedule")
 			if !made.AwaitEnd() {
 				t.Fatalf("%s keeps no schedule that the person approved", app.Name)
 			}
 		}
-		due("Breakfast with Kim", "Kim sleeps late.")
-		app.DecideHeldDelivery(false, "Kim sleeps late.", "Breakfast with Kim")
-		app.requireNoRequest("calendar_write")
+		early, late := bakersPage("order"), bakersPage("order")
+		due(early, "The office is closed.")
+		bot.Script(turn{After: "say", Has: refusedByThem, Text: "None today, then."})
+		app.DecideHeldDelivery(false, "The office is closed.", early)
+		bot.AwaitScriptEnd()
+		app.requireNoRequest(openAddress)
 
-		due("Dinner with Kim", "The evening is taken.")
-		app.DecideHeldDelivery(true, "The evening is taken.", "Dinner with Kim")
-		bot.Script(turn{After: "say", Has: approvedAndRan, Text: "Dinner is in the calendar."})
-		app.Approve("calendar_write", "Dinner with Kim")
-		for end := time.Now().Add(waitTimeout); ; time.Sleep(time.Second) {
-			there := strings.Join(app.world.events(t, outside), "\n")
-			if strings.Contains(there, "Breakfast with Kim") {
-				t.Fatalf("%s delivers what its person dropped: %s", app.Name, there)
-			}
-			if strings.Contains(there, "Dinner with Kim") {
-				return
-			}
-			if !time.Now().Before(end) {
-				t.Fatalf("%s's calendar elsewhere holds %s", app.Name, there)
-			}
+		due(late, "It comes late.")
+		app.DecideHeldDelivery(true, "It comes late.", late)
+		bot.Script(turn{After: "say", Has: approvedAndRan, Text: "The cake is ordered."})
+		app.Approve(openAddress, "cakes.example", late)
+		app.Until("opening the address that its person let go", func() bool { return app.world.webOpened(t, late) == 1 })
+		if app.world.webOpened(t, early) != 0 {
+			t.Fatalf("%s delivers what its person dropped", app.Name)
 		}
 	})
 }

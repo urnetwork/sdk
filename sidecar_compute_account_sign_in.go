@@ -76,6 +76,12 @@ func (self *sidecarComputePlansState) accountFirst() bool {
 	return self.build.asksAccount() && self.guest != SidecarComputeGuestYes && self.catalog != nil && self.catalog.accountFirst
 }
 
+// Whether the plans show only after the account's sign-in: until a Sidecar is set up on this computer, the service tells
+// its token nothing of what the network pays.
+func (self *sidecarComputePlansState) readsAsAccount() bool {
+	return self.build.asksAccount() && self.read.failed && self.read.errorId == SidecarComputeErrorSignInAgain
+}
+
 // Asks for the account's sign-in before the payment that was pressed. The sheet
 // said why, or says so now and the next press opens it.
 func (self *SidecarComputePlansViewController) askAccount(purchaseId int64, errorId string) {
@@ -103,8 +109,12 @@ func (self *SidecarComputePlansViewController) refusedAccount(purchaseId int64, 
 	return true
 }
 
-// The person pressed to sign in for the payment that waits.
+// The person pressed to sign in for the payment that waits, or to see the plans.
 func (self *SidecarComputePlansViewController) proceedAccount() {
+	if self.current().purchase.state != SidecarComputePurchaseAccountSignIn && self.source.holdsAccountSignIn() {
+		self.refresh(true)
+		return
+	}
 	if self.current().purchase.errorId == SidecarComputeErrorNone && self.source.holdsAccountSignIn() {
 		// they did so elsewhere in the app meanwhile
 		self.accountSignedIn()
@@ -130,6 +140,9 @@ func (self *SidecarComputePlansViewController) accountHandoffDone(outcome string
 		}
 	}
 	self.changeAccountDone(done)
+	if done && state.readsAsAccount() {
+		self.refresh(true)
+	}
 	if state.purchase.state != SidecarComputePurchaseAccountSignIn {
 		return
 	}

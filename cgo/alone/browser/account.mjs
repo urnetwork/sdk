@@ -7,6 +7,8 @@ import {existsSync, readFileSync} from "node:fs";
 export async function accountPages({context, page, parts, config, pageOrigin, signIn, named}) {
   if (!parts.account || !existsSync(parts.account.sdk)) return {};
   const controllers = JSON.parse(readFileSync(parts.account.views, "utf8"));
+  // the page before an account is deleted, which the site opens by a call of its own (device/useViewControllers.js, useAccountDeletion)
+  controllers.accountDeletion = {params: [], actions: {}};
   await context.route(pageOrigin + "/sdk.wasm", (route) => route.continue());
   await context.route(pageOrigin + "/wasm_exec.js", (route) => route.fulfill({body: readFileSync(parts.account.exec), contentType: "text/javascript"}));
 
@@ -102,7 +104,7 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
     async open(controller, args) {
       await host();
       const id = await page.evaluate(([controller, args, follows]) => {
-        const opened = window.accountHost.openSidecarViewController(controller, args);
+        const opened = controller === "accountDeletion" ? window.accountHost.openAccountDeletionViewController() : window.accountHost.openSidecarViewController(controller, args);
         if (!opened) return 0;
         if (controller === "teamPlan") {
           // areas/team/useTeamPlan.js

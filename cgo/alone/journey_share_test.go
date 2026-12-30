@@ -22,11 +22,21 @@ func startAtHome(app *App) {
 	app.AddApprovalKey()
 }
 
+// The same for a person who gives something: that is a computer's, which for a phone is the one that has the storage then.
+func giveFromHome(app *App) {
+	app.SignUp()
+	app.SetUpWithCode()
+	computer := app.computerAtHome()
+	app.AddApprovalKey()
+	computer.TellTheOthers()
+}
+
 // Invite, accept, turn on once the two numbers are compared, use on this device: each is somebody's yes, and a no before it
 // leaves all as it was. At the end the one who is asked here ends it, for both.
 func requireShare(t *testing.T, giver *App, taker *App, takerEnds bool) {
 	t.Helper()
 	twoNetworks(giver, taker)
+	giver.computerOfTheirs().TellTheOthers()
 	requireShareBetween(t, giver, taker, takerEnds)
 }
 
@@ -93,6 +103,7 @@ func TestJourneyWithdrawsAShare(t *testing.T) {
 		t.Parallel()
 		taker := app.Beside(app.colleague())
 		twoNetworks(app, taker)
+		app.computerOfTheirs().TellTheOthers()
 		code, _ := app.InviteNetwork()
 		app.ActOnShare("given", "withdraw", false)
 		app.AwaitShare("given", "invited")
@@ -109,7 +120,7 @@ func TestJourneyGivesAShareFromHome(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		taker := app.Beside(app.colleague())
-		startAtHome(app)
+		giveFromHome(app)
 		taker.StartTeam()
 		requireShareBetween(t, app, taker, true)
 	})
@@ -122,6 +133,7 @@ func TestJourneyTakesAShareAtHome(t *testing.T) {
 		t.Parallel()
 		giver := app.Beside(app.colleague())
 		giver.StartTeam()
+		giver.computerOfTheirs().TellTheOthers()
 		startAtHome(app)
 		requireShareBetween(t, giver, app, false)
 	})
@@ -133,7 +145,7 @@ func TestJourneySharesFromHomeToHome(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		taker := app.Beside(app.colleague())
-		startAtHome(app)
+		giveFromHome(app)
 		startAtHome(taker)
 		requireShareBetween(t, app, taker, false)
 	})
@@ -145,12 +157,13 @@ func TestJourneyEndsAShareWithTheStorageAway(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		holder, taker := app.Beside(app.colleague()), app.Beside(app.colleague())
-		startAtHome(holder)
-		app.SignIn(holder)
-		holder.LetIn(app, app.AwaitWaiting())
-		app.AwaitOnline()
+		taker := app.Beside(app.colleague())
+		app.SignUp()
+		app.SetUpWithCode()
+		holder := app.StorageOnAComputer()
+		app.JoinStorage(holder)
 		app.AddApprovalKey()
+		holder.TellTheOthers()
 		startAtHome(taker)
 
 		code, target := app.InviteNetwork()

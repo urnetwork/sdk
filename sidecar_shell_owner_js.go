@@ -10,6 +10,10 @@ func newSidecarShellOwner(owner *Sidecar) sidecarShellOwner {
 	return sidecarShellNoOwner{}
 }
 
+// No storage is here to name.
+func sidecarShellNames(owner *Sidecar, api *Api) {
+}
+
 type sidecarShellNoOwner struct{}
 
 // See sidecarShellOwner.
