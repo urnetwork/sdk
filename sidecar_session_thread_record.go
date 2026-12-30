@@ -342,8 +342,8 @@ func (self *sidecarThreadPageRead) wholeText(node *sidecarThreadSpanNode, pointe
 		return "", SidecarThreadGoneExpired, nil
 	}
 	data := make([]byte, 0, part.byteCount)
-	for int64(len(data)) < part.byteCount {
-		read, err := self.pages.part(self.ctx, node.sidecarThreadNode, node.runId, pointer, int64(len(data)), false, 0, self.localOnly)
+	for at := int64(0); at < part.byteCount; {
+		read, err := self.pages.part(self.ctx, node.sidecarThreadNode, node.runId, pointer, at, false, 0, self.localOnly)
 		if err != nil {
 			return "", "", err
 		}
@@ -352,6 +352,7 @@ func (self *sidecarThreadPageRead) wholeText(node *sidecarThreadSpanNode, pointe
 			return string(data), cmp.Or(read.gone, SidecarThreadGoneInvalid), nil
 		}
 		data = append(data, read.data...)
+		at += read.taken()
 	}
 	return string(data), "", nil
 }
@@ -486,7 +487,7 @@ func (self *sidecarThreadPageRead) outputEnd(node *sidecarThreadSpanNode, texts 
 			break
 		}
 		end = sidecarThreadWholeText(read.data) + end
-		if int64(len(read.data)) < text.byteCount {
+		if read.taken() < text.byteCount {
 			break
 		}
 	}
@@ -546,7 +547,7 @@ func (self *sidecarThreadPages) readOutput(ctx context.Context, ref sidecarThrea
 		if at < 0 || text.byteCount <= at || read.nextOffset != offset {
 			continue
 		}
-		data := []byte(text.inline)
+		data, taken := []byte(text.inline), int64(0)
 		switch {
 		case text.omitted:
 			read.gone = SidecarThreadGoneExpired
@@ -560,8 +561,10 @@ func (self *sidecarThreadPages) readOutput(ctx context.Context, ref sidecarThrea
 				read.gone = part.gone
 				continue
 			}
+			taken = part.taken()
 		default:
 			data = data[at:min(int64(len(data)), at+int64(self.settings.OutputByteCount))]
+			taken = int64(len(data))
 		}
 		whole := sidecarTextWholeByteCount(string(data))
 		if whole == 0 {
@@ -569,7 +572,7 @@ func (self *sidecarThreadPages) readOutput(ctx context.Context, ref sidecarThrea
 			whole = len(data)
 		}
 		read.text = sidecarShownText(string(data[:whole]))
-		read.nextOffset = offset + int64(whole)
+		read.nextOffset = offset + taken - int64(len(data)-whole)
 	}
 	read.byteCount = start
 	return read, nil

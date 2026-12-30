@@ -16,6 +16,7 @@ package sdk
 //     by ranges.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -151,8 +152,15 @@ type sidecarThreadPartRequest struct {
 
 type sidecarThreadPart struct {
 	data []byte
+	// how many bytes of the part data stands for, 0 for its own length: a value redacted in it is its marker
+	byteCount int64
 	// a SidecarThreadGone* reason when there is no data to give, else ""
 	gone string
+}
+
+// How many bytes of the part were read: the next range begins after them.
+func (self *sidecarThreadPart) taken() int64 {
+	return cmp.Or(self.byteCount, int64(len(self.data)))
 }
 
 // What a page says beside its rows.

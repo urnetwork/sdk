@@ -252,6 +252,14 @@ func (self *sidecarThreadLive) forgetWithLock() {
 	self.pickWarningShown = false
 }
 
+// Forgets what the calls said beside their results, which may hold a value that is redacted now. What still holds of them the
+// next start says again.
+func (self *sidecarThreadLive) forgetCalls() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.calls, self.callIds = map[string]*sidecarThreadCallState{}, nil
+}
+
 // Begins at start, the first time and each time events were missed. Rows of the
 // events until then are in the record now, and are read from it, under their keys.
 func (self *sidecarThreadLive) begin(start *sidecarThreadStart) {
