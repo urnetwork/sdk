@@ -8731,6 +8731,92 @@ paths:
 
   # ----- compute and models -----
 
+  /skills/pack:
+    get:
+      tags:
+        - Compute and models
+      summary: The skill library's signed statement
+      description: |
+        Which files make up the newest library of public skills that agents
+        search on the device (DESIGN-COMPUTE §60.4), with the signatures of
+        both release keys, in one JSON document as it was published. Its files
+        are taken by the model file routes, by the SHA-256 the statement gives.
+
+        No auth, and no credential is read. The answer is the same for
+        everyone, and a request says neither which library the caller has nor
+        anything that it searches for. A device checks the signatures and takes
+        only a statement whose counter is above its own.
+
+        Cacheable for five minutes, with a strong `ETag`, the quoted hex
+        SHA-256 of the body, which `If-None-Match` answers `304`.
+      operationId: skillPack
+      security: []
+      responses:
+        "200":
+          description: The statement and its signatures
+          headers:
+            ETag:
+              description: The quoted lowercase hex SHA-256 of the body.
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkillPackDocument"
+        "304":
+          description: The document named by `If-None-Match` is still the newest
+        "404":
+          description: Nothing is published. Plain text body.
+        "503":
+          description: The process has just started and hasn't looked yet; retry. Plain text body.
+          headers:
+            Retry-After:
+              description: Seconds until a retry.
+              schema:
+                type: integer
+
+  /bash/missing-commands:
+    post:
+      tags:
+        - Compute and models
+      summary: Report commands that ur bash is missing
+      description: |
+        Which commands scripts asked `ur bash` for in vain, by name, and how
+        often, so that we know what to add (DESIGN-COMPUTE §61.4). A device
+        sends it about once a day, and only once its person has turned it on.
+
+        No auth, and no credential is read. Only names that are public already
+        are counted, those of Debian's and Homebrew's packages. Any other is
+        added to `other` and is neither stored nor logged. The counts are kept
+        by day, with nothing of who sent them; the caller's address counts for
+        the rate limit alone.
+      operationId: bashMissingCommands
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BashMissingCommandsArgs"
+      responses:
+        "200":
+          description: The report was counted.
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          description: Not a report of this form. Nothing of it was counted.
+        "413":
+          description: The body is over 16 KiB.
+        "429":
+          description: Too many reports from this address, over 100 in 24 hours.
+        "503":
+          description: Reports are not taken right now.
+
   /compute/models/{sha256}/index:
     get:
       x-js-client: true
@@ -13182,6 +13268,43 @@ components:
             message:
               type: string
 
+    SkillPackDocument:
+      type: object
+      required: [statement, signatures]
+      properties:
+        statement:
+          type: string
+          description: The line `ur-skill-pack 1` and a line of JSON, which are the bytes that both keys sign.
+        signatures:
+          type: string
+          description: The two signature lines, in the form of a release's `SHA256SUMS.sigs`.
+    BashMissingCommandsArgs:
+      type: object
+      additionalProperties: false
+      properties:
+        commands:
+          type: array
+          maxItems: 100
+          description: Each name once.
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, count]
+            properties:
+              name:
+                type: string
+                minLength: 1
+                example: ffmpeg
+              count:
+                type: integer
+                format: int64
+                minimum: 1
+                description: At most 1000 is counted.
+        other:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How often a name was asked for that isn't public. At most 1000 is counted.
     ComputeModelIndex:
       description: |
         A local model file's chunk index (compute-plan-model-index-format):

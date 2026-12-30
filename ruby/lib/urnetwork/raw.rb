@@ -595,6 +595,7 @@ module URnetwork
       attach_function :urnet_abi_version, [], :int32, blocking: true
       attach_function :urnet_free_string, [:pointer], :void, blocking: true
       attach_function :urnet_copy_string, [:string], :pointer, blocking: true
+      attach_function :urnet_unreadable_answer_error, [:string], :pointer, blocking: true
       attach_function :urnet_release, [:uint64], :bool, blocking: true
       attach_function :urnet_live_handle_count, [], :int64, blocking: true
       attach_function :urnet_device_dial, [:uint64, :string, :string, :int64, :pointer], :uint64, blocking: true
@@ -679,6 +680,7 @@ module URnetwork
       attach_function :urnet_advanced_settings_view_controller_set_post_quantum_encryption, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_set_residential_only, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_set_unique_ip, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_set_use_nearby_locations, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_step_max_providers, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_step_min_providers, [:uint64, :int64], :void, blocking: true
@@ -1918,6 +1920,7 @@ module URnetwork
       attach_function :urnet_local_state_get_sn_wallet, [:uint64], :pointer, blocking: true
       attach_function :urnet_local_state_get_transport_settings, [:uint64], :pointer, blocking: true
       attach_function :urnet_local_state_get_unique_ip, [:uint64], :bool, blocking: true
+      attach_function :urnet_local_state_get_use_nearby_locations, [:uint64], :bool, blocking: true
       attach_function :urnet_local_state_get_vpn_interface_while_offline, [:uint64], :bool, blocking: true
       attach_function :urnet_local_state_is_excluded_exit_location, [:uint64, :string], :bool, blocking: true
       attach_function :urnet_local_state_is_favorite_location, [:uint64, :string], :bool, blocking: true
@@ -1981,6 +1984,7 @@ module URnetwork
       attach_function :urnet_local_state_set_sn_wallet, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_transport_settings, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_unique_ip, [:uint64, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_local_state_set_use_nearby_locations, [:uint64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_vpn_interface_while_offline, [:uint64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_key_material_read_result_get_key_material, [:uint64], :uint64, blocking: true
       attach_function :urnet_local_state_location_read_result_get_location, [:uint64], :pointer, blocking: true
@@ -6360,6 +6364,7 @@ module URnetwork
       attach_function :urnet_low_data_warning_ended_for_balance, [:uint64, :string], :bool, blocking: true
       attach_function :urnet_low_data_warning_for_balance, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_mark_saved_sidecar_mail_file, [:string], :bool, blocking: true
+      attach_function :urnet_mask_log_text, [:string, :pointer], :pointer, blocking: true
       attach_function :urnet_memory_classes_json_for_diag, [], :pointer, blocking: true
       attach_function :urnet_microsoft_sign_in_error_code_of, [:string], :pointer, blocking: true
       attach_function :urnet_monthly_equivalent_amount, [:double, :int64], :double, blocking: true
@@ -6508,6 +6513,8 @@ module URnetwork
       attach_function :urnet_purchase_report_backoff_millis, [:int64], :int64, blocking: true
       attach_function :urnet_purchase_report_error_code, [:string], :pointer, blocking: true
       attach_function :urnet_purchase_report_store_id, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_purchase_restore_earlier_retry_day_millis, [:int64, :int64], :int64, blocking: true
+      attach_function :urnet_purchase_restore_retry_day_millis, [:string], :int64, blocking: true
       attach_function :urnet_quit_loses_enclave, [], :bool, blocking: true
       attach_function :urnet_quit_stops_mail, [], :bool, blocking: true
       attach_function :urnet_record_tunnel_recovery_stage, [:string, :string, :bool, :bool, :bool, :int64, :int64], :pointer, blocking: true
