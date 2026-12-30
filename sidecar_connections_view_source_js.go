@@ -82,6 +82,11 @@ func (self *sidecarConnectionsPageSource) services(ctx context.Context) ([]*Side
 	return services, nil
 }
 
+// See sidecarConnectionsViewSource.
+func (self *sidecarConnectionsPageSource) listenServices(changed func()) Sub {
+	return self.owner.AddEventListener(sidecarServicesHears(changed))
+}
+
 // What removed devices could still sign in to.
 func (self *Sidecar) connectionReplaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
 	core, _ := self.viewBackends()
