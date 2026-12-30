@@ -6992,9 +6992,14 @@ inline constexpr const char* StripeItemData1Tib = "data_1tib";
 inline constexpr const char* StripeItemProMonthly = "pro_monthly";
 inline constexpr const char* StripeItemProYearly = "pro_yearly";
 inline constexpr const char* StripeRedirectOnCompletionNever = "never";
+inline constexpr const char* StripeRefusedStartLineGeneral = "general";
+inline constexpr const char* StripeRefusedStartLineOther = "";
+inline constexpr const char* StripeRefusedStartLineTrial = "trial";
 inline constexpr const char* StripeSkipTrialButtonNone = "";
 inline constexpr const char* StripeSkipTrialButtonRoom = "room";
 inline constexpr const char* StripeSkipTrialButtonShown = "shown";
+inline constexpr const char* StripeStartLimitGeneral = "general";
+inline constexpr const char* StripeStartLimitTrial = "trial";
 inline constexpr const char* StripeTrialAnswerStatusClosed = "closed";
 inline constexpr const char* StripeTrialAnswerStatusConfirm = "confirm";
 inline constexpr const char* StripeTrialAnswerStatusSubscribed = "subscribed";
@@ -9004,9 +9009,11 @@ struct StripeCreatePaymentIntentArgs;
 struct StripeCreatePaymentIntentErr;
 struct StripePaymentIntent;
 struct StripeCreatePaymentIntentResult;
+struct StripePayNowQuestion;
 struct StripePaymentSheetArgs;
 struct StripePaymentSheetResult;
 struct StripePricesResult;
+struct StripeRefusedStart;
 struct StripeTrialAnswerArgs;
 struct StripeTrialAnswerResult;
 struct StripeTrialQuestion;
@@ -13357,6 +13364,8 @@ struct OnboardingClickResult {
 struct OnboardingError {
 	std::optional<std::string> code;
 	std::string message{};
+	std::optional<std::string> limit;
+	std::optional<std::string> retry_at;
 };
 
 struct OnboardingFeedbackTokenResult {
@@ -27682,6 +27691,8 @@ struct StripeCreateCheckoutSessionArgs {
 struct StripeCreateCheckoutSessionError {
 	std::optional<std::string> code;
 	std::string message{};
+	std::optional<std::string> limit;
+	std::optional<std::string> retry_at;
 };
 
 struct StripeCreateCheckoutSessionResult {
@@ -27728,6 +27739,13 @@ struct StripeCreatePaymentIntentResult {
 	std::optional<StripeCreatePaymentIntentErr> error;
 };
 
+struct StripePayNowQuestion {
+	double price_usd{};
+	double renewal_usd{};
+	bool first_year{};
+	int64_t retry_time_unix_millis{};
+};
+
 struct StripePaymentSheetArgs {
 	std::string plan{};
 	std::optional<std::string> storefront_country;
@@ -27768,6 +27786,12 @@ struct StripePricesResult {
 	std::optional<std::string> onboarding_coupon_id;
 	bool offer_eligible{};
 	std::optional<OnboardingError> error;
+};
+
+struct StripeRefusedStart {
+	std::string line{};
+	int64_t retry_time_unix_millis{};
+	bool trial{};
 };
 
 struct StripeTrialAnswerArgs {
@@ -31397,12 +31421,16 @@ void to_json(nlohmann::json& j, const StripePaymentIntent& v);
 void from_json(const nlohmann::json& j, StripePaymentIntent& v);
 void to_json(nlohmann::json& j, const StripeCreatePaymentIntentResult& v);
 void from_json(const nlohmann::json& j, StripeCreatePaymentIntentResult& v);
+void to_json(nlohmann::json& j, const StripePayNowQuestion& v);
+void from_json(const nlohmann::json& j, StripePayNowQuestion& v);
 void to_json(nlohmann::json& j, const StripePaymentSheetArgs& v);
 void from_json(const nlohmann::json& j, StripePaymentSheetArgs& v);
 void to_json(nlohmann::json& j, const StripePaymentSheetResult& v);
 void from_json(const nlohmann::json& j, StripePaymentSheetResult& v);
 void to_json(nlohmann::json& j, const StripePricesResult& v);
 void from_json(const nlohmann::json& j, StripePricesResult& v);
+void to_json(nlohmann::json& j, const StripeRefusedStart& v);
+void from_json(const nlohmann::json& j, StripeRefusedStart& v);
 void to_json(nlohmann::json& j, const StripeTrialAnswerArgs& v);
 void from_json(const nlohmann::json& j, StripeTrialAnswerArgs& v);
 void to_json(nlohmann::json& j, const StripeTrialAnswerResult& v);
@@ -48653,6 +48681,12 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const OnboardingError& v) {
 		j["code"] = *v.code;
 	}
 	j["message"] = v.message;
+	if (v.limit) {
+		j["limit"] = *v.limit;
+	}
+	if (v.retry_at) {
+		j["retry_at"] = *v.retry_at;
+	}
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, OnboardingError& v) {
 	if (!j.is_object()) {
@@ -48665,6 +48699,16 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, OnboardingError& v)
 	}
 	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
 		it->get_to(v.message);
+	}
+	if (auto it = j.find("limit"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.limit = std::move(tmp);
+	}
+	if (auto it = j.find("retry_at"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.retry_at = std::move(tmp);
 	}
 }
 
@@ -112911,6 +112955,12 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const StripeCreateCheckoutS
 		j["code"] = *v.code;
 	}
 	j["message"] = v.message;
+	if (v.limit) {
+		j["limit"] = *v.limit;
+	}
+	if (v.retry_at) {
+		j["retry_at"] = *v.retry_at;
+	}
 }
 URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, StripeCreateCheckoutSessionError& v) {
 	if (!j.is_object()) {
@@ -112923,6 +112973,16 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, StripeCreateCheckou
 	}
 	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
 		it->get_to(v.message);
+	}
+	if (auto it = j.find("limit"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.limit = std::move(tmp);
+	}
+	if (auto it = j.find("retry_at"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.retry_at = std::move(tmp);
 	}
 }
 
@@ -113139,6 +113199,31 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, StripeCreatePayment
 		StripeCreatePaymentIntentErr tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const StripePayNowQuestion& v) {
+	j = nlohmann::json::object();
+	j["price_usd"] = v.price_usd;
+	j["renewal_usd"] = v.renewal_usd;
+	j["first_year"] = v.first_year;
+	j["retry_time_unix_millis"] = v.retry_time_unix_millis;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, StripePayNowQuestion& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("price_usd"); it != j.end() && !it->is_null()) {
+		it->get_to(v.price_usd);
+	}
+	if (auto it = j.find("renewal_usd"); it != j.end() && !it->is_null()) {
+		it->get_to(v.renewal_usd);
+	}
+	if (auto it = j.find("first_year"); it != j.end() && !it->is_null()) {
+		it->get_to(v.first_year);
+	}
+	if (auto it = j.find("retry_time_unix_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.retry_time_unix_millis);
 	}
 }
 
@@ -113366,6 +113451,27 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, StripePricesResult&
 		OnboardingError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const StripeRefusedStart& v) {
+	j = nlohmann::json::object();
+	j["line"] = v.line;
+	j["retry_time_unix_millis"] = v.retry_time_unix_millis;
+	j["trial"] = v.trial;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, StripeRefusedStart& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("line"); it != j.end() && !it->is_null()) {
+		it->get_to(v.line);
+	}
+	if (auto it = j.find("retry_time_unix_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.retry_time_unix_millis);
+	}
+	if (auto it = j.find("trial"); it != j.end() && !it->is_null()) {
+		it->get_to(v.trial);
 	}
 }
 
@@ -116995,6 +117101,7 @@ public:
 	std::optional<SnWalletMappingChallengeResult> snWalletMappingChallengeSync(const std::optional<SnWalletMappingChallengeArgs>& args) const;
 	void startJwtRefresh() const;
 	void stripeCreateCustomerPortal(const std::optional<StripeCreateCustomerPortalArgs>& args, StripeCreateCustomerPortalCallback callback) const;
+	std::optional<StripePayNowQuestion> stripePayNowQuestion(double price_usd, double renewal_usd) const;
 	void stripePaymentSheet(const std::optional<StripePaymentSheetArgs>& args, StripePaymentSheetCallback callback) const;
 	void stripePrices(const std::string& storefront_country, StripePricesCallback callback) const;
 	void stripeTrialAnswer(const std::optional<StripeTrialAnswerArgs>& args, StripeTrialAnswerCallback callback) const;
@@ -142618,6 +142725,14 @@ URNETWORK_SDK_INLINE void Api::stripeCreateCustomerPortal(const std::optional<St
 	auto* callback_fn = callback ? new StripeCreateCustomerPortalCallback(std::move(callback)) : nullptr;
 	urnet_api_stripe_create_customer_portal(handle(), args_c, callback_fn ? &detail::oneshot_stripe_create_customer_portal : nullptr, callback_fn);
 }
+URNETWORK_SDK_INLINE std::optional<StripePayNowQuestion> Api::stripePayNowQuestion(double price_usd, double renewal_usd) const {
+	char* r_c = urnet_api_stripe_pay_now_question(handle(), price_usd, renewal_usd);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StripePayNowQuestion>(r_s->c_str());
+}
 URNETWORK_SDK_INLINE void Api::stripePaymentSheet(const std::optional<StripePaymentSheetArgs>& args, StripePaymentSheetCallback callback) const {
 	std::string args_json;
 	const char* args_c = nullptr;
@@ -168088,6 +168203,8 @@ bool splitTunnelAppOutside(const std::optional<SplitTunnelPlan>& plan, const std
 bool splitTunnelAppResolvesNatively(const std::optional<SplitTunnelPlan>& plan, const std::string& app_id);
 std::optional<StringList> splitTunnelDefaultBypassApps(const std::string& app_id_kind);
 std::string storePaywallFor(bool billing_unavailable, bool product_unavailable, const std::string& billing_country);
+std::optional<StripeRefusedStart> stripeCheckoutRefusedStart(const std::optional<StripeCreateCheckoutSessionError>& refusal, bool with_trial);
+std::optional<StripeRefusedStart> stripePaymentSheetRefusedStart(const std::optional<OnboardingError>& refusal, bool with_trial);
 std::string stripeSkipTrialButton(const std::optional<StripePricesResult>& prices, const std::string& plan, bool pay_by_card);
 std::string stripeTrialNoteKey(const std::optional<StripePricesResult>& prices);
 std::string stripeTrialRefusalKey(const std::optional<VerifyStorePurchaseResult>& report);
@@ -171737,6 +171854,34 @@ URNETWORK_SDK_INLINE std::optional<StringList> splitTunnelDefaultBypassApps(cons
 URNETWORK_SDK_INLINE std::string storePaywallFor(bool billing_unavailable, bool product_unavailable, const std::string& billing_country) {
 	char* r_c = urnet_store_paywall_for(billing_unavailable, product_unavailable, billing_country.c_str());
 	return detail::takeString(r_c);
+}
+URNETWORK_SDK_INLINE std::optional<StripeRefusedStart> stripeCheckoutRefusedStart(const std::optional<StripeCreateCheckoutSessionError>& refusal, bool with_trial) {
+	std::string refusal_json;
+	const char* refusal_c = nullptr;
+	if (refusal) {
+		refusal_json = nlohmann::json(*refusal).dump();
+		refusal_c = refusal_json.c_str();
+	}
+	char* r_c = urnet_stripe_checkout_refused_start(refusal_c, with_trial);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StripeRefusedStart>(r_s->c_str());
+}
+URNETWORK_SDK_INLINE std::optional<StripeRefusedStart> stripePaymentSheetRefusedStart(const std::optional<OnboardingError>& refusal, bool with_trial) {
+	std::string refusal_json;
+	const char* refusal_c = nullptr;
+	if (refusal) {
+		refusal_json = nlohmann::json(*refusal).dump();
+		refusal_c = refusal_json.c_str();
+	}
+	char* r_c = urnet_stripe_payment_sheet_refused_start(refusal_c, with_trial);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StripeRefusedStart>(r_s->c_str());
 }
 URNETWORK_SDK_INLINE std::string stripeSkipTrialButton(const std::optional<StripePricesResult>& prices, const std::string& plan, bool pay_by_card) {
 	std::string prices_json;

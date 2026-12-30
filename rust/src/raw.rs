@@ -898,6 +898,7 @@ pub struct Raw {
     pub urnet_api_sn_wallet_mapping_challenge_sync: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_api_start_jwt_refresh: unsafe extern "C" fn(u64) -> (),
     pub urnet_api_stripe_create_customer_portal: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_create_customer_portal_cb, *mut c_void) -> (),
+    pub urnet_api_stripe_pay_now_question: unsafe extern "C" fn(u64, f64, f64) -> *mut c_char,
     pub urnet_api_stripe_payment_sheet: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_payment_sheet_cb, *mut c_void) -> (),
     pub urnet_api_stripe_prices: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_prices_cb, *mut c_void) -> (),
     pub urnet_api_stripe_trial_answer: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_trial_answer_cb, *mut c_void) -> (),
@@ -6606,6 +6607,8 @@ pub struct Raw {
     pub urnet_split_tunnel_app_resolves_natively: unsafe extern "C" fn(*const c_char, *const c_char) -> bool,
     pub urnet_split_tunnel_default_bypass_apps: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_store_paywall_for: unsafe extern "C" fn(bool, bool, *const c_char) -> *mut c_char,
+    pub urnet_stripe_checkout_refused_start: unsafe extern "C" fn(*const c_char, bool) -> *mut c_char,
+    pub urnet_stripe_payment_sheet_refused_start: unsafe extern "C" fn(*const c_char, bool) -> *mut c_char,
     pub urnet_stripe_skip_trial_button: unsafe extern "C" fn(*const c_char, *const c_char, bool) -> *mut c_char,
     pub urnet_stripe_trial_note_key: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_stripe_trial_refusal_key: unsafe extern "C" fn(*const c_char) -> *mut c_char,
@@ -7087,6 +7090,7 @@ impl Raw {
             (&raw mut (*p).urnet_api_sn_wallet_mapping_challenge_sync).write(*library.get(b"urnet_api_sn_wallet_mapping_challenge_sync\0")?);
             (&raw mut (*p).urnet_api_start_jwt_refresh).write(*library.get(b"urnet_api_start_jwt_refresh\0")?);
             (&raw mut (*p).urnet_api_stripe_create_customer_portal).write(*library.get(b"urnet_api_stripe_create_customer_portal\0")?);
+            (&raw mut (*p).urnet_api_stripe_pay_now_question).write(*library.get(b"urnet_api_stripe_pay_now_question\0")?);
             (&raw mut (*p).urnet_api_stripe_payment_sheet).write(*library.get(b"urnet_api_stripe_payment_sheet\0")?);
             (&raw mut (*p).urnet_api_stripe_prices).write(*library.get(b"urnet_api_stripe_prices\0")?);
             (&raw mut (*p).urnet_api_stripe_trial_answer).write(*library.get(b"urnet_api_stripe_trial_answer\0")?);
@@ -7100,12 +7104,12 @@ impl Raw {
             (&raw mut (*p).urnet_api_unlink_referral_network).write(*library.get(b"urnet_api_unlink_referral_network\0")?);
             (&raw mut (*p).urnet_api_upgrade_guest).write(*library.get(b"urnet_api_upgrade_guest\0")?);
             (&raw mut (*p).urnet_api_upgrade_guest_existing).write(*library.get(b"urnet_api_upgrade_guest_existing\0")?);
-            (&raw mut (*p).urnet_api_upload_logs).write(*library.get(b"urnet_api_upload_logs\0")?);
         }
         Ok(())
     }
     unsafe fn load_5(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_api_upload_logs).write(*library.get(b"urnet_api_upload_logs\0")?);
             (&raw mut (*p).urnet_api_validate_referral_code).write(*library.get(b"urnet_api_validate_referral_code\0")?);
             (&raw mut (*p).urnet_api_verify_apple_transaction).write(*library.get(b"urnet_api_verify_apple_transaction\0")?);
             (&raw mut (*p).urnet_api_verify_apple_transaction_sync).write(*library.get(b"urnet_api_verify_apple_transaction_sync\0")?);
@@ -7169,12 +7173,12 @@ impl Raw {
             (&raw mut (*p).urnet_bittensor_local_key_flow_reminder_scheduled).write(*library.get(b"urnet_bittensor_local_key_flow_reminder_scheduled\0")?);
             (&raw mut (*p).urnet_bittensor_local_key_flow_retry_save_now).write(*library.get(b"urnet_bittensor_local_key_flow_retry_save_now\0")?);
             (&raw mut (*p).urnet_bittensor_local_key_flow_reveal).write(*library.get(b"urnet_bittensor_local_key_flow_reveal\0")?);
-            (&raw mut (*p).urnet_bittensor_local_key_flow_revealed_words).write(*library.get(b"urnet_bittensor_local_key_flow_revealed_words\0")?);
         }
         Ok(())
     }
     unsafe fn load_6(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_bittensor_local_key_flow_revealed_words).write(*library.get(b"urnet_bittensor_local_key_flow_revealed_words\0")?);
             (&raw mut (*p).urnet_bittensor_local_key_flow_save_first).write(*library.get(b"urnet_bittensor_local_key_flow_save_first\0")?);
             (&raw mut (*p).urnet_bittensor_local_key_flow_set_capture_active).write(*library.get(b"urnet_bittensor_local_key_flow_set_capture_active\0")?);
             (&raw mut (*p).urnet_bittensor_local_key_flow_set_consent).write(*library.get(b"urnet_bittensor_local_key_flow_set_consent\0")?);
@@ -7238,12 +7242,12 @@ impl Raw {
             (&raw mut (*p).urnet_client_event_queue_flush_and_wait).write(*library.get(b"urnet_client_event_queue_flush_and_wait\0")?);
             (&raw mut (*p).urnet_client_event_queue_get_session).write(*library.get(b"urnet_client_event_queue_get_session\0")?);
             (&raw mut (*p).urnet_client_event_queue_new_session).write(*library.get(b"urnet_client_event_queue_new_session\0")?);
-            (&raw mut (*p).urnet_client_event_queue_pending_count).write(*library.get(b"urnet_client_event_queue_pending_count\0")?);
         }
         Ok(())
     }
     unsafe fn load_7(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_client_event_queue_pending_count).write(*library.get(b"urnet_client_event_queue_pending_count\0")?);
             (&raw mut (*p).urnet_client_event_queue_set_app_version).write(*library.get(b"urnet_client_event_queue_set_app_version\0")?);
             (&raw mut (*p).urnet_client_event_queue_set_locale).write(*library.get(b"urnet_client_event_queue_set_locale\0")?);
             (&raw mut (*p).urnet_client_limit_notice_tracker_reset).write(*library.get(b"urnet_client_limit_notice_tracker_reset\0")?);
@@ -7307,12 +7311,12 @@ impl Raw {
             (&raw mut (*p).urnet_client_session_view_controller_start).write(*library.get(b"urnet_client_session_view_controller_start\0")?);
             (&raw mut (*p).urnet_client_session_view_controller_stop).write(*library.get(b"urnet_client_session_view_controller_stop\0")?);
             (&raw mut (*p).urnet_connect_grid_get_height).write(*library.get(b"urnet_connect_grid_get_height\0")?);
-            (&raw mut (*p).urnet_connect_grid_get_provider_grid_point_by_client_id).write(*library.get(b"urnet_connect_grid_get_provider_grid_point_by_client_id\0")?);
         }
         Ok(())
     }
     unsafe fn load_8(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_connect_grid_get_provider_grid_point_by_client_id).write(*library.get(b"urnet_connect_grid_get_provider_grid_point_by_client_id\0")?);
             (&raw mut (*p).urnet_connect_grid_get_provider_grid_point_list).write(*library.get(b"urnet_connect_grid_get_provider_grid_point_list\0")?);
             (&raw mut (*p).urnet_connect_grid_get_width).write(*library.get(b"urnet_connect_grid_get_width\0")?);
             (&raw mut (*p).urnet_connect_grid_get_window_current_size).write(*library.get(b"urnet_connect_grid_get_window_current_size\0")?);
@@ -7376,12 +7380,12 @@ impl Raw {
             (&raw mut (*p).urnet_contract_view_controller_add_throughput_listener).write(*library.get(b"urnet_contract_view_controller_add_throughput_listener\0")?);
             (&raw mut (*p).urnet_contract_view_controller_close).write(*library.get(b"urnet_contract_view_controller_close\0")?);
             (&raw mut (*p).urnet_contract_view_controller_get_extender_stats).write(*library.get(b"urnet_contract_view_controller_get_extender_stats\0")?);
-            (&raw mut (*p).urnet_contract_view_controller_get_extender_throughput_points).write(*library.get(b"urnet_contract_view_controller_get_extender_throughput_points\0")?);
         }
         Ok(())
     }
     unsafe fn load_9(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_contract_view_controller_get_extender_throughput_points).write(*library.get(b"urnet_contract_view_controller_get_extender_throughput_points\0")?);
             (&raw mut (*p).urnet_contract_view_controller_get_packet_stats).write(*library.get(b"urnet_contract_view_controller_get_packet_stats\0")?);
             (&raw mut (*p).urnet_contract_view_controller_get_provider_packet_stats).write(*library.get(b"urnet_contract_view_controller_get_provider_packet_stats\0")?);
             (&raw mut (*p).urnet_contract_view_controller_get_provider_throughput_points).write(*library.get(b"urnet_contract_view_controller_get_provider_throughput_points\0")?);
@@ -7445,12 +7449,12 @@ impl Raw {
             (&raw mut (*p).urnet_device_add_egress_contract_details_change_listener).write(*library.get(b"urnet_device_add_egress_contract_details_change_listener\0")?);
             (&raw mut (*p).urnet_device_add_egress_contract_stats_change_listener).write(*library.get(b"urnet_device_add_egress_contract_stats_change_listener\0")?);
             (&raw mut (*p).urnet_device_add_exit_filter_status_change_listener).write(*library.get(b"urnet_device_add_exit_filter_status_change_listener\0")?);
-            (&raw mut (*p).urnet_device_add_extender_provide_status_change_listener).write(*library.get(b"urnet_device_add_extender_provide_status_change_listener\0")?);
         }
         Ok(())
     }
     unsafe fn load_10(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_device_add_extender_provide_status_change_listener).write(*library.get(b"urnet_device_add_extender_provide_status_change_listener\0")?);
             (&raw mut (*p).urnet_device_add_extender_status_change_listener).write(*library.get(b"urnet_device_add_extender_status_change_listener\0")?);
             (&raw mut (*p).urnet_device_add_hotspot_proxy_device_event_listener).write(*library.get(b"urnet_device_add_hotspot_proxy_device_event_listener\0")?);
             (&raw mut (*p).urnet_device_add_hotspot_proxy_devices_change_listener).write(*library.get(b"urnet_device_add_hotspot_proxy_devices_change_listener\0")?);
@@ -7514,12 +7518,12 @@ impl Raw {
             (&raw mut (*p).urnet_device_get_contract_status).write(*library.get(b"urnet_device_get_contract_status\0")?);
             (&raw mut (*p).urnet_device_get_control_ip_family_policy).write(*library.get(b"urnet_device_get_control_ip_family_policy\0")?);
             (&raw mut (*p).urnet_device_get_control_ip_family_status).write(*library.get(b"urnet_device_get_control_ip_family_status\0")?);
-            (&raw mut (*p).urnet_device_get_default_location).write(*library.get(b"urnet_device_get_default_location\0")?);
         }
         Ok(())
     }
     unsafe fn load_11(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_device_get_default_location).write(*library.get(b"urnet_device_get_default_location\0")?);
             (&raw mut (*p).urnet_device_get_dns_blocked_count).write(*library.get(b"urnet_device_get_dns_blocked_count\0")?);
             (&raw mut (*p).urnet_device_get_dns_lookups).write(*library.get(b"urnet_device_get_dns_lookups\0")?);
             (&raw mut (*p).urnet_device_get_dns_resolver_settings).write(*library.get(b"urnet_device_get_dns_resolver_settings\0")?);
@@ -7583,12 +7587,12 @@ impl Raw {
             (&raw mut (*p).urnet_device_optimize).write(*library.get(b"urnet_device_optimize\0")?);
             (&raw mut (*p).urnet_device_reconnect).write(*library.get(b"urnet_device_reconnect\0")?);
             (&raw mut (*p).urnet_device_refresh_token).write(*library.get(b"urnet_device_refresh_token\0")?);
-            (&raw mut (*p).urnet_device_regenerate_hotspot_proxy_credentials).write(*library.get(b"urnet_device_regenerate_hotspot_proxy_credentials\0")?);
         }
         Ok(())
     }
     unsafe fn load_12(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_device_regenerate_hotspot_proxy_credentials).write(*library.get(b"urnet_device_regenerate_hotspot_proxy_credentials\0")?);
             (&raw mut (*p).urnet_device_remove_block_action_override).write(*library.get(b"urnet_device_remove_block_action_override\0")?);
             (&raw mut (*p).urnet_device_remove_connected_provider).write(*library.get(b"urnet_device_remove_connected_provider\0")?);
             (&raw mut (*p).urnet_device_remove_destination).write(*library.get(b"urnet_device_remove_destination\0")?);
@@ -7652,12 +7656,12 @@ impl Raw {
             (&raw mut (*p).urnet_device_local_close_contract_view_controller).write(*library.get(b"urnet_device_local_close_contract_view_controller\0")?);
             (&raw mut (*p).urnet_device_local_close_crypto_invoice_view_controller).write(*library.get(b"urnet_device_local_close_crypto_invoice_view_controller\0")?);
             (&raw mut (*p).urnet_device_local_close_data_leaderboard_view_controller).write(*library.get(b"urnet_device_local_close_data_leaderboard_view_controller\0")?);
-            (&raw mut (*p).urnet_device_local_close_devices_view_controller).write(*library.get(b"urnet_device_local_close_devices_view_controller\0")?);
         }
         Ok(())
     }
     unsafe fn load_13(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_device_local_close_devices_view_controller).write(*library.get(b"urnet_device_local_close_devices_view_controller\0")?);
             (&raw mut (*p).urnet_device_local_close_dns_lookup_view_controller).write(*library.get(b"urnet_device_local_close_dns_lookup_view_controller\0")?);
             (&raw mut (*p).urnet_device_local_close_file_editor_view_controller).write(*library.get(b"urnet_device_local_close_file_editor_view_controller\0")?);
             (&raw mut (*p).urnet_device_local_close_locations_view_controller).write(*library.get(b"urnet_device_local_close_locations_view_controller\0")?);
@@ -7721,12 +7725,12 @@ impl Raw {
             (&raw mut (*p).urnet_device_local_open_connect_view_controller).write(*library.get(b"urnet_device_local_open_connect_view_controller\0")?);
             (&raw mut (*p).urnet_device_local_open_contract_details_view_controller).write(*library.get(b"urnet_device_local_open_contract_details_view_controller\0")?);
             (&raw mut (*p).urnet_device_local_open_contract_view_controller).write(*library.get(b"urnet_device_local_open_contract_view_controller\0")?);
-            (&raw mut (*p).urnet_device_local_open_crypto_invoice_view_controller).write(*library.get(b"urnet_device_local_open_crypto_invoice_view_controller\0")?);
         }
         Ok(())
     }
     unsafe fn load_14(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_device_local_open_crypto_invoice_view_controller).write(*library.get(b"urnet_device_local_open_crypto_invoice_view_controller\0")?);
             (&raw mut (*p).urnet_device_local_open_data_leaderboard_view_controller).write(*library.get(b"urnet_device_local_open_data_leaderboard_view_controller\0")?);
             (&raw mut (*p).urnet_device_local_open_devices_view_controller).write(*library.get(b"urnet_device_local_open_devices_view_controller\0")?);
             (&raw mut (*p).urnet_device_local_open_dns_lookup_view_controller).write(*library.get(b"urnet_device_local_open_dns_lookup_view_controller\0")?);
@@ -7790,12 +7794,12 @@ impl Raw {
             (&raw mut (*p).urnet_device_local_set_tunnel_dns_setting).write(*library.get(b"urnet_device_local_set_tunnel_dns_setting\0")?);
             (&raw mut (*p).urnet_device_local_shuffle_exits).write(*library.get(b"urnet_device_local_shuffle_exits\0")?);
             (&raw mut (*p).urnet_device_local_sign_sn_fleet_binding).write(*library.get(b"urnet_device_local_sign_sn_fleet_binding\0")?);
-            (&raw mut (*p).urnet_device_local_sign_sn_fleet_revoke).write(*library.get(b"urnet_device_local_sign_sn_fleet_revoke\0")?);
         }
         Ok(())
     }
     unsafe fn load_15(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_device_local_sign_sn_fleet_revoke).write(*library.get(b"urnet_device_local_sign_sn_fleet_revoke\0")?);
             (&raw mut (*p).urnet_device_local_simulate_network_change).write(*library.get(b"urnet_device_local_simulate_network_change\0")?);
             (&raw mut (*p).urnet_device_local_sn_claim).write(*library.get(b"urnet_device_local_sn_claim\0")?);
             (&raw mut (*p).urnet_device_local_sn_claim_now).write(*library.get(b"urnet_device_local_sn_claim_now\0")?);
@@ -7859,12 +7863,12 @@ impl Raw {
             (&raw mut (*p).urnet_device_remote_close_devices_view_controller).write(*library.get(b"urnet_device_remote_close_devices_view_controller\0")?);
             (&raw mut (*p).urnet_device_remote_close_dns_lookup_view_controller).write(*library.get(b"urnet_device_remote_close_dns_lookup_view_controller\0")?);
             (&raw mut (*p).urnet_device_remote_close_file_editor_view_controller).write(*library.get(b"urnet_device_remote_close_file_editor_view_controller\0")?);
-            (&raw mut (*p).urnet_device_remote_close_locations_view_controller).write(*library.get(b"urnet_device_remote_close_locations_view_controller\0")?);
         }
         Ok(())
     }
     unsafe fn load_16(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_device_remote_close_locations_view_controller).write(*library.get(b"urnet_device_remote_close_locations_view_controller\0")?);
             (&raw mut (*p).urnet_device_remote_close_manage_devices_view_controller).write(*library.get(b"urnet_device_remote_close_manage_devices_view_controller\0")?);
             (&raw mut (*p).urnet_device_remote_close_peer_view_controller).write(*library.get(b"urnet_device_remote_close_peer_view_controller\0")?);
             (&raw mut (*p).urnet_device_remote_close_plan_change_view_controller).write(*library.get(b"urnet_device_remote_close_plan_change_view_controller\0")?);
@@ -7928,12 +7932,12 @@ impl Raw {
             (&raw mut (*p).urnet_device_remote_open_referral_code_view_controller).write(*library.get(b"urnet_device_remote_open_referral_code_view_controller\0")?);
             (&raw mut (*p).urnet_device_remote_open_sidecar_human_input_view_controller).write(*library.get(b"urnet_device_remote_open_sidecar_human_input_view_controller\0")?);
             (&raw mut (*p).urnet_device_remote_open_sidecar_privacy_view_controller).write(*library.get(b"urnet_device_remote_open_sidecar_privacy_view_controller\0")?);
-            (&raw mut (*p).urnet_device_remote_open_sn_top_standing_view_controller).write(*library.get(b"urnet_device_remote_open_sn_top_standing_view_controller\0")?);
         }
         Ok(())
     }
     unsafe fn load_17(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_device_remote_open_sn_top_standing_view_controller).write(*library.get(b"urnet_device_remote_open_sn_top_standing_view_controller\0")?);
             (&raw mut (*p).urnet_device_remote_open_split_rules_view_controller).write(*library.get(b"urnet_device_remote_open_split_rules_view_controller\0")?);
             (&raw mut (*p).urnet_device_remote_open_split_tunnel_enforcement).write(*library.get(b"urnet_device_remote_open_split_tunnel_enforcement\0")?);
             (&raw mut (*p).urnet_device_remote_open_subscription_balance_view_controller).write(*library.get(b"urnet_device_remote_open_subscription_balance_view_controller\0")?);
@@ -7997,12 +8001,12 @@ impl Raw {
             (&raw mut (*p).urnet_dns_lookup_view_controller_set_max_dns_lookups).write(*library.get(b"urnet_dns_lookup_view_controller_set_max_dns_lookups\0")?);
             (&raw mut (*p).urnet_dns_lookup_view_controller_set_window_duration_seconds).write(*library.get(b"urnet_dns_lookup_view_controller_set_window_duration_seconds\0")?);
             (&raw mut (*p).urnet_dns_lookup_view_controller_start).write(*library.get(b"urnet_dns_lookup_view_controller_start\0")?);
-            (&raw mut (*p).urnet_dns_lookup_view_controller_stop).write(*library.get(b"urnet_dns_lookup_view_controller_stop\0")?);
         }
         Ok(())
     }
     unsafe fn load_18(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_dns_lookup_view_controller_stop).write(*library.get(b"urnet_dns_lookup_view_controller_stop\0")?);
             (&raw mut (*p).urnet_extender_view_controller_add_status_listener).write(*library.get(b"urnet_extender_view_controller_add_status_listener\0")?);
             (&raw mut (*p).urnet_extender_view_controller_build_share).write(*library.get(b"urnet_extender_view_controller_build_share\0")?);
             (&raw mut (*p).urnet_extender_view_controller_close).write(*library.get(b"urnet_extender_view_controller_close\0")?);
@@ -8066,12 +8070,12 @@ impl Raw {
             (&raw mut (*p).urnet_file_editor_view_controller_get_text).write(*library.get(b"urnet_file_editor_view_controller_get_text\0")?);
             (&raw mut (*p).urnet_file_editor_view_controller_get_view).write(*library.get(b"urnet_file_editor_view_controller_get_view\0")?);
             (&raw mut (*p).urnet_file_editor_view_controller_hand_over).write(*library.get(b"urnet_file_editor_view_controller_hand_over\0")?);
-            (&raw mut (*p).urnet_file_editor_view_controller_history).write(*library.get(b"urnet_file_editor_view_controller_history\0")?);
         }
         Ok(())
     }
     unsafe fn load_19(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_file_editor_view_controller_history).write(*library.get(b"urnet_file_editor_view_controller_history\0")?);
             (&raw mut (*p).urnet_file_editor_view_controller_indent_row).write(*library.get(b"urnet_file_editor_view_controller_indent_row\0")?);
             (&raw mut (*p).urnet_file_editor_view_controller_join_row).write(*library.get(b"urnet_file_editor_view_controller_join_row\0")?);
             (&raw mut (*p).urnet_file_editor_view_controller_link_selection).write(*library.get(b"urnet_file_editor_view_controller_link_selection\0")?);
@@ -8135,12 +8139,12 @@ impl Raw {
             (&raw mut (*p).urnet_local_state_close).write(*library.get(b"urnet_local_state_close\0")?);
             (&raw mut (*p).urnet_local_state_get_advanced_summary).write(*library.get(b"urnet_local_state_get_advanced_summary\0")?);
             (&raw mut (*p).urnet_local_state_get_allow_foreground).write(*library.get(b"urnet_local_state_get_allow_foreground\0")?);
-            (&raw mut (*p).urnet_local_state_get_always_use_extenders).write(*library.get(b"urnet_local_state_get_always_use_extenders\0")?);
         }
         Ok(())
     }
     unsafe fn load_20(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_local_state_get_always_use_extenders).write(*library.get(b"urnet_local_state_get_always_use_extenders\0")?);
             (&raw mut (*p).urnet_local_state_get_appearance).write(*library.get(b"urnet_local_state_get_appearance\0")?);
             (&raw mut (*p).urnet_local_state_get_auth_state_snapshot).write(*library.get(b"urnet_local_state_get_auth_state_snapshot\0")?);
             (&raw mut (*p).urnet_local_state_get_block_action_overrides).write(*library.get(b"urnet_local_state_get_block_action_overrides\0")?);
@@ -8204,12 +8208,12 @@ impl Raw {
             (&raw mut (*p).urnet_local_state_read_connect_location).write(*library.get(b"urnet_local_state_read_connect_location\0")?);
             (&raw mut (*p).urnet_local_state_read_default_location).write(*library.get(b"urnet_local_state_read_default_location\0")?);
             (&raw mut (*p).urnet_local_state_read_device_local_key_material).write(*library.get(b"urnet_local_state_read_device_local_key_material\0")?);
-            (&raw mut (*p).urnet_local_state_remove_excluded_exit_location).write(*library.get(b"urnet_local_state_remove_excluded_exit_location\0")?);
         }
         Ok(())
     }
     unsafe fn load_21(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_local_state_remove_excluded_exit_location).write(*library.get(b"urnet_local_state_remove_excluded_exit_location\0")?);
             (&raw mut (*p).urnet_local_state_remove_favorite_location).write(*library.get(b"urnet_local_state_remove_favorite_location\0")?);
             (&raw mut (*p).urnet_local_state_reset_advanced_to_defaults).write(*library.get(b"urnet_local_state_reset_advanced_to_defaults\0")?);
             (&raw mut (*p).urnet_local_state_save_connect_options_performance_profile).write(*library.get(b"urnet_local_state_save_connect_options_performance_profile\0")?);
@@ -8273,12 +8277,12 @@ impl Raw {
             (&raw mut (*p).urnet_locations_view_controller_set_post_quantum_encryption).write(*library.get(b"urnet_locations_view_controller_set_post_quantum_encryption\0")?);
             (&raw mut (*p).urnet_locations_view_controller_set_query).write(*library.get(b"urnet_locations_view_controller_set_query\0")?);
             (&raw mut (*p).urnet_locations_view_controller_start).write(*library.get(b"urnet_locations_view_controller_start\0")?);
-            (&raw mut (*p).urnet_locations_view_controller_stop).write(*library.get(b"urnet_locations_view_controller_stop\0")?);
         }
         Ok(())
     }
     unsafe fn load_22(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_locations_view_controller_stop).write(*library.get(b"urnet_locations_view_controller_stop\0")?);
             (&raw mut (*p).urnet_login_view_controller_close).write(*library.get(b"urnet_login_view_controller_close\0")?);
             (&raw mut (*p).urnet_login_view_controller_start).write(*library.get(b"urnet_login_view_controller_start\0")?);
             (&raw mut (*p).urnet_login_view_controller_stop).write(*library.get(b"urnet_login_view_controller_stop\0")?);
@@ -8342,12 +8346,12 @@ impl Raw {
             (&raw mut (*p).urnet_network_sessions_revision_get_event_id).write(*library.get(b"urnet_network_sessions_revision_get_event_id\0")?);
             (&raw mut (*p).urnet_network_sessions_revision_get_generation).write(*library.get(b"urnet_network_sessions_revision_get_generation\0")?);
             (&raw mut (*p).urnet_network_space_add_extender_status_change_listener).write(*library.get(b"urnet_network_space_add_extender_status_change_listener\0")?);
-            (&raw mut (*p).urnet_network_space_apply_extender_reset).write(*library.get(b"urnet_network_space_apply_extender_reset\0")?);
         }
         Ok(())
     }
     unsafe fn load_23(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_network_space_apply_extender_reset).write(*library.get(b"urnet_network_space_apply_extender_reset\0")?);
             (&raw mut (*p).urnet_network_space_close).write(*library.get(b"urnet_network_space_close\0")?);
             (&raw mut (*p).urnet_network_space_connect_link_url).write(*library.get(b"urnet_network_space_connect_link_url\0")?);
             (&raw mut (*p).urnet_network_space_get_alt_url).write(*library.get(b"urnet_network_space_get_alt_url\0")?);
@@ -8411,12 +8415,12 @@ impl Raw {
             (&raw mut (*p).urnet_network_space_set_private_extender).write(*library.get(b"urnet_network_space_set_private_extender\0")?);
             (&raw mut (*p).urnet_network_space_set_vless_settings).write(*library.get(b"urnet_network_space_set_vless_settings\0")?);
             (&raw mut (*p).urnet_network_space_to_json).write(*library.get(b"urnet_network_space_to_json\0")?);
-            (&raw mut (*p).urnet_network_space_manager_add_active_network_space_change_listener).write(*library.get(b"urnet_network_space_manager_add_active_network_space_change_listener\0")?);
         }
         Ok(())
     }
     unsafe fn load_24(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_network_space_manager_add_active_network_space_change_listener).write(*library.get(b"urnet_network_space_manager_add_active_network_space_change_listener\0")?);
             (&raw mut (*p).urnet_network_space_manager_add_network_spaces_change_listener).write(*library.get(b"urnet_network_space_manager_add_network_spaces_change_listener\0")?);
             (&raw mut (*p).urnet_network_space_manager_close).write(*library.get(b"urnet_network_space_manager_close\0")?);
             (&raw mut (*p).urnet_network_space_manager_get_active_network_space).write(*library.get(b"urnet_network_space_manager_get_active_network_space\0")?);
@@ -8480,12 +8484,12 @@ impl Raw {
             (&raw mut (*p).urnet_points_leaderboard_view_controller_has_more_before).write(*library.get(b"urnet_points_leaderboard_view_controller_has_more_before\0")?);
             (&raw mut (*p).urnet_points_leaderboard_view_controller_is_end_reached).write(*library.get(b"urnet_points_leaderboard_view_controller_is_end_reached\0")?);
             (&raw mut (*p).urnet_points_leaderboard_view_controller_is_loading).write(*library.get(b"urnet_points_leaderboard_view_controller_is_loading\0")?);
-            (&raw mut (*p).urnet_points_leaderboard_view_controller_is_saving_emoji_tag).write(*library.get(b"urnet_points_leaderboard_view_controller_is_saving_emoji_tag\0")?);
         }
         Ok(())
     }
     unsafe fn load_25(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_points_leaderboard_view_controller_is_saving_emoji_tag).write(*library.get(b"urnet_points_leaderboard_view_controller_is_saving_emoji_tag\0")?);
             (&raw mut (*p).urnet_points_leaderboard_view_controller_is_setting_public).write(*library.get(b"urnet_points_leaderboard_view_controller_is_setting_public\0")?);
             (&raw mut (*p).urnet_points_leaderboard_view_controller_last_loaded_position).write(*library.get(b"urnet_points_leaderboard_view_controller_last_loaded_position\0")?);
             (&raw mut (*p).urnet_points_leaderboard_view_controller_load_more).write(*library.get(b"urnet_points_leaderboard_view_controller_load_more\0")?);
@@ -8549,12 +8553,12 @@ impl Raw {
             (&raw mut (*p).urnet_provider_speed_check_view_controller_stop).write(*library.get(b"urnet_provider_speed_check_view_controller_stop\0")?);
             (&raw mut (*p).urnet_provider_speed_check_view_controller_stop_test).write(*library.get(b"urnet_provider_speed_check_view_controller_stop_test\0")?);
             (&raw mut (*p).urnet_provider_speed_check_view_controller_test_connected_providers).write(*library.get(b"urnet_provider_speed_check_view_controller_test_connected_providers\0")?);
-            (&raw mut (*p).urnet_provider_status_view_controller_add_provider_status_listener).write(*library.get(b"urnet_provider_status_view_controller_add_provider_status_listener\0")?);
         }
         Ok(())
     }
     unsafe fn load_26(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_provider_status_view_controller_add_provider_status_listener).write(*library.get(b"urnet_provider_status_view_controller_add_provider_status_listener\0")?);
             (&raw mut (*p).urnet_provider_status_view_controller_close).write(*library.get(b"urnet_provider_status_view_controller_close\0")?);
             (&raw mut (*p).urnet_provider_status_view_controller_get_admission).write(*library.get(b"urnet_provider_status_view_controller_get_admission\0")?);
             (&raw mut (*p).urnet_provider_status_view_controller_get_appearance_max_count).write(*library.get(b"urnet_provider_status_view_controller_get_appearance_max_count\0")?);
@@ -8618,12 +8622,12 @@ impl Raw {
             (&raw mut (*p).urnet_purchase_attempt_start).write(*library.get(b"urnet_purchase_attempt_start\0")?);
             (&raw mut (*p).urnet_reengage_in_app_auto_connect_offer_accepted).write(*library.get(b"urnet_reengage_in_app_auto_connect_offer_accepted\0")?);
             (&raw mut (*p).urnet_reengage_in_app_auto_connect_offer_dismissed).write(*library.get(b"urnet_reengage_in_app_auto_connect_offer_dismissed\0")?);
-            (&raw mut (*p).urnet_reengage_in_app_auto_connect_offer_shown).write(*library.get(b"urnet_reengage_in_app_auto_connect_offer_shown\0")?);
         }
         Ok(())
     }
     unsafe fn load_27(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_reengage_in_app_auto_connect_offer_shown).write(*library.get(b"urnet_reengage_in_app_auto_connect_offer_shown\0")?);
             (&raw mut (*p).urnet_reengage_in_app_get_quiet_days).write(*library.get(b"urnet_reengage_in_app_get_quiet_days\0")?);
             (&raw mut (*p).urnet_reengage_in_app_get_reminder_plan).write(*library.get(b"urnet_reengage_in_app_get_reminder_plan\0")?);
             (&raw mut (*p).urnet_reengage_in_app_get_reminders_enabled).write(*library.get(b"urnet_reengage_in_app_get_reminders_enabled\0")?);
@@ -8687,12 +8691,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_ack_disclosure_shown).write(*library.get(b"urnet_sidecar_ack_disclosure_shown\0")?);
             (&raw mut (*p).urnet_sidecar_ack_network_disclosure).write(*library.get(b"urnet_sidecar_ack_network_disclosure\0")?);
             (&raw mut (*p).urnet_sidecar_add_areas_listener).write(*library.get(b"urnet_sidecar_add_areas_listener\0")?);
-            (&raw mut (*p).urnet_sidecar_add_badges_listener).write(*library.get(b"urnet_sidecar_add_badges_listener\0")?);
         }
         Ok(())
     }
     unsafe fn load_28(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_add_badges_listener).write(*library.get(b"urnet_sidecar_add_badges_listener\0")?);
             (&raw mut (*p).urnet_sidecar_add_components_listener).write(*library.get(b"urnet_sidecar_add_components_listener\0")?);
             (&raw mut (*p).urnet_sidecar_add_disclosures_listener).write(*library.get(b"urnet_sidecar_add_disclosures_listener\0")?);
             (&raw mut (*p).urnet_sidecar_add_event_listener).write(*library.get(b"urnet_sidecar_add_event_listener\0")?);
@@ -8756,12 +8760,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_open_agent_view_controller).write(*library.get(b"urnet_sidecar_open_agent_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_agents_feed_view_controller).write(*library.get(b"urnet_sidecar_open_agents_feed_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_approvals_view_controller).write(*library.get(b"urnet_sidecar_open_approvals_view_controller\0")?);
-            (&raw mut (*p).urnet_sidecar_open_assistants_view_controller).write(*library.get(b"urnet_sidecar_open_assistants_view_controller\0")?);
         }
         Ok(())
     }
     unsafe fn load_29(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_open_assistants_view_controller).write(*library.get(b"urnet_sidecar_open_assistants_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_attached_runs_view_controller).write(*library.get(b"urnet_sidecar_open_attached_runs_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_auto_approvals_view_controller).write(*library.get(b"urnet_sidecar_open_auto_approvals_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_bot_run_view_controller).write(*library.get(b"urnet_sidecar_open_bot_run_view_controller\0")?);
@@ -8825,12 +8829,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_open_model_settings_view_controller).write(*library.get(b"urnet_sidecar_open_model_settings_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_model_tiers_view_controller).write(*library.get(b"urnet_sidecar_open_model_tiers_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_model_tuning_view_controller).write(*library.get(b"urnet_sidecar_open_model_tuning_view_controller\0")?);
-            (&raw mut (*p).urnet_sidecar_open_model_tuning_view_controller_on).write(*library.get(b"urnet_sidecar_open_model_tuning_view_controller_on\0")?);
         }
         Ok(())
     }
     unsafe fn load_30(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_open_model_tuning_view_controller_on).write(*library.get(b"urnet_sidecar_open_model_tuning_view_controller_on\0")?);
             (&raw mut (*p).urnet_sidecar_open_name_addresses_view_controller).write(*library.get(b"urnet_sidecar_open_name_addresses_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_network_disclosure_review).write(*library.get(b"urnet_sidecar_open_network_disclosure_review\0")?);
             (&raw mut (*p).urnet_sidecar_open_network_shares_view_controller).write(*library.get(b"urnet_sidecar_open_network_shares_view_controller\0")?);
@@ -8894,12 +8898,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_open_takeout_view_controller).write(*library.get(b"urnet_sidecar_open_takeout_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_team_add_view_controller).write(*library.get(b"urnet_sidecar_open_team_add_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_team_agents_view_controller).write(*library.get(b"urnet_sidecar_open_team_agents_view_controller\0")?);
-            (&raw mut (*p).urnet_sidecar_open_team_ask_view_controller).write(*library.get(b"urnet_sidecar_open_team_ask_view_controller\0")?);
         }
         Ok(())
     }
     unsafe fn load_31(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_open_team_ask_view_controller).write(*library.get(b"urnet_sidecar_open_team_ask_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_team_audit_view_controller).write(*library.get(b"urnet_sidecar_open_team_audit_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_team_billing_view_controller).write(*library.get(b"urnet_sidecar_open_team_billing_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_open_team_domains_view_controller).write(*library.get(b"urnet_sidecar_open_team_domains_view_controller\0")?);
@@ -8963,12 +8967,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_unlock).write(*library.get(b"urnet_sidecar_unlock\0")?);
             (&raw mut (*p).urnet_sidecar_unlock_with_recovery_code).write(*library.get(b"urnet_sidecar_unlock_with_recovery_code\0")?);
             (&raw mut (*p).urnet_sidecar_account_rows_view_controller_add_listener).write(*library.get(b"urnet_sidecar_account_rows_view_controller_add_listener\0")?);
-            (&raw mut (*p).urnet_sidecar_account_rows_view_controller_attach_sidecar).write(*library.get(b"urnet_sidecar_account_rows_view_controller_attach_sidecar\0")?);
         }
         Ok(())
     }
     unsafe fn load_32(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_account_rows_view_controller_attach_sidecar).write(*library.get(b"urnet_sidecar_account_rows_view_controller_attach_sidecar\0")?);
             (&raw mut (*p).urnet_sidecar_account_rows_view_controller_close).write(*library.get(b"urnet_sidecar_account_rows_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_account_rows_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_account_rows_view_controller_get_snapshot\0")?);
             (&raw mut (*p).urnet_sidecar_account_rows_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_account_rows_view_controller_get_snapshot_since\0")?);
@@ -9032,12 +9036,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_agent_settings_view_controller_set_hedge).write(*library.get(b"urnet_sidecar_agent_settings_view_controller_set_hedge\0")?);
             (&raw mut (*p).urnet_sidecar_agent_settings_view_controller_set_notify_first_pass).write(*library.get(b"urnet_sidecar_agent_settings_view_controller_set_notify_first_pass\0")?);
             (&raw mut (*p).urnet_sidecar_agent_settings_view_controller_set_proposal_cap_minutes).write(*library.get(b"urnet_sidecar_agent_settings_view_controller_set_proposal_cap_minutes\0")?);
-            (&raw mut (*p).urnet_sidecar_agent_settings_view_controller_set_when_busy).write(*library.get(b"urnet_sidecar_agent_settings_view_controller_set_when_busy\0")?);
         }
         Ok(())
     }
     unsafe fn load_33(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_agent_settings_view_controller_set_when_busy).write(*library.get(b"urnet_sidecar_agent_settings_view_controller_set_when_busy\0")?);
             (&raw mut (*p).urnet_sidecar_agent_settings_view_controller_start).write(*library.get(b"urnet_sidecar_agent_settings_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_agent_settings_view_controller_stop).write(*library.get(b"urnet_sidecar_agent_settings_view_controller_stop\0")?);
             (&raw mut (*p).urnet_sidecar_agent_settings_view_controller_undo).write(*library.get(b"urnet_sidecar_agent_settings_view_controller_undo\0")?);
@@ -9101,12 +9105,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_approvals_add_pending_listener).write(*library.get(b"urnet_sidecar_approvals_add_pending_listener\0")?);
             (&raw mut (*p).urnet_sidecar_approvals_create_recovery_code).write(*library.get(b"urnet_sidecar_approvals_create_recovery_code\0")?);
             (&raw mut (*p).urnet_sidecar_approvals_decide).write(*library.get(b"urnet_sidecar_approvals_decide\0")?);
-            (&raw mut (*p).urnet_sidecar_approvals_decide_request).write(*library.get(b"urnet_sidecar_approvals_decide_request\0")?);
         }
         Ok(())
     }
     unsafe fn load_34(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_approvals_decide_request).write(*library.get(b"urnet_sidecar_approvals_decide_request\0")?);
             (&raw mut (*p).urnet_sidecar_approvals_get_devices).write(*library.get(b"urnet_sidecar_approvals_get_devices\0")?);
             (&raw mut (*p).urnet_sidecar_approvals_get_pending).write(*library.get(b"urnet_sidecar_approvals_get_pending\0")?);
             (&raw mut (*p).urnet_sidecar_approvals_get_pending_unread).write(*library.get(b"urnet_sidecar_approvals_get_pending_unread\0")?);
@@ -9170,12 +9174,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_attached_runs_view_controller_send).write(*library.get(b"urnet_sidecar_attached_runs_view_controller_send\0")?);
             (&raw mut (*p).urnet_sidecar_attached_runs_view_controller_set_at_newest).write(*library.get(b"urnet_sidecar_attached_runs_view_controller_set_at_newest\0")?);
             (&raw mut (*p).urnet_sidecar_attached_runs_view_controller_start).write(*library.get(b"urnet_sidecar_attached_runs_view_controller_start\0")?);
-            (&raw mut (*p).urnet_sidecar_attached_runs_view_controller_steer).write(*library.get(b"urnet_sidecar_attached_runs_view_controller_steer\0")?);
         }
         Ok(())
     }
     unsafe fn load_35(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_attached_runs_view_controller_steer).write(*library.get(b"urnet_sidecar_attached_runs_view_controller_steer\0")?);
             (&raw mut (*p).urnet_sidecar_attached_runs_view_controller_stop).write(*library.get(b"urnet_sidecar_attached_runs_view_controller_stop\0")?);
             (&raw mut (*p).urnet_sidecar_attached_runs_view_controller_stop_run).write(*library.get(b"urnet_sidecar_attached_runs_view_controller_stop_run\0")?);
             (&raw mut (*p).urnet_sidecar_attached_runs_view_controller_switch_to).write(*library.get(b"urnet_sidecar_attached_runs_view_controller_switch_to\0")?);
@@ -9239,12 +9243,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_bridge_sign_in_view_controller_refresh).write(*library.get(b"urnet_sidecar_bridge_sign_in_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sidecar_bridge_sign_in_view_controller_remove_invite).write(*library.get(b"urnet_sidecar_bridge_sign_in_view_controller_remove_invite\0")?);
             (&raw mut (*p).urnet_sidecar_bridge_sign_in_view_controller_remove_route).write(*library.get(b"urnet_sidecar_bridge_sign_in_view_controller_remove_route\0")?);
-            (&raw mut (*p).urnet_sidecar_bridge_sign_in_view_controller_revert_edits).write(*library.get(b"urnet_sidecar_bridge_sign_in_view_controller_revert_edits\0")?);
         }
         Ok(())
     }
     unsafe fn load_36(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_bridge_sign_in_view_controller_revert_edits).write(*library.get(b"urnet_sidecar_bridge_sign_in_view_controller_revert_edits\0")?);
             (&raw mut (*p).urnet_sidecar_bridge_sign_in_view_controller_set_audience).write(*library.get(b"urnet_sidecar_bridge_sign_in_view_controller_set_audience\0")?);
             (&raw mut (*p).urnet_sidecar_bridge_sign_in_view_controller_set_route_mode).write(*library.get(b"urnet_sidecar_bridge_sign_in_view_controller_set_route_mode\0")?);
             (&raw mut (*p).urnet_sidecar_bridge_sign_in_view_controller_set_sign_in_on).write(*library.get(b"urnet_sidecar_bridge_sign_in_view_controller_set_sign_in_on\0")?);
@@ -9308,12 +9312,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_browsers_view_controller_refuse).write(*library.get(b"urnet_sidecar_browsers_view_controller_refuse\0")?);
             (&raw mut (*p).urnet_sidecar_browsers_view_controller_remove).write(*library.get(b"urnet_sidecar_browsers_view_controller_remove\0")?);
             (&raw mut (*p).urnet_sidecar_browsers_view_controller_start).write(*library.get(b"urnet_sidecar_browsers_view_controller_start\0")?);
-            (&raw mut (*p).urnet_sidecar_browsers_view_controller_stop).write(*library.get(b"urnet_sidecar_browsers_view_controller_stop\0")?);
         }
         Ok(())
     }
     unsafe fn load_37(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_browsers_view_controller_stop).write(*library.get(b"urnet_sidecar_browsers_view_controller_stop\0")?);
             (&raw mut (*p).urnet_sidecar_burner_home_view_controller_add_listener).write(*library.get(b"urnet_sidecar_burner_home_view_controller_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_burner_home_view_controller_check_name_again).write(*library.get(b"urnet_sidecar_burner_home_view_controller_check_name_again\0")?);
             (&raw mut (*p).urnet_sidecar_burner_home_view_controller_check_new_inbox_again).write(*library.get(b"urnet_sidecar_burner_home_view_controller_check_new_inbox_again\0")?);
@@ -9377,12 +9381,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_calendars_view_controller_dismiss_notice).write(*library.get(b"urnet_sidecar_calendars_view_controller_dismiss_notice\0")?);
             (&raw mut (*p).urnet_sidecar_calendars_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_calendars_view_controller_get_snapshot\0")?);
             (&raw mut (*p).urnet_sidecar_calendars_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_calendars_view_controller_get_snapshot_since\0")?);
-            (&raw mut (*p).urnet_sidecar_calendars_view_controller_open_add).write(*library.get(b"urnet_sidecar_calendars_view_controller_open_add\0")?);
         }
         Ok(())
     }
     unsafe fn load_38(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_calendars_view_controller_open_add).write(*library.get(b"urnet_sidecar_calendars_view_controller_open_add\0")?);
             (&raw mut (*p).urnet_sidecar_calendars_view_controller_refresh).write(*library.get(b"urnet_sidecar_calendars_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sidecar_calendars_view_controller_remove).write(*library.get(b"urnet_sidecar_calendars_view_controller_remove\0")?);
             (&raw mut (*p).urnet_sidecar_calendars_view_controller_save).write(*library.get(b"urnet_sidecar_calendars_view_controller_save\0")?);
@@ -9446,12 +9450,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_cloud_setup_view_controller_cancel_sign_in).write(*library.get(b"urnet_sidecar_cloud_setup_view_controller_cancel_sign_in\0")?);
             (&raw mut (*p).urnet_sidecar_cloud_setup_view_controller_choose_cloud).write(*library.get(b"urnet_sidecar_cloud_setup_view_controller_choose_cloud\0")?);
             (&raw mut (*p).urnet_sidecar_cloud_setup_view_controller_choose_kind).write(*library.get(b"urnet_sidecar_cloud_setup_view_controller_choose_kind\0")?);
-            (&raw mut (*p).urnet_sidecar_cloud_setup_view_controller_choose_project).write(*library.get(b"urnet_sidecar_cloud_setup_view_controller_choose_project\0")?);
         }
         Ok(())
     }
     unsafe fn load_39(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_cloud_setup_view_controller_choose_project).write(*library.get(b"urnet_sidecar_cloud_setup_view_controller_choose_project\0")?);
             (&raw mut (*p).urnet_sidecar_cloud_setup_view_controller_choose_region).write(*library.get(b"urnet_sidecar_cloud_setup_view_controller_choose_region\0")?);
             (&raw mut (*p).urnet_sidecar_cloud_setup_view_controller_choose_size).write(*library.get(b"urnet_sidecar_cloud_setup_view_controller_choose_size\0")?);
             (&raw mut (*p).urnet_sidecar_cloud_setup_view_controller_close).write(*library.get(b"urnet_sidecar_cloud_setup_view_controller_close\0")?);
@@ -9515,12 +9519,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_compute_bar_view_controller_set_on).write(*library.get(b"urnet_sidecar_compute_bar_view_controller_set_on\0")?);
             (&raw mut (*p).urnet_sidecar_compute_bar_view_controller_start).write(*library.get(b"urnet_sidecar_compute_bar_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_compute_bar_view_controller_stop).write(*library.get(b"urnet_sidecar_compute_bar_view_controller_stop\0")?);
-            (&raw mut (*p).urnet_sidecar_compute_plans_view_controller_add_listener).write(*library.get(b"urnet_sidecar_compute_plans_view_controller_add_listener\0")?);
         }
         Ok(())
     }
     unsafe fn load_40(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_compute_plans_view_controller_add_listener).write(*library.get(b"urnet_sidecar_compute_plans_view_controller_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_compute_plans_view_controller_advance_suggestion).write(*library.get(b"urnet_sidecar_compute_plans_view_controller_advance_suggestion\0")?);
             (&raw mut (*p).urnet_sidecar_compute_plans_view_controller_ask_change).write(*library.get(b"urnet_sidecar_compute_plans_view_controller_ask_change\0")?);
             (&raw mut (*p).urnet_sidecar_compute_plans_view_controller_ask_paygo).write(*library.get(b"urnet_sidecar_compute_plans_view_controller_ask_paygo\0")?);
@@ -9584,12 +9588,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_compute_view_controller_redeem).write(*library.get(b"urnet_sidecar_compute_view_controller_redeem\0")?);
             (&raw mut (*p).urnet_sidecar_compute_view_controller_refresh).write(*library.get(b"urnet_sidecar_compute_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sidecar_compute_view_controller_send_refund).write(*library.get(b"urnet_sidecar_compute_view_controller_send_refund\0")?);
-            (&raw mut (*p).urnet_sidecar_compute_view_controller_set_activity_shown).write(*library.get(b"urnet_sidecar_compute_view_controller_set_activity_shown\0")?);
         }
         Ok(())
     }
     unsafe fn load_41(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_compute_view_controller_set_activity_shown).write(*library.get(b"urnet_sidecar_compute_view_controller_set_activity_shown\0")?);
             (&raw mut (*p).urnet_sidecar_compute_view_controller_set_at_newest).write(*library.get(b"urnet_sidecar_compute_view_controller_set_at_newest\0")?);
             (&raw mut (*p).urnet_sidecar_compute_view_controller_set_build).write(*library.get(b"urnet_sidecar_compute_view_controller_set_build\0")?);
             (&raw mut (*p).urnet_sidecar_compute_view_controller_set_credits_at_newest).write(*library.get(b"urnet_sidecar_compute_view_controller_set_credits_at_newest\0")?);
@@ -9653,12 +9657,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_connections_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_connections_view_controller_get_snapshot_since\0")?);
             (&raw mut (*p).urnet_sidecar_connections_view_controller_keep_connection).write(*library.get(b"urnet_sidecar_connections_view_controller_keep_connection\0")?);
             (&raw mut (*p).urnet_sidecar_connections_view_controller_load_newer).write(*library.get(b"urnet_sidecar_connections_view_controller_load_newer\0")?);
-            (&raw mut (*p).urnet_sidecar_connections_view_controller_load_older).write(*library.get(b"urnet_sidecar_connections_view_controller_load_older\0")?);
         }
         Ok(())
     }
     unsafe fn load_42(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_connections_view_controller_load_older).write(*library.get(b"urnet_sidecar_connections_view_controller_load_older\0")?);
             (&raw mut (*p).urnet_sidecar_connections_view_controller_open_sign_in_page_again).write(*library.get(b"urnet_sidecar_connections_view_controller_open_sign_in_page_again\0")?);
             (&raw mut (*p).urnet_sidecar_connections_view_controller_reconnect).write(*library.get(b"urnet_sidecar_connections_view_controller_reconnect\0")?);
             (&raw mut (*p).urnet_sidecar_connections_view_controller_refresh).write(*library.get(b"urnet_sidecar_connections_view_controller_refresh\0")?);
@@ -9722,12 +9726,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_desktop_host_notice_seen).write(*library.get(b"urnet_sidecar_desktop_host_notice_seen\0")?);
             (&raw mut (*p).urnet_sidecar_desktop_host_open_deleted_network_view_controller).write(*library.get(b"urnet_sidecar_desktop_host_open_deleted_network_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_desktop_host_open_left_data_view_controller).write(*library.get(b"urnet_sidecar_desktop_host_open_left_data_view_controller\0")?);
-            (&raw mut (*p).urnet_sidecar_desktop_host_open_sign_out_view_controller).write(*library.get(b"urnet_sidecar_desktop_host_open_sign_out_view_controller\0")?);
         }
         Ok(())
     }
     unsafe fn load_43(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_desktop_host_open_sign_out_view_controller).write(*library.get(b"urnet_sidecar_desktop_host_open_sign_out_view_controller\0")?);
             (&raw mut (*p).urnet_sidecar_desktop_host_retry).write(*library.get(b"urnet_sidecar_desktop_host_retry\0")?);
             (&raw mut (*p).urnet_sidecar_desktop_host_set_device).write(*library.get(b"urnet_sidecar_desktop_host_set_device\0")?);
             (&raw mut (*p).urnet_sidecar_desktop_host_set_foreground).write(*library.get(b"urnet_sidecar_desktop_host_set_foreground\0")?);
@@ -9791,12 +9795,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_evs_create_repo).write(*library.get(b"urnet_sidecar_evs_create_repo\0")?);
             (&raw mut (*p).urnet_sidecar_evs_drop_history).write(*library.get(b"urnet_sidecar_evs_drop_history\0")?);
             (&raw mut (*p).urnet_sidecar_evs_drop_history_preview).write(*library.get(b"urnet_sidecar_evs_drop_history_preview\0")?);
-            (&raw mut (*p).urnet_sidecar_evs_drops).write(*library.get(b"urnet_sidecar_evs_drops\0")?);
         }
         Ok(())
     }
     unsafe fn load_44(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_evs_drops).write(*library.get(b"urnet_sidecar_evs_drops\0")?);
             (&raw mut (*p).urnet_sidecar_evs_erase_file).write(*library.get(b"urnet_sidecar_evs_erase_file\0")?);
             (&raw mut (*p).urnet_sidecar_evs_erasures).write(*library.get(b"urnet_sidecar_evs_erasures\0")?);
             (&raw mut (*p).urnet_sidecar_evs_file_erase_preview).write(*library.get(b"urnet_sidecar_evs_file_erase_preview\0")?);
@@ -9860,12 +9864,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_go_app_log_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_go_app_log_view_controller_get_snapshot\0")?);
             (&raw mut (*p).urnet_sidecar_go_app_log_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_go_app_log_view_controller_get_snapshot_since\0")?);
             (&raw mut (*p).urnet_sidecar_go_app_log_view_controller_load_newer).write(*library.get(b"urnet_sidecar_go_app_log_view_controller_load_newer\0")?);
-            (&raw mut (*p).urnet_sidecar_go_app_log_view_controller_load_older).write(*library.get(b"urnet_sidecar_go_app_log_view_controller_load_older\0")?);
         }
         Ok(())
     }
     unsafe fn load_45(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_go_app_log_view_controller_load_older).write(*library.get(b"urnet_sidecar_go_app_log_view_controller_load_older\0")?);
             (&raw mut (*p).urnet_sidecar_go_app_log_view_controller_open_newest).write(*library.get(b"urnet_sidecar_go_app_log_view_controller_open_newest\0")?);
             (&raw mut (*p).urnet_sidecar_go_app_log_view_controller_refresh).write(*library.get(b"urnet_sidecar_go_app_log_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sidecar_go_app_log_view_controller_set_at_newest).write(*library.get(b"urnet_sidecar_go_app_log_view_controller_set_at_newest\0")?);
@@ -9929,12 +9933,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_harness_attach_for_member).write(*library.get(b"urnet_sidecar_harness_attach_for_member\0")?);
             (&raw mut (*p).urnet_sidecar_harness_change_deadline).write(*library.get(b"urnet_sidecar_harness_change_deadline\0")?);
             (&raw mut (*p).urnet_sidecar_harness_close).write(*library.get(b"urnet_sidecar_harness_close\0")?);
-            (&raw mut (*p).urnet_sidecar_harness_compact).write(*library.get(b"urnet_sidecar_harness_compact\0")?);
         }
         Ok(())
     }
     unsafe fn load_46(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_harness_compact).write(*library.get(b"urnet_sidecar_harness_compact\0")?);
             (&raw mut (*p).urnet_sidecar_harness_continue).write(*library.get(b"urnet_sidecar_harness_continue\0")?);
             (&raw mut (*p).urnet_sidecar_harness_continue_plan).write(*library.get(b"urnet_sidecar_harness_continue_plan\0")?);
             (&raw mut (*p).urnet_sidecar_harness_deadline).write(*library.get(b"urnet_sidecar_harness_deadline\0")?);
@@ -9998,12 +10002,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_harness_runs_steer).write(*library.get(b"urnet_sidecar_harness_runs_steer\0")?);
             (&raw mut (*p).urnet_sidecar_harness_runs_stop).write(*library.get(b"urnet_sidecar_harness_runs_stop\0")?);
             (&raw mut (*p).urnet_sidecar_harness_work_earlier_goals).write(*library.get(b"urnet_sidecar_harness_work_earlier_goals\0")?);
-            (&raw mut (*p).urnet_sidecar_harness_work_items).write(*library.get(b"urnet_sidecar_harness_work_items\0")?);
         }
         Ok(())
     }
     unsafe fn load_47(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_harness_work_items).write(*library.get(b"urnet_sidecar_harness_work_items\0")?);
             (&raw mut (*p).urnet_sidecar_harness_work_state).write(*library.get(b"urnet_sidecar_harness_work_state\0")?);
             (&raw mut (*p).urnet_sidecar_harness_work_subscribe).write(*library.get(b"urnet_sidecar_harness_work_subscribe\0")?);
             (&raw mut (*p).urnet_sidecar_harnesses_view_controller_add_listener).write(*library.get(b"urnet_sidecar_harnesses_view_controller_add_listener\0")?);
@@ -10067,12 +10071,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_left_open_notice_view_controller_add_listener).write(*library.get(b"urnet_sidecar_left_open_notice_view_controller_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_left_open_notice_view_controller_close).write(*library.get(b"urnet_sidecar_left_open_notice_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_left_open_notice_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_left_open_notice_view_controller_get_snapshot\0")?);
-            (&raw mut (*p).urnet_sidecar_left_open_notice_view_controller_start).write(*library.get(b"urnet_sidecar_left_open_notice_view_controller_start\0")?);
         }
         Ok(())
     }
     unsafe fn load_48(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_left_open_notice_view_controller_start).write(*library.get(b"urnet_sidecar_left_open_notice_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_left_open_notice_view_controller_stop).write(*library.get(b"urnet_sidecar_left_open_notice_view_controller_stop\0")?);
             (&raw mut (*p).urnet_sidecar_left_open_notice_view_controller_told).write(*library.get(b"urnet_sidecar_left_open_notice_view_controller_told\0")?);
             (&raw mut (*p).urnet_sidecar_left_open_view_controller_add_listener).write(*library.get(b"urnet_sidecar_left_open_view_controller_add_listener\0")?);
@@ -10136,12 +10140,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_mail_apply_reviewed_mail_records).write(*library.get(b"urnet_sidecar_mail_apply_reviewed_mail_records\0")?);
             (&raw mut (*p).urnet_sidecar_mail_block_sender).write(*library.get(b"urnet_sidecar_mail_block_sender\0")?);
             (&raw mut (*p).urnet_sidecar_mail_book).write(*library.get(b"urnet_sidecar_mail_book\0")?);
-            (&raw mut (*p).urnet_sidecar_mail_burn).write(*library.get(b"urnet_sidecar_mail_burn\0")?);
         }
         Ok(())
     }
     unsafe fn load_49(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_mail_burn).write(*library.get(b"urnet_sidecar_mail_burn\0")?);
             (&raw mut (*p).urnet_sidecar_mail_check_mail_records).write(*library.get(b"urnet_sidecar_mail_check_mail_records\0")?);
             (&raw mut (*p).urnet_sidecar_mail_check_send).write(*library.get(b"urnet_sidecar_mail_check_send\0")?);
             (&raw mut (*p).urnet_sidecar_mail_create_address_on_approval).write(*library.get(b"urnet_sidecar_mail_create_address_on_approval\0")?);
@@ -10205,12 +10209,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_mail_book_add_listener).write(*library.get(b"urnet_sidecar_mail_book_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_mail_book_burn_category).write(*library.get(b"urnet_sidecar_mail_book_burn_category\0")?);
             (&raw mut (*p).urnet_sidecar_mail_book_check_address).write(*library.get(b"urnet_sidecar_mail_book_check_address\0")?);
-            (&raw mut (*p).urnet_sidecar_mail_book_codes).write(*library.get(b"urnet_sidecar_mail_book_codes\0")?);
         }
         Ok(())
     }
     unsafe fn load_50(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_mail_book_codes).write(*library.get(b"urnet_sidecar_mail_book_codes\0")?);
             (&raw mut (*p).urnet_sidecar_mail_book_create_address).write(*library.get(b"urnet_sidecar_mail_book_create_address\0")?);
             (&raw mut (*p).urnet_sidecar_mail_book_create_admin_inbox).write(*library.get(b"urnet_sidecar_mail_book_create_admin_inbox\0")?);
             (&raw mut (*p).urnet_sidecar_mail_book_create_category).write(*library.get(b"urnet_sidecar_mail_book_create_category\0")?);
@@ -10274,12 +10278,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_mail_category_view_controller_show_uses).write(*library.get(b"urnet_sidecar_mail_category_view_controller_show_uses\0")?);
             (&raw mut (*p).urnet_sidecar_mail_category_view_controller_start).write(*library.get(b"urnet_sidecar_mail_category_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_mail_category_view_controller_stop).write(*library.get(b"urnet_sidecar_mail_category_view_controller_stop\0")?);
-            (&raw mut (*p).urnet_sidecar_mail_category_view_controller_unlocked).write(*library.get(b"urnet_sidecar_mail_category_view_controller_unlocked\0")?);
         }
         Ok(())
     }
     unsafe fn load_51(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_mail_category_view_controller_unlocked).write(*library.get(b"urnet_sidecar_mail_category_view_controller_unlocked\0")?);
             (&raw mut (*p).urnet_sidecar_mail_cleanup_view_controller_add_listener).write(*library.get(b"urnet_sidecar_mail_cleanup_view_controller_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_mail_cleanup_view_controller_back).write(*library.get(b"urnet_sidecar_mail_cleanup_view_controller_back\0")?);
             (&raw mut (*p).urnet_sidecar_mail_cleanup_view_controller_block_sender).write(*library.get(b"urnet_sidecar_mail_cleanup_view_controller_block_sender\0")?);
@@ -10343,12 +10347,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_mail_forwarding_view_controller_search).write(*library.get(b"urnet_sidecar_mail_forwarding_view_controller_search\0")?);
             (&raw mut (*p).urnet_sidecar_mail_forwarding_view_controller_send_code).write(*library.get(b"urnet_sidecar_mail_forwarding_view_controller_send_code\0")?);
             (&raw mut (*p).urnet_sidecar_mail_forwarding_view_controller_set_source).write(*library.get(b"urnet_sidecar_mail_forwarding_view_controller_set_source\0")?);
-            (&raw mut (*p).urnet_sidecar_mail_forwarding_view_controller_start).write(*library.get(b"urnet_sidecar_mail_forwarding_view_controller_start\0")?);
         }
         Ok(())
     }
     unsafe fn load_52(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_mail_forwarding_view_controller_start).write(*library.get(b"urnet_sidecar_mail_forwarding_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_mail_forwarding_view_controller_stop).write(*library.get(b"urnet_sidecar_mail_forwarding_view_controller_stop\0")?);
             (&raw mut (*p).urnet_sidecar_mail_forwarding_view_controller_turn_off).write(*library.get(b"urnet_sidecar_mail_forwarding_view_controller_turn_off\0")?);
             (&raw mut (*p).urnet_sidecar_mail_group_view_controller_add_chosen).write(*library.get(b"urnet_sidecar_mail_group_view_controller_add_chosen\0")?);
@@ -10412,12 +10416,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_mail_indexer_view_controller_start).write(*library.get(b"urnet_sidecar_mail_indexer_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_mail_indexer_view_controller_stop).write(*library.get(b"urnet_sidecar_mail_indexer_view_controller_stop\0")?);
             (&raw mut (*p).urnet_sidecar_mail_list_view_controller_add_listener).write(*library.get(b"urnet_sidecar_mail_list_view_controller_add_listener\0")?);
-            (&raw mut (*p).urnet_sidecar_mail_list_view_controller_answer_spam_report).write(*library.get(b"urnet_sidecar_mail_list_view_controller_answer_spam_report\0")?);
         }
         Ok(())
     }
     unsafe fn load_53(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_mail_list_view_controller_answer_spam_report).write(*library.get(b"urnet_sidecar_mail_list_view_controller_answer_spam_report\0")?);
             (&raw mut (*p).urnet_sidecar_mail_list_view_controller_change).write(*library.get(b"urnet_sidecar_mail_list_view_controller_change\0")?);
             (&raw mut (*p).urnet_sidecar_mail_list_view_controller_close).write(*library.get(b"urnet_sidecar_mail_list_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_mail_list_view_controller_dismiss_notice).write(*library.get(b"urnet_sidecar_mail_list_view_controller_dismiss_notice\0")?);
@@ -10481,12 +10485,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_mail_records_view_controller_add_delivery).write(*library.get(b"urnet_sidecar_mail_records_view_controller_add_delivery\0")?);
             (&raw mut (*p).urnet_sidecar_mail_records_view_controller_add_listener).write(*library.get(b"urnet_sidecar_mail_records_view_controller_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_mail_records_view_controller_allow_host).write(*library.get(b"urnet_sidecar_mail_records_view_controller_allow_host\0")?);
-            (&raw mut (*p).urnet_sidecar_mail_records_view_controller_apply_fix).write(*library.get(b"urnet_sidecar_mail_records_view_controller_apply_fix\0")?);
         }
         Ok(())
     }
     unsafe fn load_54(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_mail_records_view_controller_apply_fix).write(*library.get(b"urnet_sidecar_mail_records_view_controller_apply_fix\0")?);
             (&raw mut (*p).urnet_sidecar_mail_records_view_controller_check_now).write(*library.get(b"urnet_sidecar_mail_records_view_controller_check_now\0")?);
             (&raw mut (*p).urnet_sidecar_mail_records_view_controller_close).write(*library.get(b"urnet_sidecar_mail_records_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_mail_records_view_controller_close_copy).write(*library.get(b"urnet_sidecar_mail_records_view_controller_close_copy\0")?);
@@ -10550,12 +10554,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_mail_search_view_controller_stop).write(*library.get(b"urnet_sidecar_mail_search_view_controller_stop\0")?);
             (&raw mut (*p).urnet_sidecar_mail_spam_view_controller_add_listener).write(*library.get(b"urnet_sidecar_mail_spam_view_controller_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_mail_spam_view_controller_choose).write(*library.get(b"urnet_sidecar_mail_spam_view_controller_choose\0")?);
-            (&raw mut (*p).urnet_sidecar_mail_spam_view_controller_clear_error).write(*library.get(b"urnet_sidecar_mail_spam_view_controller_clear_error\0")?);
         }
         Ok(())
     }
     unsafe fn load_55(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_mail_spam_view_controller_clear_error).write(*library.get(b"urnet_sidecar_mail_spam_view_controller_clear_error\0")?);
             (&raw mut (*p).urnet_sidecar_mail_spam_view_controller_close).write(*library.get(b"urnet_sidecar_mail_spam_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_mail_spam_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_mail_spam_view_controller_get_snapshot\0")?);
             (&raw mut (*p).urnet_sidecar_mail_spam_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_mail_spam_view_controller_get_snapshot_since\0")?);
@@ -10619,12 +10623,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_model_picker_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_model_picker_view_controller_get_snapshot_since\0")?);
             (&raw mut (*p).urnet_sidecar_model_picker_view_controller_load_older).write(*library.get(b"urnet_sidecar_model_picker_view_controller_load_older\0")?);
             (&raw mut (*p).urnet_sidecar_model_picker_view_controller_open_combination).write(*library.get(b"urnet_sidecar_model_picker_view_controller_open_combination\0")?);
-            (&raw mut (*p).urnet_sidecar_model_picker_view_controller_pick).write(*library.get(b"urnet_sidecar_model_picker_view_controller_pick\0")?);
         }
         Ok(())
     }
     unsafe fn load_56(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_model_picker_view_controller_pick).write(*library.get(b"urnet_sidecar_model_picker_view_controller_pick\0")?);
             (&raw mut (*p).urnet_sidecar_model_picker_view_controller_refresh).write(*library.get(b"urnet_sidecar_model_picker_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sidecar_model_picker_view_controller_remove).write(*library.get(b"urnet_sidecar_model_picker_view_controller_remove\0")?);
             (&raw mut (*p).urnet_sidecar_model_picker_view_controller_set_alternate).write(*library.get(b"urnet_sidecar_model_picker_view_controller_set_alternate\0")?);
@@ -10688,12 +10692,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_model_tiers_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_model_tiers_view_controller_get_snapshot\0")?);
             (&raw mut (*p).urnet_sidecar_model_tiers_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_model_tiers_view_controller_get_snapshot_since\0")?);
             (&raw mut (*p).urnet_sidecar_model_tiers_view_controller_open_company).write(*library.get(b"urnet_sidecar_model_tiers_view_controller_open_company\0")?);
-            (&raw mut (*p).urnet_sidecar_model_tiers_view_controller_refresh).write(*library.get(b"urnet_sidecar_model_tiers_view_controller_refresh\0")?);
         }
         Ok(())
     }
     unsafe fn load_57(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_model_tiers_view_controller_refresh).write(*library.get(b"urnet_sidecar_model_tiers_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sidecar_model_tiers_view_controller_set_tier).write(*library.get(b"urnet_sidecar_model_tiers_view_controller_set_tier\0")?);
             (&raw mut (*p).urnet_sidecar_model_tiers_view_controller_start).write(*library.get(b"urnet_sidecar_model_tiers_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_model_tiers_view_controller_stop).write(*library.get(b"urnet_sidecar_model_tiers_view_controller_stop\0")?);
@@ -10757,12 +10761,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_name_page_view_controller_claim).write(*library.get(b"urnet_sidecar_name_page_view_controller_claim\0")?);
             (&raw mut (*p).urnet_sidecar_name_page_view_controller_close).write(*library.get(b"urnet_sidecar_name_page_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_name_page_view_controller_close_claim).write(*library.get(b"urnet_sidecar_name_page_view_controller_close_claim\0")?);
-            (&raw mut (*p).urnet_sidecar_name_page_view_controller_close_hand_over).write(*library.get(b"urnet_sidecar_name_page_view_controller_close_hand_over\0")?);
         }
         Ok(())
     }
     unsafe fn load_58(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_name_page_view_controller_close_hand_over).write(*library.get(b"urnet_sidecar_name_page_view_controller_close_hand_over\0")?);
             (&raw mut (*p).urnet_sidecar_name_page_view_controller_close_objection).write(*library.get(b"urnet_sidecar_name_page_view_controller_close_objection\0")?);
             (&raw mut (*p).urnet_sidecar_name_page_view_controller_continue_to_x).write(*library.get(b"urnet_sidecar_name_page_view_controller_continue_to_x\0")?);
             (&raw mut (*p).urnet_sidecar_name_page_view_controller_dismiss_error).write(*library.get(b"urnet_sidecar_name_page_view_controller_dismiss_error\0")?);
@@ -10826,12 +10830,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_network_shares_view_controller_set_lifetime).write(*library.get(b"urnet_sidecar_network_shares_view_controller_set_lifetime\0")?);
             (&raw mut (*p).urnet_sidecar_network_shares_view_controller_set_target).write(*library.get(b"urnet_sidecar_network_shares_view_controller_set_target\0")?);
             (&raw mut (*p).urnet_sidecar_network_shares_view_controller_set_target_query).write(*library.get(b"urnet_sidecar_network_shares_view_controller_set_target_query\0")?);
-            (&raw mut (*p).urnet_sidecar_network_shares_view_controller_start).write(*library.get(b"urnet_sidecar_network_shares_view_controller_start\0")?);
         }
         Ok(())
     }
     unsafe fn load_59(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_network_shares_view_controller_start).write(*library.get(b"urnet_sidecar_network_shares_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_network_shares_view_controller_start_share).write(*library.get(b"urnet_sidecar_network_shares_view_controller_start_share\0")?);
             (&raw mut (*p).urnet_sidecar_network_shares_view_controller_start_share_of).write(*library.get(b"urnet_sidecar_network_shares_view_controller_start_share_of\0")?);
             (&raw mut (*p).urnet_sidecar_network_shares_view_controller_stop).write(*library.get(b"urnet_sidecar_network_shares_view_controller_stop\0")?);
@@ -10895,12 +10899,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_other_devices_view_controller_close).write(*library.get(b"urnet_sidecar_other_devices_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_other_devices_view_controller_dismiss_outcome).write(*library.get(b"urnet_sidecar_other_devices_view_controller_dismiss_outcome\0")?);
             (&raw mut (*p).urnet_sidecar_other_devices_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_other_devices_view_controller_get_snapshot\0")?);
-            (&raw mut (*p).urnet_sidecar_other_devices_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_other_devices_view_controller_get_snapshot_since\0")?);
         }
         Ok(())
     }
     unsafe fn load_60(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_other_devices_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_other_devices_view_controller_get_snapshot_since\0")?);
             (&raw mut (*p).urnet_sidecar_other_devices_view_controller_load_more_plan).write(*library.get(b"urnet_sidecar_other_devices_view_controller_load_more_plan\0")?);
             (&raw mut (*p).urnet_sidecar_other_devices_view_controller_load_newer).write(*library.get(b"urnet_sidecar_other_devices_view_controller_load_newer\0")?);
             (&raw mut (*p).urnet_sidecar_other_devices_view_controller_load_older).write(*library.get(b"urnet_sidecar_other_devices_view_controller_load_older\0")?);
@@ -10964,12 +10968,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_plan_view_controller_set_items_at_start).write(*library.get(b"urnet_sidecar_plan_view_controller_set_items_at_start\0")?);
             (&raw mut (*p).urnet_sidecar_plan_view_controller_set_items_cell).write(*library.get(b"urnet_sidecar_plan_view_controller_set_items_cell\0")?);
             (&raw mut (*p).urnet_sidecar_plan_view_controller_set_items_cell_count).write(*library.get(b"urnet_sidecar_plan_view_controller_set_items_cell_count\0")?);
-            (&raw mut (*p).urnet_sidecar_plan_view_controller_set_items_search).write(*library.get(b"urnet_sidecar_plan_view_controller_set_items_search\0")?);
         }
         Ok(())
     }
     unsafe fn load_61(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_plan_view_controller_set_items_search).write(*library.get(b"urnet_sidecar_plan_view_controller_set_items_search\0")?);
             (&raw mut (*p).urnet_sidecar_plan_view_controller_set_items_state).write(*library.get(b"urnet_sidecar_plan_view_controller_set_items_state\0")?);
             (&raw mut (*p).urnet_sidecar_plan_view_controller_start).write(*library.get(b"urnet_sidecar_plan_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_plan_view_controller_stop).write(*library.get(b"urnet_sidecar_plan_view_controller_stop\0")?);
@@ -11033,12 +11037,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_program_archive_view_controller_set_description).write(*library.get(b"urnet_sidecar_program_archive_view_controller_set_description\0")?);
             (&raw mut (*p).urnet_sidecar_program_archive_view_controller_set_for_goal).write(*library.get(b"urnet_sidecar_program_archive_view_controller_set_for_goal\0")?);
             (&raw mut (*p).urnet_sidecar_program_archive_view_controller_set_goal).write(*library.get(b"urnet_sidecar_program_archive_view_controller_set_goal\0")?);
-            (&raw mut (*p).urnet_sidecar_program_archive_view_controller_set_history).write(*library.get(b"urnet_sidecar_program_archive_view_controller_set_history\0")?);
         }
         Ok(())
     }
     unsafe fn load_62(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_program_archive_view_controller_set_history).write(*library.get(b"urnet_sidecar_program_archive_view_controller_set_history\0")?);
             (&raw mut (*p).urnet_sidecar_program_archive_view_controller_share).write(*library.get(b"urnet_sidecar_program_archive_view_controller_share\0")?);
             (&raw mut (*p).urnet_sidecar_program_archive_view_controller_start).write(*library.get(b"urnet_sidecar_program_archive_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_program_archive_view_controller_stop).write(*library.get(b"urnet_sidecar_program_archive_view_controller_stop\0")?);
@@ -11102,12 +11106,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_program_view_controller_pick_place).write(*library.get(b"urnet_sidecar_program_view_controller_pick_place\0")?);
             (&raw mut (*p).urnet_sidecar_program_view_controller_refresh).write(*library.get(b"urnet_sidecar_program_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sidecar_program_view_controller_review_refine).write(*library.get(b"urnet_sidecar_program_view_controller_review_refine\0")?);
-            (&raw mut (*p).urnet_sidecar_program_view_controller_review_trust).write(*library.get(b"urnet_sidecar_program_view_controller_review_trust\0")?);
         }
         Ok(())
     }
     unsafe fn load_63(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_program_view_controller_review_trust).write(*library.get(b"urnet_sidecar_program_view_controller_review_trust\0")?);
             (&raw mut (*p).urnet_sidecar_program_view_controller_revoke).write(*library.get(b"urnet_sidecar_program_view_controller_revoke\0")?);
             (&raw mut (*p).urnet_sidecar_program_view_controller_set_at_newest_run).write(*library.get(b"urnet_sidecar_program_view_controller_set_at_newest_run\0")?);
             (&raw mut (*p).urnet_sidecar_program_view_controller_set_due_at_millis).write(*library.get(b"urnet_sidecar_program_view_controller_set_due_at_millis\0")?);
@@ -11171,12 +11175,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_programs_trust).write(*library.get(b"urnet_sidecar_programs_trust\0")?);
             (&raw mut (*p).urnet_sidecar_programs_trust_version).write(*library.get(b"urnet_sidecar_programs_trust_version\0")?);
             (&raw mut (*p).urnet_sidecar_programs_unschedule).write(*library.get(b"urnet_sidecar_programs_unschedule\0")?);
-            (&raw mut (*p).urnet_sidecar_programs_unshare).write(*library.get(b"urnet_sidecar_programs_unshare\0")?);
         }
         Ok(())
     }
     unsafe fn load_64(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_programs_unshare).write(*library.get(b"urnet_sidecar_programs_unshare\0")?);
             (&raw mut (*p).urnet_sidecar_programs_unshare_all).write(*library.get(b"urnet_sidecar_programs_unshare_all\0")?);
             (&raw mut (*p).urnet_sidecar_programs_update).write(*library.get(b"urnet_sidecar_programs_update\0")?);
             (&raw mut (*p).urnet_sidecar_programs_view_controller_add_listener).write(*library.get(b"urnet_sidecar_programs_view_controller_add_listener\0")?);
@@ -11240,12 +11244,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_publish_name_view_controller_set_choice).write(*library.get(b"urnet_sidecar_publish_name_view_controller_set_choice\0")?);
             (&raw mut (*p).urnet_sidecar_publish_name_view_controller_set_domain).write(*library.get(b"urnet_sidecar_publish_name_view_controller_set_domain\0")?);
             (&raw mut (*p).urnet_sidecar_publish_name_view_controller_set_name).write(*library.get(b"urnet_sidecar_publish_name_view_controller_set_name\0")?);
-            (&raw mut (*p).urnet_sidecar_publish_name_view_controller_set_port).write(*library.get(b"urnet_sidecar_publish_name_view_controller_set_port\0")?);
         }
         Ok(())
     }
     unsafe fn load_65(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_publish_name_view_controller_set_port).write(*library.get(b"urnet_sidecar_publish_name_view_controller_set_port\0")?);
             (&raw mut (*p).urnet_sidecar_publish_name_view_controller_set_record_way).write(*library.get(b"urnet_sidecar_publish_name_view_controller_set_record_way\0")?);
             (&raw mut (*p).urnet_sidecar_publish_name_view_controller_start).write(*library.get(b"urnet_sidecar_publish_name_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_publish_name_view_controller_stop).write(*library.get(b"urnet_sidecar_publish_name_view_controller_stop\0")?);
@@ -11309,12 +11313,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_repository_folders_view_controller_add_folder).write(*library.get(b"urnet_sidecar_repository_folders_view_controller_add_folder\0")?);
             (&raw mut (*p).urnet_sidecar_repository_folders_view_controller_add_listener).write(*library.get(b"urnet_sidecar_repository_folders_view_controller_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_repository_folders_view_controller_ask_lift).write(*library.get(b"urnet_sidecar_repository_folders_view_controller_ask_lift\0")?);
-            (&raw mut (*p).urnet_sidecar_repository_folders_view_controller_ask_others_write).write(*library.get(b"urnet_sidecar_repository_folders_view_controller_ask_others_write\0")?);
         }
         Ok(())
     }
     unsafe fn load_66(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_repository_folders_view_controller_ask_others_write).write(*library.get(b"urnet_sidecar_repository_folders_view_controller_ask_others_write\0")?);
             (&raw mut (*p).urnet_sidecar_repository_folders_view_controller_ask_remove).write(*library.get(b"urnet_sidecar_repository_folders_view_controller_ask_remove\0")?);
             (&raw mut (*p).urnet_sidecar_repository_folders_view_controller_ask_reset).write(*library.get(b"urnet_sidecar_repository_folders_view_controller_ask_reset\0")?);
             (&raw mut (*p).urnet_sidecar_repository_folders_view_controller_browse_to).write(*library.get(b"urnet_sidecar_repository_folders_view_controller_browse_to\0")?);
@@ -11378,12 +11382,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_run_questions_view_controller_start).write(*library.get(b"urnet_sidecar_run_questions_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_run_questions_view_controller_stop).write(*library.get(b"urnet_sidecar_run_questions_view_controller_stop\0")?);
             (&raw mut (*p).urnet_sidecar_run_requests_view_controller_acknowledge).write(*library.get(b"urnet_sidecar_run_requests_view_controller_acknowledge\0")?);
-            (&raw mut (*p).urnet_sidecar_run_requests_view_controller_add_listener).write(*library.get(b"urnet_sidecar_run_requests_view_controller_add_listener\0")?);
         }
         Ok(())
     }
     unsafe fn load_67(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_run_requests_view_controller_add_listener).write(*library.get(b"urnet_sidecar_run_requests_view_controller_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_run_requests_view_controller_cancel).write(*library.get(b"urnet_sidecar_run_requests_view_controller_cancel\0")?);
             (&raw mut (*p).urnet_sidecar_run_requests_view_controller_choose).write(*library.get(b"urnet_sidecar_run_requests_view_controller_choose\0")?);
             (&raw mut (*p).urnet_sidecar_run_requests_view_controller_close).write(*library.get(b"urnet_sidecar_run_requests_view_controller_close\0")?);
@@ -11447,12 +11451,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_sessions_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_sessions_view_controller_get_snapshot_since\0")?);
             (&raw mut (*p).urnet_sidecar_sessions_view_controller_leave_joined).write(*library.get(b"urnet_sidecar_sessions_view_controller_leave_joined\0")?);
             (&raw mut (*p).urnet_sidecar_sessions_view_controller_load_newer).write(*library.get(b"urnet_sidecar_sessions_view_controller_load_newer\0")?);
-            (&raw mut (*p).urnet_sidecar_sessions_view_controller_load_newer_joined).write(*library.get(b"urnet_sidecar_sessions_view_controller_load_newer_joined\0")?);
         }
         Ok(())
     }
     unsafe fn load_68(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_sessions_view_controller_load_newer_joined).write(*library.get(b"urnet_sidecar_sessions_view_controller_load_newer_joined\0")?);
             (&raw mut (*p).urnet_sidecar_sessions_view_controller_load_older).write(*library.get(b"urnet_sidecar_sessions_view_controller_load_older\0")?);
             (&raw mut (*p).urnet_sidecar_sessions_view_controller_load_older_joined).write(*library.get(b"urnet_sidecar_sessions_view_controller_load_older_joined\0")?);
             (&raw mut (*p).urnet_sidecar_sessions_view_controller_open_run).write(*library.get(b"urnet_sidecar_sessions_view_controller_open_run\0")?);
@@ -11516,12 +11520,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_sign_out_view_controller_delete_storage_and_sign_out).write(*library.get(b"urnet_sidecar_sign_out_view_controller_delete_storage_and_sign_out\0")?);
             (&raw mut (*p).urnet_sidecar_sign_out_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_sign_out_view_controller_get_snapshot\0")?);
             (&raw mut (*p).urnet_sidecar_sign_out_view_controller_leave_storage_and_sign_out).write(*library.get(b"urnet_sidecar_sign_out_view_controller_leave_storage_and_sign_out\0")?);
-            (&raw mut (*p).urnet_sidecar_sign_out_view_controller_set_shows_removed).write(*library.get(b"urnet_sidecar_sign_out_view_controller_set_shows_removed\0")?);
         }
         Ok(())
     }
     unsafe fn load_69(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_sign_out_view_controller_set_shows_removed).write(*library.get(b"urnet_sidecar_sign_out_view_controller_set_shows_removed\0")?);
             (&raw mut (*p).urnet_sidecar_sign_out_view_controller_sign_out).write(*library.get(b"urnet_sidecar_sign_out_view_controller_sign_out\0")?);
             (&raw mut (*p).urnet_sidecar_sign_out_view_controller_sign_out_and_leave).write(*library.get(b"urnet_sidecar_sign_out_view_controller_sign_out_and_leave\0")?);
             (&raw mut (*p).urnet_sidecar_sign_out_view_controller_start).write(*library.get(b"urnet_sidecar_sign_out_view_controller_start\0")?);
@@ -11585,12 +11589,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_sockets_dial).write(*library.get(b"urnet_sidecar_sockets_dial\0")?);
             (&raw mut (*p).urnet_sidecar_sockets_dial_paired).write(*library.get(b"urnet_sidecar_sockets_dial_paired\0")?);
             (&raw mut (*p).urnet_sidecar_sockets_listen).write(*library.get(b"urnet_sidecar_sockets_listen\0")?);
-            (&raw mut (*p).urnet_sidecar_sockets_listen_expires).write(*library.get(b"urnet_sidecar_sockets_listen_expires\0")?);
         }
         Ok(())
     }
     unsafe fn load_70(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_sockets_listen_expires).write(*library.get(b"urnet_sidecar_sockets_listen_expires\0")?);
             (&raw mut (*p).urnet_sidecar_ssh_session_close).write(*library.get(b"urnet_sidecar_ssh_session_close\0")?);
             (&raw mut (*p).urnet_sidecar_ssh_session_resize).write(*library.get(b"urnet_sidecar_ssh_session_resize\0")?);
             (&raw mut (*p).urnet_sidecar_ssh_session_write).write(*library.get(b"urnet_sidecar_ssh_session_write\0")?);
@@ -11654,12 +11658,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_storage_conflicts_view_controller_close).write(*library.get(b"urnet_sidecar_storage_conflicts_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_storage_conflicts_view_controller_compare_conflict).write(*library.get(b"urnet_sidecar_storage_conflicts_view_controller_compare_conflict\0")?);
             (&raw mut (*p).urnet_sidecar_storage_conflicts_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_storage_conflicts_view_controller_get_snapshot\0")?);
-            (&raw mut (*p).urnet_sidecar_storage_conflicts_view_controller_refresh).write(*library.get(b"urnet_sidecar_storage_conflicts_view_controller_refresh\0")?);
         }
         Ok(())
     }
     unsafe fn load_71(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_storage_conflicts_view_controller_refresh).write(*library.get(b"urnet_sidecar_storage_conflicts_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sidecar_storage_conflicts_view_controller_save_versions).write(*library.get(b"urnet_sidecar_storage_conflicts_view_controller_save_versions\0")?);
             (&raw mut (*p).urnet_sidecar_storage_conflicts_view_controller_settle_conflict).write(*library.get(b"urnet_sidecar_storage_conflicts_view_controller_settle_conflict\0")?);
             (&raw mut (*p).urnet_sidecar_storage_conflicts_view_controller_start).write(*library.get(b"urnet_sidecar_storage_conflicts_view_controller_start\0")?);
@@ -11723,12 +11727,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_storage_move_view_controller_look_for_home).write(*library.get(b"urnet_sidecar_storage_move_view_controller_look_for_home\0")?);
             (&raw mut (*p).urnet_sidecar_storage_move_view_controller_look_for_pro).write(*library.get(b"urnet_sidecar_storage_move_view_controller_look_for_pro\0")?);
             (&raw mut (*p).urnet_sidecar_storage_move_view_controller_look_for_team).write(*library.get(b"urnet_sidecar_storage_move_view_controller_look_for_team\0")?);
-            (&raw mut (*p).urnet_sidecar_storage_move_view_controller_pause).write(*library.get(b"urnet_sidecar_storage_move_view_controller_pause\0")?);
         }
         Ok(())
     }
     unsafe fn load_72(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_storage_move_view_controller_pause).write(*library.get(b"urnet_sidecar_storage_move_view_controller_pause\0")?);
             (&raw mut (*p).urnet_sidecar_storage_move_view_controller_pause_session).write(*library.get(b"urnet_sidecar_storage_move_view_controller_pause_session\0")?);
             (&raw mut (*p).urnet_sidecar_storage_move_view_controller_press).write(*library.get(b"urnet_sidecar_storage_move_view_controller_press\0")?);
             (&raw mut (*p).urnet_sidecar_storage_move_view_controller_refresh).write(*library.get(b"urnet_sidecar_storage_move_view_controller_refresh\0")?);
@@ -11792,12 +11796,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_support_discard).write(*library.get(b"urnet_sidecar_support_discard\0")?);
             (&raw mut (*p).urnet_sidecar_support_erase_record).write(*library.get(b"urnet_sidecar_support_erase_record\0")?);
             (&raw mut (*p).urnet_sidecar_support_erase_record_progress).write(*library.get(b"urnet_sidecar_support_erase_record_progress\0")?);
-            (&raw mut (*p).urnet_sidecar_support_logs).write(*library.get(b"urnet_sidecar_support_logs\0")?);
         }
         Ok(())
     }
     unsafe fn load_73(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_support_logs).write(*library.get(b"urnet_sidecar_support_logs\0")?);
             (&raw mut (*p).urnet_sidecar_support_mark_read).write(*library.get(b"urnet_sidecar_support_mark_read\0")?);
             (&raw mut (*p).urnet_sidecar_support_new_message).write(*library.get(b"urnet_sidecar_support_new_message\0")?);
             (&raw mut (*p).urnet_sidecar_support_preview_automatic_reports).write(*library.get(b"urnet_sidecar_support_preview_automatic_reports\0")?);
@@ -11861,12 +11865,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_support_view_controller_open_attach).write(*library.get(b"urnet_sidecar_support_view_controller_open_attach\0")?);
             (&raw mut (*p).urnet_sidecar_support_view_controller_opened_notice).write(*library.get(b"urnet_sidecar_support_view_controller_opened_notice\0")?);
             (&raw mut (*p).urnet_sidecar_support_view_controller_read_bundle).write(*library.get(b"urnet_sidecar_support_view_controller_read_bundle\0")?);
-            (&raw mut (*p).urnet_sidecar_support_view_controller_read_device_logs).write(*library.get(b"urnet_sidecar_support_view_controller_read_device_logs\0")?);
         }
         Ok(())
     }
     unsafe fn load_74(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_support_view_controller_read_device_logs).write(*library.get(b"urnet_sidecar_support_view_controller_read_device_logs\0")?);
             (&raw mut (*p).urnet_sidecar_support_view_controller_refresh).write(*library.get(b"urnet_sidecar_support_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sidecar_support_view_controller_remove_bundle).write(*library.get(b"urnet_sidecar_support_view_controller_remove_bundle\0")?);
             (&raw mut (*p).urnet_sidecar_support_view_controller_remove_device_logs).write(*library.get(b"urnet_sidecar_support_view_controller_remove_device_logs\0")?);
@@ -11930,12 +11934,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_team_change_personal_mail_domain).write(*library.get(b"urnet_sidecar_team_change_personal_mail_domain\0")?);
             (&raw mut (*p).urnet_sidecar_team_checkout).write(*library.get(b"urnet_sidecar_team_checkout\0")?);
             (&raw mut (*p).urnet_sidecar_team_create_auth_key).write(*library.get(b"urnet_sidecar_team_create_auth_key\0")?);
-            (&raw mut (*p).urnet_sidecar_team_create_oauth_client).write(*library.get(b"urnet_sidecar_team_create_oauth_client\0")?);
         }
         Ok(())
     }
     unsafe fn load_75(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_team_create_oauth_client).write(*library.get(b"urnet_sidecar_team_create_oauth_client\0")?);
             (&raw mut (*p).urnet_sidecar_team_create_team).write(*library.get(b"urnet_sidecar_team_create_team\0")?);
             (&raw mut (*p).urnet_sidecar_team_device_admission).write(*library.get(b"urnet_sidecar_team_device_admission\0")?);
             (&raw mut (*p).urnet_sidecar_team_invite).write(*library.get(b"urnet_sidecar_team_invite\0")?);
@@ -11999,12 +12003,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_team_agents_view_controller_add_listener).write(*library.get(b"urnet_sidecar_team_agents_view_controller_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_team_agents_view_controller_ask_end).write(*library.get(b"urnet_sidecar_team_agents_view_controller_ask_end\0")?);
             (&raw mut (*p).urnet_sidecar_team_agents_view_controller_ask_give_up).write(*library.get(b"urnet_sidecar_team_agents_view_controller_ask_give_up\0")?);
-            (&raw mut (*p).urnet_sidecar_team_agents_view_controller_cancel_end).write(*library.get(b"urnet_sidecar_team_agents_view_controller_cancel_end\0")?);
         }
         Ok(())
     }
     unsafe fn load_76(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_team_agents_view_controller_cancel_end).write(*library.get(b"urnet_sidecar_team_agents_view_controller_cancel_end\0")?);
             (&raw mut (*p).urnet_sidecar_team_agents_view_controller_close).write(*library.get(b"urnet_sidecar_team_agents_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_team_agents_view_controller_close_ask).write(*library.get(b"urnet_sidecar_team_agents_view_controller_close_ask\0")?);
             (&raw mut (*p).urnet_sidecar_team_agents_view_controller_close_use).write(*library.get(b"urnet_sidecar_team_agents_view_controller_close_use\0")?);
@@ -12068,12 +12072,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_team_domains_view_controller_cancel_removal).write(*library.get(b"urnet_sidecar_team_domains_view_controller_cancel_removal\0")?);
             (&raw mut (*p).urnet_sidecar_team_domains_view_controller_check_now).write(*library.get(b"urnet_sidecar_team_domains_view_controller_check_now\0")?);
             (&raw mut (*p).urnet_sidecar_team_domains_view_controller_close).write(*library.get(b"urnet_sidecar_team_domains_view_controller_close\0")?);
-            (&raw mut (*p).urnet_sidecar_team_domains_view_controller_close_add).write(*library.get(b"urnet_sidecar_team_domains_view_controller_close_add\0")?);
         }
         Ok(())
     }
     unsafe fn load_77(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_team_domains_view_controller_close_add).write(*library.get(b"urnet_sidecar_team_domains_view_controller_close_add\0")?);
             (&raw mut (*p).urnet_sidecar_team_domains_view_controller_confirm_removal).write(*library.get(b"urnet_sidecar_team_domains_view_controller_confirm_removal\0")?);
             (&raw mut (*p).urnet_sidecar_team_domains_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_team_domains_view_controller_get_snapshot\0")?);
             (&raw mut (*p).urnet_sidecar_team_domains_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_team_domains_view_controller_get_snapshot_since\0")?);
@@ -12137,12 +12141,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_team_invites_view_controller_stop).write(*library.get(b"urnet_sidecar_team_invites_view_controller_stop\0")?);
             (&raw mut (*p).urnet_sidecar_team_join_view_controller_add_listener).write(*library.get(b"urnet_sidecar_team_join_view_controller_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_team_join_view_controller_close).write(*library.get(b"urnet_sidecar_team_join_view_controller_close\0")?);
-            (&raw mut (*p).urnet_sidecar_team_join_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_team_join_view_controller_get_snapshot\0")?);
         }
         Ok(())
     }
     unsafe fn load_78(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_team_join_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_team_join_view_controller_get_snapshot\0")?);
             (&raw mut (*p).urnet_sidecar_team_join_view_controller_join).write(*library.get(b"urnet_sidecar_team_join_view_controller_join\0")?);
             (&raw mut (*p).urnet_sidecar_team_join_view_controller_open_team).write(*library.get(b"urnet_sidecar_team_join_view_controller_open_team\0")?);
             (&raw mut (*p).urnet_sidecar_team_join_view_controller_refresh).write(*library.get(b"urnet_sidecar_team_join_view_controller_refresh\0")?);
@@ -12206,12 +12210,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_team_plan_view_controller_take_handoff).write(*library.get(b"urnet_sidecar_team_plan_view_controller_take_handoff\0")?);
             (&raw mut (*p).urnet_sidecar_team_projects_view_controller_add_listener).write(*library.get(b"urnet_sidecar_team_projects_view_controller_add_listener\0")?);
             (&raw mut (*p).urnet_sidecar_team_projects_view_controller_ask_end).write(*library.get(b"urnet_sidecar_team_projects_view_controller_ask_end\0")?);
-            (&raw mut (*p).urnet_sidecar_team_projects_view_controller_cancel_end).write(*library.get(b"urnet_sidecar_team_projects_view_controller_cancel_end\0")?);
         }
         Ok(())
     }
     unsafe fn load_79(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_team_projects_view_controller_cancel_end).write(*library.get(b"urnet_sidecar_team_projects_view_controller_cancel_end\0")?);
             (&raw mut (*p).urnet_sidecar_team_projects_view_controller_close).write(*library.get(b"urnet_sidecar_team_projects_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_team_projects_view_controller_close_ask).write(*library.get(b"urnet_sidecar_team_projects_view_controller_close_ask\0")?);
             (&raw mut (*p).urnet_sidecar_team_projects_view_controller_confirm_end).write(*library.get(b"urnet_sidecar_team_projects_view_controller_confirm_end\0")?);
@@ -12275,12 +12279,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_team_roles_view_controller_open_role).write(*library.get(b"urnet_sidecar_team_roles_view_controller_open_role\0")?);
             (&raw mut (*p).urnet_sidecar_team_roles_view_controller_refresh).write(*library.get(b"urnet_sidecar_team_roles_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sidecar_team_roles_view_controller_remove_check).write(*library.get(b"urnet_sidecar_team_roles_view_controller_remove_check\0")?);
-            (&raw mut (*p).urnet_sidecar_team_roles_view_controller_review).write(*library.get(b"urnet_sidecar_team_roles_view_controller_review\0")?);
         }
         Ok(())
     }
     unsafe fn load_80(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_team_roles_view_controller_review).write(*library.get(b"urnet_sidecar_team_roles_view_controller_review\0")?);
             (&raw mut (*p).urnet_sidecar_team_roles_view_controller_set_change_understood).write(*library.get(b"urnet_sidecar_team_roles_view_controller_set_change_understood\0")?);
             (&raw mut (*p).urnet_sidecar_team_roles_view_controller_set_holder_query).write(*library.get(b"urnet_sidecar_team_roles_view_controller_set_holder_query\0")?);
             (&raw mut (*p).urnet_sidecar_team_roles_view_controller_set_query).write(*library.get(b"urnet_sidecar_team_roles_view_controller_set_query\0")?);
@@ -12344,12 +12348,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_team_sign_in_view_controller_close_sync).write(*library.get(b"urnet_sidecar_team_sign_in_view_controller_close_sync\0")?);
             (&raw mut (*p).urnet_sidecar_team_sign_in_view_controller_confirm_change).write(*library.get(b"urnet_sidecar_team_sign_in_view_controller_confirm_change\0")?);
             (&raw mut (*p).urnet_sidecar_team_sign_in_view_controller_confirm_sync).write(*library.get(b"urnet_sidecar_team_sign_in_view_controller_confirm_sync\0")?);
-            (&raw mut (*p).urnet_sidecar_team_sign_in_view_controller_connect).write(*library.get(b"urnet_sidecar_team_sign_in_view_controller_connect\0")?);
         }
         Ok(())
     }
     unsafe fn load_81(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_team_sign_in_view_controller_connect).write(*library.get(b"urnet_sidecar_team_sign_in_view_controller_connect\0")?);
             (&raw mut (*p).urnet_sidecar_team_sign_in_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_team_sign_in_view_controller_get_snapshot\0")?);
             (&raw mut (*p).urnet_sidecar_team_sign_in_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_team_sign_in_view_controller_get_snapshot_since\0")?);
             (&raw mut (*p).urnet_sidecar_team_sign_in_view_controller_leave_issuer).write(*library.get(b"urnet_sidecar_team_sign_in_view_controller_leave_issuer\0")?);
@@ -12413,12 +12417,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_team_waiting_view_controller_start).write(*library.get(b"urnet_sidecar_team_waiting_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_team_waiting_view_controller_stop).write(*library.get(b"urnet_sidecar_team_waiting_view_controller_stop\0")?);
             (&raw mut (*p).urnet_sidecar_template_results_view_controller_add_listener).write(*library.get(b"urnet_sidecar_template_results_view_controller_add_listener\0")?);
-            (&raw mut (*p).urnet_sidecar_template_results_view_controller_close).write(*library.get(b"urnet_sidecar_template_results_view_controller_close\0")?);
         }
         Ok(())
     }
     unsafe fn load_82(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_template_results_view_controller_close).write(*library.get(b"urnet_sidecar_template_results_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_template_results_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_template_results_view_controller_get_snapshot\0")?);
             (&raw mut (*p).urnet_sidecar_template_results_view_controller_mark).write(*library.get(b"urnet_sidecar_template_results_view_controller_mark\0")?);
             (&raw mut (*p).urnet_sidecar_template_results_view_controller_refresh).write(*library.get(b"urnet_sidecar_template_results_view_controller_refresh\0")?);
@@ -12482,12 +12486,12 @@ impl Raw {
             (&raw mut (*p).urnet_sidecar_update_view_controller_close).write(*library.get(b"urnet_sidecar_update_view_controller_close\0")?);
             (&raw mut (*p).urnet_sidecar_update_view_controller_get_snapshot).write(*library.get(b"urnet_sidecar_update_view_controller_get_snapshot\0")?);
             (&raw mut (*p).urnet_sidecar_update_view_controller_get_snapshot_since).write(*library.get(b"urnet_sidecar_update_view_controller_get_snapshot_since\0")?);
-            (&raw mut (*p).urnet_sidecar_update_view_controller_refresh).write(*library.get(b"urnet_sidecar_update_view_controller_refresh\0")?);
         }
         Ok(())
     }
     unsafe fn load_83(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sidecar_update_view_controller_refresh).write(*library.get(b"urnet_sidecar_update_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sidecar_update_view_controller_start).write(*library.get(b"urnet_sidecar_update_view_controller_start\0")?);
             (&raw mut (*p).urnet_sidecar_update_view_controller_stop).write(*library.get(b"urnet_sidecar_update_view_controller_stop\0")?);
             (&raw mut (*p).urnet_sidecar_waiting_devices_view_controller_add_listener).write(*library.get(b"urnet_sidecar_waiting_devices_view_controller_add_listener\0")?);
@@ -12551,12 +12555,12 @@ impl Raw {
             (&raw mut (*p).urnet_sn_fleet_device_reset).write(*library.get(b"urnet_sn_fleet_device_reset\0")?);
             (&raw mut (*p).urnet_sn_fleet_device_start).write(*library.get(b"urnet_sn_fleet_device_start\0")?);
             (&raw mut (*p).urnet_sn_top_standing_view_controller_add_standing_listener).write(*library.get(b"urnet_sn_top_standing_view_controller_add_standing_listener\0")?);
-            (&raw mut (*p).urnet_sn_top_standing_view_controller_close).write(*library.get(b"urnet_sn_top_standing_view_controller_close\0")?);
         }
         Ok(())
     }
     unsafe fn load_84(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_sn_top_standing_view_controller_close).write(*library.get(b"urnet_sn_top_standing_view_controller_close\0")?);
             (&raw mut (*p).urnet_sn_top_standing_view_controller_get_standing).write(*library.get(b"urnet_sn_top_standing_view_controller_get_standing\0")?);
             (&raw mut (*p).urnet_sn_top_standing_view_controller_refresh).write(*library.get(b"urnet_sn_top_standing_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_sn_top_standing_view_controller_start).write(*library.get(b"urnet_sn_top_standing_view_controller_start\0")?);
@@ -12620,12 +12624,12 @@ impl Raw {
             (&raw mut (*p).urnet_subscription_balance_view_controller_get_shown_plan).write(*library.get(b"urnet_subscription_balance_view_controller_get_shown_plan\0")?);
             (&raw mut (*p).urnet_subscription_balance_view_controller_get_start_balance_byte_count).write(*library.get(b"urnet_subscription_balance_view_controller_get_start_balance_byte_count\0")?);
             (&raw mut (*p).urnet_subscription_balance_view_controller_get_subscription_balance_result).write(*library.get(b"urnet_subscription_balance_view_controller_get_subscription_balance_result\0")?);
-            (&raw mut (*p).urnet_subscription_balance_view_controller_get_subscriptions).write(*library.get(b"urnet_subscription_balance_view_controller_get_subscriptions\0")?);
         }
         Ok(())
     }
     unsafe fn load_85(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_subscription_balance_view_controller_get_subscriptions).write(*library.get(b"urnet_subscription_balance_view_controller_get_subscriptions\0")?);
             (&raw mut (*p).urnet_subscription_balance_view_controller_get_used_balance_byte_count).write(*library.get(b"urnet_subscription_balance_view_controller_get_used_balance_byte_count\0")?);
             (&raw mut (*p).urnet_subscription_balance_view_controller_jwt_refreshed).write(*library.get(b"urnet_subscription_balance_view_controller_jwt_refreshed\0")?);
             (&raw mut (*p).urnet_subscription_balance_view_controller_refresh).write(*library.get(b"urnet_subscription_balance_view_controller_refresh\0")?);
@@ -12689,12 +12693,12 @@ impl Raw {
             (&raw mut (*p).urnet_team_repair_view_controller_open_renew).write(*library.get(b"urnet_team_repair_view_controller_open_renew\0")?);
             (&raw mut (*p).urnet_team_repair_view_controller_refresh).write(*library.get(b"urnet_team_repair_view_controller_refresh\0")?);
             (&raw mut (*p).urnet_team_repair_view_controller_set_new_secret).write(*library.get(b"urnet_team_repair_view_controller_set_new_secret\0")?);
-            (&raw mut (*p).urnet_team_repair_view_controller_start).write(*library.get(b"urnet_team_repair_view_controller_start\0")?);
         }
         Ok(())
     }
     unsafe fn load_86(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_team_repair_view_controller_start).write(*library.get(b"urnet_team_repair_view_controller_start\0")?);
             (&raw mut (*p).urnet_team_repair_view_controller_stop).write(*library.get(b"urnet_team_repair_view_controller_stop\0")?);
             (&raw mut (*p).urnet_trial_question_view_controller_add_trial_question_listener).write(*library.get(b"urnet_trial_question_view_controller_add_trial_question_listener\0")?);
             (&raw mut (*p).urnet_trial_question_view_controller_close).write(*library.get(b"urnet_trial_question_view_controller_close\0")?);
@@ -12758,12 +12762,12 @@ impl Raw {
             (&raw mut (*p).urnet_bittensor_convert_submit).write(*library.get(b"urnet_bittensor_convert_submit\0")?);
             (&raw mut (*p).urnet_bittensor_convert_wait).write(*library.get(b"urnet_bittensor_convert_wait\0")?);
             (&raw mut (*p).urnet_bittensor_local_key_address).write(*library.get(b"urnet_bittensor_local_key_address\0")?);
-            (&raw mut (*p).urnet_bittensor_local_key_generate).write(*library.get(b"urnet_bittensor_local_key_generate\0")?);
         }
         Ok(())
     }
     unsafe fn load_87(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_bittensor_local_key_generate).write(*library.get(b"urnet_bittensor_local_key_generate\0")?);
             (&raw mut (*p).urnet_bittensor_local_key_sign).write(*library.get(b"urnet_bittensor_local_key_sign\0")?);
             (&raw mut (*p).urnet_bittensor_sign_raw_data).write(*library.get(b"urnet_bittensor_sign_raw_data\0")?);
             (&raw mut (*p).urnet_bittensor_wallet_display_name).write(*library.get(b"urnet_bittensor_wallet_display_name\0")?);
@@ -12827,12 +12831,12 @@ impl Raw {
             (&raw mut (*p).urnet_crypto_payment_steps).write(*library.get(b"urnet_crypto_payment_steps\0")?);
             (&raw mut (*p).urnet_crypto_payment_tab_coin).write(*library.get(b"urnet_crypto_payment_tab_coin\0")?);
             (&raw mut (*p).urnet_crypto_payment_tab_id).write(*library.get(b"urnet_crypto_payment_tab_id\0")?);
-            (&raw mut (*p).urnet_crypto_payment_tabs).write(*library.get(b"urnet_crypto_payment_tabs\0")?);
         }
         Ok(())
     }
     unsafe fn load_88(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_crypto_payment_tabs).write(*library.get(b"urnet_crypto_payment_tabs\0")?);
             (&raw mut (*p).urnet_crypto_payment_uri_scheme).write(*library.get(b"urnet_crypto_payment_uri_scheme\0")?);
             (&raw mut (*p).urnet_crypto_term_notice_due).write(*library.get(b"urnet_crypto_term_notice_due\0")?);
             (&raw mut (*p).urnet_crypto_wallet_suggestions).write(*library.get(b"urnet_crypto_wallet_suggestions\0")?);
@@ -12896,12 +12900,12 @@ impl Raw {
             (&raw mut (*p).urnet_free_memory).write(*library.get(b"urnet_free_memory\0")?);
             (&raw mut (*p).urnet_generate_device_rpc_key_material).write(*library.get(b"urnet_generate_device_rpc_key_material\0")?);
             (&raw mut (*p).urnet_generate_nonce).write(*library.get(b"urnet_generate_nonce\0")?);
-            (&raw mut (*p).urnet_generate_wallet_key_pair).write(*library.get(b"urnet_generate_wallet_key_pair\0")?);
         }
         Ok(())
     }
     unsafe fn load_89(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_generate_wallet_key_pair).write(*library.get(b"urnet_generate_wallet_key_pair\0")?);
             (&raw mut (*p).urnet_get_color_hex).write(*library.get(b"urnet_get_color_hex\0")?);
             (&raw mut (*p).urnet_get_control_ip_family_policy).write(*library.get(b"urnet_get_control_ip_family_policy\0")?);
             (&raw mut (*p).urnet_get_control_ip_family_status).write(*library.get(b"urnet_get_control_ip_family_status\0")?);
@@ -12965,12 +12969,12 @@ impl Raw {
             (&raw mut (*p).urnet_is_sidecar_in_app_busy).write(*library.get(b"urnet_is_sidecar_in_app_busy\0")?);
             (&raw mut (*p).urnet_is_sidecar_name_return_url).write(*library.get(b"urnet_is_sidecar_name_return_url\0")?);
             (&raw mut (*p).urnet_is_sidecar_native_host).write(*library.get(b"urnet_is_sidecar_native_host\0")?);
-            (&raw mut (*p).urnet_is_team_sign_in_return_url).write(*library.get(b"urnet_is_team_sign_in_return_url\0")?);
         }
         Ok(())
     }
     unsafe fn load_90(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_is_team_sign_in_return_url).write(*library.get(b"urnet_is_team_sign_in_return_url\0")?);
             (&raw mut (*p).urnet_is_valid_payment_reference).write(*library.get(b"urnet_is_valid_payment_reference\0")?);
             (&raw mut (*p).urnet_is_valid_user_auth_phone).write(*library.get(b"urnet_is_valid_user_auth_phone\0")?);
             (&raw mut (*p).urnet_is_x_sign_in_return_url).write(*library.get(b"urnet_is_x_sign_in_return_url\0")?);
@@ -13034,12 +13038,12 @@ impl Raw {
             (&raw mut (*p).urnet_new_offer_screen_shown_event).write(*library.get(b"urnet_new_offer_screen_shown_event\0")?);
             (&raw mut (*p).urnet_new_onboarding_step_completed_event).write(*library.get(b"urnet_new_onboarding_step_completed_event\0")?);
             (&raw mut (*p).urnet_new_onboarding_step_shown_event).write(*library.get(b"urnet_new_onboarding_step_shown_event\0")?);
-            (&raw mut (*p).urnet_new_onboarding_step_skipped_event).write(*library.get(b"urnet_new_onboarding_step_skipped_event\0")?);
         }
         Ok(())
     }
     unsafe fn load_91(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_new_onboarding_step_skipped_event).write(*library.get(b"urnet_new_onboarding_step_skipped_event\0")?);
             (&raw mut (*p).urnet_new_paywall_shown_event).write(*library.get(b"urnet_new_paywall_shown_event\0")?);
             (&raw mut (*p).urnet_new_plan_change_view_controller).write(*library.get(b"urnet_new_plan_change_view_controller\0")?);
             (&raw mut (*p).urnet_new_platform_device_remote).write(*library.get(b"urnet_new_platform_device_remote\0")?);
@@ -13103,12 +13107,12 @@ impl Raw {
             (&raw mut (*p).urnet_note_cant_reach_closed).write(*library.get(b"urnet_note_cant_reach_closed\0")?);
             (&raw mut (*p).urnet_open_linux_service_view_controller).write(*library.get(b"urnet_open_linux_service_view_controller\0")?);
             (&raw mut (*p).urnet_order_connected_provider_locations).write(*library.get(b"urnet_order_connected_provider_locations\0")?);
-            (&raw mut (*p).urnet_other_plan_notice_shows).write(*library.get(b"urnet_other_plan_notice_shows\0")?);
         }
         Ok(())
     }
     unsafe fn load_92(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_other_plan_notice_shows).write(*library.get(b"urnet_other_plan_notice_shows\0")?);
             (&raw mut (*p).urnet_parse_bittensor_challenge_message).write(*library.get(b"urnet_parse_bittensor_challenge_message\0")?);
             (&raw mut (*p).urnet_parse_bittensor_wallet_return).write(*library.get(b"urnet_parse_bittensor_wallet_return\0")?);
             (&raw mut (*p).urnet_parse_checkout_redirect).write(*library.get(b"urnet_parse_checkout_redirect\0")?);
@@ -13172,12 +13176,12 @@ impl Raw {
             (&raw mut (*p).urnet_set_extender_store_read_only).write(*library.get(b"urnet_set_extender_store_read_only\0")?);
             (&raw mut (*p).urnet_set_ios_memory_policy_for_testing).write(*library.get(b"urnet_set_ios_memory_policy_for_testing\0")?);
             (&raw mut (*p).urnet_set_log_dir).write(*library.get(b"urnet_set_log_dir\0")?);
-            (&raw mut (*p).urnet_set_log_dir_for_process).write(*library.get(b"urnet_set_log_dir_for_process\0")?);
         }
         Ok(())
     }
     unsafe fn load_93(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_set_log_dir_for_process).write(*library.get(b"urnet_set_log_dir_for_process\0")?);
             (&raw mut (*p).urnet_set_log_verbosity).write(*library.get(b"urnet_set_log_verbosity\0")?);
             (&raw mut (*p).urnet_set_memory_limit).write(*library.get(b"urnet_set_memory_limit\0")?);
             (&raw mut (*p).urnet_set_memory_profile_rate).write(*library.get(b"urnet_set_memory_profile_rate\0")?);
@@ -13240,13 +13244,15 @@ impl Raw {
             (&raw mut (*p).urnet_split_tunnel_app_resolves_natively).write(*library.get(b"urnet_split_tunnel_app_resolves_natively\0")?);
             (&raw mut (*p).urnet_split_tunnel_default_bypass_apps).write(*library.get(b"urnet_split_tunnel_default_bypass_apps\0")?);
             (&raw mut (*p).urnet_store_paywall_for).write(*library.get(b"urnet_store_paywall_for\0")?);
-            (&raw mut (*p).urnet_stripe_skip_trial_button).write(*library.get(b"urnet_stripe_skip_trial_button\0")?);
-            (&raw mut (*p).urnet_stripe_trial_note_key).write(*library.get(b"urnet_stripe_trial_note_key\0")?);
+            (&raw mut (*p).urnet_stripe_checkout_refused_start).write(*library.get(b"urnet_stripe_checkout_refused_start\0")?);
         }
         Ok(())
     }
     unsafe fn load_94(library: &libloading::Library, p: *mut Self) -> Result<(), libloading::Error> {
         unsafe {
+            (&raw mut (*p).urnet_stripe_payment_sheet_refused_start).write(*library.get(b"urnet_stripe_payment_sheet_refused_start\0")?);
+            (&raw mut (*p).urnet_stripe_skip_trial_button).write(*library.get(b"urnet_stripe_skip_trial_button\0")?);
+            (&raw mut (*p).urnet_stripe_trial_note_key).write(*library.get(b"urnet_stripe_trial_note_key\0")?);
             (&raw mut (*p).urnet_stripe_trial_refusal_key).write(*library.get(b"urnet_stripe_trial_refusal_key\0")?);
             (&raw mut (*p).urnet_stripe_yearly_trial_days).write(*library.get(b"urnet_stripe_yearly_trial_days\0")?);
             (&raw mut (*p).urnet_subscription_state_for).write(*library.get(b"urnet_subscription_state_for\0")?);
