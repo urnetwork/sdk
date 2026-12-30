@@ -222,15 +222,21 @@ func TestSidecarConnectionsServicesReadsASignedCatalogue(t *testing.T) {
 	t.Logf("the signed catalogue answered %s", disclosed)
 }
 
-// Where newer policies are served: one, beyond the release's copy. It counts what it is asked for.
+// Where newer policies are served: one, beyond the release's copy, once opened is closed. It counts what it is asked for.
 type testSidecarConnectionsSource struct {
 	*testSidecarConnectionsRelease
+	opened     chan struct{}
 	askedCount atomic.Int64
 }
 
 // See sidecar.ComputePolicySource.
 func (self *testSidecarConnectionsSource) Policy(ctx context.Context, version uint64) ([]byte, []byte, error) {
 	self.askedCount.Add(1)
+	select {
+	case <-self.opened:
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	}
 	if version != self.version {
 		return nil, nil, sidecar.ErrComputePolicySourceAbsent
 	}
@@ -258,24 +264,35 @@ func (self testSidecarConnectionsHears) ConnectionsViewChanged() { self.heard() 
 func (self testSidecarConnectionsHears) CalendarsViewChanged() { self.heard() }
 
 // An app carries the policy of its release, which can be from before Google was listed. Where nobody opens Connected
-// services or Calendars the device asks for no newer one, though its services are read. A person opens either page and does
-// nothing else: the device fetches the newer policy by itself, and the open page offers Google.
+// services or Calendars the device asks for no newer one, though its services are read. A person opens either page, and in
+// Calendars begins to add one, and does nothing else: the device fetches the newer policy by itself, and what is open
+// offers Google, which it did not before.
 func TestAnOpenPageOffersAServiceOfANewerList(t *testing.T) {
-	for name, open := range map[string]func(ctx context.Context, owner *Sidecar, hears testSidecarConnectionsHears) (offered func() bool, end func()){
-		"connected services": func(ctx context.Context, owner *Sidecar, hears testSidecarConnectionsHears) (func() bool, func()) {
+	for name, open := range map[string]func(t *testing.T, ctx context.Context, owner *Sidecar, hears testSidecarConnectionsHears) (offered func() bool, end func()){
+		"connected services": func(t *testing.T, ctx context.Context, owner *Sidecar, hears testSidecarConnectionsHears) (func() bool, func()) {
 			member := &testShownMember{}
 			view := newSidecarConnectionsViewController(ctx, member, owner.connectionsSourceOf(member), defaultSidecarViewSettings(), defaultSidecarListSettings())
 			view.AddListener(hears)
 			view.Start()
 			return func() bool { return sidecarConnectServiceOf(view.GetSnapshot().Services.getAll(), "google") != nil }, view.Close
 		},
-		"calendars": func(ctx context.Context, owner *Sidecar, hears testSidecarConnectionsHears) (func() bool, func()) {
+		"calendars": func(t *testing.T, ctx context.Context, owner *Sidecar, hears testSidecarConnectionsHears) (func() bool, func()) {
 			member := &testShownMember{}
 			view := newSidecarCalendarsViewController(ctx, member, &sidecarCalendarsCoreSource{owner: owner, connections: owner.connectionsSourceOf(member)},
 				defaultSidecarCalendarsSettings())
 			view.AddListener(hears)
 			view.Start()
-			view.OpenAdd()
+			// a calendar can be added once the page has read those there are, and OpenAdd does nothing before
+			for snapshot := view.GetSnapshot(); snapshot.Add == nil; snapshot = view.GetSnapshot() {
+				if snapshot.CanAdd {
+					view.OpenAdd()
+				}
+				select {
+				case <-hears:
+				case <-ctx.Done():
+					t.Fatalf("no calendar could be added, the page's calendars being %+v", snapshot.Read)
+				}
+			}
 			return func() bool {
 				add := view.GetSnapshot().Add
 				return add != nil && slices.Contains(add.FormIds.getAll(), SidecarCalendarFormGoogle)
@@ -290,6 +307,7 @@ func TestAnOpenPageOffersAServiceOfANewerList(t *testing.T) {
 			carried := newTestSidecarConnectionsReleaseOf(t, keys, nil, &sidecar.ComputePolicyChangeSet{Roots: roots, Tcb: tcb})
 			source := &testSidecarConnectionsSource{
 				testSidecarConnectionsRelease: newTestSidecarConnectionsReleaseOf(t, keys, carried.policy, testSidecarConnectionsGoogleChanges(t)),
+				opened:                        make(chan struct{}),
 			}
 			reads := newTestSidecarConnectionsReads(t, ctx)
 			attest := sidecar.DefaultAttestSettings()
@@ -319,8 +337,12 @@ func TestAnOpenPageOffersAServiceOfANewerList(t *testing.T) {
 			}
 
 			hears := make(testSidecarConnectionsHears, 1)
-			offered, end := open(ctx, owner.local, hears)
+			offered, end := open(t, ctx, owner.local, hears)
 			defer end()
+			if offered() {
+				t.Fatal("the page offers Google before the newer policy is here")
+			}
+			close(source.opened)
 			for !offered() {
 				select {
 				case <-hears:
