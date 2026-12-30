@@ -16,6 +16,15 @@ import (
 // The browser seam answered no callback: the person left the sign-in.
 var errSidecarConnectLeft = fmt.Errorf("%w: the sign-in's page was left", sidecar.ErrConnectDeclined)
 
+// The Sidecar's events, as a page hears that a newer signed list of services is here.
+type sidecarServicesHears func()
+
+func (self sidecarServicesHears) SidecarEventReceived(event *SidecarEvent) {
+	if event != nil && event.Kind == string(sidecar.SidecarEventComputePolicyChanged) {
+		self()
+	}
+}
+
 // A refusal of a connection method, the daemon's as the core's.
 type sidecarConnectionRefusal struct {
 	*sidecar.DaemonConnectionRefusalReply

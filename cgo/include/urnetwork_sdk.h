@@ -1702,6 +1702,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_ADMIT_BROWSER "does_admit_browser"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_ADMIT_DEVICE "does_admit_device"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_ATTACHED_TASK "does_attached_task"
+#define URNET_SIDECAR_APPROVAL_NOTE_DOES_CALENDAR_SESSION "does_calendar_session"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_CALL_SERVICE "does_call_service"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_CREATE_ADDRESS "does_create_address"
 #define URNET_SIDECAR_APPROVAL_NOTE_DOES_CREATE_ENCLAVE "does_create_enclave"

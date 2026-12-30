@@ -39,6 +39,9 @@ type testCalendars struct {
 	removed []string
 	chosen  []string
 	windows []time.Duration
+
+	// tells of a newer list of services, nil while nobody hears it
+	relisted func()
 }
 
 func (self *testCalendars) do(change func()) {
@@ -59,6 +62,11 @@ func (self *testCalendars) accounts(ctx context.Context) (*sidecarCalendarAccoun
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	return self.known, nil
+}
+
+func (self *testCalendars) listenAccounts(changed func()) Sub {
+	self.do(func() { self.relisted = changed })
+	return newSub(func() { self.do(func() { self.relisted = nil }) })
 }
 
 func (self *testCalendars) check(ctx context.Context, request *sidecarCalendarLinkRequest) (*sidecarCalendarChecked, error) {
@@ -474,6 +482,35 @@ func TestCalendarsOfAConnection(t *testing.T) {
 		sidecarViewSettle()
 		if add := view.GetSnapshot().Add; !add.IsDefault {
 			t.Errorf("the first calendar that takes events isn't the default: %+v", add)
+		}
+	})
+}
+
+// Google's calendars can be added on the open page once a newer signed list of services names Google.
+func TestCalendarsOfferAServiceOfANewerList(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		source := newTestCalendars()
+		view := source.start(ctx)
+		view.OpenAdd()
+		sidecarViewSettle()
+		if forms := view.GetSnapshot().Add.FormIds.getAll(); slices.Contains(forms, SidecarCalendarFormGoogle) {
+			t.Fatalf("with no service listed it offers %v", forms)
+		}
+		var relisted func()
+		source.do(func() {
+			source.known = &sidecarCalendarAccounts{offered: map[string]bool{SidecarCalendarFormGoogle: true}}
+			relisted = source.relisted
+		})
+		relisted()
+		sidecarViewSettle()
+		if forms := view.GetSnapshot().Add.FormIds.getAll(); !slices.Contains(forms, SidecarCalendarFormGoogle) || slices.Contains(forms, SidecarCalendarFormMicrosoft) {
+			t.Fatalf("with Google listed it offers %v", forms)
+		}
+		view.Close()
+		sidecarViewSettle()
+		source.do(func() { relisted = source.relisted })
+		if relisted != nil {
+			t.Error("a page that has closed still hears of a newer list")
 		}
 	})
 }

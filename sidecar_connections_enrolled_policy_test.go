@@ -16,7 +16,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +29,7 @@ import (
 // A release of the test's own and the compute policy its keys signed.
 type testSidecarConnectionsRelease struct {
 	releaseKeys releasesig.Keys
+	policy      *sidecar.ComputePolicy
 	document    []byte
 	signature   []byte
 	version     uint64
@@ -90,21 +93,14 @@ func newTestComputePolicyFloors(t *testing.T) (*sidecar.ComputePolicyRoots, *sid
 		&sidecar.ComputePolicyTcb{Tdx: sidecar.ComputePolicyTdxTcb{Statuses: []string{sidecar.ComputePolicyTdxUpToDate}, MinTcbEvaluationDataNumber: 17}}
 }
 
-// Fresh release keys, and a policy listing Google with connect:google's text in English and French, built as the
-// pipeline builds one and signed by those keys.
-func newTestSidecarConnectionsRelease(t *testing.T) *testSidecarConnectionsRelease {
+// What lists Google, with connect:google's text in English and French.
+func testSidecarConnectionsGoogleChanges(t *testing.T) *sidecar.ComputePolicyChangeSet {
 	t.Helper()
-	release := newTestComputePolicyKeys(t)
-	releaseKeys := release.Public()
-	now := time.Now()
 	services, err := json.Marshal([]map[string]any{testSidecarConnectionsGoogle()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	builder := sidecar.NewComputePolicyBuilder(&sidecar.ComputePolicyBuilderArgs{ReleaseKeys: &releaseKeys})
-	roots, tcb := newTestComputePolicyFloors(t)
-	build, err := builder.Build(&sidecar.ComputePolicyBuildArgs{SignedAt: now, Changes: &sidecar.ComputePolicyChangeSet{
-		Roots: roots, Tcb: tcb,
+	return &sidecar.ComputePolicyChangeSet{
 		Services: services,
 		Disclosures: []*sidecar.ComputePolicyDisclosureChange{{Change: sidecar.ComputePolicyDisclosureFact, Disclosure: &sidecar.ComputePolicyDisclosure{
 			Id: "connect:google", Version: 1, GraceDays: 14,
@@ -117,7 +113,16 @@ func newTestSidecarConnectionsRelease(t *testing.T) *testSidecarConnectionsRelea
 					Private: []string{"Les jetons de votre connexion, scellés à vos appareils."}},
 			},
 		}}},
-	}})
+	}
+}
+
+// The policy after previous, or the first one, with changes, built as the pipeline builds one and signed by release.
+func newTestSidecarConnectionsReleaseOf(t *testing.T, release *sidecar.ComputePolicySigningKeys, previous *sidecar.ComputePolicy, changes *sidecar.ComputePolicyChangeSet) *testSidecarConnectionsRelease {
+	t.Helper()
+	releaseKeys := release.Public()
+	now := time.Now()
+	builder := sidecar.NewComputePolicyBuilder(&sidecar.ComputePolicyBuilderArgs{ReleaseKeys: &releaseKeys})
+	build, err := builder.Build(&sidecar.ComputePolicyBuildArgs{SignedAt: now, Previous: previous, Changes: changes})
 	if err != nil {
 		t.Fatalf("the test policy does not build: %v", err)
 	}
@@ -125,8 +130,55 @@ func newTestSidecarConnectionsRelease(t *testing.T) *testSidecarConnectionsRelea
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &testSidecarConnectionsRelease{releaseKeys: releaseKeys, document: build.Document, signature: signatures[0],
+	return &testSidecarConnectionsRelease{releaseKeys: releaseKeys, policy: build.Policy, document: build.Document, signature: signatures[0],
 		version: build.Policy.Version}
+}
+
+// Fresh release keys, and a first policy listing Google.
+func newTestSidecarConnectionsRelease(t *testing.T) *testSidecarConnectionsRelease {
+	t.Helper()
+	changes := testSidecarConnectionsGoogleChanges(t)
+	changes.Roots, changes.Tcb = newTestComputePolicyFloors(t)
+	return newTestSidecarConnectionsReleaseOf(t, newTestComputePolicyKeys(t), nil, changes)
+}
+
+// Reads the connections of an enrolled app. The network's ACL engine installs the config's policy on its own goroutine: a
+// read before that waits for the next install, then reads again. Answers how often it read.
+type testSidecarConnectionsReads struct {
+	ctx       context.Context
+	installed chan struct{}
+}
+
+// Hears the installs from here on, so make it before the app opens.
+func newTestSidecarConnectionsReads(t *testing.T, ctx context.Context) *testSidecarConnectionsReads {
+	t.Helper()
+	self := &testSidecarConnectionsReads{ctx: ctx, installed: make(chan struct{}, 1)}
+	sidecar.SetTestHooks(&sidecar.TestHooks{Barrier: func(name string, key string) {
+		if name == "acl_engine.install.after" {
+			select {
+			case self.installed <- struct{}{}:
+			default:
+			}
+		}
+	}})
+	t.Cleanup(func() { sidecar.SetTestHooks(nil) })
+	return self
+}
+
+func (self *testSidecarConnectionsReads) read(get func() (string, error)) (string, int, error) {
+	total := 0
+	for {
+		data, reads, err := readTestSidecarConnectionsEnrolled(self.ctx, get)
+		total += reads
+		if !errors.Is(err, sidecar.ErrComputePolicyUnread) {
+			return data, total, err
+		}
+		select {
+		case <-self.installed:
+		case <-self.ctx.Done():
+			return data, total, err
+		}
+	}
 }
 
 // The app's core, enrolled and reopened over a release of the test's own, reads the signed catalogue: Google with its
@@ -135,32 +187,7 @@ func TestSidecarConnectionsServicesReadsASignedCatalogue(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
 	release := newTestSidecarConnectionsRelease(t)
-	installed := make(chan struct{}, 1)
-	sidecar.SetTestHooks(&sidecar.TestHooks{Barrier: func(name string, key string) {
-		if name == "acl_engine.install.after" {
-			select {
-			case installed <- struct{}{}:
-			default:
-			}
-		}
-	}})
-	t.Cleanup(func() { sidecar.SetTestHooks(nil) })
-	// a read the engine has yet to install the policy for waits for its next install, then reads again
-	readInstalled := func(get func() (string, error)) (string, int, error) {
-		total := 0
-		for {
-			data, reads, err := readTestSidecarConnectionsEnrolled(ctx, get)
-			total += reads
-			if !errors.Is(err, sidecar.ErrComputePolicyUnread) {
-				return data, total, err
-			}
-			select {
-			case <-installed:
-			case <-ctx.Done():
-				return data, total, err
-			}
-		}
-	}
+	readInstalled := newTestSidecarConnectionsReads(t, ctx).read
 	owner := newTestTeamEnrolledOwnerWith(t, ctx, nil, func(settings *sidecar.SidecarSettings) {
 		attest := sidecar.DefaultAttestSettings()
 		attest.SetTestReleaseForTest(release.releaseKeys, false, release.document, release.signature)
@@ -193,4 +220,114 @@ func TestSidecarConnectionsServicesReadsASignedCatalogue(t *testing.T) {
 		t.Fatalf("the catalogue with its disclosures was %s: %v", disclosed, err)
 	}
 	t.Logf("the signed catalogue answered %s", disclosed)
+}
+
+// Where newer policies are served: one, beyond the release's copy. It counts what it is asked for.
+type testSidecarConnectionsSource struct {
+	*testSidecarConnectionsRelease
+	askedCount atomic.Int64
+}
+
+// See sidecar.ComputePolicySource.
+func (self *testSidecarConnectionsSource) Policy(ctx context.Context, version uint64) ([]byte, []byte, error) {
+	self.askedCount.Add(1)
+	if version != self.version {
+		return nil, nil, sidecar.ErrComputePolicySourceAbsent
+	}
+	return self.document, self.signature, nil
+}
+
+// See sidecar.ComputePolicySource.
+func (self *testSidecarConnectionsSource) Ticket(ctx context.Context, day time.Time) ([]byte, error) {
+	self.askedCount.Add(1)
+	return nil, sidecar.ErrComputePolicySourceAbsent
+}
+
+// Hears that a page changed.
+type testSidecarConnectionsHears chan struct{}
+
+func (self testSidecarConnectionsHears) heard() {
+	select {
+	case self <- struct{}{}:
+	default:
+	}
+}
+
+func (self testSidecarConnectionsHears) ConnectionsViewChanged() { self.heard() }
+
+func (self testSidecarConnectionsHears) CalendarsViewChanged() { self.heard() }
+
+// An app carries the policy of its release, which can be from before Google was listed. Where nobody opens Connected
+// services or Calendars the device asks for no newer one, though its services are read. A person opens either page and does
+// nothing else: the device fetches the newer policy by itself, and the open page offers Google.
+func TestAnOpenPageOffersAServiceOfANewerList(t *testing.T) {
+	for name, open := range map[string]func(ctx context.Context, owner *Sidecar, hears testSidecarConnectionsHears) (offered func() bool, end func()){
+		"connected services": func(ctx context.Context, owner *Sidecar, hears testSidecarConnectionsHears) (func() bool, func()) {
+			member := &testShownMember{}
+			view := newSidecarConnectionsViewController(ctx, member, owner.connectionsSourceOf(member), defaultSidecarViewSettings(), defaultSidecarListSettings())
+			view.AddListener(hears)
+			view.Start()
+			return func() bool { return sidecarConnectServiceOf(view.GetSnapshot().Services.getAll(), "google") != nil }, view.Close
+		},
+		"calendars": func(ctx context.Context, owner *Sidecar, hears testSidecarConnectionsHears) (func() bool, func()) {
+			member := &testShownMember{}
+			view := newSidecarCalendarsViewController(ctx, member, &sidecarCalendarsCoreSource{owner: owner, connections: owner.connectionsSourceOf(member)},
+				defaultSidecarCalendarsSettings())
+			view.AddListener(hears)
+			view.Start()
+			view.OpenAdd()
+			return func() bool {
+				add := view.GetSnapshot().Add
+				return add != nil && slices.Contains(add.FormIds.getAll(), SidecarCalendarFormGoogle)
+			}, view.Close
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
+			defer cancel()
+			keys := newTestComputePolicyKeys(t)
+			roots, tcb := newTestComputePolicyFloors(t)
+			carried := newTestSidecarConnectionsReleaseOf(t, keys, nil, &sidecar.ComputePolicyChangeSet{Roots: roots, Tcb: tcb})
+			source := &testSidecarConnectionsSource{
+				testSidecarConnectionsRelease: newTestSidecarConnectionsReleaseOf(t, keys, carried.policy, testSidecarConnectionsGoogleChanges(t)),
+			}
+			reads := newTestSidecarConnectionsReads(t, ctx)
+			attest := sidecar.DefaultAttestSettings()
+			owner := newTestTeamEnrolledOwnerWith(t, ctx, nil, func(settings *sidecar.SidecarSettings) { settings.Attest = attest })
+			owner.local.SetConnectHost(&testSidecarConnectHost{})
+			core := owner.local.Core()
+			if err := sidecar.InstallComputePolicySourcesForTest(core, sidecar.NewComputePolicyVerifierForTest(attest, carried.releaseKeys, false),
+				carried.document, carried.signature, source); err != nil {
+				t.Fatal(err)
+			}
+
+			data, count, err := reads.read(owner.local.Connections().Services)
+			if err != nil || data != "[]" {
+				t.Fatalf("the release's list reads %s after %d reads: %v", data, count, err)
+			}
+			gate, err := core.ComputePolicyGate()
+			if err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-gate.Wanted():
+				t.Fatal("a device where nobody opened a page asks for a newer policy")
+			default:
+			}
+			if count := source.askedCount.Load(); count != 0 {
+				t.Fatalf("a device where nobody opened a page made %d requests", count)
+			}
+
+			hears := make(testSidecarConnectionsHears, 1)
+			offered, end := open(ctx, owner.local, hears)
+			defer end()
+			for !offered() {
+				select {
+				case <-hears:
+				case <-ctx.Done():
+					t.Fatalf("the open page never offered Google, after %d requests", source.askedCount.Load())
+				}
+			}
+		})
+	}
 }

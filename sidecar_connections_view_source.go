@@ -111,6 +111,11 @@ func (self *sidecarConnectionsCoreSource) services(ctx context.Context) ([]*Side
 	return sidecarConnectServicesOf(listed), nil
 }
 
+// See sidecarConnectionsViewSource.
+func (self *sidecarConnectionsCoreSource) listenServices(changed func()) Sub {
+	return self.owner.AddEventListener(sidecarServicesHears(changed))
+}
+
 // What removed devices could still sign in to. A daemon from before it lists
 // nothing, which is not known and so not empty.
 func (self *Sidecar) connectionReplaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {

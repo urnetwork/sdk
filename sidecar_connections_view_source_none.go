@@ -28,6 +28,8 @@ func (self sidecarConnectionsNoSource) services(ctx context.Context) ([]*Sidecar
 	return nil, errSidecarViewUnavailable
 }
 
+func (self sidecarConnectionsNoSource) listenServices(changed func()) Sub { return nil }
+
 func (self *Sidecar) connectionReplaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
 	return nil, errSidecarViewUnavailable
 }

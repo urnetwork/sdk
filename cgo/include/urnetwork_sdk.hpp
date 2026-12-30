@@ -1789,6 +1789,7 @@ inline constexpr const char* SidecarApprovalNoteDisclosureMissing = "disclosure_
 inline constexpr const char* SidecarApprovalNoteDoesAdmitBrowser = "does_admit_browser";
 inline constexpr const char* SidecarApprovalNoteDoesAdmitDevice = "does_admit_device";
 inline constexpr const char* SidecarApprovalNoteDoesAttachedTask = "does_attached_task";
+inline constexpr const char* SidecarApprovalNoteDoesCalendarSession = "does_calendar_session";
 inline constexpr const char* SidecarApprovalNoteDoesCallService = "does_call_service";
 inline constexpr const char* SidecarApprovalNoteDoesCreateAddress = "does_create_address";
 inline constexpr const char* SidecarApprovalNoteDoesCreateEnclave = "does_create_enclave";
