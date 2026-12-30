@@ -503,6 +503,8 @@ export interface ExperimentAssignment {
 export interface OnboardingError {
   code?: string;
   message: string;
+  limit?: string;
+  retry_at?: string | null;
 }
 
 export interface OnboardingOfferIssueArgs {

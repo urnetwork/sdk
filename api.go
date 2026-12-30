@@ -169,6 +169,8 @@ type Api struct {
 	// the password of a sign-up that waits for its code
 	// (api_sign_up_password.go)
 	signUpPassword *apiSignUpPassword
+	// the free trial that the server's limits refused (stripe_refused_start.go)
+	stripeRefusedTrial stripeRefusedTrial
 }
 
 // The settings of the api's keyed operations (connect api_idempotency.go), a
@@ -4572,6 +4574,10 @@ type StripeCreateCheckoutSessionError struct {
 	// from an older server
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
+	// which limit refused (StripeStartLimit*), and when to try again; read through
+	// StripeCheckoutRefusedStart
+	Limit   string `json:"limit,omitempty"`
+	RetryAt *Time  `json:"retry_at,omitempty"`
 }
 
 type StripeCreateCheckoutSessionResult struct {
@@ -4589,14 +4595,28 @@ type StripeCreateCheckoutSessionResult struct {
 
 type StripeCreateCheckoutSessionCallback connect.ApiCallback[*StripeCreateCheckoutSessionResult]
 
+// CreateStripeCheckoutSession starts a card purchase on Stripe's page. A free trial
+// that a limit refused is kept for StripePayNowQuestion.
 func (self *Api) CreateStripeCheckoutSession(args *StripeCreateCheckoutSessionArgs, callback StripeCreateCheckoutSessionCallback) {
 	go connect.HandleError(func() {
+		byJwt := self.GetByJwt()
+		if args.ItemId == StripeItemProYearly && !args.SkipTrial {
+			answer := callback
+			callback = connect.NewApiCallback[*StripeCreateCheckoutSessionResult](func(result *StripeCreateCheckoutSessionResult, err error) {
+				var refusal *StripeCreateCheckoutSessionError
+				if err == nil && result != nil {
+					refusal = result.Error
+				}
+				self.noteStripeTrialStart(byJwt, StripeCheckoutRefusedStart(refusal, true), err == nil && result != nil && refusal == nil, err)
+				answer.Result(result, err)
+			})
+		}
 		connect.HttpPostWithRawFunction(
 			self.ctx,
 			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/stripe/create-checkout-session", self.apiUrl),
 			args,
-			self.GetByJwt(),
+			byJwt,
 			&StripeCreateCheckoutSessionResult{},
 			callback,
 		)

@@ -898,6 +898,7 @@ public interface Raw extends Library {
   Pointer urnet_api_sn_wallet_mapping_challenge_sync(long a0, String a1, PointerByReference a2);
   void urnet_api_start_jwt_refresh(long a0);
   void urnet_api_stripe_create_customer_portal(long a0, String a1, urnet_stripe_create_customer_portal_cb a2, Pointer a3);
+  Pointer urnet_api_stripe_pay_now_question(long a0, double a1, double a2);
   void urnet_api_stripe_payment_sheet(long a0, String a1, urnet_stripe_payment_sheet_cb a2, Pointer a3);
   void urnet_api_stripe_prices(long a0, String a1, urnet_stripe_prices_cb a2, Pointer a3);
   void urnet_api_stripe_trial_answer(long a0, String a1, urnet_stripe_trial_answer_cb a2, Pointer a3);
@@ -6606,6 +6607,8 @@ public interface Raw extends Library {
   byte urnet_split_tunnel_app_resolves_natively(String a0, String a1);
   Pointer urnet_split_tunnel_default_bypass_apps(String a0);
   Pointer urnet_store_paywall_for(byte a0, byte a1, String a2);
+  Pointer urnet_stripe_checkout_refused_start(String a0, byte a1);
+  Pointer urnet_stripe_payment_sheet_refused_start(String a0, byte a1);
   Pointer urnet_stripe_skip_trial_button(String a0, String a1, byte a2);
   Pointer urnet_stripe_trial_note_key(String a0);
   Pointer urnet_stripe_trial_refusal_key(String a0);

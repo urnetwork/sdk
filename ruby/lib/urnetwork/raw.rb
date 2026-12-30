@@ -897,6 +897,7 @@ module URnetwork
       attach_function :urnet_api_sn_wallet_mapping_challenge_sync, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_api_start_jwt_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_api_stripe_create_customer_portal, [:uint64, :string, :urnet_stripe_create_customer_portal_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_stripe_pay_now_question, [:uint64, :double, :double], :pointer, blocking: true
       attach_function :urnet_api_stripe_payment_sheet, [:uint64, :string, :urnet_stripe_payment_sheet_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_stripe_prices, [:uint64, :string, :urnet_stripe_prices_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_stripe_trial_answer, [:uint64, :string, :urnet_stripe_trial_answer_cb, :pointer], :void, blocking: true
@@ -6605,6 +6606,8 @@ module URnetwork
       attach_function :urnet_split_tunnel_app_resolves_natively, [:string, :string], :bool, blocking: true
       attach_function :urnet_split_tunnel_default_bypass_apps, [:string], :pointer, blocking: true
       attach_function :urnet_store_paywall_for, [:bool, :bool, :string], :pointer, blocking: true
+      attach_function :urnet_stripe_checkout_refused_start, [:string, :bool], :pointer, blocking: true
+      attach_function :urnet_stripe_payment_sheet_refused_start, [:string, :bool], :pointer, blocking: true
       attach_function :urnet_stripe_skip_trial_button, [:string, :string, :bool], :pointer, blocking: true
       attach_function :urnet_stripe_trial_note_key, [:string], :pointer, blocking: true
       attach_function :urnet_stripe_trial_refusal_key, [:string], :pointer, blocking: true

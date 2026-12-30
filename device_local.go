@@ -1783,7 +1783,11 @@ type DeviceLocal struct {
 	// carrier owned by this DeviceLocal, and by no other DeviceLocal. Its size
 	// is derived from MemoryTargetByteCount.
 	platformTransportBudget *connect.PlatformTransportBudget
-	transferMemory          *deviceLocalTransferMemory
+	// what one window carrier and one provider carrier claim of it, for the
+	// transport statuses (transport_status.go)
+	windowTransportStatusClaims   deviceTransportStatusClaims
+	providerTransportStatusClaims deviceTransportStatusClaims
+	transferMemory                *deviceLocalTransferMemory
 	// the budgets of the rpc queues, which every rpc server of the device
 	// shares (device_rpc_queue_memory.go); nil without a memory target
 	rpcQueueMemory *deviceRpcQueueMemory
@@ -9008,7 +9012,7 @@ func (self *DeviceLocal) transportSettingsChanged(transportSettings *TransportSe
 }
 
 func (self *DeviceLocal) GetTransportStatus() *TransportStatus {
-	return transportStatusForBudget(self.GetTransportSettings(), false, self.platformTransportBudget)
+	return self.carrierTransportStatus(self.GetTransportSettings(), false)
 }
 
 func (self *DeviceLocal) AddTransportStatusChangeListener(listener TransportStatusChangeListener) Sub {
@@ -9106,7 +9110,7 @@ func (self *DeviceLocal) GetProviderTransportSettings() *TransportSettings {
 }
 
 func (self *DeviceLocal) GetProviderTransportStatus() *TransportStatus {
-	return transportStatusForBudget(self.GetProviderTransportSettings(), true, self.platformTransportBudget)
+	return self.carrierTransportStatus(self.GetProviderTransportSettings(), true)
 }
 
 func (self *DeviceLocal) AddProviderTransportStatusChangeListener(listener ProviderTransportStatusChangeListener) Sub {

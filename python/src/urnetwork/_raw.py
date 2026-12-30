@@ -1205,6 +1205,8 @@ def bind(lib):
     lib.urnet_api_start_jwt_refresh.restype = None
     lib.urnet_api_stripe_create_customer_portal.argtypes = [c_uint64, c_char_p, urnet_stripe_create_customer_portal_cb, c_void_p]
     lib.urnet_api_stripe_create_customer_portal.restype = None
+    lib.urnet_api_stripe_pay_now_question.argtypes = [c_uint64, c_double, c_double]
+    lib.urnet_api_stripe_pay_now_question.restype = c_void_p
     lib.urnet_api_stripe_payment_sheet.argtypes = [c_uint64, c_char_p, urnet_stripe_payment_sheet_cb, c_void_p]
     lib.urnet_api_stripe_payment_sheet.restype = None
     lib.urnet_api_stripe_prices.argtypes = [c_uint64, c_char_p, urnet_stripe_prices_cb, c_void_p]
@@ -12621,6 +12623,10 @@ def bind(lib):
     lib.urnet_split_tunnel_default_bypass_apps.restype = c_void_p
     lib.urnet_store_paywall_for.argtypes = [c_bool, c_bool, c_char_p]
     lib.urnet_store_paywall_for.restype = c_void_p
+    lib.urnet_stripe_checkout_refused_start.argtypes = [c_char_p, c_bool]
+    lib.urnet_stripe_checkout_refused_start.restype = c_void_p
+    lib.urnet_stripe_payment_sheet_refused_start.argtypes = [c_char_p, c_bool]
+    lib.urnet_stripe_payment_sheet_refused_start.restype = c_void_p
     lib.urnet_stripe_skip_trial_button.argtypes = [c_char_p, c_char_p, c_bool]
     lib.urnet_stripe_skip_trial_button.restype = c_void_p
     lib.urnet_stripe_trial_note_key.argtypes = [c_char_p]

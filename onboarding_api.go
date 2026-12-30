@@ -408,6 +408,10 @@ type OnboardingError struct {
 	// the other onboarding errors and from an older server
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
+	// a refused payment sheet's: which limit refused (StripeStartLimit*), and when to
+	// try again; read through StripePaymentSheetRefusedStart
+	Limit   string `json:"limit,omitempty"`
+	RetryAt *Time  `json:"retry_at,omitempty"`
 }
 
 type OnboardingOfferIssueCallback connect.ApiCallback[*OnboardingOfferIssueResult]
@@ -479,15 +483,28 @@ type StripePaymentSheetCallback connect.ApiCallback[*StripePaymentSheetResult]
 // (the Stripe-billed apps only: the non-Play Android flavors, Windows, Linux
 // and the direct-download macOS build). It answers an ephemeral key of the
 // network's Stripe customer, which uses its saved payment methods, so it is
-// sent with the network credential (apiAdminRouteAccess).
+// sent with the network credential (apiAdminRouteAccess). A free trial that a limit
+// refused is kept for StripePayNowQuestion.
 func (self *Api) StripePaymentSheet(args *StripePaymentSheetArgs, callback StripePaymentSheetCallback) {
 	go connect.HandleError(func() {
+		byJwt := self.GetByJwt()
+		if args.Plan == PlanYearly && !args.SkipTrial {
+			answer := callback
+			callback = connect.NewApiCallback[*StripePaymentSheetResult](func(result *StripePaymentSheetResult, err error) {
+				var refusal *OnboardingError
+				if err == nil && result != nil {
+					refusal = result.Error
+				}
+				self.noteStripeTrialStart(byJwt, StripePaymentSheetRefusedStart(refusal, true), err == nil && result != nil && refusal == nil, err)
+				answer.Result(result, err)
+			})
+		}
 		connect.HttpPostWithRawFunction(
 			self.ctx,
 			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/subscription/stripe/payment-sheet", self.apiUrl),
 			args,
-			self.GetByJwt(),
+			byJwt,
 			&StripePaymentSheetResult{},
 			callback,
 		)

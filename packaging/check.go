@@ -187,13 +187,15 @@ Raw.urnet_network_space_manager_close(handle.Value);
 		e["GEM_HOME"] = filepath.Join(temp, "gems")
 		e["GEM_PATH"] = e["GEM_HOME"]
 		e["SDK_GEM_VERSION"] = languageVersion("ruby", manifest.Version)
-		command(temp, e, "gem", rubyFFIInstallArgs(runtime.GOOS, runtime.GOARCH)...)
+		ruby, gem, err := findRuby(rubyCandidates())
+		must(err)
+		command(temp, e, gem, rubyFFIInstallArgs(runtime.GOOS, runtime.GOARCH)...)
 		for _, p := range artifacts {
 			if strings.HasSuffix(p, ".gem") {
-				command(temp, e, "gem", "install", "--local", "--ignore-dependencies", "--no-document", p)
+				command(temp, e, gem, "install", "--local", "--ignore-dependencies", "--no-document", p)
 			}
 		}
-		command(temp, e, "ruby", path("packaging/smoke_ruby.rb"))
+		command(temp, e, ruby, path("packaging/smoke_ruby.rb"))
 	case "rust":
 		if assets := os.Getenv("SDK_RUST_RELEASE_ASSETS"); assets != "" {
 			e["SDK_RUST_NATIVE_CACHE"] = assets

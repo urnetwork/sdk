@@ -80,8 +80,8 @@ func TestTransportStatusUsesOwnerBudgetDespiteProcessDefault(t *testing.T) {
 	settings := DefaultTransportSettings()
 	largeOwner := connect.NewPlatformTransportBudgetForMemoryTarget(20 * 1024 * 1024)
 	lowMemoryOwner := connect.NewPlatformTransportBudgetForMemoryTarget(8 * 1024 * 1024)
-	assertTransportStatus(t, transportStatusForBudget(settings, false, largeOwner), false, []string{TransportModeH1, TransportModeH3, TransportModeDns, TransportModeDnsPump})
-	assertTransportStatus(t, transportStatusForBudget(settings, false, lowMemoryOwner), true, []string{TransportModeH1})
+	assertTransportStatus(t, transportStatusForBudget(settings, false, largeOwner, transportStatusClaims{}), false, []string{TransportModeH1, TransportModeH3, TransportModeDns, TransportModeDnsPump})
+	assertTransportStatus(t, transportStatusForBudget(settings, false, lowMemoryOwner, transportStatusClaims{}), true, []string{TransportModeH1})
 }
 
 func TestTransportStatusDoesNotBuildFullTransportDefaults(t *testing.T) {
@@ -256,7 +256,9 @@ func TestDeviceRemoteTransportStatusGetterListenerAndRpcWire(t *testing.T) {
 
 	ctx := t.Context()
 	settings := testDeviceLocalSettingsRpc()
-	settings.MemoryTargetByteCount = 8 * 1024 * 1024
+	// a carrier budget that holds an h1 claim but not an h3 claim beside it; the
+	// 3 MiB budget of an 8 MiB target holds both
+	settings.MemoryTargetByteCount = 1024 * 1024
 	deviceLocal, rpcSettings := testing_newRpcDeviceLocalWithSettings(t, ctx, settings)
 	deviceRemote := testing_newRpcDeviceRemote(
 		t,

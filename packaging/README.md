@@ -16,6 +16,10 @@ SDK, runtime, and architecture without installing tools. Normal C# builds and
 the release runner use the same Go discovery helper, including Homebrew's
 keg-only installation. `SDK_DOTNET` selects an explicit executable if needed.
 
+The C package check needs CMake 3.24 or newer, on `PATH` or from the Android SDK
+manager. The Ruby package check needs Ruby 3.0 or newer; macOS has an older one,
+so run `brew install ruby` there. The check finds Homebrew's Ruby outside `PATH`.
+
 The native manifest is JSON with `abi: 1`, `version`, and `libraries`, each with
 `platform`, absolute `path`, `sha256`, and `minimum_os`. Platforms are
 `darwin-arm64`, `darwin-amd64`, `linux-arm64`, `linux-amd64`,

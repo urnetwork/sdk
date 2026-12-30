@@ -2,6 +2,7 @@
 package main
 
 import (
+	"crypto/sha512"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -128,5 +129,58 @@ func TestDotnetFindsKegOnlyHomebrewSDK(t *testing.T) {
 	expected := filepath.Join(prefix, "libexec", "dotnet")
 	if candidates := dotnetCandidates(); !slices.Contains(candidates, expected) {
 		t.Fatalf("Homebrew SDK missing from candidates: %v", candidates)
+	}
+}
+
+// The release host's only CMake is one the Android SDK manager installed,
+// outside PATH. The C package's last check needs one, so without this it failed
+// there after everything was built.
+func TestCPackageCheckTakesTheAndroidSdksCMake(t *testing.T) {
+	version := packageVersion()
+	out := t.TempDir()
+	t.Setenv("SDK_PACKAGE_OUT", out)
+	host := runtime.GOOS + "-" + runtime.GOARCH
+	artifacts := filepath.Join(out, "artifacts")
+	mkdir(artifacts)
+	archive := writeZip(t, filepath.Join(artifacts, "runtime.zip"), archiveEntry{name: "include/urnetwork_sdk.h", body: "the header"})
+	index := filepath.Join(t.TempDir(), "native.json")
+	jsonWrite(index, cNativeIndex{Version: version, Assets: []cNativeAsset{{Platform: host, Archive: filepath.Base(archive),
+		SHA256: hash(archive), SHA512: fmt.Sprintf("%x", sha512.Sum512(read(archive)))}}})
+	writeZip(t, filepath.Join(artifacts, packageName+"-recipes.zip"), archiveEntry{name: "vcpkg/native.json", body: string(read(index))})
+	jsonWrite(filepath.Join(out, "manifest.json"), inventory{Version: version, Artifacts: artifactsIn(artifacts)})
+
+	android, log := t.TempDir(), filepath.Join(t.TempDir(), "commands")
+	for _, installed := range []string{"3.9.6", "3.22.1", "3.30.5", "3.31.6", "preview"} {
+		toolScript(t, filepath.Join(android, "cmake", installed, "bin/cmake"), fmt.Sprintf(`
+printf '%%s %%s\n' %s "$1" >> %s
+/bin/mkdir -p build
+printf '#!/bin/sh\n' > build/consumer
+/bin/chmod 755 build/consumer
+`, toolQuote(installed), toolQuote(log)))
+	}
+	t.Setenv("ANDROID_HOME", android)
+	t.Setenv("PATH", t.TempDir())
+	checkCNative()
+	if got, want := string(read(log)), "3.31.6 -S\n3.31.6 --build\n"; got != want {
+		t.Fatalf("CMake runs %q, want %q", got, want)
+	}
+	verifiedFiles(out, version, true)
+}
+
+func TestCMakeOnPathComesFirstAndAnOldOneIsRefused(t *testing.T) {
+	android, bin := t.TempDir(), t.TempDir()
+	t.Setenv("ANDROID_HOME", android)
+	t.Setenv("PATH", bin)
+	for _, installed := range []string{"3.9.6", "3.22.1"} {
+		toolScript(t, filepath.Join(android, "cmake", installed, "bin/cmake"), "")
+	}
+	if failure := panicMessage(func() { requireCMakeTool() }); !strings.Contains(failure, "needs CMake 3.24 or newer") {
+		t.Fatalf("an old CMake did not fail with the reason: %q", failure)
+	}
+	toolScript(t, filepath.Join(android, "cmake/4.1.2/bin/cmake"), "")
+	onPath := filepath.Join(bin, "cmake")
+	toolScript(t, onPath, "")
+	if got := requireCMakeTool(); got != onPath {
+		t.Fatalf("CMake %q, want the one on PATH", got)
 	}
 }
