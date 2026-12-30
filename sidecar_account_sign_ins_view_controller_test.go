@@ -25,6 +25,9 @@ type testAccountSignIns struct {
 	refusing []sidecar.Id
 	readErr  error
 	leaveErr error
+	// our servers refuse the deletion, and how often they were asked
+	refuses    bool
+	askedCount int
 	// what each leave was told, "anyway" or ""
 	leaves []string
 	// run as a leave begins
@@ -32,6 +35,11 @@ type testAccountSignIns struct {
 }
 
 func (self *testAccountSignIns) current() bool { return !self.away }
+
+func (self *testAccountSignIns) refused(ctx context.Context) bool {
+	self.askedCount += 1
+	return self.refuses
+}
 
 func (self *testAccountSignIns) leavePlan() (string, error) {
 	if self.readErr != nil {
@@ -159,6 +167,34 @@ func TestAccountStaysWhileASignInStands(t *testing.T) {
 		question.press(true)
 		connect.AssertEqual(t, question.answers, []bool{false, false, false, true})
 		connect.AssertEqual(t, source.leaves, []string{"", "", "", "anyway"})
+	})
+}
+
+// Whoever can't delete their account keeps their sign-ins, by either button: the app asks for the deletion, whose answer
+// says why. Once nothing refuses it any more, the same press ends them.
+func TestAccountSignInsStayWhereTheDeletionIsRefused(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		mail := testAccountSignIn("Mail", "")
+		source := &testAccountSignIns{standing: []*sidecar.ConnectionDisconnectPlan{mail}, refuses: true}
+		question := openTestAccountDeletion(ctx, source)
+		connect.AssertEqual(t, source.askedCount, 0)
+		question.press(false)
+		connect.AssertEqual(t, []any{len(source.leaves), len(source.standing), source.askedCount}, []any{0, 1, 1})
+		connect.AssertEqual(t, question.answers, []bool{true})
+		connect.AssertEqual(t, question.says(), []string{SidecarAccountSignInsListed, "Mail", "+delete"})
+
+		source.refuses, source.refusing = false, []sidecar.Id{mail.RepoId}
+		question.press(false)
+		source.refuses = true
+		question.press(true)
+		connect.AssertEqual(t, source.leaves, []string{""})
+		connect.AssertEqual(t, question.answers, []bool{true, false, true})
+		connect.AssertEqual(t, question.says(), []string{SidecarAccountSignInsNotEnded, "Mail", "+delete", "+anyway"})
+
+		source.refuses, source.refusing = false, nil
+		question.press(false)
+		connect.AssertEqual(t, source.leaves, []string{"", ""})
+		connect.AssertEqual(t, question.answers, []bool{true, false, true, true})
 	})
 }
 

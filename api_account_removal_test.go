@@ -170,6 +170,82 @@ func TestAccountDeletionAsksForARecentSignIn(t *testing.T) {
 	}
 }
 
+// Before the app ends anything for a deletion it asks whether our servers refuse it. Where they do, or can't be asked, the
+// deletion that follows says that, once, and never reaches them: it would leave behind what was to end first.
+func TestARefusedAccountDeletionIsKnownBeforeAnythingEnds(t *testing.T) {
+	_, api, _ := newCredentialRecordingApi(t)
+	byJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	api.SetByJwt(byJwt)
+	posts := 0
+	api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
+		posts += 1
+		return []byte("{}"), nil
+	})
+	deleted := func() connect.ApiCallbackResult[*NetworkDeleteResult] {
+		t.Helper()
+		callback, results := connect.NewBlockingApiCallback[*NetworkDeleteResult](t.Context())
+		api.NetworkDelete(callback)
+		select {
+		case got := <-results:
+			return got
+		case <-t.Context().Done():
+			t.Fatal("missing result")
+		}
+		return connect.ApiCallbackResult[*NetworkDeleteResult]{}
+	}
+	for _, test := range []struct {
+		name    string
+		body    string
+		err     error
+		refused bool
+		code    string
+	}{
+		{name: "the last Owner of a Team", refused: true, code: "last_team_owner",
+			body: `{"teams":[],"refusal":{"code":"last_team_owner","message":"m","team_network_id":"team-id","team_network_name":"acme"}}`},
+		{name: "a sign-in too old for it", refused: true, code: "sign_in_again", body: `{"teams":[],"refusal":{"code":"sign_in_again","message":"m"}}`},
+		{name: "no answer", refused: true, err: errors.New("offline")},
+		{name: "an answer that is none", refused: true, body: `[]`},
+		{name: "nothing refuses it", body: `{"teams":[]}`},
+		{name: "a server from before the route", err: &connect.HttpStatusError{StatusCode: http.StatusNotFound}},
+	} {
+		api.setHttpGetRaw(func(_ context.Context, requestUrl string, sent string) ([]byte, error) {
+			if !strings.HasSuffix(requestUrl, "/account/removal-teams") || sent != byJwt {
+				t.Errorf("%s: asked %s", test.name, requestUrl)
+			}
+			return []byte(test.body), test.err
+		})
+		before := posts
+		if refused := api.deletionRefused(t.Context()); refused != test.refused || posts != before {
+			t.Fatalf("%s: refused %t, %d deletions sent", test.name, refused, posts-before)
+		}
+		if test.refused {
+			got := deleted()
+			if posts != before || (got.Error == nil) != (test.code != "") {
+				t.Fatalf("%s: %+v, %v, %d deletions sent", test.name, got.Result, got.Error, posts-before)
+			}
+			if test.code != "" && (got.Result == nil || got.Result.Error == nil || got.Result.Error.Code != test.code || got.Result.DeletedNetworkId != "") {
+				t.Fatalf("%s: %+v", test.name, got.Result)
+			}
+		}
+		// the person's next one is sent, and so is a Team's at any time
+		if got := deleted(); got.Error != nil || posts != before+1 {
+			t.Fatalf("%s: then %v, %d deletions sent", test.name, got.Error, posts-before)
+		}
+	}
+
+	// what was said to one sign-in is nothing to the next
+	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) { return nil, errors.New("offline") })
+	before := posts
+	if !api.deletionRefused(t.Context()) {
+		t.Fatal("an answer that didn't come counts as none")
+	}
+	api.SetByJwt("")
+	api.SetByJwt(byJwt)
+	if got := deleted(); got.Error != nil || posts != before+1 {
+		t.Fatalf("another sign-in's deletion got %v, %d sent", got.Error, posts-before)
+	}
+}
+
 // A signed-in member can lose their personal network while the Team stays.
 // Neither a legacy empty answer nor a refusal identifies a local payout key.
 func TestAccountDeletionIdentifiesOnlyACommittedPersonalNetwork(t *testing.T) {

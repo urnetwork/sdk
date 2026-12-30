@@ -10,8 +10,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -27,6 +29,78 @@ type NetworkDeleteResult struct {
 
 // The result of a self-account or confirmed Team deletion.
 type NetworkDeleteCallback connect.ApiCallback[*NetworkDeleteResult]
+
+// How long our servers get to say whether they refuse the account's deletion, and how long what they said stands for
+// the deletion that follows it: the app asks for that at once.
+const (
+	deletionRefusalTimeout = 10 * time.Second
+	deletionRefusalKept    = time.Minute
+)
+
+// Why the account of target isn't deleted now, as it was found out before anything was ended for the deletion.
+type deletionRefusal struct {
+	target networkRenewalTarget
+	// the refusal, or why our servers couldn't be asked
+	result *NetworkDeleteResult
+	err    error
+	// when it no longer stands
+	endTime time.Time
+}
+
+// Asks our servers whether they refuse to delete the account of who is signed in, as the last Owner of a Team. Nothing
+// changes there. Where they do, or couldn't be asked, the NetworkDelete that follows answers just that and sends nothing:
+// what the deletion ends first still stands then, so it mustn't go through after all.
+func (self *Api) deletionRefused(ctx context.Context) bool {
+	target := self.captureNetworkTarget()
+	result, err := self.readDeletionRefusal(ctx, target)
+	var refusal *deletionRefusal
+	if err != nil || result != nil {
+		refusal = &deletionRefusal{target: target, result: result, err: err, endTime: time.Now().Add(deletionRefusalKept)}
+	}
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	self.deletionRefusal = refusal
+	return refusal != nil
+}
+
+// The refusal as the deletion would answer it, nil for none.
+func (self *Api) readDeletionRefusal(ctx context.Context, target networkRenewalTarget) (*NetworkDeleteResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, deletionRefusalTimeout)
+	defer cancel()
+	body, err := self.getHttpGetRawWithAdmission(self.admitDeletion(target), target.generation)(
+		ctx, self.apiUrl+"/account/removal-teams", target.byJwt,
+	)
+	var status *connect.HttpStatusError
+	switch {
+	case errors.As(err, &status) && status.StatusCode == http.StatusNotFound:
+		// a server from before the route: the deletion says it
+		return nil, nil
+	case err != nil:
+		if refused := deletionAsksSignIn(err); refused != nil {
+			return refused, nil
+		}
+		return nil, err
+	}
+	answer := struct {
+		Refusal *ApiError `json:"refusal"`
+	}{}
+	if err := json.Unmarshal(body, &answer); err != nil || answer.Refusal == nil {
+		return nil, err
+	}
+	return &NetworkDeleteResult{Error: answer.Refusal}, nil
+}
+
+// What deletionRefused found out for the account of target, once; nil where the deletion is sent.
+func (self *Api) takeDeletionRefusal(target networkRenewalTarget) *deletionRefusal {
+	self.mutex.Lock()
+	refusal := self.deletionRefusal
+	self.deletionRefusal = nil
+	self.mutex.Unlock()
+	if refusal == nil || refusal.target.generation != target.generation || refusal.endTime.Before(time.Now()) {
+		return nil
+	}
+	return refusal
+}
 
 // Delete the person's own account and personal network, preserving Teams.
 func (self *Api) NetworkDelete(callback NetworkDeleteCallback) {
@@ -140,6 +214,12 @@ func (self *Api) requestDeletion(target networkRenewalTarget, confirmation *team
 		if confirmation != nil && !confirmation.matches(target.byJwt) {
 			callback.Result(nil, &connect.RequestNotSentError{Err: errors.New("confirm the active Team and membership before deletion")})
 			return
+		}
+		if confirmation == nil {
+			if refusal := self.takeDeletionRefusal(target); refusal != nil {
+				callback.Result(refusal.result, refusal.err)
+				return
+			}
 		}
 		deletion := self.deletionSent(target.byJwt, confirmation)
 		operation := connect.NewIdempotentOperation(self.idempotentOperationSettings)

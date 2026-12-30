@@ -223,7 +223,8 @@ type SidecarNetworkShareDraft struct {
 	// names what is picked, for MakeInvite
 	Revision int64 `json:"revision"`
 	// what can be shared and has every word of Query, and a SidecarSize* value for how to draw it: SidecarSizeLarge, with
-	// the search, also while there is a query
+	// the search, also while there is a query. None, with no Query and not IsReading: no device of the network has an address
+	// yet, which netshare_none says in the list's place, with what the person does about it
 	Candidates *SidecarNetworkShareTargetList `json:"candidates"`
 	SizeId     string                         `json:"size_id"`
 	Query      string                         `json:"query"`
