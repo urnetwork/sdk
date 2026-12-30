@@ -36,6 +36,17 @@ func memoryBrakeTestIosSettings() *memoryBrakeSettings {
 	return settings.memoryBrake
 }
 
+// Has the brake read a process with no Go soft limit, whatever GOMEMLIMIT the tests were started with: under a limit the
+// first 30 s are the startup window, which samples 20 times a second (memory_brake_startup_test.go) and not at the steady
+// 4 Hz. The process's memory is still read, at its cost.
+func memoryBrakeTestNoSoftLimit(brake *memoryBrake) {
+	processMemory := brake.processMemory
+	brake.processMemory = func() (ByteCount, ByteCount) {
+		totalByteCount, _ := processMemory()
+		return totalByteCount, 0
+	}
+}
+
 // Runs the brake in the test's bubble until the test ends.
 func memoryBrakeTestRun(t *testing.T, brake *memoryBrake) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -65,6 +76,7 @@ func TestMemoryBrakeEngagesAtTheFootprintThresholdShrinkingTheRoot(t *testing.T)
 		if brake == nil {
 			t.Fatal("the iOS settings built no brake")
 		}
+		memoryBrakeTestNoSoftLimit(brake)
 		memoryBrakeTestRun(t, brake)
 
 		// no source yet: nothing to read, nothing changes
