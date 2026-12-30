@@ -60,7 +60,7 @@ type SidecarSkillsSnapshot struct {
 	SkillCount int                       `json:"skill_count"`
 	MatchCount int                       `json:"match_count"`
 	// SidecarInstallNotYet, or "". Then nothing can be got or imported, and a skill of
-	// the release has no price
+	// the release has no price. It can lack one with "" too: that is no price to tell
 	InstallState string `json:"install_state"`
 	// the member's imports, those with a warning first
 	ImportsRead *SidecarReadState       `json:"imports_read"`
@@ -183,7 +183,8 @@ func (self *SidecarSkillsViewController) refreshLater() {
 	})
 }
 
-// The skills of the release. Each has a price, but where nothing can be installed.
+// The skills of the release. Each has a price, but where nothing can be installed or
+// the core says that it could not read one.
 func readSidecarSkills(ctx context.Context, source interface {
 	featured(ctx context.Context) ([]byte, error)
 }, installState string) ([]*SidecarSkill, error) {
@@ -192,7 +193,7 @@ func readSidecarSkills(ctx context.Context, source interface {
 		return nil, err
 	}
 	skills, ok := newSidecarSkills(encoded)
-	if !ok || installState != SidecarInstallNotYet && slices.ContainsFunc(skills, func(skill *SidecarSkill) bool { return skill.PricePerHourNanoUsd == 0 }) {
+	if !ok || installState != SidecarInstallNotYet && slices.ContainsFunc(skills, func(skill *SidecarSkill) bool { return skill.PricePerHourNanoUsd == 0 && !skill.priceUnread }) {
 		return nil, &sidecarReadError{}
 	}
 	return skills, nil

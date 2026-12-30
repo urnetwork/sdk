@@ -206,6 +206,43 @@ func TestSkillsCanBeReadBeforeTheyCanBeGot(t *testing.T) {
 	connect.AssertNotEqual(t, nil, err)
 }
 
+// T54, T55: where the price list can't be read the skills stay, with no price to tell,
+// and a review says what is wrong. Once it reads, the review has the price.
+func TestSkillsStayWhileTheirPriceCannotBeRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestSkillSource().acceptAll()
+		source.pricesUnread = true
+		source.detectErr = &sidecarReadError{offline: true}
+		list := newTestSkillsApp(t, ownerCtx, testSkillInstalledSource{source})
+		defer list.vc.Close()
+		list.vc.Start()
+		skills := list.settle()
+		if skills.InstallState != "" || skills.Read.State != SidecarReadContent || skills.SkillCount != 2 {
+			t.Fatalf("%q %+v %d", skills.InstallState, skills.Read, skills.SkillCount)
+		}
+		connect.AssertEqual(t, int64(0), skills.Categories.Get(0).Skills.Get(0).PricePerHourNanoUsd)
+
+		app := newTestSkillGetApp(t, ownerCtx, source, testSkillFeatured)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.settle()
+		app.vc.Review()
+		shown := app.settle()
+		if shown.Skill == nil || shown.Skill.PricePerHourNanoUsd != 0 || shown.Preview != nil || shown.Review.Problem != SidecarReviewProblemOffline {
+			t.Fatalf("%+v %+v %+v", shown.Skill, shown.Preview, shown.Review)
+		}
+		source.set(func(source *testSkillSource) { source.detectErr = nil })
+		app.vc.Review()
+		shown = app.settle()
+		if shown.Preview == nil || shown.Preview.Offer.PricePerHourNanoUsd != 120000000 || shown.Review.Problem != "" {
+			t.Fatalf("%+v %+v", shown.Preview, shown.Review)
+		}
+	})
+	// a price beside the word that there is none is no answer
+	_, ok := newSidecarSkills([]byte(`[{"price_per_hour":1,"price_unread":true}]`))
+	connect.AssertEqual(t, false, ok)
+}
+
 // T55, T56: a skill can be read, and nothing is read or reviewed of it, of a link that
 // was given or typed, of a file or of a copy.
 func TestSkillIsNotReviewedBeforeItCanBeGot(t *testing.T) {
