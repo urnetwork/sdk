@@ -8,6 +8,8 @@ package sdk
 import (
 	"context"
 	"errors"
+	"os"
+	"regexp"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -199,4 +201,21 @@ func TestSidecarInAppCloseIsBounded(t *testing.T) {
 		connect.AssertEqual(t, started()[0].noted(), []string{"drain", "close"})
 		<-started()[0].Done()
 	})
+}
+
+// Linux' service tells the app by its cgroup, so what the app's process starts leaves outside the VPN as the app's own calls
+// do, and the daemon in it has to know. Windows' tells it by its program file.
+func TestSidecarInAppSaysWhetherItsProgramsLeaveTheVpn(t *testing.T) {
+	for goos, leaves := range map[string]bool{"linux": true, "windows": false, "darwin": false} {
+		if sidecarInAppProgramsLeaveVpn(goos) != leaves {
+			t.Errorf("on %s the app's programs leave outside the VPN: %t", goos, !leaves)
+		}
+	}
+	source, err := os.ReadFile("sidecar_daemon_host.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`ProgramsLeaveVpn:\s+sidecarInAppProgramsLeaveVpn\(runtime\.GOOS\),`).Match(source) {
+		t.Error("the daemon in the app isn't told")
+	}
 }
