@@ -450,6 +450,26 @@ test("getNetworkEmbed parses the status, and returns a 200 refusal as data rathe
   }
 });
 
+test("the beta's list: a read by program, and a key of its own for each ask and leave", async () => {
+  const waiting = { state: "waitlisted", request_time: "2026-12-30T06:00:00Z", position: 12, waiting: 340 };
+  const guest = { error: { code: "guest", message: "Create an account to join the beta." } };
+  const { calls, fetchImpl } = recorder([json(200, waiting), json(200, guest), json(200, { state: "out" })]);
+  const client = createURNetworkApiClient({ baseURL: "https://service.example", token: "test-network", fetch: fetchImpl });
+  const args = { program: "sidecar" } as const;
+  assert.deepEqual(await client.getEarlyAccess({ program: "sidecar" }), waiting);
+  assert.deepEqual(await client.requestEarlyAccess(args, { idempotent: true }), guest, "a refusal is an answer, not a throw");
+  assert.deepEqual(await client.leaveEarlyAccess(args, { idempotent: true }), { state: "out" });
+  assert.deepEqual(calls.map(({ method, url, body }) => [method, url, body ?? null]), [
+    ["GET", "https://service.example/early-access?program=sidecar", null],
+    ["POST", "https://service.example/early-access/request", JSON.stringify(args)],
+    ["POST", "https://service.example/early-access/leave", JSON.stringify(args)],
+  ]);
+  assert.ok(calls.every(({ headers }) => headers["authorization"] === "Bearer test-network"));
+  const keys = calls.map(({ headers }) => headers["x-ur-idempotency-key"] ?? null);
+  assert.equal(keys[0], null);
+  assert.ok(keys[1] && keys[2] && keys[1] !== keys[2]);
+});
+
 test("setNetworkClientDataCap sends merge semantics as written: omitted stays absent, null and 0 are sent", async () => {
   const { calls, fetchImpl } = recorder([json(200, {}), json(200, {}), json(200, {})]);
   const client = createURNetworkApiClient({ token: "jwt-1", fetch: fetchImpl });
