@@ -6,7 +6,7 @@
 // confinement, the binding, the tokenizer, the rules, the thresholds, the download and its checks are the released ones, so
 // the programs only name other files, by their size and SHA-256, in the release's own lists:
 //
-//	safety_manifest.json          the runtime for this computer, each model with its vocabulary, and Unicode's table
+//	safety_manifest.json          the runtime for the programs' computer, each model with its vocabulary, and Unicode's table
 //	safety_manifest_index         each file's index, as each build carries it
 //	infer_manifest_released.json  the files, as ones that a release has named
 //
@@ -14,7 +14,8 @@
 // URNETWORK_ALONE_ENGINE: the files in models, beside those that lie there already, as config holds them. It also gets the
 // runtime by itself, libonnxruntime.so, which lies beside a phone's and the Mac's program as in their app's bundle.
 //
-// Run in sdk/cgo, with a C compiler, after alone/engine and before every program of the journeys is built and before legs.
+// Run in sdk/cgo, with a C compiler, after alone/engine and before every program of the journeys is built and before legs. The
+// programs' computer is this one unless GOOS and GOARCH name another, as for alone/engine.
 package main
 
 import (
@@ -23,12 +24,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/build"
 	"io/fs"
 	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 
 	"google.golang.org/protobuf/encoding/protowire"
 
@@ -119,7 +120,7 @@ func (self *maker) make() error {
 	if err != nil {
 		return err
 	}
-	platform := runtime.GOOS + "/" + runtime.GOARCH
+	platform := build.Default.GOOS + "/" + build.Default.GOARCH
 	library := manifest.RuntimeFor(platform)
 	if library == nil || len(manifest.Models) == 0 {
 		return fmt.Errorf("the release has no check for %s", platform)
