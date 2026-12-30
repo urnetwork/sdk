@@ -11,10 +11,12 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -99,16 +101,28 @@ func TestMobileDevicePortableInterfaceContract(t *testing.T) {
 	}
 }
 
-// Every binder must select the same interface view, including the extension.
+// Every binder of the sdk must select the same interface view, including the extension. The AutoFill library is bound
+// from fillkit alone, which has no Device.
 func TestMobileDeviceBindingTagCoversAllTargets(t *testing.T) {
 	makefileBytes, err := os.ReadFile("../../Makefile")
 	testingBuildNoError(t, err)
-	calls := strings.Split(string(makefileBytes), "gomobile bind \\\n")[1:]
-	if len(calls) != 3 {
-		t.Fatalf("found %d gomobile binds, want Android, Apple, and Apple extension", len(calls))
+	calls := []string{}
+	for index, remainder := range strings.Split(string(makefileBytes), "gomobile bind \\\n")[1:] {
+		call, _, ended := strings.Cut(remainder, "; \\\n")
+		if !ended {
+			t.Fatalf("gomobile bind %d has no end", index+1)
+		}
+		switch {
+		case strings.Contains(call, `"github.com/urnetwork/sdk"`):
+			calls = append(calls, call)
+		case !strings.HasSuffix(call, "\t\"github.com/urnetwork/sdk/fillkit\""):
+			t.Errorf("gomobile bind %d binds neither the sdk nor fillkit:\n%s", index+1, call)
+		}
 	}
-	for index, remainder := range calls {
-		call := strings.SplitN(remainder, `"github.com/urnetwork/sdk"`, 2)[0]
+	if len(calls) != 3 {
+		t.Fatalf("found %d gomobile binds of the sdk, want Android, Apple, and Apple extension", len(calls))
+	}
+	for index, call := range calls {
 		if !strings.Contains(call, "-tags sdk_mobile_bind") {
 			t.Errorf("gomobile bind %d does not select the portable Device view", index+1)
 		}
@@ -256,18 +270,22 @@ func testingMobileDeviceGenerate(t *testing.T, source string) []byte {
 	environment := append(os.Environ(), "GOWORK=off", "GOPROXY=off", "GOSUMDB=off", "GOFLAGS=-mod=mod")
 	moduleBytes, err := os.ReadFile("../../go.mod")
 	testingBuildNoError(t, err)
-	version := ""
+	// the generator is built with the versions that the build module takes, not with the older ones that x/mobile names
+	requirements := map[string]string{}
 	for _, line := range strings.Split(string(moduleBytes), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) > 1 && fields[0] == "golang.org/x/mobile" {
-			version = fields[1]
+		if len(fields) > 1 && strings.HasPrefix(fields[0], "golang.org/x/") && strings.HasPrefix(fields[1], "v") {
+			requirements[fields[0]] = fields[1]
 		}
 	}
-	if version == "" {
+	if requirements["golang.org/x/mobile"] == "" {
 		t.Fatal("mobile build module no longer pins x/mobile")
 	}
 	fixtureDirectory := t.TempDir()
-	module := "module mobilefixture.example/sdk\n\ngo 1.26.5\n\nrequire golang.org/x/mobile " + version + "\n"
+	module := "module mobilefixture.example/sdk\n\ngo 1.26.5\n\n"
+	for _, path := range slices.Sorted(maps.Keys(requirements)) {
+		module += "require " + path + " " + requirements[path] + "\n"
+	}
 	testingBuildNoError(t, os.WriteFile(filepath.Join(fixtureDirectory, "go.mod"), []byte(module), 0o600))
 	sumBytes, err := os.ReadFile("../../go.sum")
 	testingBuildNoError(t, err)
