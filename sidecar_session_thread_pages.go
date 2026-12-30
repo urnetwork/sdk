@@ -246,27 +246,40 @@ func (self *sidecarThreadPages) setRunAt(depth int, end sidecarThreadRunEnd) {
 
 // A page, from this device where it has all of it. What the person scrolled to is
 // fetched at once. The first page is shown as it is here, and says incomplete, so
-// that the controller reads it again.
+// that the controller reads it again. A run that this device has not heard of yet,
+// as one that another device just recorded, has no page here at all: the network is
+// asked for it in the same read, and what it answers counts.
 func (self *sidecarThreadPages) readPage(ctx context.Context, request *sidecarPageRequest[SidecarThreadRow]) (*sidecarPage[SidecarThreadRow], error) {
 	online := self.takeOnline()
 	page, facts, awayCount, err := self.read(ctx, request, true)
-	if err != nil {
-		return nil, err
-	}
 	atEdge := request.from != nil && !request.inclusive
-	if facts.incomplete && online || 0 < awayCount && atEdge {
+	switch {
+	case err != nil && (ctx.Err() != nil || sidecarThreadReadStays(err)):
+		return nil, err
+	case err != nil:
+		if page, facts, _, err = self.read(ctx, request, false); err != nil {
+			return nil, err
+		}
+	case facts.incomplete && online || 0 < awayCount && atEdge:
 		if fetched, fetchedFacts, _, err := self.read(ctx, request, false); err == nil {
 			page, facts = fetched, fetchedFacts
 		} else if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		// else what is here is shown, with a row for each text that is not
-	} else if facts.incomplete {
+	case facts.incomplete:
 		self.wantOnline()
 	}
 	facts.notChecked = self.nameNotChecked(ctx, page.rows)
 	page.facts = facts
 	return page, nil
+}
+
+// Whether a page that failed here would fail with the network too: the thread is
+// hidden, as while the vault is locked, or the daemon that reads it does not answer.
+func sidecarThreadReadStays(err error) bool {
+	var readError *sidecarReadError
+	return sidecarIsOffline(err) || errors.As(err, &readError) && readError.state != ""
 }
 
 func (self *sidecarThreadPages) read(ctx context.Context, request *sidecarPageRequest[SidecarThreadRow], localOnly bool) (

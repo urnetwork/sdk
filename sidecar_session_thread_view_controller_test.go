@@ -614,6 +614,42 @@ func TestSidecarThreadTextNotHereIsFetched(t *testing.T) {
 	})
 }
 
+// A run that another device recorded a moment ago, opened before this device read the
+// vault again: the core has no page of it here, and the network is asked for it at
+// once. Without the network the read failed, and Retry asks the network too.
+func TestSidecarThreadOfARunNotHeardOfYetIsFetched(t *testing.T) {
+	for what, offline := range map[string]bool{"online": false, "offline": true} {
+		t.Run(what, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				thread := newSidecarTestThread(t)
+				thread.before(sidecarTestThreadRunId, 30)
+				thread.unheard, thread.offline = true, offline
+				settings, listSettings := defaultSidecarThreadSettings(), defaultSidecarThreadListSettings()
+				smallSidecarThread(settings, listSettings)
+				app := newSidecarTestThreadAppOf(t, newSidecarSessionThreadViewController(ownerCtx, sidecarTestThreadSource{thread}, "",
+					sidecarTestThreadRunId, settings, defaultSidecarViewSettings(), listSettings, nil))
+				app.Start()
+				sidecarViewSettle()
+				if offline {
+					if read := app.GetSnapshot().Read; read.State != SidecarReadFailed || read.Stale != SidecarStaleOffline || !read.CanRetry {
+						t.Fatalf("without the network the thread reads %+v", *read)
+					}
+					thread.set(func(thread *sidecarTestThread) { thread.offline = false })
+					app.Refresh()
+					sidecarViewSettle()
+				}
+				if snapshot := app.GetSnapshot(); snapshot.Read.State != SidecarReadContent || snapshot.Follow != SidecarThreadRecorded || snapshot.Incomplete {
+					t.Fatalf("the thread reads %+v, %s, incomplete %t", *snapshot.Read, snapshot.Follow, snapshot.Incomplete)
+				}
+				checkSidecarTestTail(t, "the newest page", app, thread)
+				lines, _ := app.scrollBack(t)
+				checkSidecarTestLines(t, "the whole record", lines, thread.texts)
+				app.Close()
+			})
+		})
+	}
+}
+
 // A source that cannot be reached leaves what is shown, is asked again more and
 // more rarely, and the thread goes on when it answers.
 func TestSidecarThreadGoesOnAfterTheSourceWasAway(t *testing.T) {
