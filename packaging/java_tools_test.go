@@ -34,8 +34,8 @@ func newJavaCheckFixture(t *testing.T, system, arch string, platforms []string) 
 		dependency: filepath.Join(dir, "dependency.jar"),
 	}
 	fixture.maven = filepath.Join(fixture.bin, "mvn")
-	fixture.artifactPath = filepath.Join(fixture.out, "artifacts", "urnetwork-sdk-2026.1.1-1.jar")
-	textFile(fixture.artifactPath, "synthetic checked jar")
+	fixture.artifactPath = filepath.Join(fixture.out, "artifacts", "urnetwork-2026.1.1-1.jar")
+	syntheticJar(fixture.artifactPath, "META-INF/LICENSE", "META-INF/NOTICE", "native/darwin-arm64/libURnetworkSdk.dylib")
 	textFile(fixture.dependency, "synthetic dependency")
 	mkdir(filepath.Join(fixture.out, "project"))
 	libraries := []library{}
@@ -94,6 +94,44 @@ exit 86
 	t.Setenv("URNETWORK_SDK_LIBRARY", "/fixture/forbidden-native-override")
 	t.Setenv("PYTHONPATH", "/fixture/forbidden-python-override")
 	return fixture
+}
+
+func syntheticJar(file string, names ...string) {
+	tree, cleanup := temporary("urnetwork-java-test-")
+	defer cleanup()
+	for _, name := range names {
+		textFile(filepath.Join(tree, name), "synthetic")
+	}
+	mkdir(filepath.Dir(file))
+	zipTree(tree, file)
+}
+
+// The JAR had no license, and the sources JAR held the native libraries of
+// every platform, so it was as large as the JAR.
+func TestJavaJarsCarryTheLicenseAndTheSourcesNoLibraries(t *testing.T) {
+	legal := []string{"META-INF/LICENSE", "META-INF/NOTICE"}
+	library := "native/darwin-arm64/libURnetworkSdk.dylib"
+	for name, c := range map[string]struct {
+		file    string
+		entries []string
+		failure string
+	}{
+		"jar":                            {"urnetwork-1.2.3.jar", append([]string{library}, legal...), ""},
+		"jar without license":            {"urnetwork-1.2.3.jar", []string{library, "META-INF/NOTICE"}, "lacks META-INF/LICENSE"},
+		"sources":                        {"urnetwork-1.2.3-sources.jar", append([]string{"native/manifest.json"}, legal...), ""},
+		"sources with libraries":         {"urnetwork-1.2.3-sources.jar", append([]string{library}, legal...), "carries the native library"},
+		"android sources":                {"urnetwork-1.2.3-android-sources.jar", append([]string{"Sdk.java"}, legal...), ""},
+		"android sources without notice": {"urnetwork-1.2.3-android-sources.jar", []string{"Sdk.java", "META-INF/LICENSE"}, "lacks META-INF/NOTICE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), c.file)
+			syntheticJar(file, c.entries...)
+			failure := panicMessage(func() { validateJars([]string{file}) })
+			if (failure == "") != (c.failure == "") || !strings.Contains(failure, c.failure) {
+				t.Errorf("got %q, want %q", failure, c.failure)
+			}
+		})
+	}
 }
 
 // A checked receipt must follow both the actual selected JVM and smoke consumer.

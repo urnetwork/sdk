@@ -58,8 +58,12 @@ export type HostedProxiesEntry =
 /** The `reason` of an auth-client refused because hosted proxies are part of Pro. */
 export const AUTH_NETWORK_CLIENT_REASON_PROXY_PRO_REQUIRED = "proxy_pro_required";
 
-/** Where a network that runs many proxies asks about the Embed plan, as a text shows it. */
-export const HOSTED_PROXIES_EMBED_ADDRESS = "ur.io/embed";
+/**
+ * Where someone whose proxy needs go beyond the plans writes to us, as a text
+ * shows it: an email address, so a link to it is a mailto. The name is from when
+ * the line pointed at the Embed plan; it stays because released packages export it.
+ */
+export const HOSTED_PROXIES_EMBED_ADDRESS = "support@ur.io";
 
 /** One readout of what to say about hosted proxies (Go `HostedProxiesStatus`). */
 export interface HostedProxiesStatus {
@@ -72,8 +76,8 @@ export interface HostedProxiesStatus {
   /** What a settings entry to the proxies page says and opens. */
   entry: HostedProxiesEntry;
   /**
-   * HOSTED_PROXIES_EMBED_ADDRESS with a prompt, for the line that points a
-   * network running many proxies to the Embed plan; else "".
+   * HOSTED_PROXIES_EMBED_ADDRESS with a prompt, for the line that asks someone
+   * with special proxy needs to tell us about their use case; else "".
    */
   embedAddress: string;
 }

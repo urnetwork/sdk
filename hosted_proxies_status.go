@@ -71,10 +71,12 @@ const (
 // Untyped so gomobile exports it on every app platform.
 const AuthNetworkClientReasonProxyProRequired = "proxy_pro_required"
 
-// HostedProxiesEmbedAddress is where a network that runs many proxies asks
-// about the Embed plan, as a text shows it. Untyped so gomobile exports it on
-// every app platform.
-const HostedProxiesEmbedAddress = "ur.io/embed"
+// HostedProxiesEmbedAddress is where someone whose proxy needs go beyond the
+// plans writes to us, as a text shows it: an email address, so a link to it is a
+// mailto. The name is from when the line pointed at the Embed plan; it stays
+// because released sdks export it. Untyped so gomobile exports it on every app
+// platform.
+const HostedProxiesEmbedAddress = "support@ur.io"
 
 // HostedProxiesStatus is one readout of what to say about hosted proxies. Plain
 // fields so gomobile and the cgo/js bindings carry it as is.
@@ -92,9 +94,10 @@ type HostedProxiesStatus struct {
 	// HostedProxiesEntryUnchanged, HostedProxiesEntrySite or
 	// HostedProxiesEntryUpgrade
 	Entry string
-	// HostedProxiesEmbedAddress with a prompt, for the line that points a
-	// network running many proxies to the Embed plan; else empty. An app shows
-	// the line only in a build whose store allows a way to pay outside it
+	// HostedProxiesEmbedAddress with a prompt, for the line that asks someone
+	// with special proxy needs to tell us about their use case; else empty. An
+	// app shows the line only in a build whose store allows a way to pay outside
+	// it
 	EmbedAddress string
 }
 

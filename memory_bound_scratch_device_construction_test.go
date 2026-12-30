@@ -30,6 +30,13 @@ import (
 // device's own state, so they are not counted here.
 const scratchDeviceConstructionAllowance = memoryBoundIosUnledgeredByteCount
 
+// What construction is charged for one read of the interface table, in place
+// of what the read allocated. The table is the host's, about 12 KB an interface
+// on linux, so its bytes say how many interfaces the host has and nothing about
+// the device. The charge is the read of a table of some 27 interfaces, which
+// gives the figures below.
+const scratchDeviceInterfaceTableByteCount = 325 * 1024
+
 // The space and the device of an iOS packet tunnel start, built once in a
 // fresh process at the tunnel's Go soft limit and GOGC: the heap and stacks
 // they keep and the bytes they allocate, against the fixed allowance above,
@@ -82,6 +89,22 @@ func TestMemoryBoundScratchDeviceConstructionIos(t *testing.T) {
 	_, _, spaceInUse := scratchDeviceSitesSum(spaceSites)
 	_, _, deviceInUse := scratchDeviceSitesSum(deviceSites)
 	allAllocBytes, allAllocObjects, allInUse := scratchDeviceSitesSum(sites)
+	// The tunnel address and the transports' first probe share one read of the
+	// interface table. A read makes one list, whatever the number of interfaces.
+	const interfaceTableFunction = "github.com/urnetwork/connect.hostControlFamilyInterfaces"
+	interfaceTableSites := scratchDeviceSitesThrough(sites, interfaceTableFunction)
+	interfaceTableAllocBytes, _, _ := scratchDeviceSitesSum(interfaceTableSites)
+	interfaceTableReadCount := int64(0)
+	for _, site := range interfaceTableSites {
+		if scratchDeviceCallSite(site.functions) == scratchDeviceShortFunction(interfaceTableFunction) {
+			interfaceTableReadCount += site.allocObjects
+		}
+	}
+	if interfaceTableReadCount == 0 {
+		t.Fatal("no read of the interface table was found in the profile")
+	}
+	chargedAllocBytes := allAllocBytes - interfaceTableAllocBytes +
+		interfaceTableReadCount*scratchDeviceInterfaceTableByteCount
 
 	spaceGoroutineLines, spaceGoroutineCount := scratchDeviceGoroutinesAdded(beforeGoroutines, spaceGoroutines)
 	deviceGoroutineLines, deviceGoroutineCount := scratchDeviceGoroutinesAdded(spaceGoroutines, afterGoroutines)
@@ -106,6 +129,8 @@ func TestMemoryBoundScratchDeviceConstructionIos(t *testing.T) {
 		deviceGoroutineCount, scratchDeviceMib(float64(deviceInUse)))
 	t.Logf("space and device: allocated %s in %d objects, %s of it in use after",
 		scratchDeviceMib(float64(allAllocBytes)), allAllocObjects, scratchDeviceMib(float64(allInUse)))
+	t.Logf("interface table: allocated %s in %d reads; space and device with it at its charge: %s",
+		scratchDeviceMib(float64(interfaceTableAllocBytes)), interfaceTableReadCount, scratchDeviceMib(float64(chargedAllocBytes)))
 	t.Logf("at device-created, uncollected: runtime total +%s, heap objects +%s, stacks +%s, goroutines +%d",
 		scratchDeviceMib(float64(created.totalByteCount)-float64(before.totalByteCount)),
 		scratchDeviceMib(float64(created.heapObjectByteCount)-float64(before.heapObjectByteCount)),
@@ -126,9 +151,9 @@ func TestMemoryBoundScratchDeviceConstructionIos(t *testing.T) {
 		t.Errorf("construction keeps %d bytes of heap and stacks, charged the allowance of %d",
 			keptByteCount, scratchDeviceConstructionAllowance)
 	}
-	if scratchDeviceConstructionAllowance < allAllocBytes {
-		t.Errorf("construction allocates %d bytes, charged the allowance of %d",
-			allAllocBytes, scratchDeviceConstructionAllowance)
+	if scratchDeviceConstructionAllowance < chargedAllocBytes {
+		t.Errorf("construction allocates %d bytes with the interface table at its charge, charged the allowance of %d",
+			chargedAllocBytes, scratchDeviceConstructionAllowance)
 	}
 }
 

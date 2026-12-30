@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -243,8 +244,12 @@ const (
 	mobileTcpSequenceIdleTimeout = 3 * time.Minute
 )
 
+// Whether this process counts as a phone's on any host
+// (SetPhoneRuntimeForTesting).
+var phoneRuntimeTestingEnabled atomic.Bool
+
 func mobileRuntime() bool {
-	return runtime.GOOS == "android" || runtime.GOOS == "ios"
+	return runtime.GOOS == "android" || runtime.GOOS == "ios" || phoneRuntimeTestingEnabled.Load()
 }
 
 func mobileMemoryPolicyEnabled(memoryTargetByteCount ByteCount) bool {
@@ -421,12 +426,6 @@ func applyMobileLowMemoryClientSettingsForPlatform(
 				memoryTargetByteCount,
 			),
 		)
-		receive.H1SequenceBufferAdaptiveMaxSize = 0
-		receive.H1SequenceBufferAdaptiveStepSize = 0
-		receive.H1SequenceBufferAdaptiveSaturationThreshold = 0
-		receive.H1SequenceBufferAdaptiveSaturationWindow = 0
-		receive.H1SequenceBufferAdaptiveMaxByteCount = 0
-		receive.H1SequenceBufferAdaptiveStepByteCount = 0
 		receive.SequenceBufferByteCount = min(
 			receive.SequenceBufferByteCount,
 			mobileTargetScaledByteCount(

@@ -305,23 +305,18 @@ func deviceLocalSequenceBufferSize(clientShareByteCount ByteCount) int {
 // deviceLocalTransferBudgets creates the device's shared transfer queue
 // budget pair from the client share of the device memory target (3:4
 // send:receive with working floors), or the legacy process-budget scaled
-// sizes for a zero share. The resend budget keeps its whole part (send's
-// ResendQueueBudgetFraction, none by default), 2.57 MiB of a 6-MiB client
+// sizes for a zero share. The resend budget keeps its whole part, 2.57 MiB of a 6-MiB client
 // share (the iOS device at 32/32), and with a parent follows the transfer
 // root's live limit (deviceLocalResendBudgetWithParent): whole while memory
 // is free, in proportion as the memory brake's measured cap lowers the root.
 // Per-sequence queues borrow above their floor from these pools, so the
 // aggregate queue memory stays flat as the window grows.
-func deviceLocalTransferBudgets(send *connect.SendBufferSettings, clientShareByteCount ByteCount, parents ...*connect.TransferMemoryBudget) (resendQueueBudget *connect.TransferMemoryBudget, receiveQueueBudget *connect.TransferMemoryBudget) {
+func deviceLocalTransferBudgets(clientShareByteCount ByteCount, parents ...*connect.TransferMemoryBudget) (resendQueueBudget *connect.TransferMemoryBudget, receiveQueueBudget *connect.TransferMemoryBudget) {
 	resendQueueByteCount := connect.MemoryScaledByteCount(6*1024*1024, 1024*1024)
 	receiveQueueByteCount := connect.MemoryScaledByteCount(8*1024*1024, 1536*1024)
 	if 0 < clientShareByteCount {
 		resendQueueByteCount = max(byteCountFraction(clientShareByteCount, 3, 7), 1024*1024)
 		receiveQueueByteCount = max(byteCountFraction(clientShareByteCount, 4, 7), 1536*1024)
-	}
-	if send != nil {
-		parented := 0 < len(parents) && parents[0] != nil
-		resendQueueByteCount = send.ResendQueueBudgetByteCount(resendQueueByteCount, parented)
 	}
 	return deviceLocalResendBudgetWithParent(resendQueueByteCount, parents...),
 		deviceLocalTransferBudgetWithParent(receiveQueueByteCount, parents...)
@@ -445,7 +440,7 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 	// from the final settings value at device construction (see
 	// newDeviceLocalWithOverrides), so a caller override of
 	// MemoryTargetByteCount after this constructor takes effect.
-	resendQueueBudget, receiveQueueBudget := deviceLocalTransferBudgets(clientSettings.SendBufferSettings, clientShareByteCount)
+	resendQueueBudget, receiveQueueBudget := deviceLocalTransferBudgets(clientShareByteCount)
 	clientSettings.SendBufferSettings.ResendQueueBudget = resendQueueBudget
 	clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = receiveQueueBudget
 	clientSettings.ReceiveBufferSettings.PackQueueBudget =
@@ -482,7 +477,6 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		lowMemoryLimitedWindowSizeFraction: 0.5,
 		defaultH1ReceiveCount:              clientSettings.ReceiveBufferSettings.H1SequenceBufferSize,
 		hasDefaultH1ReceiveCount:           true,
-		ProviderSendBorrowByteCount:        0,
 		// a strict window hands a drained slot to its replacement instead of
 		// building candidates its hard max refuses (see the field)
 		StrictWindowHandover: true,
@@ -521,11 +515,9 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		// allocator. See newDeviceLocalWithOverrides.
 		UseExperimentalTunnelAddress: true,
 
-		AllowProvider: true,
-		// a device that does not provide runs one provider carrier
-		ProviderFamilyTransportsWhileNotProviding: false,
-		ProviderCarrierRebuildRetryTimeout:        1 * time.Minute,
-		ProviderCarrierRebuildRetryMaxTimeout:     30 * time.Minute,
+		AllowProvider:                         true,
+		ProviderCarrierRebuildRetryTimeout:    1 * time.Minute,
+		ProviderCarrierRebuildRetryMaxTimeout: 30 * time.Minute,
 		// the provider extender role follows providing by default (G1), and
 		// the setting is on until the user turns it off (F3)
 		ProvideExtenderEnabled: true,
@@ -966,14 +958,6 @@ type DeviceLocalSettings struct {
 	defaultH1ReceiveCount    int
 	hasDefaultH1ReceiveCount bool
 
-	// Extra retained-send permission, in bytes, while providing under a device
-	// transfer root. Non-positive disables; positive requests are capped at the
-	// provider's ordinary send ceiling, so at most one additional ceiling can
-	// borrow unused root capacity. The default preserves the existing profile.
-	// Client, NAT and receive limits stay unchanged; this is overlapping
-	// permission, not reserved memory or a guarantee of fair zero-wait access.
-	ProviderSendBorrowByteCount int64
-
 	// time to give up (drop) sending a packet to a destination
 	//
 	//gomobile:noexport time.Duration — bound as GetSendTimeoutMillis/SetSendTimeoutMillis
@@ -1052,23 +1036,6 @@ type DeviceLocalSettings struct {
 	// The app constructors default this to true; the platform constructors
 	// set false (the device is embedded inside the platform).
 	AllowProvider bool
-	// Whether the provider builds its family transport group, a v4 and a v6
-	// pinned carrier beside a standby (connect/IPV6.md A4), while the device
-	// does not provide for discovery as well as while it does. Default false
-	// (owner 2026-12-17, "one carrier, keep windows"): the group is built only
-	// while the provide mode registers public or network, the modes the
-	// platform records a client's address facts and family proof for
-	// (provideModeProvidesForDiscovery). Otherwise the provider runs one
-	// family-agnostic carrier, which carries its control and contract
-	// traffic, and the device withholds the claims of the group's pinned
-	// carriers from its carrier budget: its windows keep the carriers they
-	// have beside the whole group, and what the pinned carriers claimed is
-	// memory nothing takes (deviceLocalProvider.familyCarrierClaims). A
-	// provide mode change across that line rebuilds the provider's carriers
-	// make-before-break. The rule is the same on every platform; what it frees
-	// follows each tier's memory target. True builds the group whatever the
-	// provide mode, as before.
-	ProviderFamilyTransportsWhileNotProviding bool
 	// How long after a rebuild of the provider's carriers across the provide
 	// line kept the old ones, because the new ones did not connect within the
 	// migrate timeout, the provider tries the rebuild again; each retry of a
@@ -1512,6 +1479,11 @@ type DeviceLocalSettings struct {
 	// field promoted from it) is absent on android/apple. Apps configure the
 	// client through the constructors and the setters on DeviceLocal instead.
 	connect.ClientSettings `json:"-"`
+
+	// Deprecated: has no effect any more. Removed with the next module path.
+	ProviderSendBorrowByteCount int64
+	// Deprecated: has no effect any more. Removed with the next module path.
+	ProviderFamilyTransportsWhileNotProviding bool
 }
 
 // compile check that DeviceLocal conforms to Device, device, and ViewControllerManager
@@ -1727,9 +1699,6 @@ type DeviceLocal struct {
 	// transferDiagDeferTimeoutResend overrides FLIGHTGATEFIX §13.5's setting
 	// for clients built after it is set; nil leaves the build's default.
 	transferDiagDeferTimeoutResend *bool
-	// transferDiagLaneRule overrides the reliable-lane proven-recovery rule
-	// for clients built after it is set; nil leaves the build's default.
-	transferDiagLaneRule *bool
 	// Aggregate packet ownership is the remaining active-load risk after
 	// per-flow queue bounds. This gate exists on memory-targeted mobile devices;
 	// server/default paths retain their original admission and hot path.
@@ -2809,7 +2778,6 @@ func newDeviceLocalWithOverridesForPlatform(
 			moveDecline.hook(),
 			bridgeOwner.hostingOn,
 			settings.SchedulerPauseDetector,
-			settings.ProviderFamilyTransportsWhileNotProviding,
 			settings.ProviderCarrierRebuildRetryTimeout,
 			settings.ProviderCarrierRebuildRetryMaxTimeout,
 			api,
@@ -4040,11 +4008,11 @@ func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings,
 		// MultiClientSettings.CPingJitter), as its transports do
 		// (windowPlatformTransportSettings); apps keep the aligned pings
 		settings.CPingJitter = settings.CPingRestTimeout
-		// a hosted device's connections say their own receive window from the
-		// start (connect MultiClientSettings.DownloadStartWindowByteCount); apps
-		// keep connect's default
-		settings.DownloadStartWindowByteCount = 0
 	}
+	// a device's connections say their own receive window from the start, an
+	// app's as a hosted device's (connect
+	// MultiClientSettings.DownloadStartWindowByteCount)
+	settings.DownloadStartWindowByteCount = 0
 	// an app's windows leave a stalled exit in seconds while the device's
 	// link delivers (app_window_exit_timers.go)
 	applyAppWindowAckTimeout(settings, deviceLocalSettings)
@@ -6283,15 +6251,11 @@ func (self *DeviceLocal) applyProvideMemorySharesWithLock(provideActive bool) {
 	} else {
 		clientPairByteCount += providerShareByteCount
 	}
-	// a resend budget keeps its whole part (send's ResendQueueBudgetFraction,
-	// none by default), as at construction, and follows the root's live limit
-	// from it (deviceLocalTransferBudgets, configureDeviceLocalProviderMemory)
-	send := self.settings.ClientSettings.SendBufferSettings
-	if resendQueueBudget := send.ResendQueueBudget; resendQueueBudget != nil {
-		resendQueueBudget.SetTotalByteCount(send.ResendQueueBudgetByteCount(
-			max(byteCountFraction(clientPairByteCount, 3, 7), 1024*1024),
-			resendQueueBudget.Parent() != nil,
-		))
+	// a resend budget keeps its whole part, as at construction, and follows
+	// the root's live limit from it (deviceLocalTransferBudgets,
+	// configureDeviceLocalProviderMemory)
+	if resendQueueBudget := self.settings.ClientSettings.SendBufferSettings.ResendQueueBudget; resendQueueBudget != nil {
+		resendQueueBudget.SetTotalByteCount(max(byteCountFraction(clientPairByteCount, 3, 7), 1024*1024))
 	}
 	if receiveQueueBudget := self.settings.ClientSettings.ReceiveBufferSettings.ReceiveQueueBudget; receiveQueueBudget != nil {
 		mobile := mobileRuntime() || self.transferMemory != nil
@@ -6310,32 +6274,10 @@ func (self *DeviceLocal) applyProvideMemorySharesWithLock(provideActive bool) {
 		if resendQueueBudget, receiveQueueBudget := self.provider.transferBudgets(); resendQueueBudget != nil {
 			// the floors keep the idle provider client's control sequences
 			// working while its pool is reallocated
-			resendByteCount := send.ResendQueueBudgetByteCount(
-				max(byteCountFraction(providerPairByteCount, 3, 7), 256*1024),
-				resendQueueBudget.Parent() != nil,
-			)
-			resendQueueBudget.SetTotalByteCount(resendByteCount)
+			resendQueueBudget.SetTotalByteCount(max(byteCountFraction(providerPairByteCount, 3, 7), 256*1024))
 			receiveQueueBudget.SetTotalByteCount(max(byteCountFraction(providerPairByteCount, 4, 7), 384*1024))
 			if self.transferMemory != nil && self.transferMemory.providerHeadRecovery != nil {
 				self.transferMemory.providerHeadRecovery.SetTotalByteCount(receiveQueueBudget.TotalByteCount())
-			}
-			if provideActive && self.transferMemory != nil &&
-				0 < self.transferMemory.providerShare &&
-				0 < self.settings.ProviderSendBorrowByteCount &&
-				resendQueueBudget.Parent() == self.transferMemory.provider {
-				// The ordinary ceilings were restored above, so repeated role
-				// application never compounds a previous loan. The same root
-				// charges every borrower and preserves already-admitted owners.
-				// The loan adds to the total set above, never one read back:
-				// the resend budget follows the root's live limit, so its
-				// TotalByteCount is that total already scaled by the memory
-				// brake's cut, and a write of it would apply the cut twice and
-				// keep it after the cut lifts. The provider share is a plain
-				// child, whose TotalByteCount is its own total.
-				borrowByteCount := min(self.settings.ProviderSendBorrowByteCount, resendByteCount)
-				self.transferMemory.provider.SetTotalByteCount(
-					self.transferMemory.provider.TotalByteCount() + borrowByteCount)
-				resendQueueBudget.SetTotalByteCount(resendByteCount + borrowByteCount)
 			}
 		}
 	}
@@ -6510,8 +6452,16 @@ func deviceProvideModes(provideMode ProvideMode) map[protocol.ProvideMode]bool {
 // Whether a device provide mode provides for discovery: it registers public
 // or network, the modes for which the platform records a client's address
 // facts and keeps its family proof (server providesForDiscovery). The
-// provider builds its family transport group only then
-// (DeviceLocalSettings.ProviderFamilyTransportsWhileNotProviding).
+// provider builds its family transport group, a v4 and a v6 pinned carrier
+// beside a standby (connect/IPV6.md A4), only then (owner 2026-12-17, "one
+// carrier, keep windows"). Otherwise it runs one family-agnostic carrier,
+// which carries its control and contract traffic, and the device withholds
+// the claims of the pinned carriers from its carrier budget: its windows keep
+// the carriers they have beside the whole group, and what the pinned carriers
+// claimed is memory nothing takes (deviceLocalProvider.familyCarrierClaims).
+// A provide mode change across that line rebuilds the provider's carriers
+// make-before-break. The rule is the same on every platform; what it frees
+// follows each tier's memory target.
 func provideModeProvidesForDiscovery(provideMode ProvideMode) bool {
 	provideModes := deviceProvideModes(provideMode)
 	return provideModes[protocol.ProvideMode_Public] || provideModes[protocol.ProvideMode_Network]
@@ -7089,6 +7039,8 @@ func (self *DeviceLocal) applyDestination(
 				self.settings.MemoryTargetByteCount,
 				self.settings.LowMemoryProfile,
 			)
+			// the uploads fit what the packet gate lets out (mobile_packet_pressure.go)
+			settings.EgressMaxOutstandingByteCount = self.mobilePacketPressure.maxByteCount()
 			// a developer-menu fraction outlives the window it was set on
 			// (SetLimitedWindowSizeFraction stores it here)
 			if self.limitedWindowSizeFraction != nil {

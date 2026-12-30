@@ -22,11 +22,19 @@ func packageMobile(language string) {
 		require(exists(aar) && exists(sources), "build the Android SDK first, or set SDK_ANDROID_AAR and SDK_ANDROID_SOURCES")
 		out := path("java/dist/artifacts")
 		mkdir(out)
-		base := "urnetwork-sdk-android-" + v
+		base := packageName + "-" + v
+		// The AAR is the release's file, byte for byte. The license is in the POM
+		// and, like the desktop one, in the sources JAR.
 		copyFile(aar, filepath.Join(out, base+".aar"))
-		copyFile(sources, filepath.Join(out, base+"-sources.jar"))
-		temp, cleanup := temporary("urnetwork-android-javadoc-")
+		temp, cleanup := temporary("urnetwork-android-package-")
 		defer cleanup()
+		for name, b := range zipFiles(sources) {
+			write(filepath.Join(temp, "sources", name), b)
+		}
+		for _, name := range []string{"LICENSE", "NOTICE"} {
+			copyFile(legalPath(name), filepath.Join(temp, "sources/META-INF", name))
+		}
+		zipTree(filepath.Join(temp, "sources"), filepath.Join(out, base+"-android-sources.jar"))
 		sourcePaths := []string{}
 		for name, b := range zipFiles(sources) {
 			p := filepath.Join(temp, "src", name)
@@ -59,21 +67,13 @@ func packageMobile(language string) {
 		textFile(filepath.Join(temp, "sources.txt"), strings.Join(sourcePaths, "\n")+"\n")
 		command(temp, nil, "javadoc", "-quiet", "-Xdoclint:none", "-classpath", filepath.Join(temp, "classes.jar")+string(os.PathListSeparator)+androidJar,
 			"-d", filepath.Join(temp, "docs"), "@"+filepath.Join(temp, "sources.txt"))
-		zipTree(filepath.Join(temp, "docs"), filepath.Join(out, base+"-javadoc.jar"))
-		validateJavadoc(filepath.Join(out, base+"-javadoc.jar"))
-		textFile(filepath.Join(out, base+".pom"), fmt.Sprintf(`<project xmlns="http://maven.apache.org/POM/4.0.0">
-<modelVersion>4.0.0</modelVersion><groupId>io.ur</groupId><artifactId>urnetwork-sdk-android</artifactId>
-<version>%s</version><packaging>aar</packaging><name>URnetwork Android SDK</name>
-<description>URnetwork gomobile Android binding</description><url>https://ur.io</url>
-<licenses><license><name>MPL-2.0</name><url>https://mozilla.org/MPL/2.0/</url></license></licenses>
-<scm><url>https://github.com/urnetwork/sdk</url></scm>
-<developers><developer><id>urnetwork</id><name>URnetwork</name><email>support@ur.io</email></developer></developers>
-</project>
-`, v))
+		zipTree(filepath.Join(temp, "docs"), filepath.Join(out, base+"-android-javadoc.jar"))
+		validateJavadoc(filepath.Join(out, base+"-android-javadoc.jar"))
 		manifestFile := path("java/dist/manifest.json")
 		var inv inventory
 		jsonRead(manifestFile, &inv)
 		require(inv.Version == v, "Android and desktop JVM package versions differ")
+		writeGradleModule(out, v)
 		inv.Artifacts = artifactsIn(out)
 		jsonWrite(manifestFile, inv)
 	case "swift":
@@ -98,24 +98,12 @@ let package = Package(
 )
 `, url, digest))
 		textFile(filepath.Join(out, "URnetworkSdkSupport.swift"), "// Propagates the static Go runtime's system resolver link dependency.\npublic enum URnetworkSdkSupport {}\n")
-		textFile(filepath.Join(out, "URnetworkSdk.podspec"), fmt.Sprintf(`Pod::Spec.new do |s|
-  s.name = 'URnetworkSdk'
-  s.version = '%s'
-  s.summary = 'URnetwork userspace networking SDK'
-  s.homepage = 'https://ur.io'
-  s.license = { :type => 'MPL-2.0' }
-  s.author = { 'URnetwork' => 'support@ur.io' }
-  s.source = { :http => '%s', :sha256 => '%s' }
-  s.ios.deployment_target = '16.0'
-  s.osx.deployment_target = '13.5'
-  s.vendored_frameworks = 'URnetworkSdk.xcframework'
-  s.libraries = 'resolv'
-end
-`, v, url, digest))
 		jsonWrite(filepath.Join(out, "URnetworkSdk.json"), map[string]string{v: url})
-		copyFile(path("LICENSE"), filepath.Join(out, "LICENSE"))
-		copyFile(path("NOTICE"), filepath.Join(out, "NOTICE"))
-		copyFile(path("swift/README.md"), filepath.Join(out, "README.md"))
+		copyFile(legalPath("LICENSE"), filepath.Join(out, "LICENSE"))
+		copyFile(legalPath("NOTICE"), filepath.Join(out, "NOTICE"))
+		readme := string(read(path("swift/README.md")))
+		require(strings.Contains(readme, `from: "0.0.1-dev.0"`), "swift/README.md does not show the package's version")
+		textFile(filepath.Join(out, "README.md"), strings.ReplaceAll(readme, "0.0.1-dev.0", v))
 		artifacts := path("swift/dist/artifacts")
 		must(os.RemoveAll(artifacts))
 		copyTree(out, artifacts, nil)
@@ -163,12 +151,12 @@ func validateXCFramework(artifact string) {
 	defer z.Close()
 	headers := 0
 	for _, f := range z.File {
-		require(filepath.IsLocal(f.Name), "unsafe archive path: %s", f.Name)
-		if f.FileInfo().IsDir() {
+		name := archivePath(f.Name)
+		if f.FileInfo().IsDir() || archiveDirectory(f.Name) {
 			continue
 		}
 		isLink := f.Mode()&os.ModeSymlink != 0
-		isHeader := strings.HasSuffix(f.Name, "/Headers/Sdk.objc.h")
+		isHeader := strings.HasSuffix(name, "/Headers/Sdk.objc.h")
 		if !isLink && !isHeader {
 			continue
 		}
@@ -180,7 +168,7 @@ func validateXCFramework(artifact string) {
 		if isLink {
 			// Versioned macOS frameworks contain standard Headers, Resources,
 			// Modules and Versions/Current links. Keep every target in the bundle.
-			target := filepath.Clean(filepath.Join(filepath.Dir(f.Name), string(b)))
+			target := filepath.Clean(filepath.Join(filepath.Dir(name), string(b)))
 			require(!filepath.IsAbs(string(b)) && filepath.IsLocal(target) && strings.HasPrefix(target, "URnetworkSdk.xcframework/"), "unsafe framework symlink: %s", f.Name)
 		} else if isHeader {
 			headers++

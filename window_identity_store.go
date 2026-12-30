@@ -9,19 +9,20 @@ package sdk
 // egress providers' NAT flows resume. This file brings the same mechanism to
 // the locally-owned devices: the identities are persisted in the device's
 // local storage, and an app relaunch that reconnects to the SAME destination
-// specs reuses them — skipping one AuthNetworkClient api round trip per
-// window client at exactly the moment the user is waiting for the window to
-// form, and letting still-live provider NAT flows resume after a brief kill.
+// specs has the exits it had among those its window can dial, each with a new
+// client. The file leaves out the clients' provide secret keys, and connect
+// makes a new client for an identity without them, so pages load right away
+// through a chosen exit too.
 //
 // Scoping guards (all enforced on load):
 // - owner: identities belong to one device client id; a different login
 //   discards them.
-// - destination specs: restored identities are dialed FIRST by the window
-//   expansion, so identities recorded while connected to location A must
+// - destination specs: the window expansion offers restored identities among
+//   the others, so identities recorded while connected to location A must
 //   never steer a connect to location B. The store snapshot is stamped with a
 //   fingerprint of the connect specs, and a mismatch discards it.
 // - ttl: a stale snapshot's providers have likely churned; discard rather
-//   than spend the first window dials on them.
+//   than spend window dials on them.
 //
 // With a store configured, the generator deliberately skips the shutdown
 // remove-client calls (see ApiMultiClientGenerator.RemoveClientArgs) so the
@@ -42,8 +43,8 @@ import (
 )
 
 // windowIdentitiesStaleAfter discards a persisted window identity snapshot older than this.
-// Within it, a relaunch reuses identities (auth skip; NAT flows additionally resume within the
-// provider's own flow lifetime); beyond it the last session's providers have likely churned.
+// Within it, a relaunch can go back to the exits it had; beyond it the last session's providers
+// have likely churned.
 const windowIdentitiesStaleAfter = 4 * time.Hour
 
 // persistedWindowIdentity is the on-disk form of one connect.WindowClientIdentity.

@@ -2188,6 +2188,7 @@ type WalletCircleInitError struct {
 	Message string `json:"message"`
 }
 
+// Deprecated: removed with the next module path.
 func (self *Api) WalletCircleInit(callback WalletCircleInitCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
@@ -2320,6 +2321,7 @@ type WalletBalanceResult struct {
 	WalletInfo *CircleWalletInfo `json:"wallet_info,omitempty"`
 }
 
+// Deprecated: removed with the next module path.
 func (self *Api) WalletBalance(callback WalletBalanceCallback) {
 	go connect.HandleError(func() {
 		connect.HttpGetWithRawFunction(
@@ -2392,6 +2394,7 @@ func NewWalletCircleTransferOutArgs(toAddress string, amountUsdcNanoCents NanoCe
 
 var ErrWalletCircleTransferRequestId = errors.New("wallet transfer requires a persisted caller request_id; reuse it for every retry")
 
+// Deprecated: removed with the next module path.
 func (self *Api) WalletCircleTransferOut(walletCircleTransferOut *WalletCircleTransferOutArgs, callback WalletCircleTransferOutCallback) {
 	if walletCircleTransferOut == nil || walletCircleTransferOut.RequestId == nil || walletCircleTransferOut.RequestId.id == ([16]byte{}) {
 		go connect.HandleError(func() { callback.Result(nil, ErrWalletCircleTransferRequestId) })
@@ -2979,6 +2982,7 @@ func (self *Api) RemoveWallet(
  */
 
 type FeedbackSendArgs struct {
+	// Deprecated: removed with the next module path.
 	Uses      *FeedbackSendUses  `json:"uses,omitempty"`
 	Needs     *FeedbackSendNeeds `json:"needs"`
 	StarCount int                `json:"star_count"`
@@ -2995,8 +2999,9 @@ type FeedbackSendUses struct {
 	Business bool `json:"business"`
 }
 
-// FeedbackSendNeeds is what the user needs from URnetwork: the form's tick
-// boxes plus the free-text Other
+// FeedbackSendNeeds is what the user needs from URnetwork: the free text Other,
+// and the tick boxes of a form that no app shows any more, which are removed
+// with the next module path
 type FeedbackSendNeeds struct {
 	Private          bool   `json:"private"`
 	Safe             bool   `json:"safe"`

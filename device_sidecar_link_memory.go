@@ -134,6 +134,8 @@ func (self *DeviceLocal) applyBridgeLinkMemory(link *connect.MultiClientSettings
 	applyMobileLowMemoryMultiClientSettingsForPlatform(link, settings.MemoryTargetByteCount, settings.LowMemoryProfile)
 	link.WindowSizes, link.TcpSequenceIdleTimeout = windowSizes, tcpIdleTimeout
 	link.LocalUserNatSettings = deviceMultiClientLocalUserNatSettings(settings, self.transferMemory, self.log)
+	// the uploads fit what the packet gate lets out, which a link's packets pass as an exit's do
+	link.EgressMaxOutstandingByteCount = self.mobilePacketPressure.maxByteCount()
 	link.PlatformClock = self.platformClock
 	link.Log = self.log
 }

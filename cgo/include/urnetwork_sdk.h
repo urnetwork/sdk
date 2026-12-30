@@ -744,7 +744,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_GUEST_SIGN_OUT_ANYWAY "guest_paid_sign_out_anyway"
 #define URNET_GUEST_SIGN_OUT_BODY "guest_paid_sign_out_body"
 #define URNET_GUEST_SIGN_OUT_TITLE "guest_paid_sign_out_title"
-#define URNET_HOSTED_PROXIES_EMBED_ADDRESS "ur.io/embed"
+#define URNET_HOSTED_PROXIES_EMBED_ADDRESS "support@ur.io"
 #define URNET_HOSTED_PROXIES_ENTRY_SITE "site"
 #define URNET_HOSTED_PROXIES_ENTRY_UNCHANGED ""
 #define URNET_HOSTED_PROXIES_ENTRY_UPGRADE "upgrade"
@@ -6619,6 +6619,8 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SN_TOP_NOT_MEASURABLE_REASON_NOT_IN_COHORT "not_in_cohort"
 #define URNET_SN_TOP_NOT_MEASURABLE_REASON_NOT_PROVIDING "not_providing"
 #define URNET_SN_TOP_NOT_MEASURABLE_REASON_SHARED_EGRESS "shared_egress"
+#define URNET_SN_TOP_STARTS_TEXT_DATED "top200_starts_epoch"
+#define URNET_SN_TOP_STARTS_TEXT_UNDATED "top200_starts_epoch_undated"
 #define URNET_SN_TOP_TILE_ACTION_CLAIM "claim"
 #define URNET_SN_TOP_TILE_ACTION_CLAIMING_SOON "claiming_soon"
 #define URNET_SN_TOP_TILE_ACTION_NONE "none"
@@ -6626,6 +6628,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SN_TOP_TILE_KIND_CLAIM "claim"
 #define URNET_SN_TOP_TILE_KIND_CLAIMED "claimed"
 #define URNET_SN_TOP_TILE_KIND_NONE "none"
+#define URNET_SN_TOP_TILE_KIND_STARTS "starts"
 #define URNET_SN_TX_TYPE_EIP1559 "eip1559"
 #define URNET_SN_TX_TYPE_LEGACY "legacy"
 #define URNET_SN_WALLET_CONSENT_SCOPE_HOTKEY "hotkey"
@@ -16501,7 +16504,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* DeviceLocalSettings (json):
  *   MemoryTargetByteCount: number
  *   LowMemoryProfile: boolean
- *   ProviderSendBorrowByteCount: number
  *   SendTimeout: number (ns)
  *   SequenceBufferSize: number
  *   NetContractStatusDuration: number (ns)
@@ -16522,7 +16524,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   DefaultVpnInterfaceWhileOffline: boolean
  *   DefaultTunnelStarted: boolean
  *   AllowProvider: boolean
- *   ProviderFamilyTransportsWhileNotProviding: boolean
  *   ProviderCarrierRebuildRetryTimeout: number (ns)
  *   ProviderCarrierRebuildRetryMaxTimeout: number (ns)
  *   ProvideExtenderEnabled: boolean
@@ -16558,6 +16559,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   HostedIncompatible: boolean
  *   ForwardStateDir: string
  *   UseExperimentalTunnelAddress: boolean
+ *   ProviderSendBorrowByteCount: number
+ *   ProviderFamilyTransportsWhileNotProviding: boolean
  * A DeviceLocalSettings argument is decoded over
  * urnet_default_device_local_settings(): a field it omits keeps its default,
  * and NULL is the defaults.
@@ -34136,6 +34139,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   not_measurable_reason: string
  *   claim_prompt: boolean
  *   bound: boolean
+ *   bound_from_epoch?: number
+ *   bound_from_time?: string (rfc3339) | null
  *   hotkey?: string
  *   uid?: number
  *   rank?: number
@@ -34382,6 +34387,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   measurable: boolean
  *   verify_eligible: boolean
  *   claim_prompt: boolean
+ *   bound_from_epoch?: number
+ *   bound_from_time?: string (rfc3339) | null
+ *   starts_text?: string
  *   close_to_line: boolean
  *   is_me: boolean
  *   fleets: SnTopFleetList | null

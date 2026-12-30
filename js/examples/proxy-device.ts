@@ -10,7 +10,7 @@
 // proxy host. It connects out through the network's providers, and anything
 // that speaks HTTP, HTTPS or SOCKS proxy sends through it. Each one counts
 // toward the plan's active proxy limit until it is removed. See README.md.
-import { URNetworkAPI } from "@urnetwork/sdk/client";
+import { URNetworkAPI } from "urnetwork/client";
 
 type AuthNetworkClientArgs = Parameters<URNetworkAPI["authNetworkClient"]>[0];
 

@@ -144,7 +144,7 @@ func TestDeviceLocalSettingsMemoryTarget(t *testing.T) {
 
 	// a zero target falls back to the process-budget scaled sizing:
 	// 24/64 of the unscaled 6 MiB send / 8 MiB receive pools and channel depth
-	zeroSendBudget, zeroReceiveBudget := deviceLocalTransferBudgets(connect.DefaultSendBufferSettings(), 0)
+	zeroSendBudget, zeroReceiveBudget := deviceLocalTransferBudgets(0)
 	connect.AssertEqual(t, zeroSendBudget.TotalByteCount(), connect.ByteCount(2304*1024))
 	connect.AssertEqual(t, zeroReceiveBudget.TotalByteCount(), connect.ByteCount(3*1024*1024))
 	connect.AssertEqual(t, deviceLocalSequenceBufferSize(0), 96)
@@ -187,8 +187,8 @@ func TestDeviceLocalH1RetainedGraphProfileComposition(t *testing.T) {
 		priority, window int
 		graph            connect.ByteCount
 	}{
-		{target: 32 * 1024 * 1024, priority: 10, window: 6, graph: 697592},
-		{target: 64 * 1024 * 1024, priority: 21, window: 12, graph: 1004924},
+		{target: 32 * 1024 * 1024, priority: 10, window: 6, graph: 660584},
+		{target: 64 * 1024 * 1024, priority: 21, window: 12, graph: 1000780},
 	} {
 		root := connect.NewPlatformTransportBudgetForMemoryTarget(c.target)
 		settings := newDeviceLocalPlatformTransportSettingsForProfile(c.target, root, nil, "", "", true, nil)
@@ -362,7 +362,7 @@ func TestDeviceLocalMemorySizingDoesNotOverflowHostTarget(t *testing.T) {
 		t.Fatalf("large-target sequence depth = %d, want capped 256", got)
 	}
 
-	resendBudget, receiveBudget := deviceLocalTransferBudgets(connect.DefaultSendBufferSettings(), clientShare)
+	resendBudget, receiveBudget := deviceLocalTransferBudgets(clientShare)
 	wantResend := clientShare/7*3 + clientShare%7*3/7
 	wantReceive := clientShare/7*4 + clientShare%7*4/7
 	connect.AssertEqual(t, resendBudget.TotalByteCount(), wantResend)

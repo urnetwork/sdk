@@ -907,6 +907,9 @@ func cppBasic(t *types.Basic) string {
 	return "nlohmann::json"
 }
 
+// cppTypeName finds the names in a c++ type, each with the namespace it has.
+var cppTypeName = regexp.MustCompile(`(?:\w+::)*\w+`)
+
 type hppField struct {
 	cppName  string
 	jsonName string
@@ -1103,10 +1106,19 @@ func (g *gen) hppDataTypes(b *strings.Builder) error {
 		fields := models[name]
 		fmt.Fprintf(b, "struct %s {\n", name)
 		for _, f := range fields {
+			cppType := cppTypeName.ReplaceAllStringFunc(f.cppType, func(name string) string {
+				// a field with a type's name hides the type in this struct,
+				// and GCC 12 then refuses the struct: write that type in full
+				hides := slices.ContainsFunc(fields, func(f hppField) bool { return f.cppName == name })
+				if _, ok := g.dataTypes[name]; ok && hides {
+					return "urnet::" + name
+				}
+				return name
+			})
 			if f.optional {
-				fmt.Fprintf(b, "\tstd::optional<%s> %s;\n", f.cppType, f.cppName)
+				fmt.Fprintf(b, "\tstd::optional<%s> %s;\n", cppType, f.cppName)
 			} else {
-				fmt.Fprintf(b, "\t%s %s{};\n", f.cppType, f.cppName)
+				fmt.Fprintf(b, "\t%s %s{};\n", cppType, f.cppName)
 			}
 		}
 		b.WriteString("};\n\n")

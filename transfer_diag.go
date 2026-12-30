@@ -571,16 +571,12 @@ func (self *DeviceLocal) SetTransferDiagDeferTimeoutResend(enabled bool) {
 func (self *DeviceLocal) applyTransferDiagSettings(clientSettings *connect.ClientSettings) {
 	self.stateLock.Lock()
 	defer_ := self.transferDiagDeferTimeoutResend
-	lane := self.transferDiagLaneRule
 	self.stateLock.Unlock()
 	if clientSettings == nil || clientSettings.SendBufferSettings == nil {
 		return
 	}
 	if defer_ != nil {
 		clientSettings.SendBufferSettings.DeferTimeoutResendWhileCumulativeProgress = *defer_
-	}
-	if lane != nil {
-		clientSettings.SendBufferSettings.ReliableLaneProvenRecovery = *lane
 	}
 }
 
@@ -592,24 +588,13 @@ func (self *DeviceLocal) TransferDiagDeferTimeoutResend() bool {
 	return self.transferDiagDeferTimeoutResend != nil && *self.transferDiagDeferTimeoutResend
 }
 
-// SetTransferDiagLaneRule turns FLIGHTGATEFIX's reliable-lane proven-recovery
-// rule on or off for clients built after this call, so the rig can measure the
-// rule as an arm of one build rather than a separate build.
-func (self *DeviceLocal) SetTransferDiagLaneRule(enabled bool) {
-	self.stateLock.Lock()
-	self.transferDiagLaneRule = &enabled
-	send := self.settings.ClientSettings.SendBufferSettings
-	self.stateLock.Unlock()
-	if send != nil {
-		send.ReliableLaneProvenRecovery = enabled
-	}
-}
+// Deprecated: has no effect any more, since connect has no such recovery rule.
+// Removed with the next module path.
+func (self *DeviceLocal) SetTransferDiagLaneRule(enabled bool) {}
 
-// TransferDiagLaneRule reports the current override (false when unset).
+// Deprecated: always false. Removed with the next module path.
 func (self *DeviceLocal) TransferDiagLaneRule() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.transferDiagLaneRule != nil && *self.transferDiagLaneRule
+	return false
 }
 
 // SetTransferDiagAllowDirect is the rig's relay-only control: while enabled,
