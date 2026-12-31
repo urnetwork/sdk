@@ -21,6 +21,7 @@ package sdk
 import (
 	"context"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -297,8 +298,14 @@ func TestMemoryBoundIosProviderReceiveSequencesFitTheUnledgeredAllowance(t *test
 // remain, and what they retain must fit memoryBoundIosUnledgeredByteCount, as
 // must the cap times what one session retains. These are the cheapest
 // sessions, with no handshake; an established one retains more.
+//
+// The process runs on one processor (scratchDeviceProcessorCount): the stacks
+// that a batch's retired sequences leave in the processors' spans are no
+// session's, and grow with the processors and the host's load. The 32 sessions
+// of 5120 peers retained 1.3 MB on one, and 1.6 to 3.5 MB on 14 of a loaded
+// host.
 func TestMemoryBoundIosProviderEncryptionSessionsFitTheUnledgeredAllowance(t *testing.T) {
-	if runIsolatedLoadTest(t) {
+	if runIsolatedLoadTestWithEnv(t, "GOMAXPROCS="+strconv.Itoa(scratchDeviceProcessorCount)) {
 		return
 	}
 	connect.GetMessagePoolAggregateStats()
