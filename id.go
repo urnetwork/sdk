@@ -3,6 +3,7 @@ package sdk
 import (
 	"bytes"
 	"encoding/hex"
+	"errors"
 	"fmt"
 
 	"github.com/urnetwork/connect"
@@ -40,12 +41,37 @@ func RequireIdFromBytes(idBytes []byte) *Id {
 	return id
 }
 
+// An id's text in either form: 32 hex digits, or with dashes in 8-4-4-4-12.
 func ParseId(src string) (*Id, error) {
-	dst, err := parseUuid(src)
+	dst, err := connect.ParseId(src)
 	if err != nil {
 		return nil, err
 	}
 	return newId(dst), nil
+}
+
+// The id that a caller named in either form. False for no id and for the zero one.
+func givenId(text string) (connect.Id, bool) {
+	id, err := connect.ParseId(text)
+	return id, err == nil && id != (connect.Id{})
+}
+
+// text in the one form that ids are compared, kept and keyed in, which is String's. One that is no id stays.
+func idTextOf(text string) string {
+	id, err := connect.ParseId(text)
+	if err != nil {
+		return text
+	}
+	return id.String()
+}
+
+// text in the 32 digits of a record, a card and a file's name. One that is no id stays.
+func idDigitsOf(text string) string {
+	id, err := connect.ParseId(text)
+	if err != nil {
+		return text
+	}
+	return hex.EncodeToString(id.Bytes())
 }
 
 func (self *Id) Bytes() []byte {
@@ -95,16 +121,20 @@ func (self *Id) MarshalJSON() ([]byte, error) {
 	return b, nil
 }
 
+// A string of either form (ParseId).
 func (self *Id) UnmarshalJSON(src []byte) error {
-	if len(src) != 38 {
+	if len(src) != 34 && len(src) != 38 {
 		return fmt.Errorf("invalid length for UUID: %v", len(src))
 	}
-	buf, err := parseUuid(string(src[1 : len(src)-1]))
+	if src[0] != '"' || src[len(src)-1] != '"' {
+		return errors.New("an id is a string")
+	}
+	id, err := connect.ParseId(string(src[1 : len(src)-1]))
 	if err != nil {
 		return err
 	}
-	self.id = buf
-	self.IdStr = encodeUuid(buf)
+	self.id = id
+	self.IdStr = encodeUuid(id)
 	return nil
 }
 
@@ -122,27 +152,6 @@ func (self *Id) UnmarshalJSON(src []byte) error {
 // 	h.Write(self.id[:])
 // 	return int32(h.Sum32())
 // }
-
-// parseUuid converts a string UUID in standard form to a byte array.
-func parseUuid(src string) (dst [16]byte, err error) {
-	switch len(src) {
-	case 36:
-		src = src[0:8] + src[9:13] + src[14:18] + src[19:23] + src[24:]
-	case 32:
-		// dashes already stripped, assume valid
-	default:
-		// assume invalid.
-		return dst, fmt.Errorf("cannot parse UUID %v", src)
-	}
-
-	buf, err := hex.DecodeString(src)
-	if err != nil {
-		return dst, err
-	}
-
-	copy(dst[:], buf)
-	return dst, err
-}
 
 // The canonical text form, lowercase hex in 8-4-4-4-12 groups, as
 // fmt's %x-%x-%x-%x-%x of the five byte ranges writes it. Encoded in place,

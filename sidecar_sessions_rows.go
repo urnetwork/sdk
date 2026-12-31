@@ -640,6 +640,15 @@ func (self *sidecarSessions) page(request *sidecarPageRequest[SidecarSessionRow]
 // What a harness is called where it holds a run on a device.
 const sidecarSessionHolderDevice = "device:"
 
+// A harness's name with a device's id in its one text, the key under which a view of it is held. Any other name stays.
+func sidecarHarnessNameOf(harness string) string {
+	device, ok := strings.CutPrefix(harness, sidecarSessionHolderDevice)
+	if !ok {
+		return harness
+	}
+	return sidecarSessionHolderDevice + idTextOf(device)
+}
+
 // Whether a path a search returned may be offered to open: a name relative to the run's own workspace, which only a run
 // with an agent has, or an address of a file in a repository. It is a model's text: one that climbs, starts at a root,
 // names a drive or hides characters is dropped, and nothing here opens it.

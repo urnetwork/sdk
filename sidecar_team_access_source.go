@@ -483,7 +483,7 @@ func (self *sidecarTeamCoreSource) keyRoles(ctx context.Context) ([]*sidecarTeam
 	roles := []*sidecarTeamKeyRole{}
 	for _, role := range read.Roles {
 		if role != nil && role.Kind == sidecar.TeamAccessRoleTag && sidecarTeamTagIdValid(role.TagId) {
-			roles = append(roles, &sidecarTeamKeyRole{key: role.Key, name: role.Name, tagId: role.TagId, owned: role.MayApply})
+			roles = append(roles, &sidecarTeamKeyRole{key: role.Key, name: role.Name, tagId: idDigitsOf(role.TagId), owned: role.MayApply})
 		}
 	}
 	return roles, nil

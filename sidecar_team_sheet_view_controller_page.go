@@ -130,6 +130,8 @@ type SidecarTeamSheetViewController struct {
 func (self *Sidecar) OpenTeamSheetViewController(
 	api *Api, kindId string, memberId string, email string, roleId string, expireDays int64, clientId string, clientName string,
 ) *SidecarTeamSheetViewController {
+	memberId = idTextOf(memberId)
+	clientId = idTextOf(clientId)
 	if !self.framed {
 		return nil
 	}

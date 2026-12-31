@@ -178,11 +178,13 @@ func (self *Sidecar) OpenTemplatesViewController(api *Api) *SidecarTemplatesView
 
 // Opens the update that a program's page offers for its template.
 func (self *Sidecar) OpenTemplateUpdateViewController(api *Api, programId string) *SidecarTemplatesViewController {
+	programId = idTextOf(programId)
 	return newSidecarTemplatesViewController(self.ctx, newSidecarTemplatesSource(self, api), SidecarTemplateUpdate, programId, defaultSidecarViewSettings(), defaultSidecarReviewSettings())
 }
 
 // Opens the change of the model that drafts for a program's template.
 func (self *Sidecar) OpenTemplateDraftsViewController(api *Api, programId string) *SidecarTemplatesViewController {
+	programId = idTextOf(programId)
 	return newSidecarTemplatesViewController(self.ctx, newSidecarTemplatesSource(self, api), SidecarTemplateDrafts, programId, defaultSidecarViewSettings(), defaultSidecarReviewSettings())
 }
 

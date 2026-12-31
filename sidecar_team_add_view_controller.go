@@ -798,6 +798,7 @@ func (self *sidecarTeamAddState) notEndable(way string, id string) string {
 
 // Asks whether to end the key or the client of wayId.
 func (self *SidecarTeamAddViewController) OpenEnd(wayId string, targetId string) {
+	targetId = idTextOf(targetId)
 	self.do(func() {
 		state := self.current()
 		if state.notEndable(wayId, targetId) != "" || state.end != nil && state.end.step == SidecarTeamStepSending {

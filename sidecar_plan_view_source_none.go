@@ -16,6 +16,8 @@ type sidecarPlanNoSource struct {
 
 // Opens the plan of a run, which this build answers "unavailable" for.
 func (self *Sidecar) OpenRunPlanViewController(api *Api, agentId string, runId string) *SidecarPlanViewController {
+	agentId = idTextOf(agentId)
+	runId = idTextOf(runId)
 	source := &sidecarPlanNoSource{sidecarViewMember: newSidecarViewMember(self, api)}
 	return newSidecarPlanViewController(self.ctx, source, agentId, runId, defaultSidecarViewSettings(), defaultSidecarPlanSettings())
 }

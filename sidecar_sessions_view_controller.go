@@ -846,6 +846,7 @@ func (self *SidecarSessionsViewController) SetDays(todayStartMillis int64, yeste
 
 // The agent whose session the bot shows, "" for none.
 func (self *SidecarSessionsViewController) SetCurrentAgent(agentId string) {
+	agentId = idTextOf(agentId)
 	self.do(func() {
 		if self.scope.currentAgentId == agentId {
 			return
@@ -864,6 +865,7 @@ func (self *SidecarSessionsViewController) SetCurrentAgent(agentId string) {
 
 // Lists the sessions of one device alone, "" for all.
 func (self *SidecarSessionsViewController) SetDevice(deviceId string) {
+	deviceId = idTextOf(deviceId)
 	self.do(func() {
 		if self.deviceId == deviceId {
 			return
@@ -939,6 +941,7 @@ func (self *SidecarSessionsViewController) Choose(key string, version int64) {
 // Opens the session of a run named elsewhere, as an agent's card does, label the name shown there: the bot shows it
 // where an agent here holds it, and going on with it here is planned where nothing does.
 func (self *SidecarSessionsViewController) OpenRun(runId string, label string) {
+	runId = idTextOf(runId)
 	self.do(func() {
 		state := self.current()
 		if runId == "" || state.join != nil || state.switching != nil && state.switching.State == SidecarSessionSwitchSending {

@@ -417,6 +417,7 @@ func (self *SidecarRunDeadlineViewController) GetSnapshot() *SidecarRunDeadlineS
 
 // Shows the card of the agent's run, "" for no agent.
 func (self *SidecarRunDeadlineViewController) SetAgent(agentId string) {
+	agentId = idTextOf(agentId)
 	self.do(func() {
 		if self.current().agentId == agentId {
 			return
@@ -449,6 +450,7 @@ func (self *SidecarRunDeadlineViewController) Retry() {
 
 // Makes the run due so many minutes later.
 func (self *SidecarRunDeadlineViewController) Extend(runId string, revision int64, minutes int) {
+	runId = idTextOf(runId)
 	self.act(SidecarRunActExtend, runId, revision, func(card *SidecarRunCard) (*sidecarRunChange, string) {
 		if !card.CanExtend || minutes <= 0 {
 			return nil, SidecarRunActChanged
@@ -459,6 +461,7 @@ func (self *SidecarRunDeadlineViewController) Extend(runId string, revision int6
 
 // Sets when the run is due, in unix milliseconds.
 func (self *SidecarRunDeadlineViewController) SetDue(runId string, revision int64, dueMillis int64) {
+	runId = idTextOf(runId)
 	self.act(SidecarRunActSetDue, runId, revision, func(card *SidecarRunCard) (*sidecarRunChange, string) {
 		switch {
 		case !card.CanChangeDue:
@@ -472,6 +475,7 @@ func (self *SidecarRunDeadlineViewController) SetDue(runId string, revision int6
 
 // Takes the deadline away.
 func (self *SidecarRunDeadlineViewController) RemoveDue(runId string, revision int64) {
+	runId = idTextOf(runId)
 	self.act(SidecarRunActNoDue, runId, revision, func(card *SidecarRunCard) (*sidecarRunChange, string) {
 		if !card.CanExtend {
 			return nil, SidecarRunActChanged
@@ -482,6 +486,7 @@ func (self *SidecarRunDeadlineViewController) RemoveDue(runId string, revision i
 
 // Stops the run now, with what it has.
 func (self *SidecarRunDeadlineViewController) StopRun(runId string, revision int64) {
+	runId = idTextOf(runId)
 	self.act(SidecarRunActStop, runId, revision, func(card *SidecarRunCard) (*sidecarRunChange, string) {
 		if !card.CanStop {
 			return nil, SidecarRunActChanged
@@ -492,6 +497,7 @@ func (self *SidecarRunDeadlineViewController) StopRun(runId string, revision int
 
 // Says that the person has seen the first pass. It approves nothing.
 func (self *SidecarRunDeadlineViewController) Review(runId string, revision int64) {
+	runId = idTextOf(runId)
 	self.act(SidecarRunActReview, runId, revision, func(card *SidecarRunCard) (*sidecarRunChange, string) {
 		if !card.CanReview {
 			return nil, SidecarRunActChanged
@@ -502,6 +508,7 @@ func (self *SidecarRunDeadlineViewController) Review(runId string, revision int6
 
 // Moves a step of Movable before another, or last with "".
 func (self *SidecarRunDeadlineViewController) MoveStep(runId string, revision int64, stepId string, beforeStepId string) {
+	runId = idTextOf(runId)
 	self.act(SidecarRunActMoveStep, runId, revision, func(card *SidecarRunCard) (*sidecarRunChange, string) {
 		at, before := -1, card.Movable.Len()
 		for i, step := range card.Movable.getAll() {
@@ -521,6 +528,7 @@ func (self *SidecarRunDeadlineViewController) MoveStep(runId string, revision in
 
 // Moves a cut back to the first pass.
 func (self *SidecarRunDeadlineViewController) MoveBack(runId string, revision int64, stepId string) {
+	runId = idTextOf(runId)
 	self.act(SidecarRunActMoveBack, runId, revision, func(card *SidecarRunCard) (*sidecarRunChange, string) {
 		for _, cut := range card.Cuts.getAll() {
 			if cut.StepId == stepId && cut.CanMoveBack {

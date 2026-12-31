@@ -26,6 +26,7 @@ type sidecarRemoteHarnessesRefusalReply struct {
 
 // The expected member's remote harnesses on the native backend, as JSON (see the file header).
 func (self *SidecarRemoteHarnesses) ListForMember(expectedMemberId string) (string, error) {
+	expectedMemberId = idTextOf(expectedMemberId)
 	return traceWithReturnError(func() (string, error) {
 		memberId, err := sidecar.ParseId(expectedMemberId)
 		if err != nil || memberId == (sidecar.Id{}) {

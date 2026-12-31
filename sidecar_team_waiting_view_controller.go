@@ -732,6 +732,8 @@ func (self *SidecarTeamWaitingViewController) open(request *sidecarTeamWaitingRe
 // reads again. A device that waits no longer opens too, and says so. The screen's
 // stop closes it, so an app asks each time the page shows.
 func (self *SidecarTeamWaitingViewController) OpenDevice(approvalId string, sidecarId string) {
+	approvalId = idTextOf(approvalId)
+	sidecarId = idTextOf(sidecarId)
 	self.do(func() {
 		if request := self.current().request; approvalId == "" || request != nil && request.step == SidecarTeamStepSending {
 			return

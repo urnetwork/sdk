@@ -386,6 +386,7 @@ func (self *sidecarTeamAccessPageSource) person(memberId string, email string) *
 
 // Opens one of the Team's people by the address that the page's own sign-in reads of them, "" where it has none.
 func (self *SidecarTeamPeopleViewController) OpenNamedPerson(memberId string, email string) {
+	memberId = idTextOf(memberId)
 	source := self.source.(*sidecarTeamAccessPageSource)
 	source.owner.teamNames.say(memberId, email)
 	self.do(func() {

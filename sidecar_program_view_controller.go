@@ -292,6 +292,7 @@ type SidecarProgramViewController struct {
 
 // Opens a program for the member signed in to api.
 func (self *Sidecar) OpenProgramViewController(api *Api, programId string) *SidecarProgramViewController {
+	programId = idTextOf(programId)
 	return newSidecarProgramViewController(
 		self.ctx, newSidecarProgramSource(self, api, programId), programId,
 		defaultSidecarViewSettings(), defaultSidecarListSettings(), defaultSidecarReviewSettings(), defaultSidecarProgramSettings(),

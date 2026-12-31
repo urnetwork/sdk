@@ -301,11 +301,13 @@ func (self *TeamRepairViewController) setChange(change *sidecarTeamSignInChange)
 
 // Asks for a new client secret of a provider that has one.
 func (self *TeamRepairViewController) OpenRenew(providerId string) {
+	providerId = idTextOf(providerId)
 	self.openChange(SidecarTeamSignInRenew, providerId)
 }
 
 // Asks whether to remove a provider.
 func (self *TeamRepairViewController) OpenRemove(providerId string) {
+	providerId = idTextOf(providerId)
 	self.openChange(SidecarTeamSignInRemove, providerId)
 }
 

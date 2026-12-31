@@ -1260,6 +1260,7 @@ func (self *SidecarBridgeViewController) show(scope sidecarBridgeScope) {
 // Shows a device's endpoints, by the key of its row or its sidecar id. Nothing for a
 // device that is not listed.
 func (self *SidecarBridgeViewController) OpenDevice(deviceId string) {
+	deviceId = idTextOf(deviceId)
 	self.do(func() {
 		answer := self.current().answer
 		if answer == nil {

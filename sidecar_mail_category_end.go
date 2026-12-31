@@ -126,6 +126,7 @@ type sidecarMailLoginEndState struct {
 // Opens the sheet for a login and reads what ending it will do; again to read it
 // again. Only for one whose CanEnd is true.
 func (self *SidecarMailCategoryViewController) ReviewEnd(entryId string) {
+	entryId = idTextOf(entryId)
 	self.do(func() {
 		state := self.current()
 		if !self.showing {
@@ -157,6 +158,7 @@ func (self *SidecarMailCategoryViewController) ReviewEnd(entryId string) {
 // another version it only reads the sheet again. After a failure it goes on with
 // what is left.
 func (self *SidecarMailCategoryViewController) EndLogin(entryId string, version int64) {
+	entryId = idTextOf(entryId)
 	self.do(func() {
 		state := self.current()
 		end := state.end
@@ -195,6 +197,7 @@ func (self *SidecarMailCategoryViewController) closeEnd() {
 
 // Takes a login out of Trash. Its address stays burned.
 func (self *SidecarMailCategoryViewController) PutBack(entryId string) {
+	entryId = idTextOf(entryId)
 	self.do(func() {
 		state := self.current()
 		found := false

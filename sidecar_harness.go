@@ -366,6 +366,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 // The person's prompt to agentId. Only an explicitly joined session
 // queues a busy prompt as an ordinary follow-up.
 func (self *SidecarHarness) Prompt(agentId string, text string) error {
+	agentId = idTextOf(agentId)
 	return traceWithError(func() error {
 		return self.send(agentId, text, sidecarHarnessModePrompt)
 	})
@@ -373,6 +374,7 @@ func (self *SidecarHarness) Prompt(agentId string, text string) error {
 
 // The person's text for agentId, delivered after its current turn.
 func (self *SidecarHarness) Steer(agentId string, text string) error {
+	agentId = idTextOf(agentId)
 	return traceWithError(func() error {
 		return self.send(agentId, text, sidecarHarnessModeSteer)
 	})
@@ -380,6 +382,7 @@ func (self *SidecarHarness) Steer(agentId string, text string) error {
 
 // The person's text for agentId, delivered once it has no more work.
 func (self *SidecarHarness) FollowUp(agentId string, text string) error {
+	agentId = idTextOf(agentId)
 	return traceWithError(func() error {
 		return self.send(agentId, text, sidecarHarnessModeFollowUp)
 	})
@@ -411,6 +414,7 @@ func (self *SidecarHarness) send(agentId string, text string, mode string) error
 // Ends agentId's turn and the work of the agents it launched: each run settles aborted, one that is paused too. The
 // run's own end says that it stopped.
 func (self *SidecarHarness) Abort(agentId string) {
+	agentId = idTextOf(agentId)
 	trace(func() {
 		self.abort(agentId)
 	})
@@ -435,6 +439,7 @@ func (self *SidecarHarness) abort(agentId string) error {
 
 // Takes model at agentId's next call, which passes §6.4's checks, a none model's disclosure among them.
 func (self *SidecarHarness) SetModel(agentId string, model string) error {
+	agentId = idTextOf(agentId)
 	return traceWithError(func() error {
 		if self.managedId(agentId) {
 			return errSidecarHarnessAgent
@@ -467,6 +472,7 @@ func (self *SidecarHarness) SetModel(agentId string, model string) error {
 // (DESIGN-SECOND-PASS.md entry 25 §50.6, D-CACHE-29). A person's switch shows it before SetModel applies the change; asking changes nothing. Refused for a
 // model the catalog does not name.
 func (self *SidecarHarness) ModelSwitchCost(agentId string, model string) (string, error) {
+	agentId = idTextOf(agentId)
 	return traceWithReturnError(func() (string, error) {
 		if self.managedId(agentId) {
 			return "", errSidecarHarnessAgent
@@ -501,6 +507,7 @@ func (self *SidecarHarness) ModelSwitchCost(agentId string, model string) (strin
 
 // Closes agentId's run and its leases for good; its card stays (§20.7).
 func (self *SidecarHarness) Close(agentId string) error {
+	agentId = idTextOf(agentId)
 	return traceWithError(func() error {
 		if self.managedId(agentId) {
 			return errSidecarHarnessAgent
@@ -628,6 +635,7 @@ func (self *SidecarHarness) remoteSessionStates() ([]*sidecarHarnessAgentState, 
 // answers once the summary is in place, for as long as its model works: Abort stops it, and the app going away does not.
 // Remote, the calls have a session of their own, so Abort and the other calls go on meanwhile (compactRemote).
 func (self *SidecarHarness) Compact(agentId string, instructions string) error {
+	agentId = idTextOf(agentId)
 	return traceWithError(func() error {
 		if self.managedId(agentId) {
 			return errSidecarHarnessAgent

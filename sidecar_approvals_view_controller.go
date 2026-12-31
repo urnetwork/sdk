@@ -787,6 +787,7 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 // Shows the approval a notice named, once it is read: the page may have opened for it. Until then the list stands, and it
 // stays where the approval waits no more, or where the person opened another one meanwhile. Nothing is decided by it.
 func (self *SidecarApprovalsViewController) OpenApproval(approvalId string) {
+	approvalId = idTextOf(approvalId)
 	self.do(func() {
 		state := self.current()
 		if state.decidingId != "" || approvalId == "" || state.open != nil && state.open.detail.ApprovalId == approvalId {

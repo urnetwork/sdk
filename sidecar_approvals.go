@@ -1890,7 +1890,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 
 			signsOut: replyItem.SignsOut,
 		}
-		if proposalId, err := hex.DecodeString(replyItem.ProposalId); err == nil && 0 < len(proposalId) {
+		if proposalId, err := hex.DecodeString(idDigitsOf(replyItem.ProposalId)); err == nil && 0 < len(proposalId) {
 			item.ProposalId = proposalId
 		}
 		if invite := replyItem.Invite; invite != nil && invite.InviteId != nil {
@@ -2193,7 +2193,7 @@ func sidecarRevokePlanOfControl(reply *sidecarControlDevicesPreviewReply) (*Side
 		if item == nil {
 			continue
 		}
-		id, err := hex.DecodeString(item.Id)
+		id, err := hex.DecodeString(idDigitsOf(item.Id))
 		if err != nil {
 			return nil, fmt.Errorf("the daemon's plan names a row id that is no hex")
 		}
@@ -2245,7 +2245,7 @@ func (self *sidecarApprovalsRemoteBackend) revoke(ctx context.Context, planId si
 		outcome.kept = &sidecarRevokeKept{hasNotes: kept.Memory, hasSettings: kept.Config, isSaving: kept.Saving, setAgain: kept.SetAgain}
 	}
 	if reply.ProposalId != "" {
-		proposalId, err := hex.DecodeString(reply.ProposalId)
+		proposalId, err := hex.DecodeString(idDigitsOf(reply.ProposalId))
 		if err != nil {
 			return nil, errors.New("the daemon's answer names a proposal id that is no hex")
 		}

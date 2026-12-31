@@ -20,12 +20,14 @@ import (
 // met a lock other work holds for a moment, or a config that moved on, does not
 // answer: it is made again from the start, for at most OwnerCheckTimeout.
 func (self *SidecarTeam) IsOwnerForMemberWithApi(api *Api, expectedNetworkId string, expectedMemberId string) bool {
+	expectedNetworkId = idTextOf(expectedNetworkId)
+	expectedMemberId = idTextOf(expectedMemberId)
 	owner, _ := traceWithReturn(func() bool {
 		if self == nil || api == nil || api.ctx == nil || api.ctx.Err() != nil || self.ctx.Err() != nil {
 			return false
 		}
 		memberId, err := ParseId(expectedMemberId)
-		if err != nil || memberId.id == ([16]byte{}) || memberId.String() != expectedMemberId {
+		if err != nil || memberId.id == ([16]byte{}) {
 			return false
 		}
 		ctx, cancel := self.memberReadContext(api)

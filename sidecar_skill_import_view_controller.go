@@ -19,8 +19,6 @@ import (
 	"errors"
 	"slices"
 	"time"
-
-	"github.com/urnetwork/connect"
 )
 
 // Where an import comes from, and the acts on it. Each method runs off the view's
@@ -788,9 +786,11 @@ func (self *SidecarSkillImportViewController) Talk() {
 			if err != nil {
 				return sidecarSkillTalk{}, err
 			}
-			if id, err := connect.ParseId(talk.agentId); err != nil || id == (connect.Id{}) || id.String() != talk.agentId {
+			agentId, ok := givenId(talk.agentId)
+			if !ok {
 				return sidecarSkillTalk{}, errors.New("the session has no agent")
 			}
+			talk.agentId = agentId.String()
 			return *talk, nil
 		}, func(talk sidecarSkillTalk, err error) {
 			self.change(func(state *sidecarSkillImportState) {

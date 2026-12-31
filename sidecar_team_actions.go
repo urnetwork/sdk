@@ -1026,12 +1026,13 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 		request := &named.sidecarTeamAuthKeyRequest
 		answer := &sidecarTeamAuthKeyAnswer{}
 		tagIds := []sidecarTeamId{}
-		for _, tag := range request.Tags {
-			if !sidecarTeamTagIdValid(tag) {
-				return self.answer(answer, sidecarTeamRequestRefusal("a key's tags are tag ids, 32 lowercase hex characters each"))
+		for i, tag := range request.Tags {
+			tagId, err := connect.ParseId(tag)
+			if err != nil {
+				return self.answer(answer, sidecarTeamRequestRefusal("a key's tags are tag ids, 32 hex digits each, with dashes or without"))
 			}
-			tagBytes, _ := hex.DecodeString(tag)
-			tagIds = append(tagIds, sidecarTeamId(tagBytes))
+			request.Tags[i] = idDigitsOf(tag)
+			tagIds = append(tagIds, sidecarTeamId(tagId))
 		}
 		if request.PreApproved {
 			if len(tagIds) == 0 {

@@ -590,6 +590,7 @@ func (self *SidecarTeamProjectsViewController) SetQuery(query string) {
 
 // Shows one person's projects alone, "" for everybody's.
 func (self *SidecarTeamProjectsViewController) SetMember(memberId string) {
+	memberId = idTextOf(memberId)
 	self.do(func() {
 		self.change(func(state *sidecarTeamProjectsState) {
 			if state.memberId != memberId {

@@ -155,7 +155,7 @@ func (self *sidecarAttachedCardJson) run() *sidecarAttachedRunRead {
 	}
 	if prompt := self.Prompt; prompt != nil {
 		run.prompt = &sidecarAttachedPromptRead{
-			id:             prompt.Id,
+			id:             idDigitsOf(prompt.Id),
 			text:           sidecarExactText(prompt.Text),
 			device:         sidecarSessionLine(prompt.Device),
 			deadlineMillis: prompt.DeadlineMs,

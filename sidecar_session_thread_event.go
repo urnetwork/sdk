@@ -559,10 +559,11 @@ func sidecarThreadResultOf(event *sidecarThreadEvent, attempt int) *SidecarThrea
 	}
 	ids := map[string]bool{}
 	for _, left := range event.LeftOpen {
-		if left.Id == "" || left.Kind == "" || ids[left.Id] {
+		if left.Id == "" || left.Kind == "" || ids[idTextOf(left.Id)] {
 			return nil
 		}
-		ids[left.Id] = true
+		ids[idTextOf(left.Id)] = true
+		_, idErr := ParseId(left.Id)
 		result.LeftOpen.Add(&SidecarThreadOpen{
 			Id:         sidecarThreadWords(left.Id),
 			OpenKind:   sidecarThreadWords(left.Kind),
@@ -571,8 +572,7 @@ func sidecarThreadResultOf(event *sidecarThreadEvent, attempt int) *SidecarThrea
 			Next:       sidecarThreadWords(left.Next),
 			Untrusted:  left.Untrusted,
 			Unverified: left.Unverified,
-			CanPreview: left.Kind == "work" && !left.Unverified && len(left.Id) == 32 &&
-				strings.Trim(left.Id, "0123456789abcdef") == "",
+			CanPreview: left.Kind == "work" && !left.Unverified && idErr == nil,
 		})
 	}
 	for _, learned := range event.Remembered {

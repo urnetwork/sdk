@@ -319,6 +319,7 @@ func (self *sidecarTeamSignInChange) names(state *sidecarTeamSignInState, provid
 
 // Asks for a new client secret of a provider that has one.
 func (self *SidecarTeamSignInViewController) OpenRenew(providerId string) {
+	providerId = idTextOf(providerId)
 	self.openChange(SidecarTeamSignInRenew, func(state *sidecarTeamSignInState, change *sidecarTeamSignInChange) bool {
 		provider := change.names(state, providerId)
 		return provider != nil && provider.CanRenew
@@ -327,6 +328,7 @@ func (self *SidecarTeamSignInViewController) OpenRenew(providerId string) {
 
 // Asks whether to remove a provider, with what that does to the people's access.
 func (self *SidecarTeamSignInViewController) OpenRemove(providerId string) {
+	providerId = idTextOf(providerId)
 	self.openChange(SidecarTeamSignInRemove, func(state *sidecarTeamSignInState, change *sidecarTeamSignInChange) bool {
 		facts := &state.facts.signInFacts
 		change.endsRequired = len(facts.providers) == 1 && !facts.more && facts.required
@@ -350,6 +352,7 @@ func (self *SidecarTeamSignInViewController) OpenRequire(required bool) {
 
 // Chooses somebody outside to be let in, or no longer.
 func (self *SidecarTeamSignInViewController) ChooseLate(memberId string, chosen bool) {
+	memberId = idTextOf(memberId)
 	self.do(func() {
 		self.change(func(state *sidecarTeamSignInState) {
 			next := map[string]bool{}

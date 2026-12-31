@@ -62,6 +62,7 @@ func (self *SidecarComputePlansViewController) SetReserve(reserve bool) {
 
 // Chooses the saved enclave to start again, or a new one with "".
 func (self *SidecarComputePlansViewController) ChooseEnclave(enclaveId string) {
+	enclaveId = idTextOf(enclaveId)
 	self.launch.chooseEnclave(enclaveId)
 }
 

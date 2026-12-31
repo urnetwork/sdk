@@ -376,7 +376,7 @@ func (self *sidecarTlsSignInLocalCore) setSignIn(ctx context.Context, network st
 
 // See sidecarTlsSignInCore: TlsChargesEnded.
 func (self *sidecarTlsSignInLocalCore) chargesEnded(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, grantId string) error {
-	decoded, err := hex.DecodeString(grantId)
+	decoded, err := hex.DecodeString(idDigitsOf(grantId))
 	if err != nil {
 		return errSidecarTlsSignInAnswer
 	}

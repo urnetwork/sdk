@@ -175,8 +175,13 @@ func (self *QuickBurner) readMailbox(ctx context.Context, request *Request) *Rep
 		return refusalReply(request.Id, CodeUnavailable)
 	}
 	mailbox, ok := self.args.SharedMailbox()
-	if !ok || (request.RepoId != "" && request.RepoId != mailbox.String()) {
+	if !ok {
 		return refusalReply(request.Id, CodeRefused)
+	}
+	if request.RepoId != "" {
+		if repoId, err := sidecar.ParseId(request.RepoId); err != nil || repoId != mailbox {
+			return refusalReply(request.Id, CodeRefused)
+		}
 	}
 	if request.Operation == OperationSearch || request.Operation == OperationSearchStatus {
 		scoped := *request

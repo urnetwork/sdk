@@ -220,6 +220,7 @@ func (self *SidecarQuickLoginViewController) SetQuery(query string) {
 // Copies or types something of a login: SidecarQuickUserName, SidecarMailSecretPassword
 // or SidecarMailSecretCode, by SidecarQuickCopy or SidecarQuickType.
 func (self *SidecarQuickLoginViewController) Use(entryId string, what string, how string) {
+	entryId = idTextOf(entryId)
 	self.do(func() {
 		state := self.current()
 		entry := state.entry(entryId)

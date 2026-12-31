@@ -43,11 +43,11 @@ func (self *SidecarEnclaves) resolve(ctx context.Context, name string) (sidecar.
 	if err := self.args.remote.call(ctx, "enclave.resolve", request, false, reply); err != nil {
 		return sidecar.Id{}, err
 	}
-	id, err := sidecar.ParseId(reply.EnclaveId)
-	if err != nil || id == (sidecar.Id{}) || id.String() != reply.EnclaveId {
+	id, ok := givenId(reply.EnclaveId)
+	if !ok {
 		return sidecar.Id{}, sidecar.ErrEnclaveNameMissing
 	}
-	return id, nil
+	return sidecar.Id(id), nil
 }
 
 // A sheet only consumes the proposal matching its own name and choice.

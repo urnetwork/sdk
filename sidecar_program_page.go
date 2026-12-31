@@ -668,14 +668,16 @@ func (self *SidecarProgramPage) addProblem(object sidecarJsonObject) {
 	about, _ := object.text("message")
 	state, _ := object.text("state")
 	problem := &SidecarProgramProblem{Title: object.shownText("title"), Reason: object.shownText("why")}
-	problem.Key, _ = object.text("id")
+	problemId, _ := object.text("id")
+	problem.Key = idDigitsOf(problemId)
+	_, idErr := ParseId(problemId)
 	runIds := map[string]bool{}
 	for _, runId := range object.shownLines("problemRunIds") {
 		runIds[runId] = true
 	}
 	problem.RunCount = len(runIds)
 	if kind != "problem" || about != self.Row.Key || !slices.Contains([]string{"open", "finishing", "gone unmerged"}, state) ||
-		len(problem.Key) != 32 || strings.Trim(problem.Key, "0123456789abcdef") != "" ||
+		idErr != nil ||
 		slices.ContainsFunc(self.Problems.getAll(), func(other *SidecarProgramProblem) bool { return other.Key == problem.Key }) {
 		return
 	}

@@ -245,6 +245,7 @@ func (self *SidecarGoAppLogViewController) Refresh() {
 
 // Shows the log of another device it runs on, "" for this one.
 func (self *SidecarGoAppLogViewController) SetDevice(deviceId string) {
+	deviceId = idTextOf(deviceId)
 	self.do(func() { self.show(deviceId, self.current().search) })
 }
 

@@ -542,6 +542,7 @@ func (self *sidecarRunQuestionAsked) came(result *sidecarRunQuestionResult) bool
 
 // Shows what the agent's run asks, "" for no agent.
 func (self *SidecarRunQuestionsViewController) SetAgent(agentId string) {
+	agentId = idTextOf(agentId)
 	self.do(func() {
 		if self.current().agentId == agentId {
 			return

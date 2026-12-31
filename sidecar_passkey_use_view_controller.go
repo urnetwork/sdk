@@ -71,6 +71,7 @@ type SidecarPasskeyUseViewController struct {
 // The passkey of the login entryId (SidecarMailLogin.Key), for the member signed in to
 // api. The app opens one with the page and closes it with the page.
 func (self *Sidecar) OpenPasskeyUseViewController(api *Api, entryId string) *SidecarPasskeyUseViewController {
+	entryId = idTextOf(entryId)
 	_, source := self.mailDeskOf(api)
 	return newSidecarPasskeyUseViewController(self.ctx, source, entryId, defaultSidecarViewSettings())
 }

@@ -477,6 +477,7 @@ func (self *SidecarMailSearchViewController) SetText(text string) {
 // Searches one inbox, one group by its repo as well, or one category by its
 // label; "" for each is everywhere.
 func (self *SidecarMailSearchViewController) SetScope(address string, groupRepoId string, category string) {
+	groupRepoId = idTextOf(groupRepoId)
 	scope := sidecarMailSearchScope{address: address, repoId: groupRepoId, category: category}
 	self.narrow(func(state *sidecarMailSearchState) bool {
 		changed := state.scope != scope

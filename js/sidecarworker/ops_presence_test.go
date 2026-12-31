@@ -39,6 +39,8 @@ func TestPresenceOperationsKeepToTheirShapes(t *testing.T) {
 		answer(&Request{Id: "answer", Operation: OperationPresenceAnswer}),
 		{Id: "press", Operation: OperationPresenceAnswer, PresenceSessionId: sessionId, Pressed: true},
 		{Id: "cancel", Operation: OperationPresenceCancel, PresenceSessionId: sessionId},
+		{Id: "cancel-upper", Operation: OperationPresenceCancel, PresenceSessionId: strings.ToUpper(sessionId)},
+		{Id: "cancel-digits", Operation: OperationPresenceCancel, PresenceSessionId: strings.ReplaceAll(sessionId, "-", "")},
 	}
 	for _, request := range shaped {
 		if reply := testReplyOf(t, world.worker, request); reply.Ok || reply.Code != CodeRefused {
@@ -66,7 +68,6 @@ func TestPresenceOperationsKeepToTheirShapes(t *testing.T) {
 			ClientDataJson: []byte("{}")},
 		answer(&Request{Id: "cancel-answer", Operation: OperationPresenceCancel}),
 		{Id: "cancel-bare", Operation: OperationPresenceCancel},
-		{Id: "cancel-upper", Operation: OperationPresenceCancel, PresenceSessionId: strings.ToUpper(sessionId)},
 		{Id: "decide-answer", Operation: OperationApprovalDecide, ApprovalId: sidecar.NewId().String(),
 			Decision: sidecar.SidecarDecisionApprove, Confirmation: digest, CredentialId: []byte("c")},
 	}

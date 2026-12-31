@@ -253,6 +253,7 @@ func (self *SidecarBridgeViewController) takeInternet(id string, status *sidecar
 // Looks at the choice key for the enclave of id, as it was shown at version, and then
 // asks the person (SidecarBridgeStepConfirm). A failure before it is closed by it.
 func (self *SidecarBridgeViewController) ChooseEnclaveInternet(id string, version int64, key string) {
+	id = idTextOf(id)
 	self.do(func() {
 		state := self.current()
 		card := state.internetCard()
@@ -297,6 +298,7 @@ func (self *SidecarBridgeViewController) ChooseEnclaveInternet(id string, versio
 // Changes it to what was asked, once the person approved the request that this files.
 // Where they deny it nothing changes, and the question is closed.
 func (self *SidecarBridgeViewController) ConfirmEnclaveInternet(id string) {
+	id = idTextOf(id)
 	self.do(func() {
 		internet := self.current().internets[id]
 		if internet.step != SidecarBridgeStepConfirm || internet.plan == nil {
@@ -337,6 +339,7 @@ func (self *SidecarBridgeViewController) ConfirmEnclaveInternet(id string) {
 
 // Closes the question, a choice that is being looked at, or a failure.
 func (self *SidecarBridgeViewController) CancelEnclaveInternet(id string) {
+	id = idTextOf(id)
 	self.do(func() {
 		internet, held := self.current().internets[id]
 		if !held || internet.step == SidecarBridgeStepWorking {

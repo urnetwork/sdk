@@ -403,6 +403,7 @@ func (self *SidecarTeamPeopleViewController) SetQuery(query string) {
 
 // Opens the page of a person who is in the list.
 func (self *SidecarTeamPeopleViewController) OpenPerson(memberId string) {
+	memberId = idTextOf(memberId)
 	self.do(func() {
 		if row := self.list.row(memberId); row != nil {
 			self.change(func(state *sidecarTeamPeopleState) {
@@ -442,6 +443,7 @@ func (self *sidecarTeamPeopleState) notRemovable(memberId string) string {
 // Opens the removal of the person whose page is open, or of one whose removal is
 // owed, with the plan of what it signs.
 func (self *SidecarTeamPeopleViewController) OpenRemoval(memberId string) {
+	memberId = idTextOf(memberId)
 	self.do(func() {
 		state := self.current()
 		if state.notRemovable(memberId) != "" {

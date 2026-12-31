@@ -152,6 +152,7 @@ func (self *Sidecar) OpenMentorViewController(api *Api) *SidecarMentorViewContro
 
 // Opens the mentor of the agent of an open session, by its id.
 func (self *Sidecar) OpenAgentMentorViewController(api *Api, agentId string) *SidecarMentorViewController {
+	agentId = idTextOf(agentId)
 	return newSidecarMentorViewController(self.ctx, newSidecarMentorSource(self, api), agentId, defaultSidecarViewSettings(), defaultSidecarReviewSettings())
 }
 

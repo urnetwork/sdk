@@ -113,12 +113,12 @@ func (self *SidecarHarness) Harnesses(optionsJson string) (string, error) {
 // Check an id before associating any local route with an authenticated
 // remote. A second host cannot shadow an existing assignment.
 func (self *SidecarHarness) bindManagedAgent(state *sidecarManagedHarnesses, view *sidecarManagedHarness, agent string) bool {
-	id, err := sidecar.ParseId(agent)
-	if err != nil || id == (sidecar.Id{}) || id.String() != agent || view.life.Err() != nil || (view.joined || view.pack) && agent != view.agent {
+	id, ok := givenId(agent)
+	if !ok || id.String() != agent || view.life.Err() != nil || (view.joined || view.pack) && agent != view.agent {
 		return false
 	}
 	if self.harness != nil {
-		if _, local := self.harness.Agent(id); local {
+		if _, local := self.harness.Agent(sidecar.Id(id)); local {
 			return false
 		}
 	}
@@ -154,10 +154,11 @@ func (self *SidecarHarness) TalkPack(requestJson string) (string, error) {
 		if self.args == nil || !sidecarPackFields(requestJson, true) || !sidecarManagedDecode(requestJson, &request) || request.Input == "" || request.Review == (sidecar.ProgramSha256{}) {
 			return "", errSidecarHarnessRequest
 		}
-		id, err := sidecar.ParseId(request.Session)
-		if err != nil || id == (sidecar.Id{}) || id.String() != request.Session {
+		session, ok := givenId(request.Session)
+		if !ok {
 			return "", errSidecarHarnessRequest
 		}
+		request.Session = session.String()
 		return self.openManagedRoute(self.ctx(), nil, "import:"+request.Input, request.Session, false, &request)
 	})
 }
@@ -330,9 +331,10 @@ func (self *SidecarHarness) openPermitted(state *sidecarManagedHarnesses, view *
 // Open the selected session and return its verified agent id. An app attached
 // to ur daemon opens a device's with AttachForMember.
 func (self *SidecarHarness) Attach(harness string, sessionId string) (string, error) {
+	harness = sidecarHarnessNameOf(harness)
+	sessionId = idTextOf(sessionId)
 	return traceWithReturnError(func() (string, error) {
-		id, err := sidecar.ParseId(sessionId)
-		if err != nil || id == (sidecar.Id{}) || id.String() != sessionId {
+		if _, ok := givenId(sessionId); !ok {
 			return "", errSidecarHarnessRequest
 		}
 		return self.openManaged(harness, sessionId)
@@ -342,6 +344,8 @@ func (self *SidecarHarness) Attach(harness string, sessionId string) (string, er
 // Watch one held session and submit ordinary prompts. The returned
 // agent is bound to this restricted view until it is released.
 func (self *SidecarHarness) Join(harness string, sessionId string) (string, error) {
+	harness = sidecarHarnessNameOf(harness)
+	sessionId = idTextOf(sessionId)
 	return traceWithReturnError(func() (string, error) {
 		if !sidecarHarnessJoinable(harness, sessionId) {
 			return "", errSidecarHarnessRequest
@@ -352,6 +356,7 @@ func (self *SidecarHarness) Join(harness string, sessionId string) (string, erro
 
 // Open the management view and route its agents' subsequent UI input.
 func (self *SidecarHarness) Manage(harness string) error {
+	harness = sidecarHarnessNameOf(harness)
 	return traceWithError(func() error { _, err := self.openManaged(harness, ""); return err })
 }
 
@@ -384,6 +389,7 @@ func sidecarManagedBudget(spec *sidecarHarnessAgentSpec) (*sidecar.HarnessBudget
 // Start an ordinary person-owned root, never a caller-chosen child or
 // a substitute for a program's separately reviewed entry.
 func (self *SidecarHarness) Launch(harness string, specJson string) (string, error) {
+	harness = sidecarHarnessNameOf(harness)
 	return traceWithReturnError(func() (string, error) {
 		var spec sidecarHarnessAgentSpec
 		if !sidecarManagedDecode(specJson, &spec) || spec.Model == "" || spec.Instructions == "" || spec.Name == "" {
@@ -414,6 +420,7 @@ func (self *SidecarHarness) Launch(harness string, specJson string) (string, err
 // host's own settings, hardware and local model decide the rows, and only the
 // view that manages the host reads them.
 func (self *SidecarHarness) RemoteModels(harness string, optionsJson string) (string, error) {
+	harness = sidecarHarnessNameOf(harness)
 	return traceWithReturnError(func() (string, error) {
 		var options sidecar.HarnessRemoteModels
 		if !sidecarManagedDecode(optionsJson, &options) || sidecar.PickerTask(options.Task).Label() == "" {
@@ -551,6 +558,7 @@ func (self *SidecarHarness) managedQuestions(agentId, runId sidecar.Id, response
 // Open one event reader for this view. A subsequent selection replaces
 // the earlier remote subscription on the shared channel.
 func (self *SidecarHarness) Watch(harness string, optionsJson string) error {
+	harness = sidecarHarnessNameOf(harness)
 	return traceWithError(func() error {
 		opts := &sidecar.HarnessWatchOptions{}
 		if !sidecarManagedDecode(optionsJson, opts) || opts.Agents != nil && len(opts.Agents) == 0 {
@@ -770,6 +778,7 @@ func (self *SidecarHarness) releaseManaged(state *sidecarManagedHarnesses, view 
 
 // Close this view's connection and session, leaving the host's agent running.
 func (self *SidecarHarness) Unmanage(harness string) {
+	harness = sidecarHarnessNameOf(harness)
 	trace(func() {
 		state := self.management()
 		state.dropAsking(harness)
@@ -824,9 +833,9 @@ func (self *SidecarHarness) PreviewRemoteKey() (string, error) {
 // on: an open request is never filed twice, and an owner's approval is taken
 // up by the next call. When granted, Manage takes the name device:<id>.
 func (self *SidecarHarness) RequestManagement(device string, expiresMillis int64) (string, error) {
+	device = idTextOf(device)
 	return traceWithReturnError(func() (string, error) {
-		id, err := sidecar.ParseId(device)
-		if err != nil || id == (sidecar.Id{}) || id.String() != device || expiresMillis < 0 {
+		if _, ok := givenId(device); !ok || expiresMillis < 0 {
 			return "", errSidecarHarnessRequest
 		}
 		reply, err := self.managedCall(self.ctx(), nil, sidecar.HarnessRemoteRequestManage, &sidecar.HarnessManagementAsk{Device: device, ExpiresMs: expiresMillis})

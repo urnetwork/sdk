@@ -135,6 +135,7 @@ func (self *SidecarHarnessRuns) Steer(requestJson string) error {
 
 // Stop an active run where supported, or withdraw a queued request.
 func (self *SidecarHarnessRuns) Stop(run string) error {
+	run = idDigitsOf(run)
 	return traceWithError(func() error {
 		if _, err := sidecar.ParseAgentThreadId(run); err != nil {
 			return errors.New("invalid_request")

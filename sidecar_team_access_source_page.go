@@ -226,15 +226,18 @@ func (self *sidecarTeamAccessPageSource) refresh() {
 // Says the address of one of the Team's people, as the page's own sign-in reads it, for every page of the Team
 // (sidecar_team_page_names.go).
 func (self *SidecarTeamRolesViewController) NamePerson(memberId string, email string) {
+	memberId = idTextOf(memberId)
 	self.reading.source.(*sidecarTeamAccessPageSource).owner.teamNames.say(memberId, email)
 }
 
 // Says the address of one of the Team's people (SidecarTeamRolesViewController.NamePerson).
 func (self *SidecarTeamRulesViewController) NamePerson(memberId string, email string) {
+	memberId = idTextOf(memberId)
 	self.reading.source.(*sidecarTeamAccessPageSource).owner.teamNames.say(memberId, email)
 }
 
 // Says the address of one of the Team's people (SidecarTeamRolesViewController.NamePerson).
 func (self *SidecarTeamAuditViewController) NamePerson(memberId string, email string) {
+	memberId = idTextOf(memberId)
 	self.reading.source.(*sidecarTeamAccessPageSource).owner.teamNames.say(memberId, email)
 }

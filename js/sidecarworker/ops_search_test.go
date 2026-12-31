@@ -222,7 +222,12 @@ func TestSearchOperations(t *testing.T) {
 	search.scripts = [][]testSearchPull{{{hits: []sidecar.SearchHit{testWorkerSearchHit(repoId, 0)}}, {hits: []sidecar.SearchHit{testWorkerSearchHit(repoId, 1)}}}}
 	cancelled := testReplyOf(t, world.worker, &Request{Id: "s3", Operation: OperationSearch, Query: "q", PageSize: "1"})
 	source := search.sources[len(search.sources)-1]
-	if reply := testReplyOf(t, world.worker, &Request{Id: "c1", Operation: OperationSearchCancel, SearchId: cancelled.Search.SearchId}); !reply.Ok {
+	// the same search with dashes, which its answers never have
+	cancelledId, err := sidecar.ParseId(cancelled.Search.SearchId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply := testReplyOf(t, world.worker, &Request{Id: "c1", Operation: OperationSearchCancel, SearchId: cancelledId.String()}); !reply.Ok {
 		t.Errorf("search_cancel: %+v", reply)
 	}
 	if !source.isClosed() {

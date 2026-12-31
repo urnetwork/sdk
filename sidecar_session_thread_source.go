@@ -21,6 +21,8 @@ import (
 // run alone, live where an agent on this device is at it, as at a program's that just started, and its record where none
 // is. It ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenSessionThreadViewController(api *Api, agentId string, runId string) *SidecarSessionThreadViewController {
+	agentId = idTextOf(agentId)
+	runId = idTextOf(runId)
 	settings := defaultSidecarThreadSettings()
 	view := newSidecarSessionThreadViewController(self.ctx, newSidecarHarnessThreadSource(self, settings.EventWait), agentId, runId,
 		settings, defaultSidecarViewSettings(), defaultSidecarThreadListSettings(), newSidecarViewMember(self, api))
