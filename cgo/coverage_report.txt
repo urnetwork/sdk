@@ -6024,7 +6024,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (4051) ==
+== skipped (4052) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -7313,6 +7313,7 @@ NewFileSheetList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewFindProvidersProviderList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewFloat32List: skipped: pattern ^New[A-Za-z0-9]*List$
 NewFloat64List: skipped: pattern ^New[A-Za-z0-9]*List$
+NewGoogleSignInNonce: skipped: Android's own sign-in with Google (gomobile only)
 NewHostedDeviceRpcListener: unmappable: param ctx: external type context.Context
 NewHotspotProxyBlockedDeviceList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewHotspotProxyDeviceLabelList: skipped: pattern ^New[A-Za-z0-9]*List$
