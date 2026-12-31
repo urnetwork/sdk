@@ -596,7 +596,8 @@ func TestSidecarThreadTextNotHereIsFetched(t *testing.T) {
 		app := newSidecarTestThreadApp(t, ownerCtx, thread, smallSidecarThread)
 		app.Start()
 		sidecarViewSettle()
-		if gone := app.lines(SidecarThreadGone); !slices.Equal(gone, []string{"gone <away>"}) || !app.GetSnapshot().Incomplete {
+		// each ask that fails reads what is held and a page more, to the list's limit, so there can be several
+		if gone := app.lines(SidecarThreadGone); !slices.Equal(slices.Compact(slices.Clone(gone)), []string{"gone <away>"}) || !app.GetSnapshot().Incomplete {
 			t.Fatalf("offline: %q", gone)
 		}
 		if thread.onlineCount == 0 {
