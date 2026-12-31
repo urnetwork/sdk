@@ -69,11 +69,9 @@ func (self *sidecarSupportCoreSource) personId() string {
 }
 
 // Whether the core, or the daemon in the core's words, refused a handle's
-// reading.
+// reading, for good or because another step held its lock (ErrSupportBusy).
 func sidecarSupportReadingEnded(err error) bool {
-	var remote *sidecarControlError
-	return errors.Is(err, sidecar.ErrSupportUnavailable) ||
-		errors.As(err, &remote) && remote.Message == sidecar.ErrSupportUnavailable.Error()
+	return sidecarControlErrorIs(err, sidecar.ErrSupportUnavailable) || sidecarControlErrorIs(err, sidecar.ErrSupportBusy)
 }
 
 // The core's error as a screen tells it apart.
