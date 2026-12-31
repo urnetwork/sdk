@@ -294,7 +294,8 @@ type SidecarSessionThreadViewController struct {
 	// ends the listening for answers that wait to be sent, nil for none
 	unsentEnd func()
 	// the messages that agents read (sidecar_session_thread_mail.go)
-	mailAsks sidecarViewAsks
+	mailAsks  sidecarViewAsks
+	mailAgain sidecarViewAgain
 	// the thread began, and has all events up to after, unless some were missed
 	began  bool
 	missed bool
@@ -304,11 +305,9 @@ type SidecarSessionThreadViewController struct {
 	// reads of events that failed in a row, and when the last one brought some
 	failures int
 	toldAt   time.Time
-	// the network was asked for what is not on this device since Start; how many times in a row that failed since, and
-	// the pause before it is asked again
-	askedOnline    bool
-	onlineFailures int
-	onlineRetries  sidecarViewAsks
+	// the network was asked for what is not on this device since Start, or since that failed last
+	askedOnline bool
+	onlineAgain sidecarViewAgain
 	// the person's redactions (sidecar_session_thread_redacted.go): the ask for them, how many the source has told of,
 	// whether that failed last, and the number of the last event that told of one
 	redacts        sidecarViewAsks
@@ -558,10 +557,11 @@ func (self *SidecarSessionThreadViewController) setOutput(output *SidecarThreadO
 
 func (self *SidecarSessionThreadViewController) start() {
 	self.askedOnline = false
-	self.onlineFailures = 0
+	self.onlineAgain.end()
 	self.pages.takeOnline()
 	self.failures = 0
 	self.answersFor = ""
+	self.mailAgain.end()
 	self.live.mails.forgetMissing()
 	self.hold.begin()
 	self.keep(self.recordNews.listen(self, self.recordCame))
@@ -800,13 +800,8 @@ func (self *SidecarSessionThreadViewController) waitBeforeRead() time.Duration {
 	if self.failures == 0 {
 		return max(self.settings.EventInterval-time.Since(self.toldAt), 0)
 	}
-	return self.waitAfter(self.failures)
-}
-
-// The pause after so many failures in a row, from 1.
-func (self *SidecarSessionThreadViewController) waitAfter(failures int) time.Duration {
 	wait := self.settings.RetryInterval
-	for i := 1; i < failures && wait < self.settings.RetryIntervalMax; i += 1 {
+	for i := 1; i < self.failures && wait < self.settings.RetryIntervalMax; i += 1 {
 		wait *= 2
 	}
 	return min(wait, self.settings.RetryIntervalMax)
@@ -847,24 +842,17 @@ func (self *SidecarSessionThreadViewController) readOnline() {
 	}
 }
 
-// The network was asked for what this device does not hold. Where that failed, as on a
-// device that has only just started, it is asked again more and more rarely while the
-// thread is shown. An answer without a text is final until Refresh or the next Start.
+// The network was asked for what this device does not hold. Where that failed it is asked
+// again (sidecar_view_again.go). An answer without a text is final until Refresh or the
+// next Start.
 func (self *SidecarSessionThreadViewController) onlineRead(err error) {
-	self.onlineRetries.drop()
 	if err == nil {
-		self.onlineFailures = 0
+		self.onlineAgain.end()
 		return
 	}
-	self.onlineFailures += 1
-	wait := self.waitAfter(self.onlineFailures)
-	sidecarViewAsk(self.sidecarView, &self.onlineRetries, func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, sidecarViewWait(ctx, wait)
-	}, func(_ struct{}, err error) {
-		if err == nil {
-			self.askedOnline = false
-			self.readOnline()
-		}
+	sidecarViewAskAfterFailure(self.sidecarView, &self.onlineAgain, func() {
+		self.askedOnline = false
+		self.readOnline()
 	})
 }
 

@@ -636,7 +636,7 @@ func TestSidecarThreadTextNotHereIsFetchedAgainByItself(t *testing.T) {
 		}
 		asked := onlineCount()
 		time.Sleep(10 * time.Minute)
-		if more, limit := onlineCount()-asked, int(10*time.Minute/app.settings.RetryIntervalMax)+1; more == 0 || limit < more {
+		if more, limit := onlineCount()-asked, int(10*time.Minute/sidecarViewAgainIntervalMax)+1; more == 0 || limit < more {
 			t.Errorf("the network was asked %d times in 10 minutes offline, not 1 to %d", more, limit)
 		}
 		// nothing asks while the thread is not shown

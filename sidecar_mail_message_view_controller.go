@@ -275,6 +275,9 @@ type SidecarMailMessageViewController struct {
 	asks       sidecarViewAsks
 	reading    bool
 	answeredAt time.Time
+	// the message shows as its text, since it could not be read as it was sent
+	sentUnanswered bool
+	sentAgain      sidecarViewAgain
 	// the desk as it was when the message was read, which holds what the answer
 	// had not seen yet
 	readDesk *sidecarMailDeskState
@@ -301,6 +304,8 @@ type sidecarMailMessageAnswer struct {
 	sent          *SidecarMailContent
 	fileByteCount int64
 	desk          *sidecarMailDeskState
+	// it could not be read as it was sent, and may be when it is asked for again
+	sentUnanswered bool
 }
 
 func newSidecarMailMessageViewController(
@@ -381,6 +386,8 @@ func (self *SidecarMailMessageViewController) ShowMessage(id string) {
 			return
 		}
 		self.asks.drop()
+		self.sentUnanswered = false
+		self.sentAgain.end()
 		self.forgetPictures()
 		self.web.drop()
 		self.file.set(nil)
@@ -563,7 +570,7 @@ func (self *SidecarMailMessageViewController) stop() {
 			state.webPictures = ""
 		})
 	}
-	if self.reading || self.current().read.failed {
+	if self.reading || self.sentUnanswered || self.current().read.failed {
 		// the answer was dropped, or none came: it is read as the screen shows again
 		self.reading = false
 		self.readRevision = 0
@@ -617,7 +624,7 @@ func (self *SidecarMailMessageViewController) ask(asked bool) {
 }
 
 // Reads the message as it was sent, beside its text. One that cannot be read so
-// is shown as text, and says so.
+// is shown as text, and says so. Where that may pass it is read again.
 func (self *SidecarMailMessageViewController) askSent(ctx context.Context, id string) <-chan *sidecarDeskSent {
 	answer := make(chan *sidecarDeskSent, 1)
 	source, ok := self.source.(sidecarMailSentSource)
@@ -630,7 +637,7 @@ func (self *SidecarMailMessageViewController) askSent(ctx context.Context, id st
 			return source.readSent(ctx, id)
 		})
 		if err != nil {
-			sent = &sidecarDeskSent{blocks: NewSidecarMailBlockList(), leftOut: SidecarMailLeftOutText}
+			sent = &sidecarDeskSent{blocks: NewSidecarMailBlockList(), leftOut: SidecarMailLeftOutText, unanswered: sidecarMailMayAnswer(err)}
 		}
 		answer <- sent
 	}()
@@ -641,6 +648,7 @@ func (self *sidecarMailMessageAnswer) takeSent(sent *sidecarDeskSent, canRead bo
 	if sent == nil {
 		return
 	}
+	self.sentUnanswered = sent.unanswered
 	if 0 < len(sent.files) {
 		// the same files as beside the text, looked into and with their numbers
 		self.message.files = sent.files
@@ -741,6 +749,13 @@ func (self *SidecarMailMessageViewController) take(answer *sidecarMailMessageAns
 			self.desk.flag(SidecarMailChangeRead, mail)
 		}
 	}
+	if self.sentUnanswered = answer.sentUnanswered; !self.sentUnanswered {
+		self.sentAgain.end()
+		return
+	}
+	sidecarViewAskAfterFailure(self.sidecarView, &self.sentAgain, func() {
+		self.ask(false)
+	})
 }
 
 // The message's words as they show.
