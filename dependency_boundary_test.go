@@ -1226,8 +1226,9 @@ var (
 		// each device proves its own outside mail (owner decision 1214), but for ur.io's page and the network extension
 		"sidecar_smtp_prover.go":      {sidecarImportModulePath + "/smtpproof", sidecarImportModulePath + "/zk/vole"},
 		"sidecar_smtp_prover_test.go": {sidecarImportModulePath + "/zk/vole"},
-		// a Sidecar that an app holds gets the tools that change documents, which stand on the standard library alone
-		"sidecar.go": {sidecarImportModulePath + "/filedoc"},
+		// a Sidecar that an app holds gets the tools that change documents and the texts of ur help for its agents, which
+		// both stand on the standard library alone
+		"sidecar.go": {sidecarImportModulePath + "/filedoc", sidecarImportModulePath + "/urhelp"},
 		// an app keeps the places that its system's AutoFill fills from
 		"sidecar_app_host_fill.go":      {sidecarImportModulePath + "/fill"},
 		"sidecar_app_host_fill_test.go": {sidecarImportModulePath + "/fill"},

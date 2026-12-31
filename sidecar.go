@@ -38,6 +38,7 @@ import (
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/filedoc"
+	"github.com/urnetwork/sidecar/urhelp"
 )
 
 // What a test adjusts in a local Sidecar. Production passes the zero value.
@@ -311,6 +312,8 @@ func newSidecarLocal(
 	coreSettings := sidecar.DefaultSidecarSettings()
 	coreSettings.Instance = settings.Instance
 	coreSettings.FileDocuments = filedoc.NewTools(nil)
+	// this device's agents read the same help of a command as those on ur's daemon
+	coreSettings.Harness.CommandText = urhelp.AgentText
 	hostClass, err := applySidecarHostClass(settings, coreSettings)
 	if err != nil {
 		return nil, err
