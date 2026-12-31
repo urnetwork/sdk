@@ -753,7 +753,8 @@ func TestAdvancedSettingsRemovalUpdatesTheRows(t *testing.T) {
 	panel := newTestingAdvancedSettings(t, device)
 	panel.load(t)
 
-	panel.vc.RemoveProvider(b.String())
+	// a row is one in both spellings of its provider's id
+	panel.vc.RemoveProvider(idDigitsOf(b.String()))
 	snapshot := panel.listener.until(t, "b's remove", func(snapshot *AdvancedSettingsSnapshot) bool {
 		return testingAdvancedRow(snapshot, b) == nil
 	})

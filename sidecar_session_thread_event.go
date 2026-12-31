@@ -688,9 +688,11 @@ type sidecarThreadWorkCursor struct {
 // The report of an event, nil where the plan was cleared; false for one that does
 // not hold together.
 func sidecarThreadWorkOf(event *sidecarThreadEvent) (*sidecarThreadWork, bool) {
-	if event.Revision == 0 || !sidecarThreadIsId(event.Run) || !sidecarThreadIsId(event.Agent) || len(event.Work) == 0 {
+	if event.Revision == 0 || !sidecarIsId(event.Run) || !sidecarIsId(event.Agent) || len(event.Work) == 0 {
 		return nil, false
 	}
+	// compared with the run of the report before
+	event.Run = idTextOf(event.Run)
 	if string(event.Work) == "null" {
 		return nil, true
 	}
@@ -711,12 +713,6 @@ func sidecarThreadWorkOf(event *sidecarThreadEvent) (*sidecarThreadWork, bool) {
 	}
 	work.Goal = sidecarThreadWords(work.Goal)
 	return work, true
-}
-
-// Whether text is an agent's or a run's id as the core writes one.
-func sidecarThreadIsId(text string) bool {
-	id, err := ParseId(text)
-	return err == nil && id.String() == text && strings.Trim(text, "0-") != ""
 }
 
 // The card for now, the report after before in the same run, nil for before where

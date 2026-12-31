@@ -122,12 +122,13 @@ func sidecarHarnessKeyReviewOf(previewJson string, networkId string, deviceId st
 	encoded, ok := strings.CutPrefix(preview.Fingerprint, "SHA256:")
 	digest, err := base64.RawStdEncoding.Strict().DecodeString(encoded)
 	if !ok || err != nil || len(digest) != 32 || preview.Purpose != "ssh" || !sidecarIsId(preview.Reference) ||
-		!sidecarIsId(preview.Network) || preview.Network != networkId || !sidecarIsId(preview.Device) || preview.Device != deviceId {
+		!sidecarIsId(preview.Network) || idTextOf(preview.Network) != idTextOf(networkId) ||
+		!sidecarIsId(preview.Device) || idTextOf(preview.Device) != idTextOf(deviceId) {
 		return nil, preview.Reference, errSidecarHarnessKeyReview
 	}
 	return &sidecarHarnessKeyReview{
-		networkId:   preview.Network,
-		deviceId:    preview.Device,
+		networkId:   idTextOf(preview.Network),
+		deviceId:    idTextOf(preview.Device),
 		fingerprint: preview.Fingerprint,
 	}, preview.Reference, nil
 }

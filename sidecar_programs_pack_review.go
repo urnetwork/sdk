@@ -130,8 +130,7 @@ func sidecarPackReady(item *sidecar.ProgramImportProgress, name string) bool {
 	if _, err := time.Parse("2006-01", b.Period); err != nil {
 		return false
 	}
-	id, err := sidecar.ParseId(r.Enclave)
-	if err != nil || id == (sidecar.Id{}) || id.String() != r.Enclave || r.Task != "build" || r.Name != name || r.Removed || r.Fields == nil || r.Fields.Model == "" ||
+	if !sidecarIsId(r.Enclave) || r.Task != "build" || r.Name != name || r.Removed || r.Fields == nil || r.Fields.Model == "" ||
 		b.LimitNanoUsd == 0 || b.SpentNanoUsd != item.MonthSpentNanoUsd {
 		return false
 	}
@@ -242,7 +241,7 @@ func sidecarPackReceipt(before, after *sidecar.ProgramImportProgress, r *sidecar
 // snapshot, and names the commit it was set up from.
 func sidecarPackSame(before, after *sidecar.ProgramImportReference, setUp bool) bool {
 	if setUp {
-		if after.Enclave == before.Enclave || after.Snapshot == "" {
+		if idTextOf(after.Enclave) == idTextOf(before.Enclave) || after.Snapshot == "" {
 			return false
 		}
 		same := func(reference *sidecar.ProgramImportReference) *sidecar.ProgramImportReference {
@@ -254,6 +253,10 @@ func sidecarPackSame(before, after *sidecar.ProgramImportReference, setUp bool) 
 			return false
 		}
 		before, after = same(before), same(after)
+	} else {
+		one, other := *before, *after
+		one.Enclave, other.Enclave = idTextOf(one.Enclave), idTextOf(other.Enclave)
+		before, after = &one, &other
 	}
 	a, err := json.Marshal(before)
 	if err != nil {

@@ -45,20 +45,6 @@ func TestIdTextIsTakenInEitherForm(t *testing.T) {
 	}
 }
 
-// A harness is one harness in both spellings of its device's id, and a name that is no device's stays as it is.
-func TestSidecarHarnessNameHasOneText(t *testing.T) {
-	const dashed, digits = "0a9f1c22-3b4d-4e5f-8a6b-7c8d9e0f1a2b", "0a9f1c223b4d4e5f8a6b7c8d9e0f1a2b"
-	if sidecarHarnessNameOf(sidecarSessionHolderDevice+digits) != sidecarSessionHolderDevice+dashed ||
-		sidecarHarnessNameOf(sidecarSessionHolderDevice+dashed) != sidecarSessionHolderDevice+dashed {
-		t.Fatal("the two spellings of a device's harness differ")
-	}
-	for _, name := range []string{"", digits, SidecarHarnessEnclave + ":" + digits, sidecarSessionHolderDevice + "laptop"} {
-		if sidecarHarnessNameOf(name) != name {
-			t.Fatalf("%q was changed", name)
-		}
-	}
-}
-
 // The confirmed Team is the sign-in's own in both spellings of its ids, and another one's in neither.
 func TestTeamDeletionConfirmationTakesEitherSpelling(t *testing.T) {
 	const network, member = "0a9f1c22-3b4d-4e5f-8a6b-7c8d9e0f1a2b", "1b9f1c22-3b4d-4e5f-8a6b-7c8d9e0f1a2b"

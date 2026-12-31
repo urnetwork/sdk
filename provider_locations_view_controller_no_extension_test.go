@@ -341,6 +341,11 @@ func TestSelectionMovesToTheNearestProviderWhenItsProviderLeaves(t *testing.T) {
 	vc.SetSelectedClientId(youngest.String())
 	connect.AssertEqual(t, changes, 1)
 
+	// the same one in the id's other form changes nothing
+	vc.SetSelectedClientId(idDigitsOf(youngest.String()))
+	connect.AssertEqual(t, vc.GetSelectedClientId(), youngest.String())
+	connect.AssertEqual(t, changes, 1)
+
 	// the easternmost goes away: the selection lands on its western neighbor,
 	// not on the far end of the wheel and not on nothing
 	vc.setLocations(testing_window(t, oldest, middle))

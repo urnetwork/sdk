@@ -226,6 +226,16 @@ func (self *pageRunCard) answerable(now int64) bool {
 		strings.TrimSpace(p.Text) != "" && p.DeadlineMs > now
 }
 
+// The id of a run, a prompt or a view as the harness and this file write it, 32
+// digits, however the page spelled it. Any other text stays, and names nothing.
+func pageRunId(text string) string {
+	id, err := sidecar.ParseId(text)
+	if err != nil {
+		return text
+	}
+	return hex.EncodeToString(id[:])
+}
+
 // Both the reader and the local operation require an exact current row.
 func pageRunRows(raw json.RawMessage, offers bool, now int64) ([]json.RawMessage, map[string][sha256.Size]byte, error) {
 	var rows []json.RawMessage
@@ -296,7 +306,7 @@ func pageRunMutation(args map[string]string, row json.RawMessage, now int64, off
 			"disclosure": map[string]any{"id": d.Id, "version": d.Version}}
 	} else {
 		var card pageRunCard
-		if json.Unmarshal(row, &card) != nil || card.Id == "" || card.Id != args["run"] {
+		if json.Unmarshal(row, &card) != nil || card.Id == "" || card.Id != pageRunId(args["run"]) {
 			return "", nil, errPageView
 		}
 		switch card.State {
@@ -324,7 +334,7 @@ func pageRunMutation(args map[string]string, row json.RawMessage, now int64, off
 			body = map[string]string{"run": card.Id}
 		case "app_runs_answer":
 			decision := args["decision"]
-			if !card.answerable(now) || args["prompt"] != card.Prompt.Id || decision != "allow" && decision != "deny" {
+			if !card.answerable(now) || pageRunId(args["prompt"]) != card.Prompt.Id || decision != "allow" && decision != "deny" {
 				return "", nil, errPageView
 			}
 			method = "runs.answer"
@@ -348,12 +358,12 @@ func (self *pageAttachedRuns) view(parent context.Context, member sidecar.Id, ar
 	defer stop()
 	offers := args["op"] == "app_runs_offers" || args["op"] == "app_runs_start"
 	reading := args["op"] == "app_runs_offers" || args["op"] == "app_runs_list"
-	review, read, id := &self.cards, "runs.list", args["run"]
+	review, read, id := &self.cards, "runs.list", pageRunId(args["run"])
 	if offers {
 		review, read, id = &self.offers, "runs.offers", args["offer"]
 	}
 	self.stateLock.Lock()
-	if review.busy || self.ctx.Err() != nil || !reading && (review.viewId == "" || args["view_id"] != review.viewId) {
+	if review.busy || self.ctx.Err() != nil || !reading && (review.viewId == "" || pageRunId(args["view_id"]) != review.viewId) {
 		self.stateLock.Unlock()
 		return nil, errPageView
 	}

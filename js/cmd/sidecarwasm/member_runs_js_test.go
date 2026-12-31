@@ -285,3 +285,24 @@ func TestPageMemberViewsAttachedOfferAge(t *testing.T) {
 		t.Fatal(fixture.writes)
 	}
 }
+
+// A run, its prompt and the view of them are one in both spellings of their ids, and are sent on in the harness's own.
+func TestPageRunIsOneInEitherSpelling(t *testing.T) {
+	const dashed, digits = "0a9f1c22-3b4d-4e5f-8a6b-7c8d9e0f1a2b", "0a9f1c223b4d4e5f8a6b7c8d9e0f1a2b"
+	row := json.RawMessage(`{"id":"` + digits + `","state":"waiting","stoppable":true,"prompt":{"id":"` + digits + `","text":"Allow once?",` +
+		`"deadline_ms":10,"local":true,"personal":true,"relayed":true}}`)
+	for _, spelling := range []string{digits, dashed, strings.ToUpper(dashed), strings.ToUpper(digits)} {
+		if pageRunId(spelling) != digits {
+			t.Fatalf("%s names %s", spelling, pageRunId(spelling))
+		}
+		_, input, err := pageRunMutation(map[string]string{"op": "app_runs_answer", "run": spelling, "prompt": spelling, "decision": "deny"}, row, 1, 0)
+		if err != nil || string(input) != `{"allow":false,"prompt":"`+digits+`","run":"`+digits+`"}` {
+			t.Fatalf("%s: %s, %v", spelling, input, err)
+		}
+	}
+	for _, other := range []string{"", "run", digits[1:], strings.Replace(dashed, "-", "", 1)} {
+		if pageRunId(other) != other {
+			t.Fatalf("%q was changed", other)
+		}
+	}
+}

@@ -134,7 +134,7 @@ func sidecarSessionRunOf(size *sidecar.SessionRunSize) (sidecarSessionRun, bool)
 	if size.ClaimKnown && sidecarSessionClaimsValid([]*sidecar.SessionRunSize{size}) {
 		run.claimKnown = true
 		if 0 < len(size.ClaimedBy) {
-			run.holder = size.ClaimedBy[0]
+			run.holder = sidecarHarnessNameOf(size.ClaimedBy[0])
 		}
 	}
 	return run, true
@@ -153,9 +153,8 @@ func sidecarSessionClaimsValid(rows []*sidecar.SessionRunSize) bool {
 		if !row.ClaimKnown || len(row.ClaimedBy) != 1 {
 			return false
 		}
-		device, found := strings.CutPrefix(row.ClaimedBy[0], "device:")
-		id, err := sidecar.ParseId(device)
-		if !found || err != nil || id == (sidecar.Id{}) || id.String() != device {
+		device, found := strings.CutPrefix(row.ClaimedBy[0], sidecarSessionHolderDevice)
+		if !found || !sidecarIsId(device) {
 			return false
 		}
 	}
