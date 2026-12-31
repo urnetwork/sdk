@@ -248,7 +248,7 @@ func (self *ProviderLocationsViewController) RemoveProvider(clientId string) {
 		deviceLog(self.device).Info("[plvc]remove bad client id %s", clientId)
 		return
 	}
-	self.selectSuccessorTo(clientId)
+	self.selectSuccessorTo(id.String())
 	// outside the lock: this can re-enter through the window change listener
 	self.device.RemoveConnectedProvider(id)
 }
@@ -317,7 +317,8 @@ func (self *ProviderLocationsViewController) SetSelectedClientId(clientId string
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		next := clientId
+		// the window's rows are kept by the id's one text
+		next := idTextOf(clientId)
 		if next == "" {
 			next = self.window.longestConnected()
 		}

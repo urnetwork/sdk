@@ -362,3 +362,21 @@ func TestProgramsPackStopFirst(t *testing.T) {
 		}
 	}
 }
+
+// An enclave is one in both spellings of its id: a read that spells it the other way is no change, and no new one.
+func TestProgramsPackEnclaveIsOneInEitherSpelling(t *testing.T) {
+	const dashed, digits = "0a9f1c22-3b4d-4e5f-8a6b-7c8d9e0f1a2b", "0a9f1c223b4d4e5f8a6b7c8d9e0f1a2b"
+	before := &sidecar.ProgramImportReference{Enclave: dashed, Name: "site", Task: "build", Snapshot: "one"}
+	after := *before
+	after.Enclave = digits
+	if !sidecarPackSame(before, &after, false) || sidecarPackSame(before, &after, true) {
+		t.Fatal("the two spellings of an enclave's id are two enclaves")
+	}
+	if before.Enclave != dashed || after.Enclave != digits {
+		t.Fatal("the comparison changed what was read")
+	}
+	after.Enclave = "1b9f1c22-3b4d-4e5f-8a6b-7c8d9e0f1a2b"
+	if sidecarPackSame(before, &after, false) {
+		t.Fatal("another enclave was taken for this one")
+	}
+}

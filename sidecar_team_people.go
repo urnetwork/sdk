@@ -44,20 +44,6 @@ type sidecarTeamPeoplePage struct {
 // Reads the page after a member id, "" for the first.
 type sidecarTeamPeopleReader func(ctx context.Context, after string) (*sidecarTeamPeoplePage, error)
 
-// Whether value is a member id as every answer writes one: a UUID, not zero.
-func sidecarTeamMemberIdValid(value string) bool {
-	if value == "00000000-0000-0000-0000-000000000000" || len(value) != 36 {
-		return false
-	}
-	for i, c := range value {
-		if dash := i == 8 || i == 13 || i == 18 || i == 23; dash != (c == '-') ||
-			!dash && !('0' <= c && c <= '9' || 'a' <= c && c <= 'f') {
-			return false
-		}
-	}
-	return true
-}
-
 // Refuses a page that is not the one after after: ids that do not rise, the
 // person's own mark on another's row, or more to come after nothing. memberId is
 // the person's.
@@ -69,8 +55,13 @@ func (self *sidecarTeamPeoplePage) check(memberId string, after string) error {
 	last := after
 	for i := range self.people {
 		person := &self.people[i]
+		id, ok := givenId(person.memberId)
+		if !ok {
+			return malformed
+		}
+		person.memberId = id.String()
 		// the server sorts ids by their bytes, which is their text's order too
-		if !sidecarTeamMemberIdValid(person.memberId) || person.memberId <= last || person.me && person.memberId != memberId {
+		if person.memberId <= last || person.me && person.memberId != memberId {
 			return malformed
 		}
 		last = person.memberId
