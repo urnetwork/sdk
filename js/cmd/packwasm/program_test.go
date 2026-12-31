@@ -22,7 +22,7 @@ var functionsProgram = sync.OnceValues(func() ([]byte, error) {
 		return nil, err
 	}
 	modulePath := filepath.Join(filepath.Dir(overlay.path), "functions.wasm")
-	args := append(uninlinedFlags(), "-tags="+pointTableTag, "-trimpath", "-ldflags=-s -w", "-o", modulePath, "./testdata/functions")
+	args := append(uninlinedFlags(nil), "-tags="+pointTableTag, "-trimpath", "-ldflags=-s -w", "-o", modulePath, "./testdata/functions")
 	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", args...)
 	if output, err := build.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("%w\n%s", err, output)

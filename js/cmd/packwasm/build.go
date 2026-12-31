@@ -8,26 +8,43 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 )
 
-// The packages whose calls Go doesn't inline in a page's program: ours but connect, and the shell's two parsers. Inlined,
-// their code is some 13 MB larger, which takes ur.io's page Worker past what the owner allows it (owner decision 1492). A
-// session's stream and its rendering take up to a tenth longer without, and a search and an access check some
-// microseconds more. connect, whose loops carry packets, and the packages of others keep theirs.
+// The packages whose calls Go doesn't inline in any program of a page: the sdk's, whose calls are a screen's.
 var uninlinedPackages = []string{
-	"github.com/urnetwork/sdk/...",
+	"github.com/urnetwork/sdk",
+	"github.com/urnetwork/sdk/js/cmd/sidecarwasm",
+}
+
+// The main package of the page Worker's programs, sidecar.wasm and sidecar-whole.wasm.
+const workerMain = "sidecarwasm"
+
+// Those of the Worker's programs besides: the rest of ours but connect, and the shell's two parsers. Inlined, their code is
+// some 13 MB larger, which takes the program past what the owner allows it (owner decision 1492). A session's stream and its
+// rendering take up to a tenth longer without, and a search and an access check some microseconds more. connect, whose loops
+// carry packets, and the packages of others keep theirs, and so do the smaller programs, which grow by up to a tenth without:
+// Go finds less there that nothing calls.
+var workerUninlinedPackages = []string{
+	"github.com/urnetwork/sdk/js/pageworker",
+	"github.com/urnetwork/sdk/js/sidecarworker",
 	"github.com/urnetwork/sidecar/...",
 	"github.com/itchyny/gojq/...",
 	"mvdan.cc/sh/v3/...",
 }
 
-// go build's flags for them. They stand before the caller's own, and Go takes the last that names a package.
-func uninlinedFlags() []string {
+// go build's flags for them, for the main package that goArgs end with. They stand before the caller's own, and Go takes the
+// last that names a package.
+func uninlinedFlags(goArgs []string) []string {
+	packages := uninlinedPackages
+	if len(goArgs) != 0 && path.Base(goArgs[len(goArgs)-1]) == workerMain {
+		packages = slices.Concat(packages, workerUninlinedPackages)
+	}
 	flags := []string{}
-	for _, path := range uninlinedPackages {
-		flags = append(flags, "-gcflags="+path+"=-l")
+	for _, name := range packages {
+		flags = append(flags, "-gcflags="+name+"=-l")
 	}
 	return flags
 }
@@ -83,7 +100,7 @@ func buildPage(args *buildArgs) (returnErr error) {
 	if err != nil {
 		return err
 	}
-	goArgs = slices.Concat([]string{"-o", unpackedPath}, uninlinedFlags(), withBuildTag(goArgs, pointTableTag))
+	goArgs = slices.Concat([]string{"-o", unpackedPath}, uninlinedFlags(goArgs), withBuildTag(goArgs, pointTableTag))
 	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", goArgs...)
 	build.Stdout, build.Stderr = os.Stderr, os.Stderr
 	if err := build.Run(); err != nil {
