@@ -30,6 +30,7 @@ func defaultPageStoreSettings() *pageStoreSettings {
 func init() {
 	pageWaitingStores = (*pageNetwork).waitingStores
 	pageKeepsNoIsland = (*pageNetwork).keepsNoIsland
+	pageReadsLog = (*pageNetwork).readsLog
 	pageJoinStore = func(network *pageNetwork, number string, decision string) (*sidecarworker.StoreJoinView, error) {
 		return joinPageStore(network.local, number, decision, sidecarworker.StoreJoinOpensMailbox)
 	}
@@ -68,6 +69,23 @@ func (self *pageNetwork) waitingStores() []*sidecarworker.AdmissionStore {
 // log then has no place here, so only a store another device holds can admit it.
 func (self *pageNetwork) keepsNoIsland() bool {
 	return self.awaitsStore() && self.lacksIsland()
+}
+
+// Whether this browser was let in and is only starting: it holds the network's key, which only a device that was let in is
+// given, and has read nothing of its network's log since it opened; or the log it read names it, and what it opens by it
+// is on its way. The key is looked for first, so a log that is read in between is judged by what it says.
+func (self *pageNetwork) readsLog() bool {
+	if self.ephemeral || self.local.Identity() == nil {
+		return false
+	}
+	unread := self.local.StandingUnread()
+	switch self.local.Waiting().State {
+	case sidecar.SidecarWaitUnknown:
+		return !unread
+	case sidecar.SidecarWaitAdmitted:
+		return self.local.Admitted()
+	}
+	return false
 }
 
 // Whether the browser can hold no store for this member. A quick burner, which holds no island, never asks.

@@ -621,7 +621,7 @@ func TestStorageActsAreThePersons(t *testing.T) {
 }
 
 // A waiting page is told of the stores it may join, and where its browser keeps no store, of that; one that awaits no
-// store is told of neither.
+// store is told of neither. One that was let in and reads its log yet says so.
 func TestWaitingPageTellsOfItsStores(t *testing.T) {
 	told := func(network *pageNetwork) string {
 		view := &sidecarworker.AdmissionView{State: "waiting"}
@@ -632,8 +632,8 @@ func TestWaitingPageTellsOfItsStores(t *testing.T) {
 		}
 		return string(text)
 	}
-	stores, none := pageWaitingStores, pageKeepsNoIsland
-	defer func() { pageWaitingStores, pageKeepsNoIsland = stores, none }()
+	stores, none, reads := pageWaitingStores, pageKeepsNoIsland, pageReadsLog
+	defer func() { pageWaitingStores, pageKeepsNoIsland, pageReadsLog = stores, none, reads }()
 	network := &pageNetwork{memberDevice: true}
 	pageWaitingStores = func(asked *pageNetwork) []*sidecarworker.AdmissionStore {
 		if asked != network {
@@ -642,15 +642,20 @@ func TestWaitingPageTellsOfItsStores(t *testing.T) {
 		return []*sidecarworker.AdmissionStore{{Number: "11111"}}
 	}
 	pageKeepsNoIsland = func(asked *pageNetwork) bool { return asked == network }
+	pageReadsLog = func(asked *pageNetwork) bool { return asked != network }
 	if got := told(network); got != `{"state":"waiting","stores":[{"number":"11111"}],"no_island":true}` {
 		t.Error(got)
 	}
-	pageWaitingStores, pageKeepsNoIsland = stores, none
+	pageWaitingStores, pageKeepsNoIsland, pageReadsLog = stores, none, reads
 	if got := told(&pageNetwork{local: &sidecar.Sidecar{}}); got != `{"state":"waiting"}` {
 		t.Error(got)
 	}
-	pageWaitingStores, pageKeepsNoIsland = nil, nil
+	pageWaitingStores, pageKeepsNoIsland, pageReadsLog = nil, nil, nil
 	if got := told(network); got != `{"state":"waiting"}` {
+		t.Error(got)
+	}
+	pageReadsLog = func(asked *pageNetwork) bool { return asked == network }
+	if got := told(network); got != `{"state":"waiting","reading":true}` {
 		t.Error(got)
 	}
 }

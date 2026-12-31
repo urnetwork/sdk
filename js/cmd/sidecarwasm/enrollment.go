@@ -106,13 +106,20 @@ var pageWaitingStores func(network *pageNetwork) []*sidecarworker.AdmissionStore
 // Whether a waiting browser can hold no island of its own (store_waiting_js.go); nil on the HTTP leg, which holds none.
 var pageKeepsNoIsland func(network *pageNetwork) bool
 
-// What a waiting browser shows beside its number: the stores it may join, and that it can hold none itself.
+// Whether a browser that was let in has yet to read its network's log (store_waiting_js.go); nil on the HTTP leg.
+var pageReadsLog func(network *pageNetwork) bool
+
+// What a waiting browser shows beside its number: the stores it may join, and that it can hold none itself; and whether
+// it waits for its own log alone.
 func (self *pageNetwork) waiting(view *sidecarworker.AdmissionView) {
 	if pageWaitingStores != nil {
 		view.Stores = pageWaitingStores(self)
 	}
 	if pageKeepsNoIsland != nil {
 		view.NoIsland = pageKeepsNoIsland(self)
+	}
+	if pageReadsLog != nil {
+		view.Reading = pageReadsLog(self)
 	}
 }
 

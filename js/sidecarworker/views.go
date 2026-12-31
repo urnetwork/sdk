@@ -126,6 +126,9 @@ type AdmissionView struct {
 	// This browser gives a waiting page no files to keep an island of its own in (sidecar DESIGN §18.8's Islands), so
 	// only a store another device holds can admit it.
 	NoIsland bool `json:"no_island,omitempty"`
+	// Beside the state "waiting": this browser was let in and is still reading its network's log since it opened, so it
+	// waits for nobody, and the next answers say where it stands.
+	Reading bool `json:"reading,omitempty"`
 }
 
 // A store another device of the network holds, by the number the person compares with the one that device shows for this
