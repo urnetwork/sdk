@@ -1444,7 +1444,7 @@ func TestSidecarTeamActionRefusals(t *testing.T) {
 			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"tags":["tag:servers"]}`)
 		}},
 		{sidecarTeamCodeRequest, func() (string, error) {
-			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"tags":["0123456789ABCDEF0123456789ABCDEF"]}`)
+			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"tags":["01234567-89abcdef-01234567-89abcdef"]}`)
 		}},
 		{sidecarTeamCodeRequest, func() (string, error) {
 			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"pre_approved":true}`)
