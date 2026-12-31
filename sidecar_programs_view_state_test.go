@@ -82,7 +82,7 @@ func TestProgramListLeavesOutARowThatContradictsItself(t *testing.T) {
 		`{"id":"` + testProgramMigration + `","name":"  ","agents_running":0,"agents_total":0}`,
 		`{"id":"` + testProgramMigration + `","name":"C","agents_total":1}`,
 		`{"id":"` + testProgramMigration + `","name":"D","agents_running":2,"agents_total":1}`,
-		`{"id":"0F5B4A96-8B12-4ECF-9A7B-5C6D7E8F90A1","name":"E","agents_running":0,"agents_total":0}`,
+		`{"id":"0F5B4A968B12-4ECF-9A7B-5C6D7E8F90A1","name":"E","agents_running":0,"agents_total":0}`,
 	}
 	list := testProgramList(t, `{"all":[`+strings.Join(rows, ",")+`]}`, false)
 	connect.AssertEqual(t, 0, len(list.rows))
