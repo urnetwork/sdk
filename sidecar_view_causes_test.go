@@ -105,6 +105,8 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarSessionErrorOf":            sidecarSessionErrorOf,
 		"sidecarSetUpAppFailure":           sidecarSetUpAppFailure,
 		"sidecarSignOutError":              sidecarSignOutError,
+		"sidecarSkillLibraryActErrorOf":    sidecarSkillLibraryActErrorOf,
+		"sidecarSkillLibraryDaemonError":   sidecarSkillLibraryDaemonError,
 		"sidecarStorageLocalErr":           sidecarStorageLocalErr,
 		"sidecarStorageLocalErrLeft":       sidecarStorageLocalErrLeft,
 		"sidecarStoragePairingErr":         sidecarStoragePairingErr,
@@ -175,6 +177,22 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 			if keeping[function.Name.Name] == nil && others[function.Name.Name] == "" {
 				t.Errorf("%s: %s makes an error of another. Keep it as the cause and put the function in this test's list", fileSet.Position(function.Pos()), function.Name.Name)
 			}
+		}
+	}
+
+	// what these two answer for an error of their own
+	for _, one := range []struct {
+		name string
+		of   error
+		id   string
+	}{
+		{name: "sidecarSkillLibraryActErrorOf", of: sidecar.ErrSkillsUnavailable, id: SidecarViewNotBuilt},
+		{name: "sidecarSkillLibraryDaemonError", of: errSidecarRemoteNoMethod, id: SidecarViewUpdateRequired},
+		{name: "sidecarSkillLibraryDaemonError", of: sidecar.ErrSkillsPersonOnly, id: SidecarSkillLibraryErrorNotAllowed},
+	} {
+		var readError *sidecarReadError
+		if err := keeping[one.name](one.of); !errors.Is(err, one.of) || !errors.As(err, &readError) || readError.id != one.id {
+			t.Errorf("%s makes %v of %v, not %s of it", one.name, err, one.of, one.id)
 		}
 	}
 

@@ -33,6 +33,7 @@ import (
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/filedoc"
+	"github.com/urnetwork/sidecar/urhelp"
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
 )
@@ -58,6 +59,8 @@ func newPageSettings() *sidecar.SidecarSettings {
 	settings := sidecar.DefaultSidecarSettings()
 	settings.KeychainSettings.ApplyWasmPassCost()
 	settings.Session.LocalCopyByteCount = min(settings.Session.LocalCopyByteCount, pageSessionCopyByteCount)
+	// the page's agents read the same help of a command as those on ur's daemon
+	settings.Harness.CommandText = urhelp.AgentText
 	// the picker says of a local model that the person's computers run it (DESIGN-COMPUTE §40.16)
 	infer := *settings.Infer
 	infer.BrowserTab = true

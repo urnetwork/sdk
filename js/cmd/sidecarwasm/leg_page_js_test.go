@@ -788,3 +788,11 @@ func TestPageWorkerReadsTheGroupInAPage(t *testing.T) {
 	}
 	t.Logf("in %s", js.Global().Get("navigator").Get("userAgent").String())
 }
+
+// An agent of the page's own core that asks ur help of a command reads its text, as one on ur's daemon does.
+func TestPageAgentReadsUrsHelp(t *testing.T) {
+	text := newPageSettings().Harness.CommandText([]string{"mail", "list"}, "ur mail list [--unread] [--alias <address>]")
+	if !strings.HasPrefix(text, "ur mail list: ") || !strings.Contains(text, "\n  --unread ") {
+		t.Errorf("the help in the page's run is %q", text)
+	}
+}

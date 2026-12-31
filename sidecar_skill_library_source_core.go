@@ -49,7 +49,7 @@ func newSidecarSkillLibrarySource(owner *Sidecar, api *Api) sidecarSkillLibraryA
 // Why the core did not do it.
 func sidecarSkillLibraryActErrorOf(err error) error {
 	if errors.Is(err, sidecar.ErrSkillsUnavailable) {
-		return errSidecarViewNotBuilt()
+		return &sidecarReadError{state: SidecarReadUnavailable, id: SidecarViewNotBuilt, cause: err}
 	}
 	return err
 }

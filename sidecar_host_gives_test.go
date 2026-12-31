@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // What ur's daemon gives a network's core and an app's own core goes without, each with its reason. A person who has one app
@@ -24,6 +26,7 @@ var sidecarHostGoesWithout = map[string]string{
 	// what the app's host gives by another call
 	"set Fetch.AcceptLanguage":              "the app says its person's language as it learns it: SetDisclosureLocale",
 	"set Log":                               "the core's own default, connect's log, is the app's",
+	"set Evs.GitLocalOnly":                  "it keeps the git that the Linux app's daemon starts inside the person's VPN; an app's own core has no path of a git and starts none",
 	"set TrustFirstUse":                     "OpenMemberReplica's follower trusts the first record as the daemon's does; the setting here is a cloud computer's",
 	"call FollowConfig":                     "OpenMemberReplica follows the network",
 	"call AddStoreListener":                 "the member replica points its own clients at a store that moved",
@@ -79,6 +82,19 @@ var sidecarHostGivesCall = regexp.MustCompile(`^(Install|Serve|Host|Run[A-Z]|Fol
 
 // The defaults of some settings, by the name of the function that gives them.
 var sidecarHostGivesDefaults = regexp.MustCompile(`(^|\.)[dD]efault\w*Settings$`)
+
+// An agent of an app's own core that asks ur help of a command reads its text, as one on ur's daemon does.
+func TestAnAppsAgentReadsUrsHelp(t *testing.T) {
+	var harness *sidecar.HarnessSettings
+	newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) { harness = settings.Harness },
+	})
+	usage := "ur mail list [--unread] [--alias <address>]"
+	text := harness.CommandText([]string{"mail", "list"}, usage)
+	if !strings.HasPrefix(text, "ur mail list: ") || !strings.Contains(text, "\n  --unread ") {
+		t.Errorf("the help of %q in an app's run is %q", usage, text)
+	}
+}
 
 func TestAnAppsCoreIsGivenWhatUrsDaemonGives(t *testing.T) {
 	ur := sidecarHostGives(t, build.Default, filepath.Join("..", "sidecar", "cli"))
