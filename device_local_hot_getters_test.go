@@ -260,6 +260,51 @@ func TestDeviceLocalHostSettingsAnswerWhileADestinationChangeHoldsStateLock(t *t
 	}
 }
 
+// A host reads the provide modes and whether the device provides one after the
+// other, without a lock. While a change of the mode builds its provider it reads
+// the mode before it, and with the new mode what that turned on.
+func TestDeviceLocalProvideModesShowOnceTheirProviderStands(t *testing.T) {
+	device := newHeldDestinationDeviceWithProvider(t, true).device
+	device.SetProvideControlMode(ProvideControlModeManual)
+	device.SetProvideMode(ProvideModeNone)
+	type provideState struct {
+		controlMode ProvideControlMode
+		mode        ProvideMode
+		enabled     bool
+	}
+	read := func() provideState {
+		return provideState{
+			controlMode: device.GetProvideControlMode(),
+			mode:        device.GetProvideMode(),
+			enabled:     device.GetProvideEnabled(),
+		}
+	}
+	before := provideState{controlMode: ProvideControlModeManual, mode: ProvideModeNone}
+	if state := read(); state != before {
+		t.Fatalf("the device begins with %+v, want %+v", state, before)
+	}
+	building := []provideState{}
+	device.stateLock.Lock()
+	device.newRemoteUserNatProviderForTest = func(
+		client *connect.Client,
+		localUserNat *connect.LocalUserNat,
+		settings *connect.RemoteUserNatProviderSettings,
+	) *connect.RemoteUserNatProvider {
+		building = append(building, read())
+		return connect.NewRemoteUserNatProvider(client, localUserNat, settings)
+	}
+	device.stateLock.Unlock()
+
+	device.SetProvideControlMode(ProvideControlModeNetwork)
+	if len(building) != 1 || building[0] != before {
+		t.Fatalf("while the provider was built the device read %+v, want %+v once", building, before)
+	}
+	after := provideState{controlMode: ProvideControlModeNetwork, mode: ProvideModeNetwork, enabled: true}
+	if state := read(); state != after {
+		t.Fatalf("the device reads %+v after the change, want %+v", state, after)
+	}
+}
+
 func TestDeviceLocalNetworkChangedReturnsWhileADestinationChangeHoldsStateLock(t *testing.T) {
 	held := newHeldDestinationDevice(t)
 	device := held.device
