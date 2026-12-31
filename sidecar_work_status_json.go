@@ -14,8 +14,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-
-	"github.com/urnetwork/connect"
 )
 
 // One object of the core's JSON, nil for none.
@@ -130,17 +128,17 @@ func (self sidecarJsonObject) wholeObjects(name string) ([]sidecarJsonObject, bo
 	return objects, len(objects) == len(encoded)
 }
 
-// An id in its canonical spelling, never the zero one.
+// An id in the one text that ids are compared in, never the zero one.
 func (self sidecarJsonObject) id(name string) (string, bool) {
 	value, ok := self.text(name)
 	if !ok {
 		return "", false
 	}
-	id, err := connect.ParseId(value)
-	if err != nil || id == (connect.Id{}) || id.String() != value {
+	id, ok := givenId(value)
+	if !ok {
 		return "", false
 	}
-	return value, true
+	return id.String(), true
 }
 
 // A time in unix milliseconds. The zero time, which the core writes for none,

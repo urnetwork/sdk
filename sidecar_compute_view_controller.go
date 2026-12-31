@@ -693,6 +693,7 @@ func (self *SidecarComputeViewController) accepted(errorId string) {
 // Turns the renewal of an enclave's month on or off, once the person confirmed
 // the row they saw (SidecarComputeReserveRow.Revision).
 func (self *SidecarComputeViewController) SetReserve(enclaveId string, revision string, on bool) {
+	enclaveId = idTextOf(enclaveId)
 	self.do(func() {
 		state := self.current()
 		if state.reserveState == SidecarComputeActionSending || state.account == nil {

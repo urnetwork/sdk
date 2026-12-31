@@ -250,6 +250,7 @@ func (self *SidecarNewGroupViewController) SetPrivate(private bool) {
 
 // Chooses a person for the group, or lets them go.
 func (self *SidecarNewGroupViewController) ChoosePerson(memberId string, chosen bool) {
+	memberId = idTextOf(memberId)
 	self.do(func() {
 		if state := self.current(); !state.form.creating && state.created == nil {
 			self.people.choose(memberId, chosen)

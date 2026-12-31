@@ -70,6 +70,7 @@ func (self *SidecarHarness) Reviewers() (string, error) {
 // model is "auto", "none" or a catalog name. Show the summary and cost
 // before passing the returned quote to SetReviewer from the person's tap.
 func (self *SidecarHarness) ReviewerPreview(agent string, program string, model string) (string, error) {
+	program = idTextOf(program)
 	return traceWithReturnError(func() (string, error) {
 		if model == "" || agent != "" && program != "" {
 			return "", errSidecarHarnessRequest
@@ -123,6 +124,7 @@ func (self *SidecarHarness) ReviewerTemplatePreview(model string) (string, error
 // Save the exact reviewed choice after an explicit confirmation. The
 // daemon or local store rechecks the disclosure and predecessor.
 func (self *SidecarHarness) SetReviewer(agent string, program string, model string, quote string, confirmed bool) error {
+	program = idTextOf(program)
 	return traceWithError(func() error {
 		if !confirmed {
 			return sidecar.ErrHarnessReviewPersonOnly

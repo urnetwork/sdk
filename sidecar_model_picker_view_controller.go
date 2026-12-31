@@ -185,6 +185,7 @@ type SidecarModelPickerViewController struct {
 // on, "" for Chat. For a program, program_id and program_version are the version
 // that is edited and pick is the model its entry agent has; "" for the others.
 func (self *Sidecar) OpenModelPickerViewController(api *Api, use string, task string, programId string, programVersion string, pick string) *SidecarModelPickerViewController {
+	programId = idTextOf(programId)
 	scope := &sidecarModelScope{use: use, programId: programId, programVersion: programVersion, task: task, pick: pick}
 	return newSidecarModelPickerViewController(self.ctx, newSidecarModelsSource(self, api), scope, defaultSidecarModelPickerSettings())
 }

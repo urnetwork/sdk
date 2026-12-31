@@ -68,6 +68,13 @@ info:
     server checks it and hands it on unchanged, and every device checks it
     again for itself, so the server can refuse a statement and can't make one.
 
+    ## Ids
+
+    An id of 16 bytes is taken as its 32 hex digits or with dashes, as in
+    `01a2c0c8-cf40-cc73-c035-5bf388cf31d4`, in either case, wherever a path, a
+    query or a JSON body names one. A field that says `udid` is always answered
+    in lower case with its dashes.
+
     ## Bodies and errors
 
     The storage and key services take and answer protocol buffers; the
@@ -2608,12 +2615,12 @@ paths:
           in: query
           required: false
           description: |
-            A nonzero migration id of 32 lowercase hex digits. Use it bare for
+            A nonzero migration id. Use it bare for
             an ordinary arrival, with merge- for a cross-log arrival or with
             whole- for a protected whole arrival.
           schema:
             type: string
-            pattern: "^(merge-|whole-)?[0-9a-f]{32}$"
+            pattern: "^(merge-|whole-)?([0-9a-fA-F]{32}|[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$"
         - name: source_genesis
           in: query
           description: The source's Signed Genesis hash in hex. Required with merge- and allowed only with that prefix.
@@ -3229,7 +3236,7 @@ paths:
             EvsMoved may supply the migration id in the signed witness alone.
           schema:
             type: string
-            pattern: "^[0-9a-f]{32}$"
+            pattern: "^([0-9a-fA-F]{32}|[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$"
         - name: prior_witness
           in: query
           description: Open a whole arrival, stage an original signed witness, or verify that witness against the copied head.
@@ -3268,7 +3275,7 @@ paths:
           description: The nonzero staging id shared by the signed map parts and their PATH_EPOCH replay.
           schema:
             type: string
-            pattern: "^[0-9a-f]{32}$"
+            pattern: "^([0-9a-fA-F]{32}|[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$"
         - name: map_part
           in: query
           description: The one-based part number. Selects the streamed map variant and requires migration, map_stage, part_sha256 and statement.
@@ -3791,7 +3798,7 @@ paths:
         - name: push
           in: query
           required: true
-          description: The push this segment belongs to, 32 lowercase hex digits.
+          description: The id of the push this segment belongs to.
           schema:
             type: string
         - name: closure
@@ -4569,7 +4576,7 @@ paths:
         - name: ref
           in: query
           required: true
-          description: The ref's id, 32 lowercase hex digits.
+          description: The ref's id.
           schema:
             type: string
         - name: since
@@ -5550,7 +5557,7 @@ paths:
         - name: without
           in: query
           required: false
-          description: A device that doesn't count, its sidecar id as 32 lowercase hexadecimal digits.
+          description: The sidecar id of a device that doesn't count.
           schema:
             type: string
       responses:
@@ -5610,7 +5617,7 @@ paths:
           description: The migration that stopped the repo.
           schema:
             type: string
-            pattern: "^[0-9a-f]{32}$"
+            pattern: "^([0-9a-fA-F]{32}|[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$"
         - name: prefix
           in: query
           description: The prefix to list. Not with key.
@@ -5696,7 +5703,7 @@ paths:
           description: The exact arrival's migration id for a streamed request.
           schema:
             type: string
-            pattern: "^[0-9a-f]{32}$"
+            pattern: "^([0-9a-fA-F]{32}|[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$"
         - name: sha256
           in: query
           description: The streamed object's digest in hex.
@@ -5888,7 +5895,7 @@ paths:
         - name: recipient
           in: query
           required: true
-          description: "`s:` and a sidecar_id, or `d:` and a delegation_id, in lowercase hex."
+          description: "`s:` and a sidecar_id, or `d:` and a delegation_id, 64 lowercase hex digits."
           schema:
             type: string
         - name: want
@@ -6028,7 +6035,7 @@ paths:
             reading members of the active destination.
           schema:
             type: string
-            pattern: "^[0-9a-f]{32}$"
+            pattern: "^([0-9a-fA-F]{32}|[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$"
       requestBody:
         required: true
         content:
@@ -12550,7 +12557,7 @@ components:
       schema:
         type: string
       required: true
-      description: The group's 16 random bytes, in lowercase hex. URLs carry only ids.
+      description: The group's random id. URLs carry only ids.
     GkmGeneration:
       in: path
       name: g
@@ -12586,7 +12593,7 @@ components:
       schema:
         type: string
       required: true
-      description: The push's 16 random bytes as 32 lowercase hex digits, which name one statement.
+      description: The push's random id, which names one statement.
     ComputeModelSha256:
       in: path
       name: sha256
@@ -17372,8 +17379,7 @@ components:
           type: integer
         tags:
           description: |
-            Opaque tag ids, 32 lowercase hex characters each, never tag names. At
-            most 64.
+            Opaque tag ids, with or without dashes, never tag names. At most 64.
           type: array
           items:
             type: string

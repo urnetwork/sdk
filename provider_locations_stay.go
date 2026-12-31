@@ -48,7 +48,7 @@ type StayOnExit struct {
 func (self *ProviderLocationsViewController) GetStayOnExit(clientId string) *StayOnExit {
 	row, selectedClientId := self.stayRow(clientId)
 	return stayOnExitFor(
-		strings.TrimSpace(clientId),
+		idTextOf(strings.TrimSpace(clientId)),
 		row,
 		selectedClientId,
 		self.device.GetConnectLocation(),
@@ -64,7 +64,7 @@ func (self *ProviderLocationsViewController) GetStayOnExit(clientId string) *Sta
 // connection already stays on the provider or it is not in the window. The app
 // connects to it through its usual connect gate.
 func (self *ProviderLocationsViewController) GetStayOnExitLocation(clientId string) *ConnectLocation {
-	clientId = strings.TrimSpace(clientId)
+	clientId = idTextOf(strings.TrimSpace(clientId))
 	row, _ := self.stayRow(clientId)
 	// as the row's offer would be with the row selected
 	stay := stayOnExitFor(

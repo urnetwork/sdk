@@ -229,12 +229,13 @@ func (self *sidecarManagedHarnesses) dropAsking(harness string) {
 // Manage in the name of the member the app is signed in as. ur daemon opens a device for no app that does not say, since
 // a team is one network of several people.
 func (self *SidecarHarness) ManageForMember(expectedMemberId string, harness string) error {
+	harness = sidecarHarnessNameOf(harness)
 	return traceWithError(func() error {
-		id, err := sidecar.ParseId(expectedMemberId)
-		if err != nil || id == (sidecar.Id{}) || id.String() != expectedMemberId {
+		member, ok := givenId(expectedMemberId)
+		if !ok {
 			return errSidecarHarnessRequest
 		}
-		_, err = self.openManagedRoute(self.ctx(), &sidecarHarnessMember{id: id}, harness, "", false, nil)
+		_, err := self.openManagedRoute(self.ctx(), &sidecarHarnessMember{id: sidecar.Id(member)}, harness, "", false, nil)
 		return err
 	})
 }
@@ -243,21 +244,23 @@ func (self *SidecarHarness) ManageForMember(expectedMemberId string, harness str
 // computer before the first link to a device, as for a join. While the session is open, the agents of this computer's own
 // ur may start steps of their plans on that device.
 func (self *SidecarHarness) AttachForMember(expectedMemberId string, harness string, sessionId string) (string, error) {
+	harness = sidecarHarnessNameOf(harness)
+	sessionId = idTextOf(sessionId)
 	return traceWithReturnError(func() (string, error) {
-		member, err := sidecar.ParseId(expectedMemberId)
-		if err != nil || member == (sidecar.Id{}) || member.String() != expectedMemberId {
+		member, ok := givenId(expectedMemberId)
+		if !ok {
 			return "", errSidecarHarnessRequest
 		}
-		session, err := sidecar.ParseId(sessionId)
-		if err != nil || session == (sidecar.Id{}) || session.String() != sessionId {
+		if _, ok := givenId(sessionId); !ok {
 			return "", errSidecarHarnessRequest
 		}
-		return self.openManagedRoute(self.ctx(), &sidecarHarnessMember{id: member}, harness, sessionId, false, nil)
+		return self.openManagedRoute(self.ctx(), &sidecarHarnessMember{id: sidecar.Id(member)}, harness, sessionId, false, nil)
 	})
 }
 
 // Join in the name of member, until ctx ends.
 func (self *SidecarHarness) joinFor(ctx context.Context, member *sidecarHarnessMember, harness string, sessionId string) (string, error) {
+	harness, sessionId = sidecarHarnessNameOf(harness), idTextOf(sessionId)
 	return traceWithReturnError(func() (string, error) {
 		if !sidecarHarnessJoinable(harness, sessionId) {
 			return "", errSidecarHarnessRequest
@@ -268,13 +271,12 @@ func (self *SidecarHarness) joinFor(ctx context.Context, member *sidecarHarnessM
 
 // Whether a join names one device and one session, each by its id.
 func sidecarHarnessJoinable(harness string, sessionId string) bool {
-	id, err := sidecar.ParseId(sessionId)
-	if err != nil || id == (sidecar.Id{}) || id.String() != sessionId {
+	if _, ok := givenId(sessionId); !ok {
 		return false
 	}
-	device, ok := strings.CutPrefix(harness, sidecarSessionHolderDevice)
-	holder, err := sidecar.ParseId(device)
-	return ok && err == nil && holder != (sidecar.Id{}) && holder.String() == device
+	device, isDevice := strings.CutPrefix(harness, sidecarSessionHolderDevice)
+	_, ok := givenId(device)
+	return isDevice && ok
 }
 
 // Why ur daemon or this device opened no link to a device, as an id a screen has words for: a SidecarHarnessDeniedBy*

@@ -149,6 +149,7 @@ func (self *SidecarEnclaveLaunchViewController) SetReserve(reserve bool) {
 
 // Chooses the saved enclave to start again, or a new one with "".
 func (self *SidecarEnclaveLaunchViewController) ChooseEnclave(enclaveId string) {
+	enclaveId = idTextOf(enclaveId)
 	self.flow.chooseEnclave(enclaveId)
 }
 

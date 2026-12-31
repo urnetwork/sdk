@@ -354,6 +354,7 @@ func (self *SidecarMailGroupViewController) CloseAddPeople() {
 
 // Chooses a person to add, or lets them go.
 func (self *SidecarMailGroupViewController) ChoosePerson(memberId string, chosen bool) {
+	memberId = idTextOf(memberId)
 	self.do(func() {
 		if self.current().adding && !self.current().task.running() {
 			self.people.choose(memberId, chosen)
@@ -398,6 +399,8 @@ func (self *SidecarMailGroupViewController) AddChosen() {
 // Removes a person from the group: they stop receiving its mail. The person
 // confirmed it for the group with this RepoId.
 func (self *SidecarMailGroupViewController) RemovePerson(memberId string, repoId string) {
+	memberId = idTextOf(memberId)
+	repoId = idTextOf(repoId)
 	self.do(func() {
 		state := self.current()
 		if !state.canManage() || state.group.repoId != repoId || !slices.ContainsFunc(state.group.members, func(member *sidecarDeskMember) bool {
@@ -415,6 +418,7 @@ func (self *SidecarMailGroupViewController) RemovePerson(memberId string, repoId
 // Deletes the group: its address stops receiving mail, and everyone keeps the
 // mail they have. The person confirmed it for the group with this RepoId.
 func (self *SidecarMailGroupViewController) Delete(repoId string) {
+	repoId = idTextOf(repoId)
 	self.do(func() {
 		state := self.current()
 		if !state.canManage() || state.group.repoId != repoId {

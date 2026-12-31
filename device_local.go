@@ -5053,7 +5053,8 @@ func (self *DeviceLocal) GetProvideControlMode() ProvideControlMode {
 // The settings a host reads from its ui thread, at each change of the
 // connection or the network. stateLock is held across a destination change, so
 // their getters never wait on it. While a change runs they answer the last
-// finished write.
+// finished write: a mode shows once what it turns on or off is, so that a host
+// that then reads GetProvideEnabled reads that mode's.
 type deviceLocalHostSettings struct {
 	routeLocal         bool
 	provideMode        ProvideMode
@@ -5068,7 +5069,8 @@ func (self *DeviceLocal) readHostSettings() deviceLocalHostSettings {
 	return deviceLocalHostSettings{}
 }
 
-// must be called with `stateLock`, in the same hold as the write
+// must be called with `stateLock`, in the same hold as the write and after what
+// follows from it
 func (self *DeviceLocal) updateHostSettingsWithLock() {
 	self.hostSettings.Store(&deviceLocalHostSettings{
 		routeLocal:         self.routeLocal,
@@ -5098,7 +5100,6 @@ func (self *DeviceLocal) applyProvideControlModeWithLock(provideControlMode Prov
 		defer self.stateLock.Unlock()
 		if self.provideControlMode != provideControlMode {
 			self.provideControlMode = provideControlMode
-			self.updateHostSettingsWithLock()
 			provideControlModeChanged = true
 		}
 
@@ -5128,6 +5129,9 @@ func (self *DeviceLocal) applyProvideControlModeWithLock(provideControlMode Prov
 		default:
 			// never (and any unknown mode, conservatively): no providing
 			provideChanged = self.setProvideModeWithLock(ProvideModeNone)
+		}
+		if provideControlModeChanged {
+			self.updateHostSettingsWithLock()
 		}
 	}()
 
@@ -5262,13 +5266,13 @@ func (self *DeviceLocal) applyRouteLocalWithLock(routeLocal bool) (func(), error
 
 		if self.routeLocal != routeLocal {
 			self.routeLocal = routeLocal
-			self.updateHostSettingsWithLock()
 			set = true
 
 			if self.remoteUserNatClient != nil {
 				self.remoteUserNatClient.SetLocalSecurityBypass(routeLocal)
 			}
 			self.updateSendRouteWithLock()
+			self.updateHostSettingsWithLock()
 		}
 	}()
 	return func() {
@@ -6469,7 +6473,6 @@ func (self *DeviceLocal) setProvideModeWithLock(provideMode ProvideMode) (change
 	if client := self.providerClient(); client != nil {
 		if self.provideMode != provideMode {
 			self.provideMode = provideMode
-			self.updateHostSettingsWithLock()
 			changed = true
 			self.updateMobilePacketPerformanceModeWithLock()
 
@@ -6484,6 +6487,7 @@ func (self *DeviceLocal) setProvideModeWithLock(provideMode ProvideMode) (change
 			}
 
 			client.ContractManager().SetProvideModesWithReturnTraffic(deviceProvideModes(provideMode))
+			self.updateHostSettingsWithLock()
 		}
 	}
 	return

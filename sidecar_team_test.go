@@ -1058,6 +1058,12 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 				return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":5,"tags":["` + teamTestTagId + `"],"ephemeral":true}`)
 			},
 			check: func(answer map[string]any) { connect.AssertEqual(t, answer["auth_key"], "ur-authkey-testbearer") }},
+		// a tag with dashes is sent as the same 32 digits
+		{route: "POST /network/auth-keys", body: `{"duration_seconds":3600,"max_uses":5,"tags":["` + teamTestTagId + `"],"ephemeral":true}`,
+			run: func() (string, error) {
+				return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":5,"tags":["` + idTextOf(teamTestTagId) + `"],"ephemeral":true}`)
+			},
+			check: func(answer map[string]any) { connect.AssertEqual(t, answer["auth_key"], "ur-authkey-testbearer") }},
 		{route: "POST /network/auth-key-revoke", body: `{"auth_key_id":"` + teamTestAuthKeyId + `"}`,
 			run:   func() (string, error) { return team.RevokeAuthKey(`{"auth_key_id":"` + teamTestAuthKeyId + `"}`) },
 			check: func(answer map[string]any) { connect.AssertEqual(t, answer["ok"], true) }},
@@ -1438,7 +1444,7 @@ func TestSidecarTeamActionRefusals(t *testing.T) {
 			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"tags":["tag:servers"]}`)
 		}},
 		{sidecarTeamCodeRequest, func() (string, error) {
-			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"tags":["0123456789ABCDEF0123456789ABCDEF"]}`)
+			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"tags":["01234567-89abcdef-01234567-89abcdef"]}`)
 		}},
 		{sidecarTeamCodeRequest, func() (string, error) {
 			return team.CreateAuthKey(`{"duration_seconds":3600,"max_uses":1,"pre_approved":true}`)

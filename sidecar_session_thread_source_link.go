@@ -45,6 +45,9 @@ const (
 // ur.io joins none, and attaches to both. One of agentId and runId can be "". It
 // opens the link itself, and Close ends it.
 func (self *Sidecar) OpenHarnessThreadViewController(api *Api, harnessId string, agentId string, runId string) *SidecarSessionThreadViewController {
+	harnessId = sidecarHarnessNameOf(harnessId)
+	agentId = idTextOf(agentId)
+	runId = idTextOf(runId)
 	settings := defaultSidecarThreadSettings()
 	member := newSidecarViewMember(self, api)
 	source := &sidecarLinkThreadSource{

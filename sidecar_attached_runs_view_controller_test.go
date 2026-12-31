@@ -377,6 +377,34 @@ func TestSidecarAttachedPromptIsAnsweredOnce(t *testing.T) {
 	})
 }
 
+// A run and its prompt are one in both spellings of their ids: one answer and one stop.
+func TestSidecarAttachedPromptIsAnsweredOnceInEitherSpelling(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestAttachedSource(testAttachedAsking('1', time.Now().Add(-time.Minute), 'a'))
+		source.delay = time.Second
+		screen := openTestAttached(t, ownerCtx, source)
+		digits := []string{testAttachedId('1'), testAttachedId('a')}
+		dashed := []string{idTextOf(digits[0]), idTextOf(digits[1])}
+		screen.settled()
+		source.take()
+		screen.Answer(dashed[0], dashed[1], true)
+		screen.Answer(digits[0], digits[1], false)
+		screen.settled()
+		screen.Answer(digits[0], dashed[1], false)
+		screen.Answer(dashed[0], digits[1], true)
+		screen.settled()
+		if calls := source.take(); strings.Count(calls, "answer") != 1 || !strings.Contains(calls, "answer 11 aa true") {
+			t.Fatal(calls)
+		}
+		screen.StopRun(dashed[0])
+		screen.StopRun(digits[0])
+		screen.settled()
+		if calls := source.take(); strings.Count(calls, "stop 11") != 1 {
+			t.Fatal(calls)
+		}
+	})
+}
+
 func TestSidecarAttachedPromptIsForThePersonHere(t *testing.T) {
 	now := time.Now()
 	for name, change := range map[string]func(run *sidecarAttachedRunRead){

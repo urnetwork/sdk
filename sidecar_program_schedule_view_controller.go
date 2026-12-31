@@ -78,6 +78,7 @@ type SidecarProgramScheduleViewController struct {
 // Opens a schedule of the program, new or as it is, for the member signed in to
 // api.
 func (self *Sidecar) OpenProgramScheduleViewController(api *Api, programId string) *SidecarProgramScheduleViewController {
+	programId = idTextOf(programId)
 	source := newSidecarProgramScheduleSource(self, api, programId)
 	return newSidecarProgramScheduleViewController(self.ctx, source, programId, defaultSidecarViewSettings(), defaultSidecarReviewSettings())
 }

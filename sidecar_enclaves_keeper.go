@@ -15,6 +15,7 @@ type sidecarEnclaveKeeper = sidecarEnclaveChoice[sidecar.EnclaveKeeperReview]
 // future start. Where the device can't be the keeper, eligible is false and
 // refusal says why and what to do.
 func (self *SidecarEnclaves) KeeperPlan(name string, sidecarId string) (string, error) {
+	sidecarId = idTextOf(sidecarId)
 	return traceWithReturnError(func() (string, error) {
 		return self.keeper.plan(name, sidecarId, self.keeperReview, func(review *sidecar.EnclaveKeeperReview) bool {
 			return review.Eligible
@@ -29,8 +30,7 @@ func (self *SidecarEnclaves) keeperReview(name string, sidecarId string) (*sidec
 		return nil, err
 	}
 	if sidecarId != "off" {
-		device, err := sidecar.ParseId(sidecarId)
-		if err != nil || device == (sidecar.Id{}) || device.String() != sidecarId {
+		if _, ok := givenId(sidecarId); !ok {
 			return nil, sidecar.ErrEnclaveSettingsInvalid
 		}
 	}
@@ -66,6 +66,7 @@ func (self *SidecarEnclaves) keeperReview(name string, sidecarId string) (*sidec
 // Consume one displayed appointment or withdrawal. The word off is an
 // explicit choice, and an empty device id never disables a keeper.
 func (self *SidecarEnclaves) Keeper(name string, sidecarId string) error {
+	sidecarId = idTextOf(sidecarId)
 	return traceWithError(func() error {
 		review := self.keeper.take(name, sidecarId)
 		if review == nil {

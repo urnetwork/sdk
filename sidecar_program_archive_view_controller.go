@@ -158,11 +158,13 @@ type SidecarProgramArchiveViewController struct {
 // Opens the export of a program to a file, or its share as a link, for the
 // member signed in to api.
 func (self *Sidecar) OpenProgramExportViewController(api *Api, programId string) *SidecarProgramArchiveViewController {
+	programId = idTextOf(programId)
 	source := newSidecarProgramArchiveSource(self, api, SidecarProgramExport, programId)
 	return newSidecarProgramArchiveViewController(self.ctx, source, SidecarProgramExport, programId, defaultSidecarViewSettings(), defaultSidecarReviewSettings())
 }
 
 func (self *Sidecar) OpenProgramShareViewController(api *Api, programId string) *SidecarProgramArchiveViewController {
+	programId = idTextOf(programId)
 	source := newSidecarProgramArchiveSource(self, api, SidecarProgramShare, programId)
 	return newSidecarProgramArchiveViewController(self.ctx, source, SidecarProgramShare, programId, defaultSidecarViewSettings(), defaultSidecarReviewSettings())
 }

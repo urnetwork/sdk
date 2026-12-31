@@ -278,15 +278,8 @@ type sidecarAttachedMark struct {
 
 // A session's prompt can be answered by its id alone.
 func isSidecarAttachedPromptId(id string) bool {
-	if len(id) != 32 {
-		return false
-	}
-	for _, digit := range []byte(id) {
-		if !('0' <= digit && digit <= '9' || 'a' <= digit && digit <= 'f') {
-			return false
-		}
-	}
-	return true
+	_, err := ParseId(id)
+	return err == nil
 }
 
 func (self *sidecarAttachedRunRead) promptShown(mark *sidecarAttachedMark, nowMillis int64) *SidecarAttachedPrompt {

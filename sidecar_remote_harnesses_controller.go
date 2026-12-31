@@ -49,6 +49,7 @@ func (self *SidecarRemoteHarnesses) AddListener(listener SidecarRemoteHarnessesL
 // Read with the original member id on every notification. A refusal
 // contains no rows, including when the app changed accounts.
 func (self *SidecarRemoteHarnesses) AddListenerForMember(expectedMemberId string, listener SidecarRemoteHarnessesListener) Sub {
+	expectedMemberId = idTextOf(expectedMemberId)
 	sub, _ := traceWithReturn(func() Sub {
 		member, err := sidecar.ParseId(expectedMemberId)
 		if err != nil || member == (sidecar.Id{}) {
@@ -109,6 +110,7 @@ func (self *SidecarRemoteHarnesses) hold(key string, link io.Closer) error {
 
 // Open one of the person's existing native sessions on the selected host.
 func (self *SidecarRemoteHarnesses) Attach(harness string, sessionId string) (string, error) {
+	harness = sidecarHarnessNameOf(harness)
 	return traceWithReturnError(func() (string, error) {
 		if self.args.local == nil {
 			return "", ErrSidecarComputeNotBuilt
@@ -138,6 +140,7 @@ func (self *SidecarRemoteHarnesses) Attach(harness string, sessionId string) (st
 
 // Keep one read-only management link per admitted target.
 func (self *SidecarRemoteHarnesses) Manage(harness string) error {
+	harness = sidecarHarnessNameOf(harness)
 	return traceWithError(func() error {
 		if self.args.local == nil {
 			return ErrSidecarComputeNotBuilt

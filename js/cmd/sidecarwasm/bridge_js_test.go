@@ -150,12 +150,13 @@ func TestPageWorkerOpensUnenrolled(t *testing.T) {
 
 // open names the person's database by the key origin's prefix and the core's name for that person in that network, and
 // that database holds the instance, its instance document and its root key; neither the unsuffixed urnetwork-sidecar-v1
-// nor one named by the network alone is ever made; and an id written any other way than its canonical text, worker.js's
-// spelling of the lock, or the zero id, is refused before any database opens.
+// nor one named by the network alone is ever made; the ids in their other form are the same person's, who opens no second
+// database; and what is no id, or the zero id, is refused before any database opens.
 func TestPageWorkerOpensItsOwnDatabase(t *testing.T) {
 	control := testFakeIndexedDb(t)
 	networkId := sidecar.NewId()
-	testOpenNetwork(t, testPageWorkerUnder(t, indexedDbNamePrefix), networkId)
+	worker := testPageWorkerUnder(t, indexedDbNamePrefix)
+	testOpenNetwork(t, worker, networkId)
 	name := "urnetwork-sidecar-v1-" + sidecar.SidecarInstanceForMember(networkId, testMemberId)
 	databases := control.Get("databases")
 	if !databases.Call("has", name).Bool() {
@@ -179,10 +180,15 @@ func TestPageWorkerOpensItsOwnDatabase(t *testing.T) {
 		}
 	}
 	databaseCount := databases.Get("size").Int()
+	if _, err := worker.open(&pageOpenConfig{NetworkId: strings.ReplaceAll(networkId.String(), "-", ""), MemberId: strings.ToUpper(testMemberId.String()),
+		Urls: testPageServiceUrls()}); err != nil {
+		t.Errorf("the open person's ids in their other form: %v", err)
+	}
 	for _, spelling := range []string{
-		strings.ToUpper(networkId.String()),
-		strings.ReplaceAll(networkId.String(), "-", ""),
+		strings.Replace(networkId.String(), "-", "", 1),
+		"{" + networkId.String() + "}",
 		sidecar.Id{}.String(),
+		strings.ReplaceAll(sidecar.Id{}.String(), "-", ""),
 	} {
 		other := testPageWorkerUnder(t, indexedDbNamePrefix)
 		if _, err := other.open(&pageOpenConfig{NetworkId: spelling, MemberId: testMemberId.String(), Urls: testPageServiceUrls()}); err == nil {

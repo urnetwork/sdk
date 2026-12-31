@@ -711,6 +711,7 @@ func (self *nameApiOffer) canClaim() bool {
 
 // Ends this network's claim with id. It can be claimed again after 30 days, which the question before it says.
 func (self *SidecarNamePageViewController) CancelClaim(id string) {
+	id = idTextOf(id)
 	self.do(func() {
 		state := self.current()
 		if state.working || state.status == nil || state.status.Claim == nil || state.status.Claim.ClaimId != id || !state.status.Claim.open() {

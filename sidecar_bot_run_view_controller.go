@@ -987,6 +987,7 @@ func (self *SidecarBotRunViewController) modelsAnswered(err error) {
 
 // Shows a session that is open in the harness, "" for a new one, which starts with the next message.
 func (self *SidecarBotRunViewController) SetAgent(agentId string) {
+	agentId = idTextOf(agentId)
 	self.do(func() {
 		if self.current().agentId == agentId {
 			if agentId != "" && self.isOpen {
@@ -1557,6 +1558,8 @@ func (self *SidecarBotRunViewController) askFirstPass(agentId string, runId stri
 
 // The person was notified of the first result, or did not want to be.
 func (self *SidecarBotRunViewController) FirstPassTold(agentId string, runId string) {
+	agentId = idTextOf(agentId)
+	runId = idTextOf(runId)
 	self.do(func() {
 		self.change(func(state *sidecarBotRunState) {
 			state.firstPasses = slices.DeleteFunc(slices.Clone(state.firstPasses), func(firstPass SidecarBotRunFirstPass) bool {

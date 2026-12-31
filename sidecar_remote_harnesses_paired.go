@@ -38,10 +38,11 @@ func (self *SidecarRemoteHarnesses) pairedRoster(expected string) (*sidecarPaire
 		return nil, sidecar.ErrSidecarClosed
 	}
 	if expected != "" {
-		id, err := sidecar.ParseId(expected)
-		if err != nil || id == (sidecar.Id{}) || id.String() != expected {
+		id, ok := givenId(expected)
+		if !ok {
 			return nil, errSidecarRemoteHarnessesRequest
 		}
+		expected = id.String()
 	}
 	backend.callLock.Lock()
 	defer backend.callLock.Unlock()

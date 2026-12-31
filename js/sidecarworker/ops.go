@@ -420,10 +420,10 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 	}
 	if self.presenceSession {
 		sessionId, err := sidecar.ParseId(request.PresenceSessionId)
-		if err != nil || sessionId == (sidecar.Id{}) || sessionId.String() != request.PresenceSessionId {
+		if err != nil || sessionId == (sidecar.Id{}) {
 			return nil, errors.New("invalid presence session")
 		}
-		fields.presenceSessionId = request.PresenceSessionId
+		fields.presenceSessionId = sessionId.String()
 	}
 	if self.presenceAnswer && request.Pressed {
 		if request.CredentialId != nil || request.PublicKeySpki != nil || request.ClientDataJson != nil || request.AuthenticatorData != nil || request.Signature != nil {

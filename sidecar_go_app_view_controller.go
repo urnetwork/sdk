@@ -742,6 +742,7 @@ func (self *sidecarGoAppQuestion) answers() []string {
 
 // Ends the Go app at once on one device, or on every one with "".
 func (self *SidecarGoAppViewController) StopGoApp(deviceId string) {
+	deviceId = idTextOf(deviceId)
 	self.do(func() {
 		state := self.current()
 		page := state.actable()
@@ -770,6 +771,7 @@ func (self *SidecarGoAppViewController) StopGoApp(deviceId string) {
 
 // It is still needed on the device that asked.
 func (self *SidecarGoAppViewController) KeepRunning(deviceId string) {
+	deviceId = idTextOf(deviceId)
 	self.do(func() {
 		if page := self.current().actable(); page != nil && slices.ContainsFunc(page.app.runs, func(run *sidecarGoAppRun) bool {
 			return run.deviceId == deviceId && run.running() && run.idle
@@ -871,6 +873,7 @@ func newSidecarGoAppReviewed(review *sidecarGoAppReview) *sidecarGoAppReviewed {
 
 // Picks the device to keep it running on, one that is on.
 func (self *SidecarGoAppViewController) PickPlace(deviceId string) {
+	deviceId = idTextOf(deviceId)
 	self.do(func() {
 		state := self.current()
 		if state.places == nil || state.startingDeviceId != "" || !slices.ContainsFunc(state.places.places, func(place *sidecarGoAppPlace) bool {
@@ -888,6 +891,7 @@ func (self *SidecarGoAppViewController) PickPlace(deviceId string) {
 // closed meanwhile: StartingDeviceId stands until that device runs it, or says
 // why it does not.
 func (self *SidecarGoAppViewController) RunOn(deviceId string, digest string) {
+	deviceId = idTextOf(deviceId)
 	self.do(func() {
 		state := self.current()
 		page := state.actable()

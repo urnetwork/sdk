@@ -7,7 +7,6 @@ package sdk
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
@@ -122,11 +121,11 @@ func (self *sidecarLeftOpenNames) device(hexId string) string {
 
 // A device's id as the rest of the sdk has it, "" for what is none.
 func sidecarLeftOpenDeviceId(hexId string) string {
-	data, err := hex.DecodeString(hexId)
-	if err != nil || len(data) != len(sidecar.Id{}) {
+	id, err := sidecar.ParseId(hexId)
+	if err != nil {
 		return ""
 	}
-	return sidecar.Id(data).String()
+	return id.String()
 }
 
 func sidecarLeftOpenAnswerOf(review *sidecar.ThreadReview, names *sidecarLeftOpenNames) *sidecarLeftOpenAnswer {

@@ -199,6 +199,7 @@ func (self *SidecarTeamPeopleViewController) setRoleChange(change *sidecarTeamRo
 // Opens the choice of another role for the person whose page is open. One that is
 // open already begins again.
 func (self *SidecarTeamPeopleViewController) OpenRoleChange(memberId string) {
+	memberId = idTextOf(memberId)
 	self.do(func() {
 		state := self.current()
 		if state.person == nil || state.person.Key != memberId {

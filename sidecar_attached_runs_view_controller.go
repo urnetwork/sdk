@@ -415,6 +415,7 @@ func (self *SidecarAttachedRunsViewController) Search(filter string, words strin
 
 // Opens a run, its texts whole; CloseRun closes it.
 func (self *SidecarAttachedRunsViewController) OpenRun(runId string) {
+	runId = idDigitsOf(runId)
 	self.do(func() {
 		run := self.pages.row(runId)
 		if run == nil {
@@ -438,6 +439,8 @@ func (self *SidecarAttachedRunsViewController) CloseRun() {
 
 // Answers the one prompt that was shown, for this once.
 func (self *SidecarAttachedRunsViewController) Answer(runId string, promptId string, allow bool) {
+	runId = idDigitsOf(runId)
+	promptId = idDigitsOf(promptId)
 	act := SidecarAttachedActDeny
 	if allow {
 		act = SidecarAttachedActAllow
@@ -451,6 +454,7 @@ func (self *SidecarAttachedRunsViewController) Answer(runId string, promptId str
 
 // Gives a run more words, now or after its turn, as its Steer says.
 func (self *SidecarAttachedRunsViewController) Steer(runId string, text string) {
+	runId = idDigitsOf(runId)
 	if strings.TrimSpace(text) == "" {
 		return
 	}
@@ -463,6 +467,7 @@ func (self *SidecarAttachedRunsViewController) Steer(runId string, text string) 
 
 // Changes what a queued run waits for to whenBusy, its SwitchTo as it was shown.
 func (self *SidecarAttachedRunsViewController) SwitchTo(runId string, whenBusy string) {
+	runId = idDigitsOf(runId)
 	self.act(runId, SidecarAttachedActSwitch, func(run *SidecarAttachedRun) bool {
 		return run.SwitchTo != "" && run.SwitchTo == whenBusy
 	}, sidecarAttachedMark{}, "", func(ctx context.Context) error {
@@ -472,6 +477,7 @@ func (self *SidecarAttachedRunsViewController) SwitchTo(runId string, whenBusy s
 
 // Stops a run, or withdraws one that is queued.
 func (self *SidecarAttachedRunsViewController) StopRun(runId string) {
+	runId = idDigitsOf(runId)
 	self.act(runId, SidecarAttachedActStop, func(run *SidecarAttachedRun) bool {
 		return run.CanStop
 	}, sidecarAttachedMark{}, "", func(ctx context.Context) error {

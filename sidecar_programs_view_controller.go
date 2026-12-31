@@ -736,6 +736,7 @@ func (self *SidecarProgramsViewController) SetAtNewest(atNewest bool) {
 // Stars a program, or takes its star away. The star shows at once, and goes back
 // if that fails.
 func (self *SidecarProgramsViewController) SetFavorite(programId string, favorite bool) {
+	programId = idTextOf(programId)
 	self.do(func() {
 		if program := self.programs[programId]; program != nil && program.Favorite != favorite {
 			self.act(program, &sidecarProgramAct{kind: SidecarProgramActFavorite, favorite: favorite}, &self.favorites, func(ctx context.Context) error {
@@ -747,6 +748,7 @@ func (self *SidecarProgramsViewController) SetFavorite(programId string, favorit
 
 // Stops the program's agents, after the person confirmed it.
 func (self *SidecarProgramsViewController) StopProgram(programId string) {
+	programId = idTextOf(programId)
 	self.do(func() {
 		if program := self.programs[programId]; program != nil && program.CanStop {
 			self.act(program, &sidecarProgramAct{kind: SidecarProgramActStop}, &self.stops, func(ctx context.Context) error {

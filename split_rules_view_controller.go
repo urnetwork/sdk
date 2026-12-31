@@ -379,6 +379,7 @@ func (self *SplitRulesViewController) createHostRule(hosts *StringList, mode str
 // value list removes the rule. False when there is no such host rule or the
 // mode is not a host mode.
 func (self *SplitRulesViewController) UpdateHostRule(ruleId string, hosts *StringList, mode string) bool {
+	ruleId = idTextOf(ruleId)
 	existing := self.ruleById(ruleId)
 	if existing == nil || SplitRuleKindOf(existing) == SplitRuleKindApp || !isSplitHostMode(mode) {
 		return false
@@ -397,6 +398,7 @@ func (self *SplitRulesViewController) UpdateHostRule(ruleId string, hosts *Strin
 
 // Removes a rule, host or app, by id.
 func (self *SplitRulesViewController) RemoveRule(ruleId string) {
+	ruleId = idTextOf(ruleId)
 	if rule := self.ruleById(ruleId); rule != nil {
 		self.store.RemoveBlockActionOverride(rule.OverrideId)
 	}

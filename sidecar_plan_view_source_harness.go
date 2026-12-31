@@ -27,6 +27,8 @@ type sidecarHarnessPlanSource struct {
 // Opens the plan of a run that the bot's harness holds, or that an open thread has a link
 // to, for the member signed in to api.
 func (self *Sidecar) OpenRunPlanViewController(api *Api, agentId string, runId string) *SidecarPlanViewController {
+	agentId = idTextOf(agentId)
+	runId = idTextOf(runId)
 	source := &sidecarHarnessPlanSource{
 		sidecarViewMember: newSidecarViewMember(self, api),
 		owner:             self,

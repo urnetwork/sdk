@@ -195,6 +195,8 @@ type SidecarPlanViewController struct {
 // member signed in to api. The agent is not named, and the items are read on the
 // device that runs it.
 func (self *Sidecar) OpenProgramPlanViewController(api *Api, programId string, runId string) *SidecarPlanViewController {
+	programId = idTextOf(programId)
+	runId = idTextOf(runId)
 	return newSidecarPlanViewController(self.ctx, newSidecarProgramPlanSource(self, api, programId, runId), "", runId, defaultSidecarViewSettings(), defaultSidecarPlanSettings())
 }
 

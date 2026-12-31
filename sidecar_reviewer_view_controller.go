@@ -125,6 +125,7 @@ func (self *Sidecar) OpenAgentReviewerViewController(api *Api, agent string) *Si
 
 // Opens the reviewer of one program.
 func (self *Sidecar) OpenProgramReviewerViewController(api *Api, programId string) *SidecarReviewerViewController {
+	programId = idTextOf(programId)
 	return self.openReviewer(api, sidecarReviewerTarget{program: programId}, "")
 }
 

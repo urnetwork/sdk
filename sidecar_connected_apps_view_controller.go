@@ -271,8 +271,8 @@ func sidecarConnectedAppsAnswerOf(stateJson []byte) (*sidecarConnectedAppsAnswer
 				return nil, errors.New("connected apps: a payment that cannot be shown")
 			}
 			site.expireMillis, site.revoked = charge.ExpireMs, charge.Revoked
-			if id, err := ParseId(charge.GrantId); err == nil && id.String() == charge.GrantId && id.id != [16]byte{} {
-				site.grantId = charge.GrantId
+			if id, ok := givenId(charge.GrantId); ok {
+				site.grantId = id.String()
 			}
 			if !site.refreshing {
 				site.hasUsage, site.byteCount, site.usageYear, site.usageMonth = true, charge.MonthByteCount, int64(month.Year()), int64(month.Month())
@@ -303,11 +303,11 @@ func sidecarConnectedAppsClientId(idJson json.RawMessage) string {
 	if len(idJson) == 0 || json.Unmarshal(idJson, &text) != nil {
 		return ""
 	}
-	id, err := ParseId(text)
-	if err != nil || id.id == [16]byte{} || id.String() != text {
+	id, ok := givenId(text)
+	if !ok {
 		return ""
 	}
-	return text
+	return id.String()
 }
 
 // How a site's address is shown: its host, with its port unless that is 443. False

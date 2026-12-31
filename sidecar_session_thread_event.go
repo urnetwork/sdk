@@ -559,10 +559,11 @@ func sidecarThreadResultOf(event *sidecarThreadEvent, attempt int) *SidecarThrea
 	}
 	ids := map[string]bool{}
 	for _, left := range event.LeftOpen {
-		if left.Id == "" || left.Kind == "" || ids[left.Id] {
+		if left.Id == "" || left.Kind == "" || ids[idTextOf(left.Id)] {
 			return nil
 		}
-		ids[left.Id] = true
+		ids[idTextOf(left.Id)] = true
+		_, idErr := ParseId(left.Id)
 		result.LeftOpen.Add(&SidecarThreadOpen{
 			Id:         sidecarThreadWords(left.Id),
 			OpenKind:   sidecarThreadWords(left.Kind),
@@ -571,8 +572,7 @@ func sidecarThreadResultOf(event *sidecarThreadEvent, attempt int) *SidecarThrea
 			Next:       sidecarThreadWords(left.Next),
 			Untrusted:  left.Untrusted,
 			Unverified: left.Unverified,
-			CanPreview: left.Kind == "work" && !left.Unverified && len(left.Id) == 32 &&
-				strings.Trim(left.Id, "0123456789abcdef") == "",
+			CanPreview: left.Kind == "work" && !left.Unverified && idErr == nil,
 		})
 	}
 	for _, learned := range event.Remembered {
@@ -688,9 +688,11 @@ type sidecarThreadWorkCursor struct {
 // The report of an event, nil where the plan was cleared; false for one that does
 // not hold together.
 func sidecarThreadWorkOf(event *sidecarThreadEvent) (*sidecarThreadWork, bool) {
-	if event.Revision == 0 || !sidecarThreadIsId(event.Run) || !sidecarThreadIsId(event.Agent) || len(event.Work) == 0 {
+	if event.Revision == 0 || !sidecarIsId(event.Run) || !sidecarIsId(event.Agent) || len(event.Work) == 0 {
 		return nil, false
 	}
+	// compared with the run of the report before
+	event.Run = idTextOf(event.Run)
 	if string(event.Work) == "null" {
 		return nil, true
 	}
@@ -711,12 +713,6 @@ func sidecarThreadWorkOf(event *sidecarThreadEvent) (*sidecarThreadWork, bool) {
 	}
 	work.Goal = sidecarThreadWords(work.Goal)
 	return work, true
-}
-
-// Whether text is an agent's or a run's id as the core writes one.
-func sidecarThreadIsId(text string) bool {
-	id, err := ParseId(text)
-	return err == nil && id.String() == text && strings.Trim(text, "0-") != ""
 }
 
 // The card for now, the report after before in the same run, nil for before where

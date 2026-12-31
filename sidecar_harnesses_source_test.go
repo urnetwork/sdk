@@ -93,6 +93,8 @@ func TestSidecarHarnessesAnswerThatCannotBePlacedShowsNothing(t *testing.T) {
 		`{"harnesses":["device:` + testHarnessesDesktop + `"],"not_built":[]}`,
 		`{"harnesses":[` + row + `],"not_built":[1]}`,
 		list(row + "," + row),
+		// one device twice, in the two forms of its id
+		list(row + "," + strings.Replace(row, testHarnessesDesktop, idDigitsOf(testHarnessesDesktop), 1)),
 		list(strings.Replace(row, `"kind":"device"`, `"kind":"phone"`, 1)),
 		list(strings.Replace(row, `"state":"unknown"`, `"state":"busy"`, 1)),
 		// one that may be attached to was heard of
@@ -124,7 +126,13 @@ func TestSidecarHarnessKeyReviewIsOfThisDevice(t *testing.T) {
 	if err != nil || given != reference || review.networkId != network || review.deviceId != device || review.fingerprint != fingerprint {
 		t.Fatalf("the review is %+v, %v", review, err)
 	}
+	// the same ones in their other form
+	review, given, err = sidecarHarnessKeyReviewOf(preview(idDigitsOf(network), idDigitsOf(device), reference, "ssh", fingerprint), network, device)
+	if err != nil || given != reference || review.networkId != network || review.deviceId != device {
+		t.Fatalf("in the other form the review is %+v, %v", review, err)
+	}
 	for _, previewJson := range []string{
+		preview(idDigitsOf(network), idDigitsOf(network), reference, "ssh", fingerprint),
 		preview(network, network, reference, "ssh", fingerprint),
 		preview(device, device, reference, "ssh", fingerprint),
 		preview(network, device, sidecar.Id{}.String(), "ssh", fingerprint),

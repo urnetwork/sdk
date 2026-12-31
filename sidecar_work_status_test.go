@@ -327,7 +327,7 @@ func TestWorkStatusTextIsCleanedAndNamesNoOtherProgram(t *testing.T) {
 	status := testWorkStatus(t, map[string]any{"progress.goal": "Migrate\u202e the\u0007 repos", "activity": "\u2067run\r\n"})
 	connect.AssertEqual(t, "Migrate the repos", status.Goal)
 	connect.AssertEqual(t, "run", status.ActivityText)
-	for _, encoded := range []string{`{"v":1}`, `[]`, `null`, ``, `{"program":"0F5B4A96-8B12-4ECF-9A7B-5C6D7E8F90A1"}`, `{"program":"00000000-0000-0000-0000-000000000000"}`} {
+	for _, encoded := range []string{`{"v":1}`, `[]`, `null`, ``, `{"program":"0F5B4A968B12-4ECF-9A7B-5C6D7E8F90A1"}`, `{"program":"00000000-0000-0000-0000-000000000000"}`} {
 		if program := newSidecarProgramStatus(newSidecarJsonObject([]byte(encoded)), testWorkNow); program != nil {
 			t.Fatalf("%s: %+v", encoded, program)
 		}

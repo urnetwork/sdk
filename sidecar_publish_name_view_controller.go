@@ -761,6 +761,7 @@ type SidecarPublishNameViewController struct {
 // computer than this one it opens a link, for which that computer or this device
 // may ask the person: open it only when they go in. Close it with the page.
 func (self *Sidecar) OpenPublishNameViewController(api *Api, deviceId string) *SidecarPublishNameViewController {
+	deviceId = idTextOf(deviceId)
 	member := newSidecarNetworkMember(self, api)
 	source, unavailableId := newSidecarPublishNameSource(self, member, deviceId)
 	return newSidecarPublishNameViewController(self.ctx, source, newSidecarPublishNameZone(self, api), unavailableId, member, defaultSidecarPublishNameSettings())

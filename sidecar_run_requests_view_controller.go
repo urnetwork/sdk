@@ -567,6 +567,7 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 
 // Shows what the agent's run waits for, "" for no agent.
 func (self *SidecarRunRequestsViewController) SetAgent(agentId string) {
+	agentId = idTextOf(agentId)
 	self.do(func() {
 		if self.current().agentId == agentId {
 			return

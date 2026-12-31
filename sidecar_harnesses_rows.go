@@ -82,7 +82,8 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 		return nil, false
 	}
 	row := &SidecarHarnessRow{
-		Key:    entry.Id,
+		// a device is its id, and one row whatever the spelling; an enclave has a name
+		Key:    sidecarHarnessNameOf(entry.Id),
 		Kind:   entry.Kind,
 		Name:   sidecarSessionLine(entry.Name),
 		Agents: NewSidecarHarnessAgentRowList(),
@@ -168,8 +169,8 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 	return row, true
 }
 
-// Whether text is an id, written as the core writes one.
+// Whether text is an id, in either form, and not the zero one.
 func sidecarIsId(text string) bool {
-	id, err := sidecar.ParseId(text)
-	return err == nil && id != (sidecar.Id{}) && id.String() == text
+	_, ok := givenId(text)
+	return ok
 }

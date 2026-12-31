@@ -291,6 +291,7 @@ func (self *SidecarMailToolsViewController) AddListener(listener SidecarMailTool
 // Shows the tools of an inbox, or of a group by its repo as well: its address can
 // be another's later. "" for none, and the inboxes.
 func (self *SidecarMailToolsViewController) Show(address string, groupRepoId string) {
+	groupRepoId = idTextOf(groupRepoId)
 	self.do(func() {
 		self.change(func(state *sidecarMailToolsState) {
 			state.target = nil

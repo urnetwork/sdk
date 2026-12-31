@@ -77,6 +77,7 @@ func (self *sidecarTeamPeopleState) restorable(row *SidecarTeamPersonRow) bool {
 // Ends the access of the person whose page is open, or whose removal waits, as
 // either offers and the person confirmed. A removal that is open closes.
 func (self *SidecarTeamPeopleViewController) SuspendPerson(memberId string) {
+	memberId = idTextOf(memberId)
 	self.do(func() {
 		state := self.current()
 		if state.suspendable(memberId) || state.person != nil && state.person.Key == memberId && state.endable(state.personRow()) {
@@ -87,6 +88,7 @@ func (self *SidecarTeamPeopleViewController) SuspendPerson(memberId string) {
 
 // Gives the person whose page is open their access back.
 func (self *SidecarTeamPeopleViewController) RestorePerson(memberId string) {
+	memberId = idTextOf(memberId)
 	self.do(func() {
 		state := self.current()
 		if state.person != nil && state.person.Key == memberId && state.restorable(state.personRow()) {

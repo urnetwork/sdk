@@ -227,14 +227,15 @@ func TestSidecarTeamPeoplePageIsChecked(t *testing.T) {
 		t.Fatalf("an empty last page: %v", err)
 	}
 	for name, page := range map[string]*sidecarTeamPeoplePage{
-		"more after nothing": {more: true},
-		"no id":              {people: []sidecarTeamPerson{{}}},
-		"the zero id":        {people: []sidecarTeamPerson{{memberId: testTeamPersonId(0)}}},
-		"a malformed id":     {people: []sidecarTeamPerson{{memberId: "not-an-id"}}},
-		"an upper case id":   {people: []sidecarTeamPerson{{memberId: strings.ToUpper(testTeamPersonId(0xabc))}}},
-		"the same id twice":  {people: []sidecarTeamPerson{{memberId: second}, {memberId: second}}},
-		"ids that fall":      {people: []sidecarTeamPerson{{memberId: second}, {memberId: first}}},
-		"another is me":      {people: []sidecarTeamPerson{{memberId: second, me: true}}},
+		"more after nothing":       {more: true},
+		"no id":                    {people: []sidecarTeamPerson{{}}},
+		"the zero id":              {people: []sidecarTeamPerson{{memberId: testTeamPersonId(0)}}},
+		"a malformed id":           {people: []sidecarTeamPerson{{memberId: "not-an-id"}}},
+		"a misplaced dash":         {people: []sidecarTeamPerson{{memberId: strings.Replace(testTeamPersonId(0xabc), "-", "", 1)}}},
+		"the same id twice":        {people: []sidecarTeamPerson{{memberId: second}, {memberId: second}}},
+		"one id, spelled two ways": {people: []sidecarTeamPerson{{memberId: strings.ReplaceAll(second, "-", "")}, {memberId: second}}},
+		"ids that fall":            {people: []sidecarTeamPerson{{memberId: second}, {memberId: first}}},
+		"another is me":            {people: []sidecarTeamPerson{{memberId: second, me: true}}},
 	} {
 		if page.check(first, "") == nil {
 			t.Errorf("%s was taken", name)
@@ -516,6 +517,46 @@ func TestSidecarTeamPeopleRemoval(t *testing.T) {
 		sidecarViewSettle()
 		if view.GetSnapshot().Removal != nil {
 			t.Fatal("the outcome did not close")
+		}
+	})
+}
+
+// A person is one in both spellings of the id: one removal, of nobody else, and never one's own.
+func TestSidecarTeamPeopleRemovesOnceInEitherSpelling(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamPeopleSource(4)
+		view := openTestTeamPeopleView(t, ownerCtx, source)
+		own := testTeamMemberId
+		for _, spelling := range []string{own, idDigitsOf(own)} {
+			view.OpenPerson(spelling)
+			view.OpenRemoval(spelling)
+			sidecarViewSettle()
+			if removal := view.GetSnapshot().Removal; removal != nil {
+				t.Fatalf("one's own removal opened as %s: %+v", spelling, removal)
+			}
+		}
+		view.OpenPerson(idDigitsOf(testTeamPersonId(3)))
+		view.OpenRemoval(idDigitsOf(testTeamPersonId(3)))
+		sidecarViewSettle()
+		removal := view.GetSnapshot().Removal
+		if removal == nil || removal.MemberId != testTeamPersonId(3) {
+			t.Fatalf("opened by its digits: %+v", removal)
+		}
+		source.setPeople(func(source *testTeamPeopleSource) { source.gone[3] = true })
+		view.ConfirmRemoval(removal.Id)
+		sidecarViewSettle()
+		view.CancelRemoval(removal.Id)
+		view.ClosePerson()
+		sidecarViewSettle()
+		for _, spelling := range []string{testTeamPersonId(3), idDigitsOf(testTeamPersonId(3))} {
+			view.OpenPerson(spelling)
+			sidecarViewSettle()
+			if person := view.GetSnapshot().Person; person != nil {
+				t.Fatalf("the removed person is still there as %s: %+v", spelling, person)
+			}
+		}
+		if !slices.Equal(source.removed, []string{testTeamPersonId(3)}) || view.shown() != "1 2 4" {
+			t.Fatalf("removed %v, the list has %s", source.removed, view.shown())
 		}
 	})
 }

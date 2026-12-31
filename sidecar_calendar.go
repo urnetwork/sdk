@@ -464,6 +464,7 @@ func (self *SidecarCalendar) LinksToReplace(requestJson string) (string, error) 
 // done, otherwise it is sent once more under the same approval. A refusal answers an error naming its code alone,
 // reconcile_required where no uncertain event of that approval and index waits.
 func (self *SidecarCalendar) Reconcile(approvalId string, index int64, applied bool) error {
+	approvalId = idTextOf(approvalId)
 	return traceWithError(func() error {
 		// an index no event holds, which a narrower one would read as another event's
 		if _, err := sidecar.ParseId(approvalId); err != nil || index < 0 || math.MaxUint32 < index {

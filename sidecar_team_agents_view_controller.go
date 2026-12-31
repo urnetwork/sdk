@@ -902,6 +902,7 @@ func (self *SidecarTeamAgentsViewController) SetQuery(query string) {
 
 // Shows one person's sessions alone, "" for everybody's.
 func (self *SidecarTeamAgentsViewController) SetMember(memberId string) {
+	memberId = idTextOf(memberId)
 	self.do(func() {
 		self.change(func(state *sidecarTeamAgentsState) {
 			if state.memberId != memberId {

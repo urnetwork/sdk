@@ -342,6 +342,7 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 
 // Shows the requests of one agent alone, "" for every agent.
 func (self *SidecarAgentApprovalsViewController) SetAgent(agentId string) {
+	agentId = idTextOf(agentId)
 	self.do(func() {
 		if self.current().agentId != agentId {
 			self.change(func(state *sidecarAgentApprovalsState) { state.agentId = agentId })

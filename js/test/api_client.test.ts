@@ -802,3 +802,29 @@ test("setNetworkClientDataCap sends merge semantics as written: omitted stays ab
   assert.deepEqual(bodies[1], { client_id: "c1", total_byte_limit: null });
   assert.deepEqual(bodies[2], { client_id: "c1", monthly_byte_limit: 0, reset_total: true });
 });
+
+test("each request with a provider's token carries the token's one secret, and no other body gets one", async () => {
+  const { calls, fetchImpl } = recorder(Array.from({ length: 6 }, () => json(200, {})));
+  const client = createURNetworkApiClient({ token: "jwt-1", fetch: fetchImpl });
+  const api = new URNetworkAPI({ fetch: fetchImpl });
+  const token = { auth_jwt: "synthetic.first.signature", auth_jwt_type: "google" as const };
+  await api.authLogin(token);
+  await api.networkCreate({ ...token, terms: true, guest_mode: false });
+  await client.authLogin({ ...token, auth_jwt: "synthetic.first.respelled" });
+  await client.authLogin({ ...token, auth_jwt: "synthetic.second.signature" });
+  await client.authLogin({ user_auth: "person@mail.example" });
+  // a secret of the caller's own stays
+  const own = { ...token, sign_in_secret: "synthetic-own-secret" };
+  await client.authLogin(own);
+  assert.deepEqual(Object.keys(token), ["auth_jwt", "auth_jwt_type"]);
+  const bodies = calls.map(call => JSON.parse(String(call.body)));
+  const secret = bodies[0].sign_in_secret;
+  assert.match(secret, /^[0-9a-f]{64}$/);
+  assert.deepEqual(bodies[0], { ...token, sign_in_secret: secret });
+  assert.deepEqual(bodies[1], { ...token, terms: true, guest_mode: false, sign_in_secret: secret });
+  assert.equal(bodies[2].sign_in_secret, secret);
+  assert.match(bodies[3].sign_in_secret, /^[0-9a-f]{64}$/);
+  assert.notEqual(bodies[3].sign_in_secret, secret);
+  assert.deepEqual(bodies[4], { user_auth: "person@mail.example" });
+  assert.deepEqual(bodies[5], own);
+});

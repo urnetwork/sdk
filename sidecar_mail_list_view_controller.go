@@ -389,6 +389,7 @@ func (self *SidecarMailListViewController) ShowInbox(address string) {
 // Shows a group's inbox: the group whose mail is in repoId, and no other that
 // takes its address after it.
 func (self *SidecarMailListViewController) ShowGroup(address string, repoId string) {
+	repoId = idTextOf(repoId)
 	if repoId == "" {
 		// a group with no repo named proves nothing, and is never read by address
 		repoId = SidecarMailErrorGroup

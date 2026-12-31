@@ -208,8 +208,8 @@ func (self *pageWorker) current() *pageNetwork {
 // Opens the sidecar of config's person, or answers the one already open: their own IndexedDB database, its WebCrypto root
 // key, an instance on them and this leg's Sidecar, unlocked by the key store's wrap as an app's is at start. A network
 // the instance holds no record of opens unenrolled. Another person or network than the one open is refused, since a
-// Worker serves one (§18.8's instance row). An id must be in its canonical text, the spelling worker.js names the lock
-// by, and the database's name is built from the parsed ids, never from the strings given.
+// Worker serves one (§18.8's instance row). An id is taken in either form: worker.js names the lock by its one text, and
+// the database's name is built from the parsed ids, never from the strings given.
 func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	networkId, err := parsePageId(config.NetworkId)
 	if err != nil {
@@ -342,10 +342,10 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	return network.status(), nil
 }
 
-// An id in its canonical text, and not the zero one.
+// An id in either form, and not the zero one.
 func parsePageId(text string) (sidecar.Id, error) {
 	id, err := sidecar.ParseId(text)
-	if err == nil && (id == (sidecar.Id{}) || text != id.String()) {
+	if err == nil && id == (sidecar.Id{}) {
 		err = errors.New("not an id")
 	}
 	return id, err

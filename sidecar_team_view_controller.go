@@ -515,6 +515,7 @@ func (self *SidecarTeamViewController) OpenNetworks() {
 // is done, and the app starts that network's session with it, as for a second
 // account.
 func (self *SidecarTeamViewController) SwitchNetwork(networkId string) {
+	networkId = idTextOf(networkId)
 	self.do(func() {
 		state := self.current()
 		if state.switching != nil && state.switching.step == SidecarTeamStepSending || self.offline() {
@@ -553,6 +554,7 @@ func (self *SidecarTeamViewController) SwitchNetwork(networkId string) {
 // the Team's sign-in page alone (Api.OpenTeamRepairViewController). It takes a
 // full and recent sign-in of the person's own, else SidecarTeamErrorSignInAgain.
 func (self *SidecarTeamViewController) RepairSignIn(networkId string) {
+	networkId = idTextOf(networkId)
 	self.do(func() {
 		state := self.current()
 		if self.offline() || !state.canRepair(networkId) {

@@ -110,6 +110,8 @@ func (self *Api) NetworkDelete(callback NetworkDeleteCallback) {
 // Delete the Team the Owner explicitly confirmed. Never infer a target
 // from the current network after the confirmation was shown.
 func (self *Api) TeamDelete(expectedNetworkId string, expectedNetworkName string, expectedMemberId string, callback NetworkDeleteCallback) {
+	expectedNetworkId = idTextOf(expectedNetworkId)
+	expectedMemberId = idTextOf(expectedMemberId)
 	self.requestDeletion(self.captureNetworkTarget(), &teamDeletionConfirmation{
 		NetworkId:   expectedNetworkId,
 		NetworkName: expectedNetworkName,
@@ -129,14 +131,15 @@ type teamDeletionConfirmation struct {
 // Team name and live Owner role.
 func (self *teamDeletionConfirmation) matches(byJwt string) bool {
 	claims, ok := unverifiedCredentialClaims(byJwt)
-	if !ok || self.NetworkName == "" || self.NetworkId == "" || self.MemberId == "" || claims["network_id"] != self.NetworkId {
+	networkId, _ := claims["network_id"].(string)
+	if !ok || self.NetworkName == "" || self.NetworkId == "" || self.MemberId == "" || idTextOf(networkId) != idTextOf(self.NetworkId) {
 		return false
 	}
 	memberId, ok := claims["member_id"].(string)
 	if !ok {
 		memberId, _ = claims["user_id"].(string)
 	}
-	return memberId == self.MemberId
+	return idTextOf(memberId) == idTextOf(self.MemberId)
 }
 
 // Admission is checked at the transport boundary. A stale prompt cannot
@@ -160,13 +163,14 @@ func (self *NetworkDeleteResult) checkPersonalNetwork(byJwt string, team bool) {
 	if self.DeletedNetworkId == "" {
 		return
 	}
-	id, err := connect.ParseId(self.DeletedNetworkId)
+	id, isId := givenId(self.DeletedNetworkId)
 	claims, ok := unverifiedCredentialClaims(byJwt)
 	network, _ := claims["network_id"].(string)
-	if self.Error != nil || team || err != nil || id == (connect.Id{}) || id.String() != self.DeletedNetworkId ||
-		!ok || network == "" || (claims["member_id"] != nil && strings.EqualFold(network, self.DeletedNetworkId)) {
+	if self.Error != nil || team || !isId || !ok || network == "" || (claims["member_id"] != nil && idTextOf(network) == id.String()) {
 		self.DeletedNetworkId = ""
+		return
 	}
+	self.DeletedNetworkId = id.String()
 }
 
 // The network of the sign-in byJwt that this answer says is gone: the Team its

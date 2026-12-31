@@ -148,6 +148,7 @@ func (self *SidecarBridgeViewController) readKeys() {
 // Turns the switch of the enclave of id, as it was shown at version. On is asked first
 // (SidecarBridgeStepConfirm); off happens at once.
 func (self *SidecarBridgeViewController) SetEnclaveProviderKeys(id string, version int64, on bool) {
+	id = idTextOf(id)
 	self.do(func() {
 		state := self.current()
 		card, keys := state.keysCard(), state.keys[id]
@@ -166,6 +167,7 @@ func (self *SidecarBridgeViewController) SetEnclaveProviderKeys(id string, versi
 
 // Turns it on, as it was asked.
 func (self *SidecarBridgeViewController) ConfirmEnclaveProviderKeys(id string) {
+	id = idTextOf(id)
 	self.do(func() {
 		if keys := self.current().keys[id]; keys.step == SidecarBridgeStepConfirm && keys.view != nil {
 			self.sendKeys(id, true, keys.view.Warning)
@@ -175,6 +177,7 @@ func (self *SidecarBridgeViewController) ConfirmEnclaveProviderKeys(id string) {
 
 // Closes the question or a failure.
 func (self *SidecarBridgeViewController) CancelEnclaveProviderKeys(id string) {
+	id = idTextOf(id)
 	self.do(func() {
 		if self.current().keys[id].step != SidecarBridgeStepWorking {
 			self.setKeys(id, func(keys *sidecarBridgeKeys) {

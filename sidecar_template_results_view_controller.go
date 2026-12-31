@@ -73,11 +73,13 @@ type SidecarTemplateResultsViewController struct {
 
 // Opens the checks of a program's template, for the member signed in to api.
 func (self *Sidecar) OpenTemplateChecksViewController(api *Api, programId string) *SidecarTemplateResultsViewController {
+	programId = idTextOf(programId)
 	return newSidecarTemplateResultsViewController(self.ctx, newSidecarTemplateResultsSource(self, api), programId, false, defaultSidecarViewSettings())
 }
 
 // Opens the report of its eval.
 func (self *Sidecar) OpenTemplateReportViewController(api *Api, programId string) *SidecarTemplateResultsViewController {
+	programId = idTextOf(programId)
 	return newSidecarTemplateResultsViewController(self.ctx, newSidecarTemplateResultsSource(self, api), programId, true, defaultSidecarViewSettings())
 }
 

@@ -504,22 +504,26 @@ func (self *SidecarBridgeViewController) setEnd(end sidecarBridgeEnd) {
 
 // Asks whether to stop the enclave of id, as it was shown at version.
 func (self *SidecarBridgeViewController) StopEnclave(id string, version int64) {
+	id = idTextOf(id)
 	self.askEnd(id, version, false)
 }
 
 // Stops the enclave that was asked about.
 func (self *SidecarBridgeViewController) ConfirmStopEnclave(id string) {
+	id = idTextOf(id)
 	self.confirmEnd(id, false)
 }
 
 // Closes that question, or a stop that failed.
 func (self *SidecarBridgeViewController) CancelStopEnclave(id string) {
+	id = idTextOf(id)
 	self.cancelEnd(id, false)
 }
 
 // Asks whether to delete the enclave of id, as it was shown at version, with its
 // machine where one is left. What is lost with it is DeleteLosesWork's.
 func (self *SidecarBridgeViewController) DeleteEnclave(id string, version int64) {
+	id = idTextOf(id)
 	self.askEnd(id, version, true)
 }
 
@@ -527,11 +531,13 @@ func (self *SidecarBridgeViewController) DeleteEnclave(id string, version int64)
 // this files. Its row leaves the list then. Where they deny it, nothing changes and the
 // question is closed.
 func (self *SidecarBridgeViewController) ConfirmDeleteEnclave(id string) {
+	id = idTextOf(id)
 	self.confirmEnd(id, true)
 }
 
 // Closes that question, or a deletion that failed.
 func (self *SidecarBridgeViewController) CancelDeleteEnclave(id string) {
+	id = idTextOf(id)
 	self.cancelEnd(id, true)
 }
 

@@ -35,12 +35,14 @@ func (self *sidecarTeamSettings) mailDomainLimits() *sidecarMailDomainLimits {
 // enrolled administrator's device. These actions cannot be combined.
 // The same captured member credential supplies both the check and the request.
 func (self *SidecarTeam) ChangeMailDomain(expectedMemberId, requestJson string) (string, error) {
+	expectedMemberId = idTextOf(expectedMemberId)
 	return self.changeMailDomain(expectedMemberId, requestJson, false)
 }
 
 // On a personal network the owner signs in as a user with no Team membership claim.
 // The server must still authorize the current caller and the verified domain.
 func (self *SidecarTeam) ChangePersonalMailDomain(expectedUserId, requestJson string) (string, error) {
+	expectedUserId = idTextOf(expectedUserId)
 	return self.changeMailDomain(expectedUserId, requestJson, true)
 }
 

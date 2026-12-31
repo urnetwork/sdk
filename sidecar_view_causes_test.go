@@ -180,6 +180,22 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		}
 	}
 
+	// what these two answer for an error of their own
+	for _, one := range []struct {
+		name string
+		of   error
+		id   string
+	}{
+		{name: "sidecarSkillLibraryActErrorOf", of: sidecar.ErrSkillsUnavailable, id: SidecarViewNotBuilt},
+		{name: "sidecarSkillLibraryDaemonError", of: errSidecarRemoteNoMethod, id: SidecarViewUpdateRequired},
+		{name: "sidecarSkillLibraryDaemonError", of: sidecar.ErrSkillsPersonOnly, id: SidecarSkillLibraryErrorNotAllowed},
+	} {
+		var readError *sidecarReadError
+		if err := keeping[one.name](one.of); !errors.Is(err, one.of) || !errors.As(err, &readError) || readError.id != one.id {
+			t.Errorf("%s makes %v of %v, not %s of it", one.name, err, one.of, one.id)
+		}
+	}
+
 	for name, errorOf := range keeping {
 		for _, of := range []error{
 			sidecar.ErrStorageStoreUnreachable, sidecar.ErrEvsHolderOffline, sidecar.ErrSidecarActNoAuthority, sidecar.ErrThreadVaultUnavailable,

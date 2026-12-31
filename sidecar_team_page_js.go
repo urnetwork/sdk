@@ -386,6 +386,7 @@ const sidecarTeamPageTagKey = "tag-id:"
 // Worker's teamKeys); tagId "" for the person's own devices. name is what the page draws. The server decides whether this
 // person may give it, and a device that is added with the key waits for a person like any other.
 func (self *SidecarTeamAddViewController) SetKeyTag(id int64, tagId string, name string) {
+	tagId = idDigitsOf(tagId)
 	self.edit(id, func(form *sidecarTeamAddForm) {
 		switch {
 		case tagId == "":

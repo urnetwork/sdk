@@ -77,7 +77,7 @@ func TestSidecarSessionsSourceReadsRuns(t *testing.T) {
 	held := "device:" + id(3).String()
 	history := &testSessionsHistory{runs: []*sidecar.SessionRunSize{
 		{RunId: id(1), WriterSidecarId: id(2), AgentLabel: "limiter\u202e-fix\nnow", LastMillis: 5, ContinuesRunId: &before, ClaimKnown: true},
-		{RunId: id(4), WriterSidecarId: id(2), ClaimKnown: true, ClaimedBy: []string{held}},
+		{RunId: id(4), WriterSidecarId: id(2), ClaimKnown: true, ClaimedBy: []string{"device:" + idDigitsOf(id(3).String())}},
 		// none of these proves anything
 		{RunId: id(5), ClaimedBy: []string{held}},
 		{RunId: id(6), ClaimKnown: true, ClaimedBy: []string{held, held}},

@@ -564,6 +564,7 @@ func (self *SidecarMailIndexerViewController) Refresh() {
 // The person confirmed that the computer that shows holds the network's storage.
 // sidecarId is the one it was drawn with.
 func (self *SidecarMailIndexerViewController) SetUpStore(sidecarId string) {
+	sidecarId = idTextOf(sidecarId)
 	self.do(func() {
 		state := self.current()
 		if state.store == nil || state.store.sidecarId != sidecarId || !state.canSetUpStore() {
@@ -591,15 +592,19 @@ func (self *SidecarMailIndexerViewController) SetUpStore(sidecarId string) {
 
 // Asks the device what stopping the enclave, or deleting it, would do.
 func (self *SidecarMailIndexerViewController) ReviewStop(enclaveId string) {
+	enclaveId = idTextOf(enclaveId)
 	self.reviewMachine(enclaveId, sidecarDeskIndexerAct{kind: SidecarMailIndexerStop})
 }
 
 func (self *SidecarMailIndexerViewController) ReviewDelete(enclaveId string) {
+	enclaveId = idTextOf(enclaveId)
 	self.reviewMachine(enclaveId, sidecarDeskIndexerAct{kind: SidecarMailIndexerDelete})
 }
 
 // Asks what it means that the device keeps the enclave; "" for no keeper.
 func (self *SidecarMailIndexerViewController) ReviewKeeper(enclaveId string, sidecarId string) {
+	enclaveId = idTextOf(enclaveId)
+	sidecarId = idTextOf(sidecarId)
 	self.reviewMachine(enclaveId, sidecarDeskIndexerAct{kind: SidecarMailIndexerKeeper, on: sidecarId != "", keeperId: sidecarId})
 }
 
@@ -709,6 +714,7 @@ func (self *SidecarMailIndexerViewController) CloseReview() {
 
 // Sets the enclave's next month aside, or gives what is left back.
 func (self *SidecarMailIndexerViewController) SetReserve(enclaveId string, on bool) {
+	enclaveId = idTextOf(enclaveId)
 	self.do(func() {
 		state := self.current()
 		task := state.tasks[enclaveId]
@@ -734,6 +740,7 @@ func (self *SidecarMailIndexerViewController) SetReserve(enclaveId string, on bo
 
 // Lets another member's devices be asked when this person searches, or not.
 func (self *SidecarMailIndexerViewController) AllowSearch(memberId string, allow bool) {
+	memberId = idTextOf(memberId)
 	self.do(func() {
 		state := self.current()
 		task := state.tasks[memberId]

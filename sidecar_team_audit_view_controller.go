@@ -683,6 +683,7 @@ func (self *SidecarTeamAuditViewController) OpenAddWebhook() {
 
 // Asks whether to remove the webhook of id.
 func (self *SidecarTeamAuditViewController) OpenRemoveWebhook(webhookId string) {
+	webhookId = idTextOf(webhookId)
 	self.do(func() {
 		if webhook := self.current().webhook(webhookId); webhook != nil {
 			self.openChange(&sidecarTeamWebhookChange{act: SidecarTeamWebhookRemove, step: SidecarTeamStepConfirm, webhookId: webhookId, url: webhook.Url})

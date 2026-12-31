@@ -159,12 +159,12 @@ func sidecarTeamKeysOf(core *sidecar.Sidecar) (*sidecarTeamKeysRead, error) {
 		if role == nil || role.Kind != sidecar.TeamAccessRoleTag || !sidecarTeamTagIdValid(role.TagId) {
 			continue
 		}
-		roles[role.TagId] = (&sidecarTeamKeyRole{key: role.Key, name: role.Name}).choice()
+		roles[idDigitsOf(role.TagId)] = (&sidecarTeamKeyRole{key: role.Key, name: role.Name}).choice()
 		// only an Owner or Admin has rights to give
 		if role.MayApply || len(access.MayGiveRights) != 0 {
 			read.tags = append(read.tags, &SidecarTeamKeyTag{TagId: role.TagId, Name: sidecarViewLine(role.Name)})
 		}
-		if tagId, err := sidecarTeamKeyTagId(role.TagId); err == nil && core.PreApprovalRefusal([]sidecar.Id{tagId}) == nil {
+		if tagId, err := sidecar.ParseId(role.TagId); err == nil && core.PreApprovalRefusal([]sidecar.Id{tagId}) == nil {
 			read.makeReason = ""
 		}
 	}

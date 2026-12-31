@@ -142,6 +142,15 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarModels", "Settings", "() (string, error)", "INFER-M11-09"},
 	{"SidecarModels", "SetSettings", "(json string) error", "INFER-M11-09"},
 
+	{"Sidecar", "HarnessRuns", "() *SidecarHarnessRuns", "§7.12"},
+	{"SidecarHarnessRuns", "Offers", "() (string, error)", "§7.12"},
+	{"SidecarHarnessRuns", "Start", "(json string) (string, error)", "§7.12"},
+	{"SidecarHarnessRuns", "List", "() (string, error)", "§7.12"},
+	{"SidecarHarnessRuns", "Steer", "(json string) error", "§7.12"},
+	{"SidecarHarnessRuns", "Stop", "(run string) error", "§7.12"},
+	{"SidecarHarnessRuns", "Answer", "(json string) error", "§7.12"},
+	{"SidecarHarnessRuns", "AddListener", "(listener listener) Sub", "§7.12"},
+
 	{"Sidecar", "Enclaves", "() *SidecarEnclaves", "CSURF-M11-01"},
 	{"SidecarEnclaves", "Machines", "() (string, error)", "QD-2177"},
 	{"SidecarEnclaves", "List", "() (string, error)", "ENC-M14-28"},
@@ -154,11 +163,10 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarEnclaves", "GrantMailbox", "(on bool) error", "ENC-M14-28"},
 	{"SidecarEnclaves", "Held", "(name string) (string, error)", "ENC-M14-28"},
 	{"SidecarEnclaves", "Release", "(name string, refsJson string) error", "ENC-M14-28"},
-	// ENC.md reports it, unplanned: §20.4, which it cites, defines no such setting since CO-43 made the agents'
-	// enclave its sponsor's device
-	{"SidecarEnclaves", "SetAgentsRead", "(name string, summaries bool) error", "none (ENC.md)"},
 
 	{"Sidecar", "OpenSsh", "(host string, user string, cols int, rows int, listener SidecarSshListener) (*SidecarSshSession, error)", "CSURF-M11-01"},
+	{"Sidecar", "PreviewRootSsh", "(host string, cols int, rows int) (string, error)", "QD-2112"},
+	{"Sidecar", "OpenConfirmedRootSsh", "(reference string, confirmed bool, listener SidecarSshListener) (*SidecarSshSession, error)", "QD-2112"},
 
 	{"Sidecar", "Agents", "() *SidecarAgents", "CSURF-M11-01"},
 	{"SidecarAgents", "List", "() (string, error)", "SKILL-M11-08"},
@@ -189,8 +197,8 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarConnections", "Answer", "(requestId string, json string) error", "CONN-M13-10"},
 	{"SidecarConnections", "UseHere", "(label string, listener listener) error", "CONN-M13-10"},
 	{"SidecarConnections", "Replace", "(label string, listener listener) error", "CONN-M13-10"},
-	{"SidecarConnections", "ToReplace", "() (string, error)", "TOOL-4"},
-	{"SidecarConnections", "DismissReplace", "(label string) error", "TOOL-4"},
+	{"SidecarConnections", "ToReplace", "() (string, error)", "§25.7"},
+	{"SidecarConnections", "DismissReplace", "(label string) error", "§25.7"},
 	{"Sidecar", "SetConnectHost", "(host SidecarConnectHost)", "CSURF-M11-01"},
 	{"SidecarConnectHost", "Open", "(json string) (string, error)", "CSURF-M11-01"},
 	{"SidecarConnectHost", "Authorize", "(json string) (string, error)", "CSURF-M11-01"},
@@ -213,7 +221,6 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"Sidecar", "AutoApprovals", "() *SidecarAutoApprovals", "CSURF-M11-01"},
 	{"SidecarAutoApprovals", "Settings", "() (string, error)", "SAFE-M13-10"},
 	{"SidecarAutoApprovals", "SetSettings", "(json string) error", "SAFE-M13-10"},
-	{"SidecarAutoApprovals", "Digest", "(dayJson string) (string, error)", "SAFE-M13-11"},
 
 	{"Sidecar", "Support", "() *SidecarSupport", "support-skill"},
 	{"SidecarSupport", "Conversation", "(json string) (string, error)", "support-skill"},
@@ -224,6 +231,19 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarSupport", "SetSettings", "(json string) error", "support-skill"},
 	{"SidecarSupport", "AddListener", "", "support-skill"},
 
+	{"Sidecar", "Files", "() *SidecarFiles", "§39"},
+	{"SidecarFiles", "Find", "(json string) (string, error)", "§39"},
+	{"SidecarFiles", "Card", "(json string) (string, error)", "§39"},
+	{"SidecarFiles", "Open", "(json string) (string, error)", "§39"},
+	{"SidecarFiles", "Save", "(sessionId string, text string, choice string) (string, error)", "§39"},
+	{"SidecarFiles", "Draft", "(sessionId string, text string) error", "§39"},
+	{"SidecarFiles", "Discard", "(sessionId string) error", "§39"},
+	{"SidecarFiles", "Export", "(sessionId string, action string) (string, error)", "§39"},
+	{"SidecarFiles", "AddListener", "(listener listener) Sub", "§39"},
+	{"Sidecar", "SetFileHost", "(host SidecarFileHost)", "§39.19"},
+	{"SidecarFileHost", "Share", "(json string) (string, error)", "§39.19"},
+	{"SidecarFileHost", "Export", "(json string) (string, error)", "§39.19"},
+
 	{"Sidecar", "SetSafetyClassifierHost", "(host SidecarSafetyClassifierHost)", "CSURF-M11-01"},
 	{"SidecarSafetyClassifierHost", "Load", "(modelPath string) (int64, error)", "CSURF-M11-01"},
 	{"SidecarSafetyClassifierHost", "Classify", "(handle int64, idsJson string) (string, error)", "CSURF-M11-01"},
@@ -233,12 +253,12 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 // The methods whose owners have not declared them, as receiver.name. Each area's sdk task fills its file; these lines
 // are the review phase's to prune (C-29).
 var sdkComputeMethodUnbuilt = []string{
-	"SidecarEnclaves.SetAgentsRead", "SidecarCalendar.Undo", "SidecarAutoApprovals.Digest",
+	// calendar writes ship with no Undo (the owner's S-REACH-9, QD-1662; sidecar_calendar.go), and §15.3 still writes one
+	"SidecarCalendar.Undo",
 }
 
 // Declared signatures §15.3 does not write yet, as receiver.name to the declared kinds, each with the answer that keeps
-// it. None is left: StorePurchase's left when the compute amendments fold wrote §15.3's line as BAL-M12-19 built it
-// (QD-1442, 2026-12-15), and SidecarPlans.Connect's when §15.3 wrote the plan's id alone (owner decision 1594).
+// it. None now: StorePurchase's and SidecarPlans.Connect's left as §15.3 took them over (QD-1442; owner decision 1594).
 var sdkComputeMethodDiffers = map[string]string{}
 
 // The kinds §15.3's gomobile rule allows: strings, int64, int, bool and error, beside this package's interfaces and

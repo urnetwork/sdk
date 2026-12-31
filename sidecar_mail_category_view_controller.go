@@ -762,6 +762,7 @@ func (self *SidecarMailCategoryViewController) LoadMoreLogins() {
 // Shows a login's password, notes or code, a SidecarMailSecret* value, in place
 // of the one that shows. Asked for what shows already, it hides it.
 func (self *SidecarMailCategoryViewController) Reveal(entryId string, secret string) {
+	entryId = idTextOf(entryId)
 	self.do(func() {
 		if reveal := self.current().reveal; reveal != nil && reveal.entryId == entryId && reveal.secret == secret && !reveal.read.failed {
 			self.hide()
@@ -882,6 +883,7 @@ func (self *SidecarMailCategoryViewController) RevealedText(number int64) string
 
 // Shows the domains a login's address got mail from.
 func (self *SidecarMailCategoryViewController) ShowUses(entryId string) {
+	entryId = idTextOf(entryId)
 	self.do(func() {
 		if self.login(entryId) == nil {
 			return

@@ -12,6 +12,7 @@ import (
 
 // Reads the run's deadline, source, phase, counts and revision as JSON.
 func (self *SidecarHarness) Deadline(agentId string) (string, error) {
+	agentId = idTextOf(agentId)
 	return traceWithReturnError(func() (string, error) {
 		return self.deadlineAction(&sidecar.HarnessDeadlineParams{Agent: agentId})
 	})
@@ -20,6 +21,7 @@ func (self *SidecarHarness) Deadline(agentId string) (string, error) {
 // Applies one person action to the run and revision shown by Deadline.
 // Extend is a duration in nanoseconds. Due is an absolute RFC3339 time.
 func (self *SidecarHarness) ChangeDeadline(agentId, runId, changeJson string) (string, error) {
+	agentId = idTextOf(agentId)
 	return traceWithReturnError(func() (string, error) {
 		run, err := sidecar.ParseId(runId)
 		if err != nil {
@@ -65,6 +67,7 @@ func (self *SidecarHarness) deadlineAction(params *sidecar.HarnessDeadlineParams
 // Returns the current private run card as JSON. A caller may
 // display it without confirming a review or changing any deadline.
 func (self *SidecarHarness) RunCard(agentId string) (string, error) {
+	agentId = idTextOf(agentId)
 	return traceWithReturnError(func() (string, error) {
 		return self.runCard(&sidecar.HarnessDeadlineParams{Agent: agentId, Card: true})
 	})
@@ -73,6 +76,7 @@ func (self *SidecarHarness) RunCard(agentId string) (string, error) {
 // Records that the person reviewed this exact revision.
 // It neither accepts an approval nor promotes a rejected later candidate.
 func (self *SidecarHarness) ReviewFirstPass(agentId, runId string, revision int64) (string, error) {
+	agentId = idTextOf(agentId)
 	return traceWithReturnError(func() (string, error) {
 		run, err := sidecar.ParseId(runId)
 		if err != nil {
@@ -183,6 +187,7 @@ func (self *SidecarHarness) SetParallelDefaults(vault, beforeJson, nextJson stri
 // Reorders a pending later item on the currently displayed plan. An empty
 // destination means last. A cut can instead move back to the first pass.
 func (self *SidecarHarness) MovePlanStep(agentId, runId string, revision, workRevision int64, step, before string, moveBack bool) (string, error) {
+	agentId = idTextOf(agentId)
 	return traceWithReturnError(func() (string, error) {
 		run, err := sidecar.ParseId(runId)
 		if err != nil || run == (sidecar.Id{}) || revision <= 0 || workRevision <= 0 || step == "" || step == before || moveBack && before != "" {

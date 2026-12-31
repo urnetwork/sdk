@@ -38,7 +38,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"regexp"
 	"strconv"
 	"sync"
 	"time"
@@ -62,9 +61,6 @@ const (
 	searchScopeLatest = "latest"
 	searchScopeAll    = "all"
 )
-
-// A search id's format: 32 lowercase hex digits, as this Worker makes them.
-var searchIdPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // The bytes a search id is made of.
 const searchIdByteCount = 16
@@ -215,10 +211,14 @@ func searchFieldsOf(request *Request, settings *WorkerSettings) (*searchFields, 
 		}
 		fields.pageSize = pageSize
 	}
-	if request.SearchId != "" && !searchIdPattern.MatchString(request.SearchId) {
-		return nil, errors.New("a search id is 32 lowercase hex digits")
+	if request.SearchId != "" {
+		id, err := sidecar.ParseId(request.SearchId)
+		if err != nil {
+			return nil, errors.New("a search id is 32 hex digits, with dashes or without")
+		}
+		// as this Worker makes one (newSearchId)
+		fields.searchId = hex.EncodeToString(id.Bytes())
 	}
-	fields.searchId = request.SearchId
 	switch request.Policy {
 	case "", sidecar.SearchPolicyBackground, sidecar.SearchPolicyWifiCharging, sidecar.SearchPolicyOnDemand, sidecar.SearchPolicyNever:
 		fields.policy = request.Policy

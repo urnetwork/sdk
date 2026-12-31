@@ -13,7 +13,6 @@ package sdk
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
@@ -176,7 +175,7 @@ func (self *SidecarTeamKeySheetViewController) read() (*sidecarTeamKeySheetRead,
 		if role == nil || role.Kind != sidecar.TeamAccessRoleTag || !sidecarTeamTagIdValid(role.TagId) {
 			continue
 		}
-		if tagId, err := sidecarTeamKeyTagId(role.TagId); err == nil && core.PreApprovalRefusal([]sidecar.Id{tagId}) == nil {
+		if tagId, err := sidecar.ParseId(role.TagId); err == nil && core.PreApprovalRefusal([]sidecar.Id{tagId}) == nil {
 			read.roles = append(read.roles, &sidecarTeamKeyRole{key: role.Key, name: role.Name, tagId: role.TagId, owned: true})
 		}
 	}
@@ -187,14 +186,6 @@ func (self *SidecarTeamKeySheetViewController) read() (*sidecarTeamKeySheetRead,
 		read.reason = SidecarTeamNotRole
 	}
 	return read, nil
-}
-
-func sidecarTeamKeyTagId(text string) (sidecar.Id, error) {
-	tagBytes, err := hex.DecodeString(text)
-	if err != nil {
-		return sidecar.Id{}, err
-	}
-	return sidecar.IdFromBytes(tagBytes)
 }
 
 func (self *sidecarTeamKeySheetState) role() *sidecarTeamKeyRole {
@@ -212,7 +203,7 @@ func (self *sidecarTeamKeySheetState) ask(settings *sidecarTeamAddSettings) *sid
 	if !self.ready || self.reason != "" || role == nil || self.made != nil || settings.keyNameError(self.name) != "" {
 		return nil
 	}
-	tagId, err := sidecarTeamKeyTagId(role.tagId)
+	tagId, err := sidecar.ParseId(role.tagId)
 	if err != nil {
 		return nil
 	}

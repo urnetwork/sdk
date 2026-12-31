@@ -405,7 +405,7 @@ type sidecarTeamAuthKey struct {
 	Name          string `json:"name,omitempty"`
 	CreatorUserId *Id    `json:"creator_user_id,omitempty"`
 	Mine          bool   `json:"mine,omitempty"`
-	// Opaque tag ids, 32 lowercase hex characters each.
+	// Opaque tag ids, 32 digits each as the server answers them.
 	Tags         []string `json:"tags"`
 	CreateMillis int64    `json:"create_millis,omitempty"`
 	ExpireMillis int64    `json:"expire_millis,omitempty"`

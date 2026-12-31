@@ -278,6 +278,29 @@ func TestSidecarApprovalsViewOpensTheApprovalOfANotice(t *testing.T) {
 	})
 }
 
+// A notice may spell an approval's id with dashes or without: it is one approval, decided once.
+func TestSidecarApprovalsViewAnApprovalIsOneInEitherSpelling(t *testing.T) {
+	const dashed, digits = "0a9f1c22-3b4d-4e5f-8a6b-7c8d9e0f1a2b", "0a9f1c223b4d4e5f8a6b7c8d9e0f1a2b"
+	a, b := testApprovalCard("a", 1, 2, 0), testApprovalCard("b", 1, 1, 0)
+	a.detail.ApprovalId, b.detail.ApprovalId = dashed, "1b9f1c22-3b4d-4e5f-8a6b-7c8d9e0f1a2b"
+	testApprovalsShown(t, []*sidecarApprovalCard{a, b}, func(t *testing.T, page *testApprovals) {
+		page.OpenApproval(digits)
+		detail := page.settled().Detail
+		connect.AssertEqual(t, detail.Key, "a")
+		page.OpenApproval(dashed)
+		connect.AssertEqual(t, page.settled().Detail.Version, detail.Version)
+		page.Decide(detail.Version, "approve")
+		page.settled()
+		page.DismissOutcome()
+		// it is decided, under either spelling
+		for _, spelling := range []string{digits, dashed} {
+			page.OpenApproval(spelling)
+			connect.AssertEqual(t, page.settled().Detail == nil, true)
+		}
+		connect.AssertEqual(t, page.source.decided, []string{"a approve"})
+	})
+}
+
 // The hours chosen for one request's access are never another's, whether a touch or a notice opens the next.
 func TestSidecarApprovalsViewTheNextRequestStartsWithNoHoursChosen(t *testing.T) {
 	for _, open := range []func(page *testApprovals){

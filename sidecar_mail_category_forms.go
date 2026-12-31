@@ -36,6 +36,7 @@ func (self *sidecarMailCategoryState) canAddLogin() bool {
 
 // Opens the form of a login, or of a new one with "".
 func (self *SidecarMailCategoryViewController) OpenLoginForm(entryId string) {
+	entryId = idTextOf(entryId)
 	self.do(func() {
 		state := self.current()
 		if !self.showing {
@@ -325,6 +326,7 @@ func (self *sidecarMailCategoryState) formOf() *SidecarMailLoginForm {
 // Says that a login's site was given the category's address now: the login moves
 // to it, and its username with it where that was the address before. ur.io's page says so too: neither is a secret.
 func (self *SidecarMailCategoryViewController) MoveLogin(entryId string) {
+	entryId = idTextOf(entryId)
 	self.do(func() {
 		state := self.current()
 		site := state.login(entryId)
@@ -471,6 +473,7 @@ func (self *sidecarMailCategoryState) addressRotationOf() *SidecarMailAddressRot
 
 // Opens Rotate password for a login, and draws one.
 func (self *SidecarMailCategoryViewController) OpenPasswordRotation(entryId string) {
+	entryId = idTextOf(entryId)
 	self.do(func() {
 		state := self.current()
 		site := state.login(entryId)

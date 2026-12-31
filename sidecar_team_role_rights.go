@@ -442,6 +442,7 @@ func (self *SidecarTeamRoleEditViewController) SetRight(rightId string, on bool)
 // Sets whether somebody of RightHolders has the role's rights. Nothing is signed. Who
 // has none yet needs a device in the Team and a confirmed address.
 func (self *SidecarTeamRoleEditViewController) SetRightHolder(memberId string, on bool) {
+	memberId = idTextOf(memberId)
 	self.choose(func(state *sidecarTeamRoleEditState, entry *sidecarTeamOwnRoleEntry) {
 		_, holders := state.rightsShown(entry)
 		for i := range holders.Len() {

@@ -247,9 +247,16 @@ func TestSidecarConnectedAppsRefusesOriginsThatAreNotExact(t *testing.T) {
 	if err != nil || len(answer.sites) != 2 || answer.sites[0].address != "shop.example:8443" || answer.sites[0].clientId != testSiteClient || answer.sites[1].address != "xn--bcher-kva.example" {
 		t.Fatalf("read as %+v, %v", answer, err)
 	}
-	for _, id := range []any{"1-2-3-4-5", "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF", "00000000-0000-0000-0000-000000000000", "opaque-value", 123, nil} {
+	for _, id := range []any{"1-2-3-4-5", "00000000-0000-0000-0000-000000000000", "opaque-value", 123, nil} {
 		answer, err := testConnectedAppsOf(t, testSite("shop.example", func(site map[string]any) { site["client_id"] = id }))
 		if err != nil || answer.sites[0].clientId != "" {
+			t.Fatalf("%v reads as %+v, %v", id, answer, err)
+		}
+	}
+	// a device in any spelling of its id is that device
+	for _, id := range []string{strings.ToUpper(testSiteClient), idDigitsOf(testSiteClient)} {
+		answer, err := testConnectedAppsOf(t, testSite("shop.example", func(site map[string]any) { site["client_id"] = id }))
+		if err != nil || answer.sites[0].clientId != testSiteClient {
 			t.Fatalf("%v reads as %+v, %v", id, answer, err)
 		}
 	}
