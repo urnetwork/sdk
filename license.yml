@@ -164,6 +164,23 @@ entries:
 
       Training data sources and their licenses are listed in the "Training" section of README.md.
     text: 074e6e32c86a
+  - name: Spamhaus DROP
+    kind: data
+    origin: extra
+    apps: [android, apple, windows, linux, web, extension]
+    url: https://www.spamhaus.org/drop/
+    spdx: LicenseRef-Spamhaus-DROP
+    copyright: (c) The Spamhaus Project SLU
+    notice: This product uses the DROP and DROPv6 lists of The Spamhaus Project, https://www.spamhaus.org/drop/.
+    text: 9cb70684dbc6
+  - name: Emerging Threats Open
+    kind: data
+    origin: extra
+    apps: [android, apple, windows, linux, web, extension]
+    url: https://rules.emergingthreats.net
+    spdx: BSD-3-Clause
+    copyright: Copyright (c) 2003-2026, Emerging Threats. All rights reserved.
+    text: 9acc4bc871a4
   - name: '@astrojs/react'
     version: 7.1.0
     kind: software
@@ -15470,6 +15487,10 @@ texts:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+  9cb70684dbc6: |
+    The Spamhaus Project gives the DROP lists free of charge for any use. A product that uses them gives credit to
+    The Spamhaus Project, and its copyright stays with the data. The terms are at
+    https://www.spamhaus.org/blocklists/do-not-route-or-peer/
   9d9473bc46f3: |
     # c-ares license
 

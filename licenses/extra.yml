@@ -2078,11 +2078,12 @@ entries:
     notice: ur rg knows the properties of letters from these tables.
     sidecar_files: [third_party/rg-unicode17/LICENSE-REGEX-SYNTAX-MIT, LICENSE-UNICODE, LICENSE-UNICODE-DFS-2016]
   # connect/ip_security_cfaa_block.go, the addresses that no traffic goes to. Its header names every source; these two
-  # ask for a credit or their notice, and the others are CC0 or say nothing. connect's list of trackers isn't in ur.
+  # ask for a credit or their notice, and the others are CC0 or say nothing. Every app has them through connect, whose list
+  # of trackers, above, isn't in ur.
   - name: Spamhaus DROP
     kind: data
     origin: data
-    apps: [ur]
+    apps: [android, apple, windows, linux, web, extension, ur]
     url: https://www.spamhaus.org/drop/
     spdx: LicenseRef-Spamhaus-DROP
     copyright: (c) The Spamhaus Project SLU
@@ -2094,7 +2095,7 @@ entries:
   - name: Emerging Threats Open
     kind: data
     origin: data
-    apps: [ur]
+    apps: [android, apple, windows, linux, web, extension, ur]
     url: https://rules.emergingthreats.net
     spdx: BSD-3-Clause
     copyright: Copyright (c) 2003-2026, Emerging Threats. All rights reserved.
