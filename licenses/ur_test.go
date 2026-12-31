@@ -36,7 +36,7 @@ func TestUrListIsWhatUrLinks(t *testing.T) {
   - {name: apps alone, kind: software, origin: vendored, apps: [all], spdx: MIT, text: Permission is hereby granted.}
 `
 	write("sdk/licenses/extra.yml", extraYml)
-	modules := []string{"everywhere", "windows", "engine", "helper", "enclave", "unused"}
+	modules := []string{"everywhere", "windows", "engine", "helper", "service", "enclave", "unused"}
 	goMod := "module github.com/urnetwork/sidecar/cli\n\ngo 1.26\n\nrequire (\n\tgithub.com/urnetwork/sidecar v0.0.0\n"
 	replaces := "\nreplace github.com/urnetwork/sidecar => ..\n"
 	for _, name := range modules {
@@ -56,7 +56,7 @@ func TestUrListIsWhatUrLinks(t *testing.T) {
 	write("sidecar/NOTICE", "What is in here of others.\n")
 	write("sidecar/third_party/tables/LICENSE", mit)
 	write("sidecar/cli/go.mod", goMod+")\n"+replaces)
-	makefile := "TARGETS ?= linux/amd64 windows/arm64\nENGINE_TARGETS ?= linux/amd64\nTUN_HELPER_TARGETS ?= darwin/arm64\n"
+	makefile := "TARGETS ?= linux/amd64 windows/arm64\nENGINE_TARGETS ?= linux/amd64\nTUN_HELPER_TARGETS ?= darwin/arm64 windows/arm64\n"
 	write("sidecar/cli/Makefile", makefile)
 	urMain := "package main\n\nimport (\n\t_ \"fixture.example/everywhere\"\n\t_ \"fixture.example/everywhere/inner/deep\"\n\t_ \"github.com/urnetwork/sidecar\"\n)\n\nfunc main() {}\n"
 	write("sidecar/cli/ur/main.go", urMain)
@@ -64,6 +64,7 @@ func TestUrListIsWhatUrLinks(t *testing.T) {
 	write("sidecar/cli/ur/enclave.go", "//go:build ur_enclave\n\npackage main\n\nimport _ \"fixture.example/enclave\"\n")
 	write("sidecar/cli/ur-engine/main.go", "//go:build ur_engine\n\npackage main\n\nimport _ \"fixture.example/engine\"\n\nfunc main() {}\n")
 	write("sidecar/cli/ur-tun-helper/main_darwin.go", "package main\n\nimport _ \"fixture.example/helper\"\n\nfunc main() {}\n")
+	write("sidecar/cli/ur-tun-helper/windows/main_windows.go", "package main\n\nimport _ \"fixture.example/service\"\n\nfunc main() {}\n")
 	t.Chdir(filepath.Join(root, "sdk"))
 
 	if err := writeUr(); err != nil {
@@ -84,7 +85,7 @@ func TestUrListIsWhatUrLinks(t *testing.T) {
 		entries[e.Name] = e
 	}
 	want := []string{"ur", "tables", "both", "fixture.example/enclave", "fixture.example/engine", "fixture.example/everywhere", "fixture.example/helper",
-		"fixture.example/windows", "Go standard library"}
+		"fixture.example/service", "fixture.example/windows", "Go standard library"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("ur's list has %q, want %q", names, want)
 	}

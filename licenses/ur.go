@@ -30,6 +30,8 @@ const (
 	urListPath = "sidecar/cli/licenses.json.gz"
 	// extra.yml's entry for the tables that sidecarUnicodeAsset holds
 	urUnicodeName = "regex-syntax and Unicode data"
+	// Windows' is a program of its own below it, as the Makefile's tun-helper says
+	urTunHelper = "./ur-tun-helper"
 )
 
 var urApps = []string{urApp}
@@ -38,7 +40,7 @@ var urApps = []string{urApp}
 var urPrograms = map[string]struct{ tags, folder string }{
 	"TARGETS":            {"", "./ur"},
 	"ENGINE_TARGETS":     {"ur_engine", "./ur-engine"},
-	"TUN_HELPER_TARGETS": {"", "./ur-tun-helper"},
+	"TUN_HELPER_TARGETS": {"", urTunHelper},
 }
 
 // What a release builds, as its Makefile says, and the ur that is in the image of an enclave. The compiler of Go apps
@@ -52,6 +54,9 @@ func urGoTargets(cliDir string) ([]goTarget, error) {
 		goos, goarch, ok := strings.Cut(system, "/")
 		if !ok {
 			return goTarget{}, fmt.Errorf("%s names the system %q", filepath.Join(cliDir, "Makefile"), system)
+		}
+		if goos == "windows" && folder == urTunHelper {
+			folder += "/windows"
 		}
 		return goTarget{cliDir, []string{"GOOS=" + goos, "GOARCH=" + goarch, "CGO_ENABLED=0"}, tags, []string{folder}, urApps}, nil
 	}

@@ -152,7 +152,7 @@ entries:
     version: 0.14.1
     kind: software
     origin: vendored
-    apps: [windows]
+    apps: [windows, ur]
     url: https://www.wintun.net
     spdx: LicenseRef-Wintun-Prebuilt-Binaries
     copyright: Copyright (C) WireGuard LLC. Wintun is a trademark of Jason A. Donenfeld.
