@@ -1727,6 +1727,8 @@ type DeviceLocal struct {
 	// receive callback is the mux's `Receive`. nil => no interposition.
 	upgradeMux         *connect.UpgradeMux
 	upgradeMuxSettings *connect.UpgradeMuxSettings
+	// a connection that waits for its mux (device_local_upgrade_mux.go)
+	upgradeMuxHold upgradeMuxHold
 	// The settings actually applied to the selected mux. A nil future setting
 	// disables the mux only on rebuild, not the still-live packet interceptor.
 	upgradeMuxLiveSettings *connect.UpgradeMuxSettings
@@ -3540,7 +3542,8 @@ func (self *DeviceLocal) tunnelDnsInterceptorActiveWithLock() bool {
 // stand-in is held in the tunnel like the rest. Not while the device routes
 // locally with no window (the kill switch off): its packets leave through the
 // local nat, which cannot answer a stand-in, so the platform's own resolvers
-// keep answering.
+// keep answering. A connection held until its mux is made
+// (device_local_upgrade_mux.go) holds its queries too.
 //
 // The root cause it closes (the support inbox 10136 sweep, apple): a tunnel
 // that claimed DNS only while the interceptor was active installed the default
@@ -3557,7 +3560,10 @@ func (self *DeviceLocal) GetTunnelDnsClaimed() bool {
 	if self.closed || self.ctx.Err() != nil {
 		return false
 	}
-	return !self.routeLocal && self.remoteUserNatClient == nil
+	if self.remoteUserNatClient == nil {
+		return !self.routeLocal
+	}
+	return self.upgradeMuxHold.held
 }
 
 // Whether the platform's packet tunnel takes the device's own traffic: its
@@ -6701,6 +6707,7 @@ func (self *DeviceLocal) applyDestination(
 		}
 
 		self.connectionGeneration += 1
+		self.upgradeMuxHold.held = false
 		// the new connection has no window until it is built below
 		self.updateWindowSourceWithLock(nil)
 		self.destinationInitialized = true
@@ -7047,36 +7054,13 @@ func (self *DeviceLocal) applyDestination(
 			var upgradeMux *connect.UpgradeMux
 			var upgradeMuxTunnelNatUnmap func()
 			if self.upgradeMuxSettings != nil {
-				if self.upgradeMuxSettings.Dns != nil {
-					// the device's dns byte budget bounds this mux's
-					// resolvers (persistent across mux rebuilds)
-					self.upgradeMuxSettings.Dns.MemoryTarget = self.dnsMemoryTarget
-					// carry the learned DoH server ordering into the fresh resolvers
-					self.upgradeMuxSettings.Dns.ServerStatsSeed = self.dohServerScoresSeed
-					// the resolvers hold to the device's post quantum setting,
-					// read at each lookup
-					self.upgradeMuxSettings.Dns.PostQuantumRequired = self.postQuantumEncryption.Load
-				}
-				m, err := connect.NewUpgradeMux(
-					self.ctx,
-					connect.SourceId(self.clientId),
-					protocol.ProvideMode_Network,
-					self.settings.SendTimeout,
-					remoteReceive,
-					self.upgradeMuxSettings,
-					self.log,
-				)
-				if err != nil {
-					self.log.Infof("[device]upgrade mux unavailable, passing through: %s\n", err)
-				} else if unmap, err := self.tunnelNat.Map(m.LocalAddresses()); err != nil {
-					// the device's tunnel nat would drop the mux's own
-					// connections
-					self.log.Warningf("[device]upgrade mux tun not held by the tunnel nat, passing through: %s\n", err)
-					m.Close()
-					self.startLifecycleWorkerWithLock(func() {
-						_ = m.WaitForPump(context.Background())
-					})
+				if m, unmap, err := self.newUpgradeMuxWithLock(remoteReceive); err != nil {
+					// never on without the mux (device_local_upgrade_mux.go)
+					generator = self.holdForUpgradeMuxWithLock(generator, priorUpgradeMux, err)
 				} else {
+					if heldUpgradeMux := self.upgradeMuxHold.release(); priorUpgradeMux == nil {
+						priorUpgradeMux = heldUpgradeMux
+					}
 					upgradeMux = m
 					upgradeMuxTunnelNatUnmap = unmap
 					// carry the prior mux's learned server names across the rebuild
@@ -7085,6 +7069,8 @@ func (self *DeviceLocal) applyDestination(
 					muxReceivePackets = m.ReceivePackets
 					m.AddPacketsReceiver(remoteReceivePackets)
 				}
+			} else {
+				self.upgradeMuxHold.release()
 			}
 
 			// A trusted same-network peer (the user tapped one of their own devices in
@@ -7231,6 +7217,7 @@ func (self *DeviceLocal) applyDestination(
 				provideChanged = self.setProvideModeWithLock(ProvideModePublic)
 			}
 		} else {
+			self.upgradeMuxHold.release()
 			// a disconnect ends the connection, and its removed providers
 			// with it (device_local_removed_providers.go)
 			self.storeRemovedProviders(self.forgetRemovedProvidersWithLock())
@@ -8140,6 +8127,7 @@ func (self *DeviceLocal) close() {
 	self.transportConnect.close()
 	self.startLifecycleWorkerWithLock(self.transportConnect.wait)
 	self.closeUpgradeMuxWithLock()
+	self.upgradeMuxHold.release()
 	self.closeRemoteUserNatClientWithLock()
 	self.updateSendRouteWithLock()
 	// self.localUserNat.RemoveReceivePacketCallback(self.receive)
