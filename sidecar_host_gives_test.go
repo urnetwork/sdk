@@ -26,7 +26,6 @@ var sidecarHostGoesWithout = map[string]string{
 	// what the app's host gives by another call
 	"set Fetch.AcceptLanguage":              "the app says its person's language as it learns it: SetDisclosureLocale",
 	"set Log":                               "the core's own default, connect's log, is the app's",
-	"set Evs.GitLocalOnly":                  "it keeps the git that the Linux app's daemon starts inside the person's VPN; an app's own core has no path of a git and starts none",
 	"set TrustFirstUse":                     "OpenMemberReplica's follower trusts the first record as the daemon's does; the setting here is a cloud computer's",
 	"call FollowConfig":                     "OpenMemberReplica follows the network",
 	"call AddStoreListener":                 "the member replica points its own clients at a store that moved",
