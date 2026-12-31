@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -94,13 +95,64 @@ func sidecarTeamAgentsRead[T any](
 	case core != nil:
 		return fromCore(core)
 	case remote != nil:
-		answer, err := sidecarDaemonCall[T](ctx, remote, method, false, func(network string) any {
+		answer, err := sidecarDaemonCall[T](ctx, sidecarTeamAgentsRemote(remote, method), method, false, func(network string) any {
 			params.Network = network
 			return &params
 		})
 		return answer, sidecarRemoteKnown(err, sidecarTeamAgentKnownErrors...)
 	}
 	return nil, errSidecarViewUnavailable
+}
+
+// The daemon's methods that ask teammates' devices, and wait for one that is away: the list, which says what each session
+// does, and the look at one, a task for it and its stop.
+var sidecarTeamAgentsDeviceMethods = []string{
+	sidecar.DaemonMethodTeamAgents, sidecar.DaemonMethodTeamAgentUse, sidecar.DaemonMethodTeamAgentTask, sidecar.DaemonMethodTeamAgentStop,
+}
+
+// remote for a call of method.
+func sidecarTeamAgentsRemote(remote sidecarBackend, method string) sidecarBackend {
+	if slices.Contains(sidecarTeamAgentsDeviceMethods, method) {
+		return &sidecarTeamAgentsApart{sidecarBackend: remote}
+	}
+	return remote
+}
+
+// ur daemon as the calls that wait for teammates' devices reach it: each on a control session of its own. The app's other
+// calls take turns on its one session, so a device that is away would hold all of them up there, and a page left meanwhile
+// would end that session under them.
+type sidecarTeamAgentsApart struct {
+	sidecarBackend
+}
+
+// See sidecarBackendNetwork.
+func (self *sidecarTeamAgentsApart) network() string {
+	return sidecarBackendNetwork(self.sidecarBackend)
+}
+
+// See sidecarBackend.
+func (self *sidecarTeamAgentsApart) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	dialer, ok := self.sidecarBackend.(sidecarRemoteDialer)
+	if !ok {
+		return self.sidecarBackend.call(ctx, method, params, confirmed, result)
+	}
+	channel, err := dialer.dialOwn(ctx)
+	if err != nil {
+		return sidecarSessionEndedErr(self.sidecarBackend, errors.Join(errSidecarRemoteNotSent, err))
+	}
+	defer channel.close()
+	err = channel.call(ctx, method, params, confirmed, result)
+	// as after a call on the app's one session: the person learns that the daemon's keychain stayed shut
+	if remote, ok := self.sidecarBackend.(interface {
+		lookAfterUse(ctx context.Context, method string, err error)
+	}); ok {
+		remote.lookAfterUse(ctx, method, err)
+	}
+	var refusal *sidecarControlError
+	if err == nil || errors.As(err, &refusal) {
+		return err
+	}
+	return sidecarSessionEndedErr(self.sidecarBackend, err)
 }
 
 // See sidecarTeamAgentsSource. The own session that is open is read where the Team has no list too: whom its person gave
@@ -324,7 +376,7 @@ func (self *sidecarTeamAgentsCoreSource) act(
 	case core != nil:
 		return sidecarTeamAgentActError(onCore(ctx, core), false)
 	case remote != nil:
-		_, err := sidecarDaemonCall[struct{}](ctx, remote, method, true, paramsOf)
+		_, err := sidecarDaemonCall[struct{}](ctx, sidecarTeamAgentsRemote(remote, method), method, true, paramsOf)
 		return sidecarTeamAgentActError(sidecarRemoteKnown(err, sidecarTeamAgentKnownErrors...), sidecarRemoteUnanswered(err))
 	}
 	return &sidecarTeamProjectError{id: SidecarTeamProjectErrorOff}
