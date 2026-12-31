@@ -416,6 +416,27 @@ func TestSidecarStorageMoveClashes(t *testing.T) {
 	}, migration)
 }
 
+// A repo whose git history isn't merged on any device yet: the page gets the
+// reason by its id, and a merge that isn't offered does nothing.
+func TestSidecarStorageMoveClashOfGitHistory(t *testing.T) {
+	notes := testMoveRepo("notes", "inventoried", 10)
+	clash := testMoveClash(notes, 1, SidecarMigrationKeepBoth, SidecarMigrationSkip)
+	clash.Reason = sidecar.SidecarMigrationClashGit
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		shown := page.app.read().Clash
+		connect.AssertEqual(t, []any{shown.ReasonId, shown.ChoiceIds.getAll()}, []any{"git", []string{SidecarMigrationKeepBoth, SidecarMigrationSkip}})
+		page.Answer(shown.Version, SidecarMigrationMerge)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+		page.Answer(shown.Version, SidecarMigrationSkip)
+		page.settled()
+		connect.AssertEqual(t, page.source.acts, []string{"answer notes " + SidecarMigrationSkip})
+	}, testMigration("clash", func(migration *SidecarMigration) {
+		migration.Repos.addAll(notes)
+		migration.Clashes.addAll(clash)
+	}))
+}
+
 // A refresh that is refused, since this device may not read the moves any more,
 // takes what was held out of the page.
 func TestSidecarStorageMoveRefusedRefreshHidesWhatWasHeld(t *testing.T) {
