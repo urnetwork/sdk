@@ -109,7 +109,7 @@ Apps:
 
 `LocalState.MigrateSplitTunnelRules(capabilities, legacyBypassAppIds)` is called once per start, signed in, before the space's device is created. It is idempotent. A record `.split_tunnel_migration` keeps what it has added.
 
-- **Android (lossless).** The stored decisions are read as they are. The 12 hard-coded exclusions are Discord, Session, Solana Mobile ×2, Grass and 7 Spectrum apps (`MainService.defaultExcludedPackageNames`). They become explicit bypass rules with `Origin default`, added once. A default the user removes stays removed, and an app the user already has a rule for keeps the user's rule.
+- **Android (lossless).** The stored decisions are read as they are. The 12 hard-coded exclusions are Discord, Session, Solana Mobile ×2, Grass and 7 Spectrum apps (`MainService.defaultExcludedPackageNames`). They become explicit bypass rules with `Origin default`, added once. A default the user removes stays removed, and an app the user already has a rule for keeps the user's rule. Android Auto is the 13th default (owner, 2026-12-30): without a cable it ties its connection to the car's Wi-Fi, which Android refuses an app inside a VPN. An install that has the 12 gets it once, at its next start.
 - **Linux.** The "(outside VPN)" launcher copies (`X-URnetwork-Exclude-Source`) come in once as bypass rules by desktop id, with `Origin import`. The app's own entry is never imported. The launchers become derived from the sdk set (the adapter writes and removes them), so the sdk list is the only store.
 - **Windows.** Its rules already are sdk rules (`AppIds=[exe path]`). Its separate LocalState/device double write (`UrstUpsertAppRule`) goes away with the view controller.
 - **macOS.** The transparent proxy's `providerConfiguration.excluded_apps` is derived from the plan. It is not a store.
@@ -178,7 +178,7 @@ This replaces:
   - `Active`;
   - `Modes`, the row's choices.
 - Counts per mode.
-- A built-in default (`Origin default`) for an app that is not installed has no row once the platform has listed its apps (phase 1b): no platform filters the twelve Android defaults itself. The rule is kept, and its row comes back when the app is installed. A user's rule for an app since removed keeps its row (`Installed` false), so it can be cleared. Before `SetInstalledApps` every rule has its row.
+- A built-in default (`Origin default`) for an app that is not installed has no row once the platform has listed its apps (phase 1b): no platform filters the Android defaults itself. The rule is kept, and its row comes back when the app is installed. A user's rule for an app since removed keeps its row (`Installed` false), so it can be cleared. Before `SetInstalledApps` every rule has its row.
 
 **Actions:** `SetCapabilities`, `SetInstalledApps` (the platform's list), and `SetAppMode(appId, mode)`, where Default removes the rule.
 
@@ -447,7 +447,8 @@ Each test names the platform behaviour it pins, through the shared functions wit
 | `TestSplitTunnelWindowsUnavailableKeepsRules` | unsigned driver: no new rules, existing kept or cleared |
 | `TestSplitTunnelAndroidIncludeBypassPinPerPackage` | Android modes per package, allowlist with pinned apps, pin needs API 29 |
 | `TestSplitTunnelAndroidStoredDecisionsMigrateLosslessly` | round trip of Android's stored JSON; the sets equal Android's legacy derivation |
-| `TestSplitTunnelAndroidBuiltInExclusionsAreExplicitDefaults` | the 12 exclusions as visible defaults, once; user rule wins; removal sticks |
+| `TestSplitTunnelAndroidBuiltInExclusionsAreExplicitDefaults` | the 13 defaults, visible, once; user rule wins; removal sticks |
+| `TestSplitTunnelAndroidAuto*` | outside with any rules on every API level, no other app moved; once to an install with rules; removal sticks; user rule wins; no other platform |
 | `TestSplitTunnelAndroidBypassedAppsResolveNatively` | native DNS for bypassed apps, every platform's plan |
 | `TestSplitTunnelAndroidPinLookupInstalledOnlyWhilePinned` | the lookup installed only while a pin exists, on the device |
 | `TestSplitTunnelAndroidAppRulesScreen` | rows, default tag, include precedence, mode changes keep one rule, self excluded |

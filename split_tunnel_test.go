@@ -343,8 +343,8 @@ func TestSplitTunnelAndroidStoredDecisionsMigrateLosslessly(t *testing.T) {
 }
 
 // Android: the hard-coded exclusions (Discord, Session, Solana Mobile, Grass,
-// the Spectrum apps) become explicit bypass rules with origin "default", so
-// their effect is kept and the app rules screen shows them. Added once: a
+// the Spectrum apps) and Android Auto are explicit bypass rules with origin
+// "default", so the app rules screen shows them. Added once: a
 // default the user removed stays removed, and a user's own rule for one of
 // the apps is kept.
 func TestSplitTunnelAndroidBuiltInExclusionsAreExplicitDefaults(t *testing.T) {
@@ -359,11 +359,11 @@ func TestSplitTunnelAndroidBuiltInExclusionsAreExplicitDefaults(t *testing.T) {
 	}
 	rules := localState.GetBlockActionOverrides().getAll()
 	defaults := splitTunnelDefaultBypassApps[SplitAppIdKindAndroidPackage]
-	if len(defaults) != 12 {
-		t.Fatalf("%d built-in exclusions, want Android's 12", len(defaults))
+	if len(defaults) != 13 {
+		t.Fatalf("%d built-in exclusions, want Android's 12 and Android Auto", len(defaults))
 	}
-	if len(rules) != 12 {
-		t.Fatalf("%d rules, want the user's and 11 defaults", len(rules))
+	if len(rules) != 13 {
+		t.Fatalf("%d rules, want the user's and 12 defaults", len(rules))
 	}
 	if SplitRuleModeOf(rules[0]) != SplitModePin || rules[0].Origin != SplitRuleOriginUser {
 		t.Fatal("the user's own rule for a default app was replaced")
