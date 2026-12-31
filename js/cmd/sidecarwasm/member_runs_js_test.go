@@ -295,10 +295,21 @@ func TestPageRunIsOneInEitherSpelling(t *testing.T) {
 		if pageRunId(spelling) != digits {
 			t.Fatalf("%s names %s", spelling, pageRunId(spelling))
 		}
-		_, input, err := pageRunMutation(map[string]string{"op": "app_runs_answer", "run": spelling, "prompt": spelling, "decision": "deny"}, row, 1, 0)
+		_, input, err := pageRunMutation(map[string]string{"op": "app_runs_answer", "confirmed": "yes", "run": spelling, "prompt": spelling, "decision": "deny"}, row, 1, 0)
 		if err != nil || string(input) != `{"allow":false,"prompt":"`+digits+`","run":"`+digits+`"}` {
 			t.Fatalf("%s: %s, %v", spelling, input, err)
 		}
+	}
+	fixture := newPageRunFixture(t)
+	fixture.card["id"] = digits
+	review := fixture.read(t, "list")
+	view := strings.Split(review, `"view_id":"`)[1][:32]
+	respelled := strings.ToUpper(view[:8] + "-" + view[8:12] + "-" + view[12:16] + "-" + view[16:20] + "-" + view[20:])
+	stop := strings.Replace(review, view, respelled, 1) + `"op":"app_runs_stop","run":"` + dashed + `"`
+	fixture.send(t, stop, true)
+	fixture.send(t, stop, false)
+	if want := `runs.stop {"run":"` + digits + `"}`; len(fixture.writes) != 1 || fixture.writes[0] != want {
+		t.Fatalf("stopped once in the other spelling: %v", fixture.writes)
 	}
 	for _, other := range []string{"", "run", digits[1:], strings.Replace(dashed, "-", "", 1)} {
 		if pageRunId(other) != other {
