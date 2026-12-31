@@ -1237,6 +1237,9 @@ var (
 		// a phone whose store lets it downloads the Go compiler, and takes the one version the core builds with
 		"sidecar_go_app_download.go":      {sidecarImportModulePath + "/goapp"},
 		"sidecar_go_app_download_test.go": {sidecarImportModulePath + "/goapp"},
+		// an app finds SkillHub's skills by itself and gives the Harness its shell, as there may be no ur beside it (sidecar
+		// DESIGN-COMPUTE.md sections 60.4 and 61.7). ur.io's page and the network extension don't build this file
+		"sidecar_skills.go": {sidecarImportModulePath + "/scriptevs", sidecarImportModulePath + "/skillhub", sidecarImportModulePath + "/skillpack"},
 	}
 	// The view controllers of tuning (sidecar DESIGN-COMPUTE.md section 55), beside the role's: its runs, and the comparison
 	// that says which of two models did better.

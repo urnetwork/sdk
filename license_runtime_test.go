@@ -110,11 +110,12 @@ func licenseYamlOwner(name string, data []byte, owner string) (bool, error) {
 // Check every selected source file of the sole allowed native importer (QD-2230).
 func licenseSidecarReaders(pkg *licenseRuntimePackage) error {
 	owners := map[string]string{
-		"harness_outcome_parse.go":    "harnessParseFile",
-		"program_eval_draft_ask.go":   "skillFrontMatter",
-		"program_import_detect.go":    "importDeclaredSkill",
-		"program_template_preview.go": "templateMergeConfig",
-		"program_template_teach.go":   "templateOwnTasks",
+		"harness_outcome_parse.go":     "harnessParseFile",
+		"program_eval_draft_ask.go":    "skillFrontMatter",
+		"program_import_detect.go":     "importDeclaredSkill",
+		"program_template_practice.go": "templatePracticeYaml",
+		"program_template_preview.go":  "templateMergeConfig",
+		"program_template_teach.go":    "templateOwnTasks",
 	}
 	for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles) {
 		data, err := os.ReadFile(filepath.Join(pkg.Dir, name))
