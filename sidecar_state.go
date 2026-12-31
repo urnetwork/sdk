@@ -65,7 +65,7 @@ func (self *Sidecar) stateAndReason() (string, string) {
 // Opens the keychain (§5.9), local only: an empty passphrase takes the key store's wrap of U, which an app calls once
 // its store can answer, as after a device unlock; a passphrase opens the pass wrap. A store that answers Locked or
 // Failed creates nothing and leaves the sidecar Locked (D-SDK-15). The remote backend refuses: the daemon unlocks.
-// The result's Value is the state after.
+// Answers once the sidecar has left Locked, or with the reason it stays there; the result's Value is the state after.
 func (self *Sidecar) Unlock(passphrase string, callback SidecarResultCallback) {
 	trace(func() {
 		local, remote := self.backends()
@@ -85,7 +85,7 @@ func (self *Sidecar) Unlock(passphrase string, callback SidecarResultCallback) {
 				if passphrase != "" {
 					pass = []byte(passphrase)
 				}
-				err := local.Unlock(pass)
+				err := local.UnlockAndWait(self.ctx, pass)
 				clear(pass)
 				if err != nil {
 					return sidecarResultOf("", err), nil

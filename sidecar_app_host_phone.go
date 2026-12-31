@@ -321,9 +321,10 @@ type sidecarAppLocal struct {
 func (self *sidecarAppLocal) core() sidecarAppCore {
 	core := sidecarAppCore{stateId: self.owner.GetState(), reasonId: self.owner.GetStateReason(), start: self.owner.GetNetworkStart()}
 	if local, _ := self.owner.backends(); local != nil {
-		// one read of all three, since they move together
+		// one read of them all, since they move together
 		status := local.Status()
 		core.stateId, core.reasonId, core.idle = string(status.State), string(status.Reason), status.IdleLocked
+		core.opening = status.Opening
 		core.closed = local.Closed()
 		if status.State == sidecar.SidecarStateRevoked || status.State == sidecar.SidecarStateUnenrolled {
 			core.signedOutStorage = local.StorageStatus().Apart == sidecar.StorageApartSignedOut
@@ -365,8 +366,10 @@ func (self *sidecarAppLocal) enroll(device Device, answer func(*SidecarResult, e
 	self.owner.EnrollWithDevice(device, sidecarAppAnswer(answer))
 }
 
+// The host takes an answer for the end of the unlock, and a state that is locked then for a key store that failed. It says
+// itself when this takes long (sidecarAppUnlockWait), and an answer still counts after that.
 func (self *sidecarAppLocal) unlock(answer func(*SidecarResult, error)) {
-	self.keychain(answer, func(local *sidecar.Sidecar) error { return local.Unlock(nil) })
+	self.keychain(answer, func(local *sidecar.Sidecar) error { return local.UnlockAndWait(self.owner.ctx, nil) })
 }
 
 func (self *sidecarAppLocal) signOut(networkId string, review string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {

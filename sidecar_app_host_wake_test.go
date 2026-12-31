@@ -217,6 +217,76 @@ func TestSidecarAppHostShowsNothingWhereNobodyMaySeeIt(t *testing.T) {
 	}
 }
 
+// A Sidecar that has just opened says that it is locked until it has read its keychain. A wake that came then ended there,
+// and what waited for the person made no notice.
+func TestSidecarAppHostWakeWaitsForTheKeychainThatIsBeingRead(t *testing.T) {
+	opening := func(idle bool) sidecarAppCore {
+		core := newTestAppCore(testAppMemberId, SidecarAppHostLocked, "")
+		core.opening, core.idle = true, idle
+		return core
+	}
+	woken := func(t *testing.T, host *testAppHost) (*testAppRole, chan *SidecarWakeResult) {
+		t.Helper()
+		host.SetNotificationsAllowed(testAppAllowed(true, true))
+		results, _ := host.wake(SidecarWakeClassEvs)
+		role := host.openedWith(opening(false))
+		connect.AssertEqual(t, role.isClosed(), false)
+		connect.AssertEqual(t, testAppWakeResult(t, results) == nil, true)
+		return role, results
+	}
+	tells := func(t *testing.T, role *testAppRole, results chan *SidecarWakeResult) {
+		t.Helper()
+		role.says("online", "")
+		role.held(true)
+		role.waits(testAppApprovals("one"))
+		if role.isClosed() {
+			role.finishClose()
+		}
+		result := testAppWakeResult(t, results)
+		connect.AssertEqual(t, result != nil && result.EndId == SidecarWakeEndRead, true)
+		connect.AssertEqual(t, testAppNoticeTargets(result), []string{"approval one"})
+	}
+	t.Run("it opens", func(t *testing.T) {
+		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+			role, results := woken(t, host)
+			tells(t, role, results)
+		})
+	})
+	t.Run("the idle time had closed it, and the person used it as they left", func(t *testing.T) {
+		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+			host.SetNotificationsAllowed(testAppAllowed(true, true))
+			role := host.front("online", "")
+			role.held(true)
+			role.idles()
+			host.SetForeground(false)
+			role.saysAll(opening(true))
+			results, _ := host.wake(SidecarWakeClassEvs)
+			connect.AssertEqual(t, testAppWakeResult(t, results) == nil, true)
+			tells(t, role, results)
+		})
+	})
+	t.Run("its keychain fails", func(t *testing.T) {
+		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+			role, results := woken(t, host)
+			role.says(SidecarAppHostLocked, "")
+			role.finishClose()
+			result := testAppWakeResult(t, results)
+			connect.AssertEqual(t, result != nil && result.EndId == SidecarWakeEndLocked && result.Notices.Len() == 0, true)
+		})
+	})
+	t.Run("it never says more, and never closes", func(t *testing.T) {
+		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+			role, results := woken(t, host)
+			// the phone may stop the app at the end of the budget
+			testAppAfter(testAppWakeBudgetMillis*time.Millisecond - time.Second)
+			connect.AssertEqual(t, role.isClosed(), true)
+			result := testAppWakeResult(t, results)
+			connect.AssertEqual(t, result != nil && result.EndId == SidecarWakeEndLate && result.Notices.Len() == 0, true)
+			role.finishClose()
+		})
+	})
+}
+
 // What a wake has read is dropped where the person signs out, is taken out of the network, or opens the app, though the
 // answer was on its way.
 func TestSidecarAppHostDropsWhatAWakeFoundAsThePersonLeaves(t *testing.T) {
