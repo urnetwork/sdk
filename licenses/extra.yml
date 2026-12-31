@@ -1961,6 +1961,22 @@ entries:
     url: https://github.com/microsoft/onnxruntime
     spdx: Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND MPL-2.0 AND Zlib
     text_file: texts/onnxruntime-third-party.txt
+  # The local models of sidecar's infer_manifest.json, which our api hands to the apps (config all/models, whose LICENSE
+  # for them is the Apache text alone). TestLicensesNameTheModels holds this list to both of the release's manifests.
+  - name: Gemma 4 E2B
+    kind: data
+    origin: data
+    apps: [android, apple, windows, linux]
+    url: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
+    spdx: Apache-2.0
+    text_file: texts/Apache-2.0.txt
+  - name: Gemma 4 E4B
+    kind: data
+    origin: data
+    apps: [android, apple, windows, linux]
+    url: https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm
+    spdx: Apache-2.0
+    text_file: texts/Apache-2.0.txt
   - name: prompt-injection-guard-small
     version: "2.7.2"
     kind: data
