@@ -2347,7 +2347,7 @@ func TestSidecarTeamRemoteCoreTellsWhomAChangeWaitsFor(t *testing.T) {
 		sidecarControlMethodAdminMemberAct:  act,
 		sidecarControlMethodApprovalsList: map[string]any{"items": []map[string]any{
 			{"approval_id": teamTestOwedMemberId, "kind": "proposal", "proposal_id": "cd34", "text": "another act", "decisions": []string{}},
-			{"approval_id": teamTestOtherMemberId, "kind": "proposal", "proposal_id": "ab12", "text": "It waits for ada@team.example.", "not_after_ms": 1700000002000, "decisions": []string{}},
+			{"approval_id": teamTestOtherMemberId, "kind": "proposal", "proposal_id": "ab12", "text": "It waits for ada@team.example.", "not_after_ms": int64(1700000002000), "decisions": []string{}},
 		}},
 	}}
 	core := &sidecarTeamRemoteCore{remote: daemon}
@@ -2599,7 +2599,7 @@ func TestTeamRemoteCoreReadsAnOverdueSocketKeyFromTheStatus(t *testing.T) {
 	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
 		sidecarControlMethodStatus: map[string]any{"networks": []map[string]any{
 			{"network_id": teamTestOtherMemberId, "socket_key_overdue_since_ms": 7},
-			{"network_id": credentialTestNetworkId, "socket_key_overdue_since_ms": 1800000000000},
+			{"network_id": credentialTestNetworkId, "socket_key_overdue_since_ms": int64(1800000000000)},
 		}},
 	}}
 	core := &sidecarTeamRemoteCore{remote: &testTeamPairedDaemon{testAuthFeaturesDaemon: daemon}}

@@ -448,7 +448,7 @@ func TestSnLedgerAccountsPartialAnswer(t *testing.T) {
 	alice, aliceSs58 := testAliceSs58(t)
 	document := testCtfLedgerDocument(alice)
 	document["accounts"] = document["accounts"].([]any)[:1]
-	document["unavailable_pools"] = []any{map[string]any{"vault": testLedgerVault, "no_id": 4294967297, "kind": "ctf", "label": "Capture the flag"}}
+	document["unavailable_pools"] = []any{map[string]any{"vault": testLedgerVault, "no_id": int64(4294967297), "kind": "ctf", "label": "Capture the flag"}}
 	ledger, server := newTestLedgerService(t, http.StatusOK, testLedgerJson(t, document))
 	result := testReadLedgerAt(t, server.URL, aliceSs58)
 	requireLedgerAccounts(t, result, testCtfLedgerAccounts()[:1])
@@ -471,7 +471,7 @@ func TestSnLedgerAccountsPartialAnswer(t *testing.T) {
 	document["accounts"] = []any{}
 	document["unavailable_pools"] = []any{
 		map[string]any{"vault": testLedgerVault, "no_id": 1},
-		map[string]any{"vault": testLedgerVault, "no_id": 4294967297},
+		map[string]any{"vault": testLedgerVault, "no_id": int64(4294967297)},
 	}
 	ledger.answer(http.StatusOK, testLedgerJson(t, document))
 	result = testReadLedgerAt(t, server.URL, aliceSs58)
@@ -511,7 +511,7 @@ func TestSnLedgerAccountsRefuseAmbiguousPools(t *testing.T) {
 		}, "unavailable pool 0: pool 1 is answered twice"},
 		{"an unavailable pool twice", func(d map[string]any) {
 			d["accounts"] = []any{}
-			pool := map[string]any{"vault": testLedgerVault, "no_id": 4294967297}
+			pool := map[string]any{"vault": testLedgerVault, "no_id": int64(4294967297)}
 			d["unavailable_pools"] = []any{pool, pool}
 		}, "unavailable pool 1: pool 4294967297 is answered twice"},
 		{"an unavailable pool's vault in upper case", func(d map[string]any) {

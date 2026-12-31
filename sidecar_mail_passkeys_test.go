@@ -236,7 +236,7 @@ func TestMailBookPasskeyRemoteCallsAreConfirmed(t *testing.T) {
 			return map[string]any{
 				"credential_id": sidecar.Id{0x61}.Bytes(), "rp_id": "shop.example", "user_handle": []byte("synthetic user handle"),
 				"authenticator_data": []byte("synthetic authenticator data"), "attestation_object": []byte("synthetic attestation object"),
-				"public_key": []byte("synthetic public key"), "public_key_algorithm": -7, "created_ms": 1794312000000,
+				"public_key": []byte("synthetic public key"), "public_key_algorithm": -7, "created_ms": int64(1794312000000),
 			}, nil, true
 		case sidecarControlMethodMailPasskeyAssert:
 			return map[string]any{

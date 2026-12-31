@@ -418,7 +418,7 @@ func TestTemplateRefusesAPlanThatIsNotWhatWasAsked(t *testing.T) {
 func TestTemplateSaysWhatStopsAnInstall(t *testing.T) {
 	for blocked, change := range map[string]func(plan map[string]any){
 		SidecarTemplateNoRunner: func(plan map[string]any) {
-			plan["runner_id"], plan["runner"], plan["create_price_nano_usd"] = "00000000-0000-0000-0000-000000000000", "", 9_000_000_000
+			plan["runner_id"], plan["runner"], plan["create_price_nano_usd"] = "00000000-0000-0000-0000-000000000000", "", int64(9_000_000_000)
 		},
 		SidecarTemplateMissingPins: func(plan map[string]any) { plan["tool_pins"], plan["missing_pins"] = nil, []string{"lint@1"} },
 		SidecarTemplateNoChecks: func(plan map[string]any) {

@@ -155,7 +155,7 @@ func testCtfLedgerDocument(coldkey [32]byte) map[string]any {
 				"claimed":    "3110220000", "pending_cumulative": "4592881205",
 			},
 			map[string]any{
-				"vault": testLedgerVault, "no_id": 4294967297, "kind": "ctf", "label": "Capture the flag", "index": 3, "root_index": 0,
+				"vault": testLedgerVault, "no_id": int64(4294967297), "kind": "ctf", "label": "Capture the flag", "index": 3, "root_index": 0,
 				"cumulative": "48025660",
 				"proof":      []any{map[string]any{"hash": "0x" + strings.Repeat("43", 32), "sum": "96051320"}},
 				"claimed":    "0", "pending_cumulative": "124866716",

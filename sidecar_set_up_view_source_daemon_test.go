@@ -238,7 +238,7 @@ func TestSidecarSetUpOverUrReadsTheRow(t *testing.T) {
 	}{
 		{map[string]any{"recovery_key_hash": "none"}, sidecarSetUpOpening{code: SidecarSetUpCodeNone}},
 		{map[string]any{"recovery_key_hash": strings.Repeat("ab", 32)}, sidecarSetUpOpening{code: SidecarSetUpCodeOn, counts: true}},
-		{map[string]any{"recovery_key_hash": strings.Repeat("ab", 32), "recovery_key_made_ms": 1_790_000_000_000}, sidecarSetUpOpening{code: SidecarSetUpCodeOn, counts: true, madeMs: 1_790_000_000_000}},
+		{map[string]any{"recovery_key_hash": strings.Repeat("ab", 32), "recovery_key_made_ms": int64(1_790_000_000_000)}, sidecarSetUpOpening{code: SidecarSetUpCodeOn, counts: true, madeMs: 1_790_000_000_000}},
 		// each row changes the one before it, so the time of the code that counts stays while another waits
 		{map[string]any{"recovery_key_waiting": strings.Repeat("cd", 32)}, sidecarSetUpOpening{code: SidecarSetUpCodeApproval, counts: true, madeMs: 1_790_000_000_000}},
 		{map[string]any{"recovery_key_hash": "none", "recovery_key_made_ms": 0}, sidecarSetUpOpening{code: SidecarSetUpCodeApproval}},

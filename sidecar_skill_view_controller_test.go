@@ -111,7 +111,7 @@ func testSkillReference(name string, commit string) map[string]any {
 		"name": name, "task": "build", "values": map[string]any{
 			"source": "https://github.com/test/sample", "commit": commit, "tree_sha256": base64.StdEncoding.EncodeToString([]byte(testSkillTree)),
 			"formats": []string{"skill"}, "harness": "claude", "model": "test", "size": "cpu-2", "repo": "ask", "egress": "default",
-			"opaque_new": json.Number("9007199254740993"), "idle_stop": 30, "budget_month": 20000000000,
+			"opaque_new": json.Number("9007199254740993"), "idle_stop": 30, "budget_month": int64(20000000000),
 		},
 	}
 }

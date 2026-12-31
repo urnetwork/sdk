@@ -632,7 +632,7 @@ func TestEveryPendingKindMaps(t *testing.T) {
 					"refused": kind == "recovery_unseen", "decisions": []string{"revoke", "deny"},
 				}
 				if kind == "proposal" {
-					item["proposal_id"], item["outcome"], item["not_after_ms"], item["text"] = "9a9b", "waiting", 1700000002000, "It waits."
+					item["proposal_id"], item["outcome"], item["not_after_ms"], item["text"] = "9a9b", "waiting", int64(1700000002000), "It waits."
 				}
 				items = append(items, item)
 			}
