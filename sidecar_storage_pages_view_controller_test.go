@@ -361,9 +361,11 @@ func TestSidecarStorageBringBackPicksTheCopy(t *testing.T) {
 	})
 }
 
-// A git repository that can't come back yet says why while the rest is chosen, and still at the end.
-func TestSidecarStorageBringBackSaysThatGitHistoryStays(t *testing.T) {
+// What can't come back, since somebody new could read it or it is a git repository, says why while the rest is chosen, and
+// still at the end.
+func TestSidecarStorageBringBackSaysWhatCantComeBack(t *testing.T) {
 	for _, stayed := range []struct{ core, shown string }{
+		{sidecar.StorageStaysNewReaders, SidecarStorageStaysNewReaders},
 		{sidecar.StorageStaysGit, SidecarStorageStaysGit}, {sidecar.StorageStaysGitFile, SidecarStorageStaysGitFile},
 	} {
 		for _, stage := range []sidecar.StorageBringBackStage{sidecar.StorageBringBackChoose, sidecar.StorageBringBackDone} {
