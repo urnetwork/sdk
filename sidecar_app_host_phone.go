@@ -321,9 +321,10 @@ type sidecarAppLocal struct {
 func (self *sidecarAppLocal) core() sidecarAppCore {
 	core := sidecarAppCore{stateId: self.owner.GetState(), reasonId: self.owner.GetStateReason(), start: self.owner.GetNetworkStart()}
 	if local, _ := self.owner.backends(); local != nil {
-		// one read of all three, since they move together
+		// one read of them all, since they move together
 		status := local.Status()
 		core.stateId, core.reasonId, core.idle = string(status.State), string(status.Reason), status.IdleLocked
+		core.opening = status.Opening
 		core.closed = local.Closed()
 		if status.State == sidecar.SidecarStateRevoked || status.State == sidecar.SidecarStateUnenrolled {
 			core.signedOutStorage = local.StorageStatus().Apart == sidecar.StorageApartSignedOut
