@@ -50,6 +50,11 @@ const (
 	SidecarStorageStaysLeftOut = "left_out"
 	// "Another device never finished it here."
 	SidecarStorageStaysUnfinished = "unfinished"
+	// "This version can't bring its git history over yet. It stays where it is."
+	SidecarStorageStaysGit = "git"
+	// the same of a takeout's: "This version can't bring git history back yet. The git file stays in the export. You can
+	// open it with git clone."
+	SidecarStorageStaysGitFile = "git_file"
 )
 
 // What the bringing waits for (WaitsId). It goes on by itself.

@@ -360,3 +360,30 @@ func TestSidecarStorageBringBackPicksTheCopy(t *testing.T) {
 		}
 	})
 }
+
+// A git repository that can't come back yet says why while the rest is chosen, and still at the end.
+func TestSidecarStorageBringBackSaysThatGitHistoryStays(t *testing.T) {
+	for _, stayed := range []struct{ core, shown string }{
+		{sidecar.StorageStaysGit, SidecarStorageStaysGit}, {sidecar.StorageStaysGitFile, SidecarStorageStaysGitFile},
+	} {
+		for _, stage := range []sidecar.StorageBringBackStage{sidecar.StorageBringBackChoose, sidecar.StorageBringBackDone} {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				source := &testBringBackSource{value: &sidecar.StorageBringBackPage{Stage: stage, Parts: []*sidecar.StorageBringBackPart{
+					{Key: "a", Kind: sidecar.StorageBroughtRepositories, Name: "notes", State: sidecar.StorageBringBackMissing, Count: 1, CanChoose: true, Chosen: true},
+					{Key: "b", Kind: sidecar.StorageBroughtRepositories, Name: "code", State: sidecar.StorageBringBackMissing, Count: 1, Stayed: stayed.core},
+				}}}
+				page := newSidecarStorageBringBackViewController(ownerCtx, &testShownMember{}, source, defaultSidecarViewSettings())
+				page.Start()
+				sidecarViewSettle()
+				snapshot := page.GetSnapshot()
+				rows := map[string]*SidecarStorageBringBackRow{}
+				for _, row := range snapshot.Rows.getAll() {
+					rows[row.Key] = row
+				}
+				connect.AssertEqual(t, []any{rows["a"].StayedId, rows["b"].StayedId, rows["b"].CanChoose, rows["b"].Chosen}, []any{"", stayed.shown, false, false})
+				// everything that can come is chosen, whatever stays
+				connect.AssertEqual(t, snapshot.AllChosen, true)
+			})
+		}
+	}
+}

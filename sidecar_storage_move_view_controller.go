@@ -499,7 +499,8 @@ type SidecarStorageMoveClash struct {
 	RepoName string `json:"repo_name"`
 	// what the repo is, a SidecarStorageMoveRepoRow.KindId
 	KindId string `json:"kind_id"`
-	// name, same_id, singleton or diverged; no_admin, mismatch or no_room for one
+	// name, same_id, singleton, diverged or git (its git history isn't merged on
+	// any device yet, so merge is no choice); no_admin, mismatch or no_room for one
 	// that came while it moved
 	ReasonId string `json:"reason_id"`
 	// the source's side
