@@ -141,15 +141,21 @@ func (self *testFileView) Card(string) (string, error) {
 	return `{"cards":[{"path":"a.md"}]}`, nil
 }
 
-// The guest can answer after sign-out.
-func (self *testFileView) Open(string) (string, error) {
+// Opens the file that is asked for. The guest can answer after sign-out.
+func (self *testFileView) Open(request string) (string, error) {
+	asked := fileViewSelection{}
+	if err := json.Unmarshal([]byte(request), &asked); err != nil {
+		return "", err
+	}
 	self.opening <- struct{}{}
 	<-self.allowOpen
-	if text, ok := self.text.Load().(string); ok {
-		quoted, _ := json.Marshal(text)
-		return `{"session_id":"opened","path":"a.md","text":` + string(quoted) + `,"edit_byte_count":256,"version":"1","state":"opened"}`, nil
+	text, ok := self.text.Load().(string)
+	if !ok {
+		text = "base"
 	}
-	return `{"session_id":"opened","path":"a.md","text":"base","edit_byte_count":256,"version":"1","state":"opened"}`, nil
+	path, _ := json.Marshal(asked.Path)
+	quoted, _ := json.Marshal(text)
+	return `{"session_id":"opened","path":` + string(path) + `,"text":` + string(quoted) + `,"edit_byte_count":256,"version":"1","state":"opened"}`, nil
 }
 
 // The newer status must not replace a pending change.

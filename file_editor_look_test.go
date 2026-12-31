@@ -311,7 +311,7 @@ func TestFileViewSearchesMore(t *testing.T) {
 		close(source.allowOpen)
 		view.Choose("away.md", "")
 		synctest.Wait()
-		if now := view.GetView(); now.File == nil || now.CanSearchMore || now.SearchingMore {
+		if now := view.GetView(); now.File == nil || now.File.Path != "away.md" || now.CanSearchMore || now.SearchingMore {
 			t.Fatalf("a file of theirs: %s", sidecarTestJson(t, now))
 		}
 	})
