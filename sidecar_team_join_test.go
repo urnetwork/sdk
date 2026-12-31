@@ -260,8 +260,12 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 	}
 	keyStore := newTestSidecarKeyStore()
 	remote.SetTeamJoinStore(keyStore)
-	if err := remote.teamJoins().keep(networkId, credentialTestUserId, link); err != nil {
-		t.Fatal(err)
+	// the person accepted an invite to another Team too, whose device isn't in yet
+	otherNetworkId := connect.NewId()
+	for _, id := range []connect.Id{networkId, otherNetworkId} {
+		if err := remote.teamJoins().keep(id, credentialTestUserId, link); err != nil {
+			t.Fatal(err)
+		}
 	}
 	pairings := func() []string {
 		sent := []string{}
@@ -347,14 +351,14 @@ func TestARemoteSidecarKeepsTheAcceptedInviteUntilItsDeviceIsIn(t *testing.T) {
 	if shown["ok"] != true || shown["waiting"] != false || shown["admitted"] != true || shown["approve_safety_number"] != number || shown["safety_number"] != nil {
 		t.Errorf("the device an Admin let in reads %v", shown)
 	}
-	if invite, err := remote.teamJoins().inviteOf(connect.Id(daemon.networkId), credentialTestUserId); err != nil || invite != "" {
+	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != "" {
 		t.Errorf("the link of a device that is in is still kept: %v", err)
 	}
-	// the other Team's device isn't in yet, and with the last link the item goes
-	if invite, err := remote.teamJoins().inviteOf(networkId, credentialTestUserId); err != nil || invite != link {
+	// the one to the other Team stays, and with the last link the item goes
+	if invite, err := remote.teamJoins().inviteOf(otherNetworkId, credentialTestUserId); err != nil || invite != link {
 		t.Errorf("the link to another Team went too: %v", err)
 	}
-	if err := remote.teamJoins().erase(networkId, credentialTestUserId); err != nil {
+	if err := remote.teamJoins().erase(otherNetworkId, credentialTestUserId); err != nil {
 		t.Fatal(err)
 	}
 	if status := keyStore.GetSecret(sidecarTeamJoinsItemName).Status; status != SidecarSecretAbsent {
