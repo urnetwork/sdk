@@ -13,10 +13,10 @@ sources:
     commit: 5bcda0136e2f8891f19dd44c49ab3b7c7e30442a
   - origin: npm-web
     repo: mmm
-    commit: f6a9c5cddf58b863f743a7616e876735bd79804a
+    commit: 99b866ac7af3ccbff5f2fb412a864bbf9a4a8008
   - origin: npm-extension
     repo: extension
-    commit: 16c86d6c35b0e6abba4403be48e2ab285c247ae2
+    commit: 9558d1f7168830ab298c8cd986f36e4e58cebcb7
 entries:
   - name: GeoLite2 by MaxMind
     kind: data
@@ -84,6 +84,20 @@ entries:
     spdx: ISC
     copyright: Copyright 2013-2019 Michael Bostock
     text: 945a2f51f2b6
+  - name: Gemma 4 E2B
+    kind: data
+    origin: extra
+    apps: [android, apple, windows, linux]
+    url: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
+    spdx: Apache-2.0
+    text: 074e6e32c86a
+  - name: Gemma 4 E4B
+    kind: data
+    origin: extra
+    apps: [android, apple, windows, linux]
+    url: https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm
+    spdx: Apache-2.0
+    text: 074e6e32c86a
   - name: prompt-injection-guard-small
     version: 2.7.2
     kind: data
@@ -163,7 +177,7 @@ entries:
       Copyright (c) 2019-present, Yuxi (Evan) You and Vite contributors
     text: 4aa72be797aa
   - name: '@lit-labs/ssr-dom-shim'
-    version: 1.5.1
+    version: 1.6.0
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -3509,6 +3523,15 @@ entries:
     spdx: MIT
     copyright: Copyright (c) 2014 Ben Johnson
     text: 4a45268602cb
+  - name: github.com/benhoyt/goawk
+    version: v1.34.0
+    kind: software
+    origin: go
+    apps: [android, apple, windows, linux, web]
+    url: https://github.com/benhoyt/goawk
+    spdx: MIT
+    copyright: Copyright (c) 2022 Ben Hoyt
+    text: b4140c3fc880
   - name: github.com/beorn7/perks
     version: v1.0.1
     kind: software
@@ -3831,6 +3854,24 @@ entries:
     spdx: MIT
     copyright: Copyright (c) 2016 Protocol Labs, Inc.
     text: 870903a5afd2
+  - name: github.com/itchyny/gojq
+    version: v0.12.21
+    kind: software
+    origin: go
+    apps: [android, apple, windows, linux, web]
+    url: https://github.com/itchyny/gojq
+    spdx: MIT
+    copyright: Copyright (c) 2019-2026 itchyny
+    text: 9f2644f13f17
+  - name: github.com/itchyny/timefmt-go
+    version: v0.1.9
+    kind: software
+    origin: go
+    apps: [android, apple, windows, linux, web]
+    url: https://github.com/itchyny/timefmt-go
+    spdx: MIT
+    copyright: Copyright (c) 2020-2026 itchyny
+    text: 98351f215dd4
   - name: github.com/jackpal/go-nat-pmp
     version: v1.1.0
     kind: software
@@ -4643,7 +4684,7 @@ entries:
     version: v0.48.0
     kind: software
     origin: go
-    apps: [windows, linux]
+    apps: [android, apple, windows, linux, web]
     url: https://pkg.go.dev/golang.org/x/term
     spdx: BSD-3-Clause
     copyright: Copyright 2009 The Go Authors.
@@ -5095,7 +5136,7 @@ entries:
     spdx: Zlib
     text: ae078f5c300d
   - name: lit
-    version: 3.3.2
+    version: 3.3.3
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -5113,7 +5154,7 @@ entries:
     copyright: Copyright (c) 2017 Google LLC. All rights reserved.
     text: 2b66f9390afd
   - name: lit-html
-    version: 3.3.2
+    version: 3.3.3
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -5284,6 +5325,15 @@ entries:
     url: https://github.com/google-ai-edge/LiteRT-LM
     spdx: Apache-2.0 AND MIT
     text: 100c4cc194a9
+  - name: mvdan.cc/sh/v3
+    version: v3.15.0
+    kind: software
+    origin: go
+    apps: [android, apple, windows, linux, web]
+    url: https://pkg.go.dev/mvdan.cc/sh/v3
+    spdx: BSD-3-Clause
+    copyright: Copyright (c) 2016, Daniel Martí. All rights reserved.
+    text: ce63850f7764
   - name: Nanoidenticons
     kind: software
     origin: extra
@@ -5803,11 +5853,11 @@ entries:
     spdx: BSD-3-Clause
     text: 6040cda75d90
   - name: react
-    version: 19.2.4
+    version: 19.3.1
     kind: software
     origin: npm-extension
     apps: [extension]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
@@ -5821,11 +5871,11 @@ entries:
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
   - name: react-dom
-    version: 19.2.4
+    version: 19.3.1
     kind: software
     origin: npm-extension
     apps: [extension]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
@@ -5839,7 +5889,7 @@ entries:
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
   - name: react-router
-    version: 7.13.0
+    version: 7.18.7
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -5863,7 +5913,7 @@ entries:
       Copyright (c) Shopify Inc. 2022-2023
     text: 77c9ee6a9c5d
   - name: react-router-dom
-    version: 7.13.0
+    version: 7.18.7
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -6027,11 +6077,11 @@ entries:
     copyright: Copyright (c) 2018 Nikita Skovoroda <chalkerx@gmail.com>
     text: 4bc935e71be1
   - name: scheduler
-    version: 0.27.0
+    version: 0.28.0
     kind: software
     origin: npm-extension
     apps: [extension]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
@@ -6102,7 +6152,7 @@ entries:
     copyright: Copyright (c) 2016, Contributors
     text: 365496ca1f56
   - name: set-cookie-parser
-    version: 2.7.2
+    version: 2.7.3
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -6258,7 +6308,7 @@ entries:
     spdx: BSD-3-Clause
     text: cc0332a88c2e
   - name: tailwindcss
-    version: 4.1.18
+    version: 4.3.5
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -15649,6 +15699,28 @@ texts:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+  9f2644f13f17: |
+    The MIT License (MIT)
+
+    Copyright (c) 2019-2026 itchyny
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
   12e8f2deb66d: |
     Copyright 2012-2026 Mike Bostock
 
@@ -24714,6 +24786,28 @@ texts:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+  98351f215dd4: |
+    The MIT License (MIT)
+
+    Copyright (c) 2020-2026 itchyny
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
   137754a21cf5: |
     This project is transitioning from an MIT-only license to a dual MIT/Apache-2.0 license.
     Unless otherwise noted, all code contributed prior to 2019-05-06 and not contributed by
@@ -28926,6 +29020,28 @@ texts:
     Permission to use, copy, modify, and distribute this
     software is freely granted, provided that this notice
     is preserved.
+  b4140c3fc880: |
+    MIT License
+
+    Copyright (c) 2022 Ben Hoyt
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
   b5192d528f8b: |
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -31962,6 +32078,34 @@ texts:
     HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  ce63850f7764: |
+    Copyright (c) 2016, Daniel Martí. All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+
+       * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+       * Redistributions in binary form must reproduce the above
+    copyright notice, this list of conditions and the following disclaimer
+    in the documentation and/or other materials provided with the
+    distribution.
+       * Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+    "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+    LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+    A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+    OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+    LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+    THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   cf913a1870c2: |
     Mozilla Public License Version 2.0
     ==================================
