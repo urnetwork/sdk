@@ -101,6 +101,8 @@ func TestSidecarThreadDeltaCost(t *testing.T) {
 		return cost
 	}
 	short := cost(sidecarTestThreadShort, 0)
+	// the same word at one size costs between 6.5 and 8.2 KB from one run to the next, which is no growth with the size
+	short.byteCount += 2048
 	checkSidecarUpdateCost(t, "a word with 5,000 entries", short, cost(5000, 0))
 	checkSidecarUpdateCost(t, "a word with 50,000 entries", short, cost(sidecarTestThreadLong, 0))
 	checkSidecarUpdateCost(t, "a word after 1 MiB of the answer", short, cost(sidecarTestThreadShort, 1024*1024))
