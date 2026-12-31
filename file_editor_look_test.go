@@ -232,7 +232,7 @@ func TestFileViewSearchesMore(t *testing.T) {
 			if fails {
 				return "", errors.New("unavailable")
 			}
-			return `{"cards":[{"path":"held.md"},{"path":"a.md"}],"coverage":["build1 not searched"]}`, nil
+			return `{"cards":[{"path":"held.md"},{"path":"away.md"}],"coverage":["build1 not searched"]}`, nil
 		})
 		defer view.Close()
 		wait := func() *FileEditorView {
@@ -280,7 +280,7 @@ func TestFileViewSearchesMore(t *testing.T) {
 		}
 		fails = false
 		more("at last", view.SearchMore)
-		if now := view.GetView(); now.Failed != "" || now.AwayCount != 0 || now.AwayLine != "" || now.CanSearchMore || now.SearchingMore || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md", "a.md"}) {
+		if now := view.GetView(); now.Failed != "" || now.AwayCount != 0 || now.AwayLine != "" || now.CanSearchMore || now.SearchingMore || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md", "away.md"}) {
 			t.Fatalf("with the two repos: %s", sidecarTestJson(t, now))
 		}
 		close(fetched)
@@ -288,7 +288,7 @@ func TestFileViewSearchesMore(t *testing.T) {
 		wait()
 		// the same words again are the same search, as Enter after a press
 		view.Search("plan", false)
-		if now := wait(); now.AwayCount != 0 || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md", "a.md"}) {
+		if now := wait(); now.AwayCount != 0 || !slices.Equal(testFileCardPaths(now.Cards), []string{"held.md", "away.md"}) {
 			t.Fatalf("the same words: %s", sidecarTestJson(t, now))
 		}
 		// other words, typed or searched for, look only where the names are, whatever the search before them did
@@ -309,7 +309,7 @@ func TestFileViewSearchesMore(t *testing.T) {
 		view.SearchMore()
 		wait()
 		close(source.allowOpen)
-		view.Choose("a.md", "")
+		view.Choose("away.md", "")
 		synctest.Wait()
 		if now := view.GetView(); now.File == nil || now.File.Path != "away.md" || now.CanSearchMore || now.SearchingMore {
 			t.Fatalf("a file of theirs: %s", sidecarTestJson(t, now))
