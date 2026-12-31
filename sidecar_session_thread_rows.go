@@ -56,7 +56,8 @@ const (
 	SidecarThreadGoneHidden = "hidden"
 	// dropped to keep within the storage's limit
 	SidecarThreadGoneExpired = "expired"
-	// it is not on this device, and could not be fetched: Refresh asks again
+	// it is not on this device, and could not be fetched. One that failed is fetched again by itself while the thread is
+	// shown; Refresh asks at once
 	SidecarThreadGoneAway = "away"
 	// it failed a check, so it is not shown
 	SidecarThreadGoneInvalid = "invalid"

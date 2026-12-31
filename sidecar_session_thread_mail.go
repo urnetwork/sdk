@@ -32,8 +32,8 @@ const (
 
 // What a thread's source has too where the person's mailbox can be read.
 type sidecarThreadMailSource interface {
-	// The messages that can be shown, by what names them.
-	mails(ctx context.Context, refs []sidecarThreadMailRef) map[sidecarThreadMailRef]*SidecarThreadMail
+	// The messages that can be shown, by what names them, and those that did not answer, which may be asked for again.
+	mails(ctx context.Context, refs []sidecarThreadMailRef) (refMails map[sidecarThreadMailRef]*SidecarThreadMail, unanswered []sidecarThreadMailRef)
 }
 
 // The message a call read, as its result names it. Empty for a row that read none.
@@ -64,10 +64,12 @@ type sidecarThreadMails struct {
 	stateLock sync.Mutex
 	// nil for one that can't be shown
 	refMails map[sidecarThreadMailRef]*SidecarThreadMail
+	// those of them that did not answer
+	unanswered map[sidecarThreadMailRef]bool
 }
 
 func newSidecarThreadMails() *sidecarThreadMails {
-	return &sidecarThreadMails{refMails: map[sidecarThreadMailRef]*SidecarThreadMail{}}
+	return &sidecarThreadMails{refMails: map[sidecarThreadMailRef]*SidecarThreadMail{}, unanswered: map[sidecarThreadMailRef]bool{}}
 }
 
 func (self *sidecarThreadMails) get(ref sidecarThreadMailRef) (mail *SidecarThreadMail, known bool) {
@@ -83,8 +85,37 @@ func (self *sidecarThreadMails) keep(ref sidecarThreadMailRef, mail *SidecarThre
 	if _, known := self.refMails[ref]; !known && sidecarThreadMailKeptCount <= len(self.refMails) {
 		// those still shown are looked up again
 		clear(self.refMails)
+		clear(self.unanswered)
 	}
 	self.refMails[ref] = mail
+	delete(self.unanswered, ref)
+}
+
+// Those that did not answer have no card until they are looked up again.
+func (self *sidecarThreadMails) keepUnanswered(refs []sidecarThreadMailRef) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	for _, ref := range refs {
+		if mail, known := self.refMails[ref]; known && mail == nil {
+			self.unanswered[ref] = true
+		}
+	}
+}
+
+func (self *sidecarThreadMails) hasUnanswered() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return len(self.unanswered) != 0
+}
+
+// Those that did not answer are looked up again.
+func (self *sidecarThreadMails) forgetUnanswered() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	for ref := range self.unanswered {
+		delete(self.refMails, ref)
+	}
+	clear(self.unanswered)
 }
 
 // Those that couldn't be shown are looked up again.
@@ -96,12 +127,14 @@ func (self *sidecarThreadMails) forgetMissing() {
 			delete(self.refMails, ref)
 		}
 	}
+	clear(self.unanswered)
 }
 
 func (self *sidecarThreadMails) forget() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	clear(self.refMails)
+	clear(self.unanswered)
 }
 
 // Sets the message that a finished call read, by the names the harness gave the tool, before any cleaning.
@@ -169,26 +202,46 @@ func (self *SidecarSessionThreadViewController) showMails() {
 	if !ok || len(refs) == 0 || self.mailAsks.asking() {
 		return
 	}
-	sidecarViewAsk(self.sidecarView, &self.mailAsks, func(ctx context.Context) (map[sidecarThreadMailRef]*SidecarThreadMail, error) {
-		return source.mails(ctx, refs), nil
-	}, func(refMails map[sidecarThreadMailRef]*SidecarThreadMail, err error) {
+	type answer struct {
+		refMails   map[sidecarThreadMailRef]*SidecarThreadMail
+		unanswered []sidecarThreadMailRef
+	}
+	sidecarViewAsk(self.sidecarView, &self.mailAsks, func(ctx context.Context) (answer, error) {
+		refMails, unanswered := source.mails(ctx, refs)
+		return answer{refMails: refMails, unanswered: unanswered}, nil
+	}, func(read answer, err error) {
 		for _, ref := range refs {
-			mails.keep(ref, refMails[ref])
+			mails.keep(ref, read.refMails[ref])
+		}
+		mails.keepUnanswered(read.unanswered)
+		switch {
+		case len(read.unanswered) != 0:
+			sidecarViewAskAfterFailure(self.sidecarView, &self.mailAgain, func() {
+				mails.forgetUnanswered()
+				self.showMails()
+			})
+		case !mails.hasUnanswered():
+			self.mailAgain.end()
 		}
 		self.showMails()
 	})
 }
 
 // See sidecarThreadMailSource: from the mailbox of the person, by its index.
-func (self *sidecarHarnessThreadSource) mails(ctx context.Context, refs []sidecarThreadMailRef) map[sidecarThreadMailRef]*SidecarThreadMail {
-	refMails := map[sidecarThreadMailRef]*SidecarThreadMail{}
+func (self *sidecarHarnessThreadSource) mails(ctx context.Context, refs []sidecarThreadMailRef) (
+	refMails map[sidecarThreadMailRef]*SidecarThreadMail, unanswered []sidecarThreadMailRef,
+) {
+	refMails = map[sidecarThreadMailRef]*SidecarThreadMail{}
 	mail, err := (&sidecarMailOwnerSource{owner: self.owner}).mail(ctx)
-	if err != nil {
-		return refMails
+	var backend sidecarMailReadBackend
+	if err == nil {
+		backend, err = mail.readBackend()
 	}
-	backend, err := mail.readBackend()
 	if err != nil {
-		return refMails
+		if sidecarMailMayAnswer(err) {
+			unanswered = refs
+		}
+		return refMails, unanswered
 	}
 	ctx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
 	defer cancel()
@@ -198,19 +251,24 @@ func (self *sidecarHarnessThreadSource) mails(ctx context.Context, refs []sideca
 			continue
 		}
 		head, err := backend.readMessageHead(ctx, messageRef, ref.signInWithheld)
+		if err != nil && sidecarMailMayAnswer(err) {
+			unanswered = append(unanswered, ref)
+		}
 		if err != nil || head == nil || hex.EncodeToString(head.RepoId[:]) != ref.repoId {
 			// a message of another repo is not the one that was read
 			continue
 		}
 		refMails[ref] = sidecarThreadMailOf(head.Address, head.From, head.Subject)
 	}
-	return refMails
+	return refMails, unanswered
 }
 
 // See sidecarThreadMailSource.
-func (self *sidecarLinkThreadSource) mails(ctx context.Context, refs []sidecarThreadMailRef) map[sidecarThreadMailRef]*SidecarThreadMail {
+func (self *sidecarLinkThreadSource) mails(ctx context.Context, refs []sidecarThreadMailRef) (
+	refMails map[sidecarThreadMailRef]*SidecarThreadMail, unanswered []sidecarThreadMailRef,
+) {
 	if source, ok := self.record.(sidecarThreadMailSource); ok {
 		return source.mails(ctx, refs)
 	}
-	return nil
+	return nil, nil
 }

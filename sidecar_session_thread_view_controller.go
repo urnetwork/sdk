@@ -294,7 +294,8 @@ type SidecarSessionThreadViewController struct {
 	// ends the listening for answers that wait to be sent, nil for none
 	unsentEnd func()
 	// the messages that agents read (sidecar_session_thread_mail.go)
-	mailAsks sidecarViewAsks
+	mailAsks  sidecarViewAsks
+	mailAgain sidecarViewAgain
 	// the thread began, and has all events up to after, unless some were missed
 	began  bool
 	missed bool
@@ -304,8 +305,9 @@ type SidecarSessionThreadViewController struct {
 	// reads of events that failed in a row, and when the last one brought some
 	failures int
 	toldAt   time.Time
-	// the network was asked for what is not on this device since Start
+	// the network was asked for what is not on this device since Start, or since that failed last
 	askedOnline bool
+	onlineAgain sidecarViewAgain
 	// the person's redactions (sidecar_session_thread_redacted.go): the ask for them, how many the source has told of,
 	// whether that failed last, and the number of the last event that told of one
 	redacts        sidecarViewAsks
@@ -338,6 +340,7 @@ func newSidecarSessionThreadViewController(
 		live:       self.live,
 		settings:   settings,
 		wantOnline: func() { self.do(self.readOnline) },
+		wasOnline:  func(err error) { self.do(func() { self.onlineRead(err) }) },
 	}
 	self.sidecarView = newSidecarView(ownerCtx, viewSettings, sidecarThreadState{
 		runId:         runId,
@@ -554,8 +557,11 @@ func (self *SidecarSessionThreadViewController) setOutput(output *SidecarThreadO
 
 func (self *SidecarSessionThreadViewController) start() {
 	self.askedOnline = false
+	self.onlineAgain.end()
+	self.pages.takeOnline()
 	self.failures = 0
 	self.answersFor = ""
+	self.mailAgain.end()
 	self.live.mails.forgetMissing()
 	self.hold.begin()
 	self.keep(self.recordNews.listen(self, self.recordCame))
@@ -834,6 +840,20 @@ func (self *SidecarSessionThreadViewController) readOnline() {
 		self.pages.goOnline()
 		self.list.refresh(false)
 	}
+}
+
+// The network was asked for what this device does not hold. Where that failed it is asked
+// again (sidecar_view_again.go). An answer without a text is final until Refresh or the
+// next Start.
+func (self *SidecarSessionThreadViewController) onlineRead(err error) {
+	if err == nil {
+		self.onlineAgain.end()
+		return
+	}
+	sidecarViewAskAfterFailure(self.sidecarView, &self.onlineAgain, func() {
+		self.askedOnline = false
+		self.readOnline()
+	})
 }
 
 // Holds the agent's events while the thread is shown. An open that answers after

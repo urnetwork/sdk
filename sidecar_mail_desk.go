@@ -91,6 +91,17 @@ func sidecarMailErrorIdOf(err error) string {
 	return ""
 }
 
+// Whether a read that failed with err may answer when it is made again: the mail or its device was not reached, or a
+// key is not here yet. Not one that was refused, nor one of a message that is not here.
+func sidecarMailMayAnswer(err error) bool {
+	switch sidecarMailErrorIdOf(sidecarMailReadErrorOf(err)) {
+	case sidecarMailCodeInvalid, sidecarMailCodeNotConsented, sidecarMailCodeNoMailbox, sidecarMailCodeTurnedOff, sidecarMailCodeOnReceiver,
+		SidecarMailErrorNotAllowed:
+		return false
+	}
+	return true
+}
+
 // sidecarMailErrorIdOf for a message: it was refused, whatever the policy names.
 func sidecarMailSendErrorIdOf(err error) string {
 	if errorId := sidecarMailErrorIdOf(err); errorId != SidecarMailErrorNotAllowed {

@@ -178,6 +178,8 @@ type sidecarDeskSent struct {
 	// what it came with, whether or not it has HTML, and how many those are in all
 	files     []*SidecarMailFile
 	fileCount int
+	// it could not be read, and may be when it is asked for again: the text stands for it until then
+	unanswered bool
 }
 
 // The core's message as an app draws it: no blocks for one with no HTML.
