@@ -27,6 +27,8 @@ func newSharingPhone(t *testing.T, clientCount int) *sharingPhone {
 	self := &sharingPhone{t: t, upstreams: newMemoryBoundIosNatReportingUpstreams("", 1024)}
 	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(iosPacketTunnelMemoryTargetByteCount, "android", true)
 	settings.DisableLogging = true
+	// the brake measures the process, which here is every other test's too
+	settings.memoryBrake = nil
 	settings.ProviderDialContextSettings = &connect.DialContextSettings{DialContext: self.upstreams.dial}
 	self.device = newSettingsOwnershipDevice(t, testingAuthClientShapeSpace(t), settings, true)
 	self.memory = self.device.transferMemory
