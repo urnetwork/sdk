@@ -365,8 +365,10 @@ func (self *sidecarAppLocal) enroll(device Device, answer func(*SidecarResult, e
 	self.owner.EnrollWithDevice(device, sidecarAppAnswer(answer))
 }
 
+// The host takes an answer for the end of the unlock, and a state that is locked then for a key store that failed. It says
+// itself when this takes long (sidecarAppUnlockWait), and an answer still counts after that.
 func (self *sidecarAppLocal) unlock(answer func(*SidecarResult, error)) {
-	self.keychain(answer, func(local *sidecar.Sidecar) error { return local.Unlock(nil) })
+	self.keychain(answer, func(local *sidecar.Sidecar) error { return local.UnlockAndWait(self.owner.ctx, nil) })
 }
 
 func (self *sidecarAppLocal) signOut(networkId string, review string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
