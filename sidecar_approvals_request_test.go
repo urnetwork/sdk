@@ -332,9 +332,6 @@ func testRequestDecide(t *testing.T, approvals *SidecarApprovals, approvalId sid
 	})
 }
 
-// The hash a test's daemon names a request by.
-const testShownSha256 = "5b0c1f7d9e2a4c6885b1d3f7a9c0e2468ace13579bdf02468ace13579bdf0246"
-
 // A backend whose decisions come after change ran, once: what another writer does between the app's comparison and the
 // core's signature.
 type testChangingApprovalsBackend struct {

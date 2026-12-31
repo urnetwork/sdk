@@ -13,6 +13,9 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// The hash a test's daemon names a request by.
+const testShownSha256 = "5b0c1f7d9e2a4c6885b1d3f7a9c0e2468ace13579bdf02468ace13579bdf0246"
+
 // A test's backend: the items it holds, and the decisions it took.
 type testApprovalsBackend struct {
 	stateLock sync.Mutex
