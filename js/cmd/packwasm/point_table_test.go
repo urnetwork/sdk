@@ -70,8 +70,9 @@ func TestWithBuildTag(t *testing.T) {
 	}
 }
 
-// Go inlines nothing in the packages that are named, which are the page's, and goes on inlining in every other.
-func TestBuildInlinesNothingInThePagesOwnPackages(t *testing.T) {
+// Go inlines nothing in the packages that are named, which are ours but connect and the shell's, each of which the page's
+// program has, and goes on inlining in every other.
+func TestBuildInlinesNothingInOurOwnPackages(t *testing.T) {
 	list := exec.Command(goCommand(), slices.Concat([]string{"list", "-deps", "-tags=sidecar_page"}, uninlinedFlags(),
 		[]string{"-f", "{{.ImportPath}} {{.Module}}", "./cmd/sidecarwasm"})...)
 	list.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0")
@@ -81,17 +82,19 @@ func TestBuildInlinesNothingInThePagesOwnPackages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range uninlinedPackages {
-		if !strings.Contains("\n"+string(output), "\n"+path+" ") {
-			t.Errorf("the page's program has no package %s", path)
+	for _, pattern := range uninlinedPackages {
+		path, ok := strings.CutSuffix(pattern, "/...")
+		if !ok || !strings.Contains("\n"+string(output), "\n"+path+" ") && !strings.Contains("\n"+string(output), "\n"+path+"/") {
+			t.Errorf("the page's program has no package %s", pattern)
 		}
 	}
 
 	directory := t.TempDir()
 	for path, content := range map[string]string{
-		"go.mod":    "module github.com/urnetwork/sdk\n\ngo 1.27\n",
-		"sdk.go":    "package sdk\n\nfunc Add(a int, b int) int { return a + b }\n\nfunc Three(a int) int { return Add(a, 3) }\n",
-		"u/main.go": "package main\n\nimport \"github.com/urnetwork/sdk\"\n\nfunc add(a int, b int) int { return a + b }\n\nfunc main() { println(add(1, 2), sdk.Three(4)) }\n",
+		"sdk/go.mod":   "module github.com/urnetwork/sdk\n\ngo 1.27\n",
+		"sdk/sdk.go":   "package sdk\n\nfunc Add(a int, b int) int { return a + b }\n\nfunc Three(a int) int { return Add(a, 3) }\n",
+		"page/go.mod":  "module page\n\ngo 1.27\n\nrequire github.com/urnetwork/sdk v0.0.0\n\nreplace github.com/urnetwork/sdk => ../sdk\n",
+		"page/main.go": "package main\n\nimport \"github.com/urnetwork/sdk\"\n\nfunc add(a int, b int) int { return a + b }\n\nfunc main() { println(add(1, 2), sdk.Three(4)) }\n",
 	} {
 		path = filepath.Join(directory, path)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -103,8 +106,8 @@ func TestBuildInlinesNothingInThePagesOwnPackages(t *testing.T) {
 	}
 	// what the compiler says of its decisions in main
 	decisions := func(flags []string) string {
-		build := exec.Command(goCommand(), slices.Concat([]string{"build", "-gcflags=-m"}, flags, []string{"-o", os.DevNull, "./u"})...)
-		build.Dir = directory
+		build := exec.Command(goCommand(), slices.Concat([]string{"build", "-gcflags=-m"}, flags, []string{"-o", os.DevNull, "."})...)
+		build.Dir = filepath.Join(directory, "page")
 		build.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=")
 		output, err := build.CombinedOutput()
 		if err != nil {

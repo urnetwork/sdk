@@ -1,8 +1,8 @@
 package main
 
 // Builds a page's program as a release serves it: with the overlay's sort and runtime (overlay.go), without a table of points
-// (point_table.go) and with calls instead of copies in the page's own packages, then packed. Everything that builds the page's program calls this, so that what is measured and tested
-// is what is served.
+// (point_table.go) and with calls instead of copies in our own packages, then packed. Everything that builds the page's program
+// calls this, so that what is measured and tested is what is served.
 
 import (
 	"errors"
@@ -12,12 +12,15 @@ import (
 	"slices"
 )
 
-// The packages whose calls Go doesn't inline in a page's program: what the page's screens read and ask, where no loop is long
-// enough to notice a call. Inlined, their code is a third larger before it is linked: about 2 MB of ur.io's page Worker. The core and what is under it
-// keep theirs, for the sake of their loops.
+// The packages whose calls Go doesn't inline in a page's program: ours but connect, and the shell's two parsers. Inlined,
+// their code is some 13 MB larger, which takes ur.io's page Worker past what the owner allows it (owner decision 1492). A
+// session's stream and its rendering take up to a tenth longer without, and a search and an access check some
+// microseconds more. connect, whose loops carry packets, and the packages of others keep theirs.
 var uninlinedPackages = []string{
-	"github.com/urnetwork/sdk",
-	"github.com/urnetwork/sdk/js/cmd/sidecarwasm",
+	"github.com/urnetwork/sdk/...",
+	"github.com/urnetwork/sidecar/...",
+	"github.com/itchyny/gojq/...",
+	"mvdan.cc/sh/v3/...",
 }
 
 // go build's flags for them. They stand before the caller's own, and Go takes the last that names a package.
