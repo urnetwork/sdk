@@ -1229,9 +1229,6 @@ var (
 		// a Sidecar that an app holds gets the tools that change documents, and the help that its agents read of ur's
 		// commands. Both stand on the standard library alone
 		"sidecar.go": {sidecarImportModulePath + "/filedoc", sidecarImportModulePath + "/urhelp"},
-		// an app keeps SkillHub's library for its agents by itself, and gives them the shell over the network's files
-		// (sidecar DESIGN-COMPUTE.md sections 60.4 and 61.7). The core links none of the three
-		"sidecar_skills.go": {sidecarImportModulePath + "/scriptevs", sidecarImportModulePath + "/skillhub", sidecarImportModulePath + "/skillpack"},
 		// an app keeps the places that its system's AutoFill fills from
 		"sidecar_app_host_fill.go":      {sidecarImportModulePath + "/fill"},
 		"sidecar_app_host_fill_test.go": {sidecarImportModulePath + "/fill"},
