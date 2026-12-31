@@ -283,7 +283,9 @@ type sidecarAppCore struct {
 	stateId  string
 	reasonId string
 	// it is locked because nobody used it for a while, and the next use opens it
-	idle      bool
+	idle bool
+	// it still says that it is locked, and its keychain is open and being read (sidecar.SidecarStatus.Opening)
+	opening   bool
 	sidecarId string
 	// it is out of its network and still keeps the network's storage
 	signedOutStorage bool
@@ -502,6 +504,8 @@ type sidecarAppSession struct {
 	readLock sync.Mutex
 	// what the core said last, nil before it is read
 	core *sidecarAppCore
+	// the core is locked for a moment only (sidecarAppCore.opening), idle or not
+	unlocking bool
 	// it started its network, and since then the pages that were open have not been told that its own client is back
 	returns bool
 	// what is here is this person's (sidecarAppCore.isFor): from then on, and not before, the shell, the screens and the
@@ -1536,6 +1540,7 @@ func (self *SidecarAppHost) read(session *sidecarAppSession, set func()) {
 			// it closes, and nothing it said is kept under this sign-in
 			return
 		}
+		session.unlocking = core.opening
 		session.idle = core.idle && session.unlock != sidecarAppUnlockFailed && session.core != nil &&
 			session.core.stateId != SidecarAppHostLocked
 		if session.idle {

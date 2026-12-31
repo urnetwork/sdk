@@ -6,7 +6,9 @@ package sdk
 // its replies as the page has them.
 
 import (
+	"context"
 	"encoding/json"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +175,107 @@ func TestSidecarTeamAgentsOverADaemon(t *testing.T) {
 	}
 	if waiting, err := owner.waitingTeamAgentAnswers(t.Context()); err != nil || len(waiting) != 0 {
 		t.Errorf("a Team with none of it has answers: %v, %v", waiting, err)
+	}
+}
+
+// ur waits for a teammate's device that is away, in the list, the look at a session, a task and a stop. The app's other calls
+// go on meanwhile, on its one session, and a page left then ends its own call alone. A task that never left says so.
+func TestSidecarTeamAgentsDevicesAreAskedBesideTheAppsCalls(t *testing.T) {
+	ref := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecar.DaemonMethodTeamAgents:
+			return &sidecar.TeamAgents{}, nil, true
+		case sidecar.DaemonMethodTeamAgentAnswers:
+			return &sidecar.DaemonTeamAgentAnswersReply{}, nil, true
+		case sidecar.DaemonMethodTeamAgentUse:
+			return &sidecar.TeamAgentUse{TeamAgentRef: ref, Work: sidecar.TeamAgentAway}, nil, true
+		case sidecar.DaemonMethodTeamAgentTask, sidecar.DaemonMethodTeamAgentStop:
+			return map[string]any{}, nil, true
+		}
+		return nil, nil, false
+	}
+	// each call's session, whose answer waits for the device but for one that asks none
+	type asked struct {
+		conn     net.Conn
+		answered chan struct{}
+	}
+	calls := make(chan asked, 1)
+	daemon.beforeAnswer = func(request testRemoteDaemonRequest, conn net.Conn) {
+		if !strings.HasPrefix(request.Method, "team.agents") {
+			return
+		}
+		call := asked{conn: conn, answered: make(chan struct{})}
+		calls <- call
+		if request.Method != sidecar.DaemonMethodTeamAgentAnswers {
+			select {
+			case <-call.answered:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	daemon.start()
+	owner, _, _ := openTestRemoteSidecar(t, socketPath)
+	source := &sidecarTeamAgentsCoreSource{owner: owner, settings: defaultSidecarTeamAgentsSourceSettings()}
+	// the session that another call of the app's goes on
+	other := func(when string) net.Conn {
+		t.Helper()
+		if _, err := owner.waitingTeamAgentAnswers(t.Context()); err != nil {
+			t.Fatalf("%s: another call of the app's: %v", when, err)
+		}
+		return (<-calls).conn
+	}
+	one := other("before")
+	for name, ask := range map[string]func(ctx context.Context) error{
+		"the list": func(ctx context.Context) error { _, err := source.read(ctx, ""); return err },
+		"a look":   func(ctx context.Context) error { _, err := source.use(ctx, ref.String()); return err },
+		"a task":   func(ctx context.Context) error { return source.task(ctx, ref.String(), "fix it") },
+		"a stop":   func(ctx context.Context) error { return source.stop(ctx, ref.String()) },
+	} {
+		begin := func(ctx context.Context) (asked, chan error) {
+			t.Helper()
+			ended := make(chan error, 1)
+			go func() { ended <- ask(ctx) }()
+			select {
+			case call := <-calls:
+				return call, ended
+			case err := <-ended:
+				t.Fatalf("%s wasn't asked: %v", name, err)
+				return asked{}, nil
+			}
+		}
+		call, ended := begin(t.Context())
+		if call.conn == one {
+			t.Errorf("%s holds the app's one session while a device is waited for", name)
+			close(call.answered)
+			<-ended
+			continue
+		}
+		if other("during "+name) != one {
+			t.Errorf("during %s the app has another session", name)
+		}
+		close(call.answered)
+		if err := <-ended; err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+
+		ctx, leave := context.WithCancel(t.Context())
+		call, ended = begin(ctx)
+		leave()
+		if err := <-ended; err == nil {
+			t.Errorf("%s of a page that was left is answered", name)
+		}
+		close(call.answered)
+		if other("after "+name+" was left") != one {
+			t.Errorf("a page left during %s ended the app's one session", name)
+		}
+	}
+
+	daemon.stop()
+	if err := source.task(t.Context(), ref.String(), "fix it"); sidecarTeamProjectErrorIdOf(err) != SidecarTeamProjectErrorOffline {
+		t.Errorf("a task with no daemon to take it: %v", err)
 	}
 }
 

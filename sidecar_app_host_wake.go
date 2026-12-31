@@ -677,6 +677,9 @@ func (self *SidecarAppHost) goOnWithWakeWithLock(ask *sidecarAppWakeAsk) (ended 
 		return false
 	case session.openRefusal != nil:
 		return end(SidecarWakeEndLate)
+	case session.unlocking:
+		// not locked: a Sidecar that has just opened says so until it has read its keychain, and tells when it has
+		return false
 	case session.idle, session.core != nil && session.core.stateId == SidecarAppHostLocked:
 		// a wake opens no keychain: the person does, or the phone's own first unlock
 		return end(SidecarWakeEndLocked)
