@@ -5,7 +5,7 @@ package main
 import (
 	"syscall/js"
 
-	"github.com/urnetwork/sdk"
+	"github.com/urnetwork/sdk/v2026"
 )
 
 // NewReferralCodeEntry(apiUrl, platformUrl) opens the sign-up form's optional

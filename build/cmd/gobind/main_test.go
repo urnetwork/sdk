@@ -70,7 +70,7 @@ func TestOtherBindingsAreLeftAsGobindWroteThem(t *testing.T) {
 	}
 }
 
-const testBindingPackage = "github.com/urnetwork/sdk/build/cmd/gobind/testdata/callbacks"
+const testBindingPackage = "github.com/urnetwork/sdk/v2026/build/cmd/gobind/testdata/callbacks"
 
 // The sdk's build module, whose gobind is the one the build installs.
 func testBuildDir(t *testing.T) string {
