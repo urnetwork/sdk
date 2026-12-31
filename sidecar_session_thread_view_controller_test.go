@@ -250,7 +250,7 @@ func TestSidecarThreadDrawsAgainWhatIsRedacted(t *testing.T) {
 				thread.runNodes[sidecarTestThreadRunId][i] = &masked
 			}
 		})
-		thread.emit(sidecarTestJsonObject{"type": "redaction", "state": "redacted"})
+		thread.emit(sidecarTestJsonObject{"type": "redaction", "state": "redacted", "seq": 1000})
 		sidecarViewSettle()
 		checkSidecarTestLines(t, "after it", app.messages(), []string{"user the old gate opens to [redacted]", "user the new gate opens to [redacted]"})
 		opens := thread.openCount
