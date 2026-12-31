@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -186,6 +187,52 @@ func TestMailMessageFallsBackToItsText(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A message that could not be read as it was sent is shown as its text, and as it was sent once it can be, with no pull. It
+// is asked for more and more rarely until then, not while the screen is away, and not again once it came.
+func TestMailMessageAsSentIsReadAgain(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailbox(3)
+		reads, isAway := atomic.Int64{}, atomic.Bool{}
+		isAway.Store(true)
+		box.sentOf = func(id string) (*sidecar.MailSentMessage, error) {
+			reads.Add(1)
+			if isAway.Load() {
+				return nil, errors.New("away")
+			}
+			return testMailSentMessage(), nil
+		}
+		message := newTestMailMessage(t, ownerCtx, box)
+		defer message.Close()
+		if now := message.act(message.show(2), message.Start); now.CanShowAsText || message.content.LeftOut != SidecarMailLeftOutText || message.text() == "" {
+			t.Fatalf("away: it is %+v with %+v", now, message.content)
+		}
+		sidecarViewSettle()
+		read := reads.Load()
+		time.Sleep(10 * time.Minute)
+		if count, limit := reads.Load()-read, int64(10*time.Minute/sidecarViewAgainIntervalMax)+1; count == 0 || limit < count {
+			t.Errorf("it was read %d times in 10 minutes, not 1 to %d", count, limit)
+		}
+		message.Stop()
+		sidecarViewSettle()
+		read = reads.Load()
+		time.Sleep(10 * time.Minute)
+		if count := reads.Load() - read; count != 0 {
+			t.Errorf("a screen that is away read it %d times", count)
+		}
+
+		message.act(message.Start)
+		isAway.Store(false)
+		if now := message.act(sidecarViewSettle); !now.CanShowAsText || now.AsText || message.content.Blocks.Len() == 0 || message.content.LeftOut != SidecarMailLeftOutNone {
+			t.Errorf("once it can be read: it is %+v with %+v", now, message.content)
+		}
+		read = reads.Load()
+		time.Sleep(10 * time.Minute)
+		if count := reads.Load() - read; count != 0 {
+			t.Errorf("a message that came was read %d times more", count)
+		}
+	})
 }
 
 type testMailPictures struct {

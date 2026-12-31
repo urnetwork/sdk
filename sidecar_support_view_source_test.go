@@ -273,6 +273,34 @@ func TestSidecarSupportViewSourceReadsOnAfterTheDaemonStartedAgain(t *testing.T)
 	connect.AssertEqual(t, testSupportParamsOf(t, calls[len(calls)-1]).ReadingScope, "scope-2")
 }
 
+// A page that another step's lock kept the daemon from reading is asked for once
+// more, as one on this device is, before the person sees that it failed.
+func TestSidecarSupportViewSourceReadsAPageAgainWhileTheDaemonIsBusy(t *testing.T) {
+	daemon := newTestSupportReadingDaemon(nil)
+	busyCount := 1
+	daemon.live = map[string]testSupportLiveMethod{
+		sidecarControlMethodSupportReading: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			return &sidecarControlSupportReadingReply{ReadingScope: "scope-1"}, nil
+		},
+		sidecarControlMethodSupportPage: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			if 0 < busyCount {
+				busyCount -= 1
+				// a daemon sends the words alone
+				return nil, &sidecarControlError{Message: sidecar.ErrSupportBusy.Error()}
+			}
+			return testSupportGoldenOf[sidecar.SupportPage](t, "conversation-page.json"), nil
+		},
+	}
+	source := newSidecarSupportCoreSource(&Sidecar{ctx: t.Context(), remote: daemon})
+	page, err := source.page(t.Context(), "", 20, "")
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, len(page.items), 1)
+	busyCount = 2
+	page, err = source.page(t.Context(), "", 20, "")
+	connect.AssertEqual(t, page == nil, true)
+	connect.AssertEqual(t, err.Error(), sidecar.ErrSupportBusy.Error())
+}
+
 // The tab over an enrolled Sidecar: it reads the sealed conversation, marks
 // what was on screen alone, and shows nothing once the person signed out.
 func TestSidecarSupportViewOverAnEnrolledSidecar(t *testing.T) {

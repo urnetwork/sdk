@@ -9,9 +9,11 @@
 #   name, version, url, spdx, copyright, notice: shown as-is
 #   kind: data | software | font
 #   origin: data | vendored | font
-#   apps: any of android, apple, windows, linux, web, extension; or [all]
+#   apps: any of android, apple, windows, linux, web, extension; or [all] of these. ur too, whose list is a file of
+#     its own (ur.go) and isn't in [all]
 #   text_file: the license text, relative to this directory
 #   text: the license text inline, when there is no file
+#   sidecar_files: for ur alone, the files of the sidecar checkout that have the text
 
 entries:
   # IP location data. The apps and ur.io show city, region, country and time
@@ -338,14 +340,14 @@ entries:
     copyright: Copyright 2020 The JetBrains Mono Project Authors
     text_file: texts/OFL-1.1.txt
 
-  # The Go compiler and linker, which the apps carry so that Go apps can be built
-  # on the device (goapp/pack.mjs, and ur.io's scripts/stage-go-toolchain.mjs).
+  # The Go compiler and linker, which the apps and ur carry so that Go apps can be built
+  # on the device (goapp/pack.mjs, ur.io's scripts/stage-go-toolchain.mjs, and ur's cli/Makefile).
   # Go's own license is the "Go standard library" entry's; parts of both programs
   # come from Inferno, whose notice has to go along with every copy.
   - name: Inferno utilities, in the Go compiler and linker
     kind: software
     origin: vendored
-    apps: [android, apple, windows, linux, web]
+    apps: [android, apple, windows, linux, web, ur]
     url: https://go.dev/src/cmd/internal/obj/
     spdx: MIT
     copyright: Copyright © 1994-1999 Lucent Technologies Inc. All rights reserved.
@@ -1961,6 +1963,22 @@ entries:
     url: https://github.com/microsoft/onnxruntime
     spdx: Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND MPL-2.0 AND Zlib
     text_file: texts/onnxruntime-third-party.txt
+  # The local models of sidecar's infer_manifest.json, which our api hands to the apps (config all/models, whose LICENSE
+  # for them is the Apache text alone). TestLicensesNameTheModels holds this list to both of the release's manifests.
+  - name: Gemma 4 E2B
+    kind: data
+    origin: data
+    apps: [android, apple, windows, linux]
+    url: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
+    spdx: Apache-2.0
+    text_file: texts/Apache-2.0.txt
+  - name: Gemma 4 E4B
+    kind: data
+    origin: data
+    apps: [android, apple, windows, linux]
+    url: https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm
+    spdx: Apache-2.0
+    text_file: texts/Apache-2.0.txt
   - name: prompt-injection-guard-small
     version: "2.7.2"
     kind: data
@@ -2027,6 +2045,69 @@ entries:
 
       Training data sources and their licenses are listed in the "Training" section of README.md.
     text_file: texts/Apache-2.0.txt
+
+  # What only ur's list names: parts of others in the source of the Sidecar itself. The apps show them in the
+  # Sidecar's own entry, whose NOTICE says where each is. ur's entry for itself names its own license alone.
+  - name: gitleaks
+    version: v8.30.1
+    kind: data
+    origin: vendored
+    apps: [ur]
+    url: https://github.com/gitleaks/gitleaks
+    spdx: MIT
+    copyright: Copyright (c) 2019 Zachary Rice
+    notice: ur finds passwords and keys in texts with rules of gitleaks.
+    text_file: texts/MIT.txt
+  - name: ripgrep
+    version: 15.2.0
+    kind: data
+    origin: vendored
+    apps: [ur]
+    url: https://github.com/BurntSushi/ripgrep
+    spdx: MIT
+    notice: ur rg has its file types and parts of its help from ripgrep.
+    sidecar_files: [third_party/ripgrep-types/LICENSE-MIT]
+  # testdata/rg/unicode17.bin: the names are regex-syntax's, from Unicode 16.0.0, and the rest is from Unicode 17.0.0
+  - name: regex-syntax and Unicode data
+    version: 0.8.11 and 17.0.0
+    kind: data
+    origin: vendored
+    apps: [ur]
+    url: https://www.unicode.org/ucd/
+    spdx: MIT AND Unicode-3.0 AND Unicode-DFS-2016
+    notice: ur rg knows the properties of letters from these tables.
+    sidecar_files: [third_party/rg-unicode17/LICENSE-REGEX-SYNTAX-MIT, LICENSE-UNICODE, LICENSE-UNICODE-DFS-2016]
+  # connect/ip_security_cfaa_block.go, the addresses that no traffic goes to. Its header names every source; these two
+  # ask for a credit or their notice, and the others are CC0 or say nothing. Every app has them through connect, whose list
+  # of trackers, above, isn't in ur.
+  - name: Spamhaus DROP
+    kind: data
+    origin: data
+    apps: [android, apple, windows, linux, web, extension, ur]
+    url: https://www.spamhaus.org/drop/
+    spdx: LicenseRef-Spamhaus-DROP
+    copyright: (c) The Spamhaus Project SLU
+    notice: This product uses the DROP and DROPv6 lists of The Spamhaus Project, https://www.spamhaus.org/drop/.
+    text: |
+      The Spamhaus Project gives the DROP lists free of charge for any use. A product that uses them gives credit to
+      The Spamhaus Project, and its copyright stays with the data. The terms are at
+      https://www.spamhaus.org/blocklists/do-not-route-or-peer/
+  - name: Emerging Threats Open
+    kind: data
+    origin: data
+    apps: [android, apple, windows, linux, web, extension, ur]
+    url: https://rules.emergingthreats.net
+    spdx: BSD-3-Clause
+    copyright: Copyright (c) 2003-2026, Emerging Threats. All rights reserved.
+    text_file: texts/BSD-3-Clause.txt
+  # in mox and golang.org/x/net, which both build it in
+  - name: Public Suffix List
+    kind: data
+    origin: data
+    apps: [ur]
+    url: https://publicsuffix.org
+    spdx: MPL-2.0
+    text_file: texts/MPL-2.0.txt
 
 # Go modules the collector does not list (each needs an entry above that
 # credits it instead)

@@ -596,7 +596,8 @@ func TestSidecarThreadTextNotHereIsFetched(t *testing.T) {
 		app := newSidecarTestThreadApp(t, ownerCtx, thread, smallSidecarThread)
 		app.Start()
 		sidecarViewSettle()
-		if gone := app.lines(SidecarThreadGone); !slices.Equal(gone, []string{"gone <away>"}) || !app.GetSnapshot().Incomplete {
+		// each ask that fails reads what is held and a page more, to the list's limit, so there can be several
+		if gone := app.lines(SidecarThreadGone); !slices.Equal(slices.Compact(slices.Clone(gone)), []string{"gone <away>"}) || !app.GetSnapshot().Incomplete {
 			t.Fatalf("offline: %q", gone)
 		}
 		if thread.onlineCount == 0 {
@@ -648,6 +649,56 @@ func TestSidecarThreadOfARunNotHeardOfYetIsFetched(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Texts that could not be fetched as the thread was opened, as on a device that has only just started, come by
+// themselves once the network answers. It is asked more and more rarely until then, and not at all once it did.
+func TestSidecarThreadTextNotHereIsFetchedAgainByItself(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		thread := newSidecarTestThread(t)
+		thread.before(sidecarTestThreadRunId, 6)
+		for _, node := range thread.runNodes[sidecarTestThreadRunId] {
+			thread.awayEntryIds[node.entryId] = true
+		}
+		thread.offline = true
+		app := newSidecarTestThreadApp(t, ownerCtx, thread, smallSidecarThread)
+		onlineCount := func() (count int) {
+			thread.set(func(thread *sidecarTestThread) { count = thread.onlineCount })
+			return
+		}
+		app.Start()
+		sidecarViewSettle()
+		if gone := app.lines(SidecarThreadGone); len(gone) == 0 || !app.GetSnapshot().Incomplete {
+			t.Fatalf("offline: %q", gone)
+		}
+		asked := onlineCount()
+		time.Sleep(10 * time.Minute)
+		if more, limit := onlineCount()-asked, int(10*time.Minute/sidecarViewAgainIntervalMax)+1; more == 0 || limit < more {
+			t.Errorf("the network was asked %d times in 10 minutes offline, not 1 to %d", more, limit)
+		}
+		// nothing asks while the thread is not shown
+		app.Stop()
+		sidecarViewSettle()
+		asked = onlineCount()
+		time.Sleep(10 * time.Minute)
+		if more := onlineCount() - asked; more != 0 {
+			t.Errorf("a thread that is not shown asked the network %d times", more)
+		}
+		app.Start()
+		sidecarViewSettle()
+
+		thread.set(func(thread *sidecarTestThread) { thread.offline = false })
+		sidecarViewSettle()
+		if gone := app.lines(SidecarThreadGone); len(gone) != 0 || app.GetSnapshot().Incomplete {
+			t.Fatalf("online: %q", gone)
+		}
+		asked = onlineCount()
+		time.Sleep(10 * time.Minute)
+		if more := onlineCount() - asked; more != 0 {
+			t.Errorf("a thread that has all its texts asked the network %d times more", more)
+		}
+		app.Close()
+	})
 }
 
 // A source that cannot be reached leaves what is shown, is asked again more and

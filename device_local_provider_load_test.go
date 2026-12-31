@@ -145,6 +145,11 @@ func TestDeviceLocalProviderMemoryUnderLoad(t *testing.T) {
 		// adds to. It measured 6.28-6.32 MiB in those 183 processes and
 		// 8.4 MiB at sdk 9a151fd6, before mox's public suffix list was parsed
 		// lazily.
+		// On linux/amd64 24 processes measured 7.7-7.8 MiB on 2026-12-31, and
+		// one of the program of 2026-12-26 7.1 MiB. Most of the difference is
+		// made at package init: by the shell over the network's files and its
+		// modules, gojq's table of builtins the largest at 0.16 MiB, and by
+		// encoding/gob, whose list of types grows with the program.
 		idleHeapCeiling = budgetByteCount / 4
 
 		// linux/amd64 carries ~4 MiB more for the same work, and it is the

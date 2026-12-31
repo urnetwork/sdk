@@ -187,6 +187,8 @@ type sidecarThreadPages struct {
 	settings *sidecarThreadSettings
 	// a page was answered with what is here, and the network may have more
 	wantOnline func()
+	// the network was asked for what is not here, and failed or answered
+	wasOnline func(err error)
 
 	stateLock sync.Mutex
 	// the next page asks the network for what is not here
@@ -260,13 +262,21 @@ func (self *sidecarThreadPages) readPage(ctx context.Context, request *sidecarPa
 		if page, facts, _, err = self.read(ctx, request, false); err != nil {
 			return nil, err
 		}
+		self.wasOnline(nil)
 	case facts.incomplete && online || 0 < awayCount && atEdge:
-		if fetched, fetchedFacts, _, err := self.read(ctx, request, false); err == nil {
-			page, facts = fetched, fetchedFacts
-		} else if ctx.Err() != nil {
+		fetched, fetchedFacts, _, err := self.read(ctx, request, false)
+		if ctx.Err() != nil {
+			if online {
+				// the read that replaces this one asks in its place
+				self.goOnline()
+			}
 			return nil, ctx.Err()
 		}
-		// else what is here is shown, with a row for each text that is not
+		if err == nil {
+			page, facts = fetched, fetchedFacts
+		}
+		// else what is here is shown, with a row for each text that is not, until the network answers
+		self.wasOnline(err)
 	case facts.incomplete:
 		self.wantOnline()
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"runtime"
 	"runtime/debug"
@@ -496,11 +497,49 @@ func sampleStable() (goroutines int, heapBytes uint64) {
 		}
 	}
 
-	runtime.GC()
-	debug.FreeOSMemory()
-	var m runtime.MemStats
-	runtime.ReadMemStats(&m)
-	return runtime.NumGoroutine(), m.HeapAlloc
+	return runtime.NumGoroutine(), sampleSettledHeap()
+}
+
+// sampleSettledHeap returns the lowest live heap of a few collections. An
+// object allocated while a collection marks survives it, and a starved host
+// marks for long: with a load average of 105 on 24 cores, one of 24 processes
+// read 0.3 MiB that the next collection freed (2026-12-31). What is held is in
+// every reading, so the lowest one leaves none of it out.
+func sampleSettledHeap() uint64 {
+	const (
+		readings        = 5
+		readingInterval = 50 * time.Millisecond
+	)
+	lowest := uint64(math.MaxUint64)
+	for i := range readings {
+		if 0 < i {
+			time.Sleep(readingInterval)
+		}
+		runtime.GC()
+		debug.FreeOSMemory()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		lowest = min(lowest, m.HeapAlloc)
+	}
+	return lowest
+}
+
+// What is held counts in full, and what a collection would free doesn't.
+func TestSampleSettledHeapCountsWhatIsHeld(t *testing.T) {
+	const byteCount = 4 * 1024 * 1024
+	before := sampleSettledHeap()
+	held := make([]byte, byteCount)
+	during := sampleSettledHeap()
+	runtime.KeepAlive(held)
+	held = nil
+	after := sampleSettledHeap()
+	// other tests' workers may still wind down, which moves the heap by less than half of what is held here
+	if during < before+byteCount/2 {
+		t.Errorf("%s with %s held, after %s without", humanBytes(during), humanBytes(byteCount), humanBytes(before))
+	}
+	if during < after+byteCount/2 {
+		t.Errorf("%s after %s was let go, with %s before", humanBytes(after), humanBytes(byteCount), humanBytes(during))
+	}
 }
 
 func humanBytes(b uint64) string {
