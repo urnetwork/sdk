@@ -8,6 +8,7 @@
 //	go run ./licenses -check sdk       # fail if the SDK's Go modules or extra.yml drifted
 //	go -C ../sdk run ./licenses -check android   # from an app repo's build
 //	go run ./licenses -check web -mmm-dir /path/to/mmm   # site outside the sibling checkouts
+//	go run ./licenses -ur              # ur's own list, a file in sidecar (ur.go); -check ur
 //
 // ~/urnetwork is a monoroot: the sdk and the app repos are separate git repos
 // checked out side by side. The generator reads each sibling at whatever commit
@@ -93,6 +94,8 @@ var checkTargets = map[string][]string{
 	// windows and linux ship only the SDK and vendored libraries (extra.yml)
 	"windows": {"go", "extra"},
 	"linux":   {"go", "extra"},
+	// ur's list is no part of license.yml (ur.go)
+	urApp: nil,
 }
 
 type licenseFile struct {
@@ -149,6 +152,8 @@ type extraEntry struct {
 	Notice    string   `yaml:"notice"`
 	TextFile  string   `yaml:"text_file"`
 	Text      string   `yaml:"text"`
+	// files of the sidecar checkout, for what only ur's list names
+	SidecarFiles []string `yaml:"sidecar_files"`
 }
 
 var (
@@ -164,35 +169,52 @@ func main() {
 	check := flag.String("check", "", "compare license.yml against this target instead of writing it: "+strings.Join(slices.Sorted(maps.Keys(checkTargets)), ", "))
 	skip := flag.String("skip", "", "comma separated origins to keep as they are in license.yml")
 	mmmCheckout := flag.String("mmm-dir", "", "mmm checkout containing ur.io (default: sibling of the SDK)")
+	ur := flag.Bool("ur", false, "write ur's list, "+urListPath+" beside the SDK, instead of license.yml")
 	flag.Parse()
 
-	if err := run(*check, *skip, *mmmCheckout); err != nil {
+	var err error
+	if *ur {
+		err = writeUr()
+	} else {
+		err = run(*check, *skip, *mmmCheckout)
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "licenses: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(check string, skip string, mmmCheckout string) error {
+func readInputs() error {
 	var err error
 	sdkDir, sdkRepoDir, err = findSdkDirs()
 	if err != nil {
 		return err
 	}
 	rootDir = filepath.Dir(sdkRepoDir)
-	mmmDir = filepath.Join(rootDir, "mmm")
-	if mmmCheckout != "" {
-		mmmDir, err = filepath.Abs(mmmCheckout)
-		if err != nil {
-			return fmt.Errorf("mmm checkout: %w", err)
-		}
-	}
-
 	extraBytes, err := os.ReadFile(filepath.Join(sdkDir, "licenses", "extra.yml"))
 	if err != nil {
 		return err
 	}
 	if err := yaml.Unmarshal(extraBytes, &extra); err != nil {
 		return fmt.Errorf("extra.yml: %w", err)
+	}
+	return nil
+}
+
+func run(check string, skip string, mmmCheckout string) error {
+	err := readInputs()
+	if err != nil {
+		return err
+	}
+	if check == urApp {
+		return checkUr()
+	}
+	mmmDir = filepath.Join(rootDir, "mmm")
+	if mmmCheckout != "" {
+		mmmDir, err = filepath.Abs(mmmCheckout)
+		if err != nil {
+			return fmt.Errorf("mmm checkout: %w", err)
+		}
 	}
 
 	existing, err := readLicenseFile(filepath.Join(sdkDir, "license.yml"))
@@ -347,7 +369,7 @@ func collect(origin string) ([]*entry, error) {
 // Go
 
 type goTarget struct {
-	dir      string // "." is the root module; other modules are relative to the checkout
+	dir      string // "." is the root module; other modules are relative to the checkout, or absolute
 	env      []string
 	tags     string
 	packages []string
@@ -357,6 +379,9 @@ type goTarget struct {
 func (target goTarget) moduleDir() string {
 	if target.dir == "." {
 		return sdkDir
+	}
+	if filepath.IsAbs(target.dir) {
+		return target.dir
 	}
 	return filepath.Join(sdkRepoDir, target.dir)
 }
@@ -376,6 +401,7 @@ var goTargets = []goTarget{
 }
 
 type goPackage struct {
+	Dir      string
 	Standard bool
 	Module   *struct {
 		Path    string
@@ -391,17 +417,25 @@ type goPackage struct {
 }
 
 func collectGo() ([]*entry, error) {
+	return collectGoTargets(goTargets, false)
+}
+
+// The modules that the targets link. With nested, a module's text also has the license files beside and above the
+// packages that are linked, for the code of others that a module keeps in a folder of its own.
+func collectGoTargets(targets []goTarget, nested bool) ([]*entry, error) {
 	type module struct {
 		path, version, dir string
 		// dir is a checkout whose files can change at the same version
 		local bool
 		apps  map[string]bool
+		// the folders of the packages that are linked
+		packageDirs map[string]bool
 	}
 	modules := map[string]*module{}
 	stdApps := map[string]bool{}
 
-	for _, target := range goTargets {
-		args := []string{"list", "-deps", "-json=Standard,Module"}
+	for _, target := range targets {
+		args := []string{"list", "-deps", "-json=Dir,Standard,Module"}
 		if target.tags != "" {
 			args = append(args, "-tags", target.tags)
 		}
@@ -456,9 +490,10 @@ func collectGo() ([]*entry, error) {
 			// directory, and so whether its text is a checkout's
 			m := modules[path]
 			if m == nil {
-				m = &module{path: path, version: version, dir: dir, local: local, apps: map[string]bool{}}
+				m = &module{path: path, version: version, dir: dir, local: local, apps: map[string]bool{}, packageDirs: map[string]bool{}}
 				modules[path] = m
 			}
+			m.packageDirs[pkg.Dir] = true
 			for _, app := range target.apps {
 				m.apps[app] = true
 			}
@@ -473,6 +508,13 @@ func collectGo() ([]*entry, error) {
 		}
 		if text == "" {
 			return nil, fmt.Errorf("%s (%s) has no license file; add it to skip_go_modules in extra.yml with an entry that credits it", m.path, m.dir)
+		}
+		if nested {
+			nestedText, err := readNestedLicenseFiles(m.dir, m.packageDirs)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", m.path, err)
+			}
+			text += nestedText
 		}
 		version := m.version
 		if version == "" || version == "v0.0.0" {
@@ -536,15 +578,39 @@ func goModuleUrl(path string) string {
 // extra.yml
 
 func collectExtra() ([]*entry, error) {
+	return collectExtraFor(allApps)
+}
+
+// The entries of extra.yml for any of apps, each with those apps alone.
+func collectExtraFor(apps []string) ([]*entry, error) {
 	var entries []*entry
 	for i := range extra.Entries {
 		x := &extra.Entries[i]
+		xApps := x.Apps
+		if slices.Equal(xApps, []string{"all"}) {
+			xApps = allApps
+		}
+		var wantedApps []string
+		for _, app := range xApps {
+			if app != urApp && !slices.Contains(allApps, app) {
+				return nil, fmt.Errorf("%s: unknown app %q", x.Name, app)
+			}
+			if slices.Contains(apps, app) {
+				wantedApps = append(wantedApps, app)
+			}
+		}
+		if len(wantedApps) == 0 {
+			if len(xApps) == 0 {
+				return nil, fmt.Errorf("%s: names no app", x.Name)
+			}
+			continue
+		}
 		e := entry{
 			Name:      x.Name,
 			Version:   x.Version,
 			Kind:      x.Kind,
 			Origin:    x.Origin,
-			Apps:      x.Apps,
+			Apps:      sortedApps(setOf(wantedApps)),
 			Url:       x.Url,
 			Spdx:      x.Spdx,
 			Copyright: x.Copyright,
@@ -559,18 +625,19 @@ func collectExtra() ([]*entry, error) {
 			e.text = stripTemplateLines(string(b))
 		case x.Text != "":
 			e.text = x.Text
-		default:
-			return nil, fmt.Errorf("%s: needs text_file or text", e.Name)
-		}
-		if slices.Equal(e.Apps, []string{"all"}) {
-			e.Apps = slices.Clone(allApps)
-		}
-		for _, app := range e.Apps {
-			if !slices.Contains(allApps, app) {
-				return nil, fmt.Errorf("%s: unknown app %q", e.Name, app)
+		case len(x.SidecarFiles) > 0 && slices.Equal(x.Apps, urApps):
+			var texts []string
+			for _, name := range x.SidecarFiles {
+				b, err := os.ReadFile(filepath.Join(rootDir, "sidecar", filepath.FromSlash(name)))
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", e.Name, err)
+				}
+				texts = append(texts, strings.TrimSpace(string(b)))
 			}
+			e.text = strings.Join(texts, licenseFileSeparator)
+		default:
+			return nil, fmt.Errorf("%s: needs text_file or text, or sidecar_files where only ur has it", e.Name)
 		}
-		e.Apps = sortedApps(setOf(e.Apps))
 		if e.Origin == "" || e.Kind == "" {
 			return nil, fmt.Errorf("%s: needs kind and origin", e.Name)
 		}
@@ -1183,6 +1250,28 @@ func (license unicodeLicense) matchesDigest(text []byte) bool {
 
 var licenseFileRe = regexp.MustCompile(`(?i)^(licen[cs]e|copying|notice|unlicense)([-._].*)?$`)
 
+// readNestedLicenseFiles reads those beside and above the packages of a module, below its top: the xxhash that a
+// compression library holds has a license of its own. Each begins with the separator.
+func readNestedLicenseFiles(moduleDir string, packageDirs map[string]bool) (string, error) {
+	dirs := map[string]bool{}
+	for dir := range packageDirs {
+		for ; dir != moduleDir && strings.HasPrefix(dir, moduleDir+string(filepath.Separator)); dir = filepath.Dir(dir) {
+			dirs[dir] = true
+		}
+	}
+	var texts strings.Builder
+	for _, dir := range slices.Sorted(maps.Keys(dirs)) {
+		text, err := readLicenseFiles(dir)
+		if err != nil {
+			return "", err
+		}
+		if text != "" {
+			texts.WriteString(licenseFileSeparator + text)
+		}
+	}
+	return texts.String(), nil
+}
+
 // readLicenseFiles reads the license and notice files at the top of dir, in
 // name order, joined. Apache NOTICE files must be reproduced with the license.
 func readLicenseFiles(dir string) (string, error) {
@@ -1446,6 +1535,29 @@ func (self *licenseFile) keepOrigin(existing *licenseFile, origin string) {
 var kindOrder = map[string]int{"data": 0, "software": 1, "font": 2}
 
 func (self *licenseFile) write(path string) error {
+	self.finish()
+
+	var buf bytes.Buffer
+	buf.WriteString("# Code generated by `go run ./licenses` in the sdk repo. DO NOT EDIT.\n")
+	buf.WriteString("# Hand-kept entries live in licenses/extra.yml. Runtime copy: license_data.json.\n")
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	// texts is written last and in id order (yaml.v3 sorts map keys)
+	if err := enc.Encode(self); err != nil {
+		return err
+	}
+	if err := enc.Close(); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0644); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "licenses: wrote %s: %d entries, %d texts, %d bytes\n", path, len(self.Entries), len(self.Texts), buf.Len())
+	return self.writeRuntimeFile(filepath.Join(filepath.Dir(path), "license_data.json"))
+}
+
+// Gives each text its id and the entries their order.
+func (self *licenseFile) finish() {
 	self.Texts = map[string]*string{}
 	for _, e := range self.Entries {
 		text := normalizeText(e.text)
@@ -1465,24 +1577,6 @@ func (self *licenseFile) write(path string) error {
 			cmp.Compare(a.Origin, b.Origin),
 		)
 	})
-
-	var buf bytes.Buffer
-	buf.WriteString("# Code generated by `go run ./licenses` in the sdk repo. DO NOT EDIT.\n")
-	buf.WriteString("# Hand-kept entries live in licenses/extra.yml. Runtime copy: license_data.json.\n")
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	// texts is written last and in id order (yaml.v3 sorts map keys)
-	if err := enc.Encode(self); err != nil {
-		return err
-	}
-	if err := enc.Close(); err != nil {
-		return err
-	}
-	if err := os.WriteFile(path, buf.Bytes(), 0644); err != nil {
-		return err
-	}
-	fmt.Fprintf(os.Stderr, "licenses: wrote %s: %d entries, %d texts, %d bytes\n", path, len(self.Entries), len(self.Texts), buf.Len())
-	return self.writeRuntimeFile(filepath.Join(filepath.Dir(path), "license_data.json"))
 }
 
 // Only build tooling parses YAML. The runtime catalog uses the SDK's existing
@@ -1610,7 +1704,7 @@ func setOf(values []string) map[string]bool {
 
 func sortedApps(apps map[string]bool) []string {
 	var out []string
-	for _, app := range allApps {
+	for _, app := range append(slices.Clone(allApps), urApp) {
 		if apps[app] {
 			out = append(out, app)
 		}
@@ -1631,8 +1725,9 @@ func sortedApps(apps map[string]bool) []string {
 //   - a reviewed proprietary term (policyAcceptedRefs), with the reason it is
 //     acceptable;
 //   - the reviewed Unicode data notices in the Sidecar Go module entry
-//     (policyEntrySpdx), for UCD 17.0.0 and the regex-syntax aliases, and in
-//     the notices of the local engine's library (localEngineUnicode).
+//     (policyEntrySpdx), for UCD 17.0.0 and the regex-syntax aliases, in the
+//     entry that ur's list has for these (ur.go), and in the notices of the
+//     local engine's library (localEngineUnicode).
 //
 // Anything else fails closed: GPL, AGPL, SSPL, non-commercial or share-alike
 // terms, an unrecognized license, or an entry with no identified license. Each
@@ -1673,6 +1768,7 @@ var policyAcceptedRefs = map[string]string{
 	"LicenseRef-MaxMind-GeoLite2-EULA":                               "GeoLite2 EULA; requires the attribution notice, which every app shows",
 	"LicenseRef-OouraFFT":                                            "Ooura's FFT, in the local engine's library; permits use, copies and changes for any purpose, without a fee",
 	"LicenseRef-Public-Domain":                                       "public domain data (Natural Earth)",
+	"LicenseRef-Spamhaus-DROP":                                       "Spamhaus' DROP lists; free for any use, and a product gives credit, which the entry's notice does",
 	"LicenseRef-Wintun-Prebuilt-Binaries":                            "WireGuard's prebuilt Wintun license; permits redistributing the signed DLL unmodified",
 }
 
@@ -1710,6 +1806,9 @@ func policyEntrySpdx(e *entry, documents []string) (string, error) {
 		return rest, nil
 	}
 	isSidecar := e.Name == sidecarModuleName
+	if isUrUnicode(e) {
+		return "MIT", checkUrUnicode(e, other, unicode)
+	}
 	hasUnicode := len(unicode) > 0 || isSidecar && strings.Contains(other, sidecarUnicodeAsset)
 	for _, license := range sidecarUnicodeLicenses {
 		hasUnicode = hasUnicode || strings.Contains(e.Spdx, license.spdx) ||
@@ -1719,19 +1818,12 @@ func policyEntrySpdx(e *entry, documents []string) (string, error) {
 		return e.Spdx, nil
 	}
 	if !isSidecar || e.Origin != "go" || e.Kind != "software" || e.Version != "" ||
-		e.Url != goModuleUrl(sidecarModuleName) || !slices.Equal(e.Apps, allApps) {
+		e.Url != goModuleUrl(sidecarModuleName) || !slices.Equal(e.Apps, allApps) && !slices.Equal(e.Apps, urApps) {
 		return "", errors.New("Unicode notices are allowed only for the reviewed Sidecar Go module entry")
 	}
-	// The reviewed asset uses both sources. Any Unicode terms, documents or
-	// attribution in the stored entry require the complete pair.
-	var terms []string
-	for _, license := range sidecarUnicodeLicenses {
-		texts := unicode[license.spdx]
-		// Check the whole section in the catalog's normalized text form.
-		if len(texts) != 1 || !license.matchesDigest([]byte(normalizeText(texts[0]))) {
-			return "", fmt.Errorf("%s requires the exact %s document", license.spdx, license.filename)
-		}
-		terms = append(terms, license.spdx)
+	terms, err := exactUnicodeTerms(unicode)
+	if err != nil {
+		return "", err
 	}
 	spdx := detectOtherSpdx(other)
 	if strings.Contains(spdx, " OR ") || !slices.Contains(strings.Split(spdx, " AND "), "MPL-2.0") ||
@@ -1739,6 +1831,21 @@ func policyEntrySpdx(e *entry, documents []string) (string, error) {
 		return "", errors.New("Unicode notices require the matching Sidecar license terms joined by AND, including MPL-2.0")
 	}
 	return spdx, nil
+}
+
+// The reviewed asset uses both sources. Any Unicode terms, documents or
+// attribution in the stored entry require the complete pair.
+func exactUnicodeTerms(unicode map[string][]string) ([]string, error) {
+	var terms []string
+	for _, license := range sidecarUnicodeLicenses {
+		texts := unicode[license.spdx]
+		// Check the whole section in the catalog's normalized text form.
+		if len(texts) != 1 || !license.matchesDigest([]byte(normalizeText(texts[0]))) {
+			return nil, fmt.Errorf("%s requires the exact %s document", license.spdx, license.filename)
+		}
+		terms = append(terms, license.spdx)
+	}
+	return terms, nil
 }
 
 func checkPolicy(entries []*entry, textOf func(*entry) string) error {
