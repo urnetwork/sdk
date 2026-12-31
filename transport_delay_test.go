@@ -1287,7 +1287,13 @@ func TestDeviceRemoteTransportDelay(t *testing.T) {
 	if !deviceRemote.waitForSync(30 * time.Second) {
 		t.Fatal("the device remote did not sync with the new device process")
 	}
-	connect.AssertEqual(t, listener.next(t, "the new device process replayed no level"), noneTransportDelay())
+	// a session can give the same level twice, when its listener attaches and
+	// as a change that arrives meanwhile: skip the repeats of the last one
+	delay = listener.next(t, "the new device process replayed no level")
+	for *delay == *testTransportDelayBad {
+		delay = listener.next(t, "the new device process replayed no level")
+	}
+	connect.AssertEqual(t, delay, noneTransportDelay())
 	connect.AssertEqual(t, deviceRemote.GetTransportDelay(), noneTransportDelay())
 }
 
