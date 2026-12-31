@@ -1695,9 +1695,9 @@ type DeviceLocal struct {
 
 	// when nil, packets get routed to the local user nat
 	remoteUserNatClient connect.UserNatClient
-	// The current multi client, for NoteUserActivity, which the host calls on
-	// its traffic path without the state lock. Set and cleared with
-	// remoteUserNatClient.
+	// The current multi client, for NoteUserActivity and ProbeAllExits, which
+	// the host calls on its traffic path and its ui thread without the state
+	// lock. Set and cleared with remoteUserNatClient.
 	activityMultiClient atomic.Pointer[connect.RemoteUserNatMultiClient]
 	contractStatusSub   func()
 	windowMonitorSub    func()
@@ -1776,8 +1776,9 @@ type DeviceLocal struct {
 
 	// performanceDegraded is the host's degraded-performance state (low power
 	// mode, thermal throttling, constrained network), reported by the apps
-	// via SetPerformanceDegraded; carried into each window build and
-	// forwarded live so the liveness probe timings ease on a slow device.
+	// via SetPerformanceDegraded. Every window reads this one flag
+	// (MultiClientSettings.DegradedMode), so the liveness probe timings ease on
+	// a slow device.
 	performanceDegraded atomic.Bool
 
 	// The network changes NetworkChanged admits, at most one pending. The
@@ -6520,14 +6521,12 @@ func (self *DeviceLocal) saveDohServerScoresWithLock(upgradeMux *connect.Upgrade
 // save power. Apps call this from the OS signals (iOS low power mode /
 // thermal state / constrained path; android power save mode / thermal
 // status); cheap and safe to call on every change.
+//
+// Never waits on stateLock: a host reports it from its ui thread, and stateLock
+// is held across a destination change. The windows read the flag itself, the
+// one being built too.
 func (self *DeviceLocal) SetPerformanceDegraded(degraded bool) {
 	self.performanceDegraded.Store(degraded)
-	self.stateLock.Lock()
-	remoteUserNatClient := self.remoteUserNatClient
-	self.stateLock.Unlock()
-	if multi, ok := remoteUserNatClient.(*connect.RemoteUserNatMultiClient); ok {
-		multi.SetPerformanceDegraded(degraded)
-	}
 }
 
 // NetworkChanged reacts to a host network path change (wifi<->cell, interface
@@ -7028,6 +7027,9 @@ func (self *DeviceLocal) applyDestination(
 			}
 			settings.SchedulerPauseDetector = self.settings.SchedulerPauseDetector
 			applyDeviceLocalWindowClientSettings(settings, self.settings)
+			// the host's performance state, as it is now and as it changes
+			// (SetPerformanceDegraded)
+			settings.DegradedMode = &self.performanceDegraded
 			// the sizes the memory report names beside the exits each holds
 			self.memoryReportWindowSizes = memoryReportWindowSizesOf(settings)
 			settings.TunnelNat = self.tunnelNat
@@ -7104,9 +7106,6 @@ func (self *DeviceLocal) applyDestination(
 				settings,
 			)
 			multi.SetReceivePacketsCallback(muxReceivePackets)
-			// carry the host's degraded-performance state into the fresh window
-			// (eases the liveness probe timings; see SetPerformanceDegraded)
-			multi.SetPerformanceDegraded(self.performanceDegraded.Load())
 			self.contractStatusSub = multi.AddContractStatusCallback(self.updateContractStatus)
 			self.peerIdentitySub = multi.AddPeerIdentityChangeCallback(self.providerIdentitiesChanged)
 			self.remoteUserNatClient = multi

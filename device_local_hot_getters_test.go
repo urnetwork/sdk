@@ -14,6 +14,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -328,6 +329,8 @@ func TestDeviceLocalHostReportsReturnWhileADestinationChangeHoldsStateLock(t *te
 		{"SetTunnelStarted(false)", func() { device.SetTunnelStarted(false) }, hostState{offline: true, providePaused: true, providerPaused: true}},
 		{"SetOffline(false)", func() { device.SetOffline(false) }, hostState{providePaused: true, providerPaused: true}},
 		{"SetProvidePaused(false)", func() { device.SetProvidePaused(false) }, hostState{}},
+		{"SetPerformanceDegraded(true)", func() { device.SetPerformanceDegraded(true) }, hostState{}},
+		{"ProbeAllExits", func() { device.ProbeAllExits() }, hostState{}},
 	} {
 		answered := make(chan hostState, 1)
 		go func() {
@@ -351,6 +354,39 @@ func TestDeviceLocalHostReportsReturnWhileADestinationChangeHoldsStateLock(t *te
 	}
 	release()
 	<-reconnectDone
+}
+
+// A host's performance state holds for every window as it is reported: the one
+// that is connected, and one that is being built when the report comes.
+func TestDeviceLocalEveryWindowReadsThePerformanceState(t *testing.T) {
+	held := newHeldDestinationDevice(t)
+	device := held.device
+	// what the current window reads for its probe timings
+	windowDegraded := func() bool {
+		window := reflect.ValueOf(device.activityMultiClient.Load()).Elem()
+		degradedMode := window.FieldByName("settings").Elem().FieldByName("DegradedMode")
+		return (*atomic.Bool)(degradedMode.UnsafePointer()).Load()
+	}
+	connect.AssertEqual(t, false, windowDegraded())
+	device.SetPerformanceDegraded(true)
+	connect.AssertEqual(t, true, windowDegraded())
+
+	release, reconnectDone := held.holdReconnect(t)
+	reported := make(chan struct{})
+	go func() {
+		defer close(reported)
+		device.SetPerformanceDegraded(false)
+	}()
+	select {
+	case <-reported:
+	case <-time.After(hotGetterTestGuardTimeout):
+		t.Fatal("the performance state waited on stateLock while a destination change held it")
+	}
+	release()
+	<-reconnectDone
+	connect.AssertEqual(t, false, windowDegraded())
+	device.SetPerformanceDegraded(true)
+	connect.AssertEqual(t, true, windowDegraded())
 }
 
 // A report is told to its listeners once, and a repeat of it not at all.
