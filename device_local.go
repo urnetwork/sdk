@@ -1854,7 +1854,7 @@ type DeviceLocal struct {
 	blockerUpdater *connect.BlockerUpdater
 
 	routeLocal           bool
-	canShowRatingDialog  bool
+	canShowRatingDialog  atomic.Bool
 	canPromptIntroFunnel bool
 	canRefer             bool
 	allowForeground      bool
@@ -2835,7 +2835,6 @@ func newDeviceLocalWithOverridesForPlatform(
 		blocker:                                  blocker,
 		splitBypass:                              splitBypass,
 		routeLocal:                               defaultRouteLocal,
-		canShowRatingDialog:                      settings.DefaultCanShowRatingDialog,
 		canPromptIntroFunnel:                     settings.DefaultCanShowIntroFunnel,
 		canRefer:                                 settings.DefaultCanRefer,
 		allowForeground:                          settings.DefaultAllowForeground,
@@ -2924,6 +2923,7 @@ func newDeviceLocalWithOverridesForPlatform(
 	deviceLocal.postQuantumEncryption.Store(defaultPerformanceProfile != nil && defaultPerformanceProfile.PostQuantumEncryption)
 	deviceLocal.upgradeMuxSettings.Dns.PostQuantumRequired = deviceLocal.postQuantumEncryption.Load
 	deviceLocal.offline.Store(settings.DefaultOffline)
+	deviceLocal.canShowRatingDialog.Store(settings.DefaultCanShowRatingDialog)
 	deviceLocal.vpnInterfaceWhileOffline.Store(settings.DefaultVpnInterfaceWhileOffline)
 	// always use extenders is the account's saved setting, else off, from
 	// before anything of this device dials (device_local_extender_always.go)
@@ -4857,19 +4857,14 @@ func (self *DeviceLocal) GetLicenses(app string) *LicenseInfoList {
 	return GetLicenses(app)
 }
 
+// Never waits on stateLock: a host reads it from its ui thread as the connection
+// changes, and stateLock is held across a destination change.
 func (self *DeviceLocal) GetShouldShowRatingDialog() bool {
-	if !self.stats.GetUserSuccess() {
-		return false
-	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.canShowRatingDialog
+	return self.stats.GetUserSuccess() && self.canShowRatingDialog.Load()
 }
 
 func (self *DeviceLocal) GetCanShowRatingDialog() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.canShowRatingDialog
+	return self.canShowRatingDialog.Load()
 }
 
 func (self *DeviceLocal) SetCanShowRatingDialog(canShowRatingDialog bool) {
@@ -4878,15 +4873,7 @@ func (self *DeviceLocal) SetCanShowRatingDialog(canShowRatingDialog bool) {
 
 // Applies without saving; its owning operation publishes notifications after unlock.
 func (self *DeviceLocal) applyCanShowRatingDialogWithLock(canShowRatingDialog bool) (func(), error) {
-	changed := false
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.canShowRatingDialog != canShowRatingDialog {
-			self.canShowRatingDialog = canShowRatingDialog
-			changed = true
-		}
-	}()
+	changed := self.canShowRatingDialog.Swap(canShowRatingDialog) != canShowRatingDialog
 	return func() {
 		if changed {
 			self.canShowRatingDialogChanged(canShowRatingDialog)
