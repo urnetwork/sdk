@@ -69,7 +69,7 @@ test("the device rule passes a program that only controls a device, and names wh
 test("sdk.wasm stays under its size", { timeout: 900000 }, t => {
   // a release's flags: none that strip it, so what is measured here is what is served
   const recipe = readFileSync(join(jsDirectory, "Makefile"), "utf8").split("\nbuild_wasm:\n")[1]?.split("\n\n")[0] ?? "";
-  assert.match(recipe, /go build \\\n\t\t-ldflags "-X github\.com\/urnetwork\/sdk\.Version=\$\$\{WARP_VERSION\}" \\\n\t\t-o wasm\/sdk\.wasm \.;/,
+  assert.match(recipe, /go build -trimpath \\\n\t\t-ldflags "-X github\.com\/urnetwork\/sdk\.Version=\$\$\{WARP_VERSION\}" \\\n\t\t-o wasm\/sdk\.wasm \.;/,
     "build_wasm's flags changed: build with the same here, and measure again");
 
   const directory = mkdtempSync(join(tmpdir(), "sdk-wasm-size-"));

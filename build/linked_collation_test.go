@@ -23,12 +23,14 @@ import (
 // (design §11.14), and fetch parses the host's language tag. An import
 // refuses two file names that a volume ignoring case would make one
 // (program_import_tree.go, design §43.5), which takes the full folding:
-// sidecar's other folds drop marks or join full-width letters too. Check
-// each incoming edge so a new caller cannot hide behind an existing
-// dependency.
+// sidecar's other folds drop marks or join full-width letters too. The rg
+// of `ur bash` names an encoding by the web's labels, as sidecar's own rg
+// does (DESIGN-COMPUTE §61). Check each incoming edge so a new caller
+// cannot hide behind an existing dependency.
 func TestLibrariesLinkNoCollation(t *testing.T) {
 	const (
 		sidecar   = "github.com/urnetwork/sidecar"
+		bash      = "github.com/urnetwork/sidecar/bash"
 		collate   = "golang.org/x/text/collate"
 		language  = "golang.org/x/text/language"
 		cases     = "golang.org/x/text/cases"
@@ -40,7 +42,7 @@ func TestLibrariesLinkNoCollation(t *testing.T) {
 		language:  {sidecar, cases, internal, htmlIndex},
 		internal:  {cases},
 		cases:     {sidecar},
-		htmlIndex: {sidecar, charset},
+		htmlIndex: {sidecar, bash, charset},
 		charset:   {sidecar},
 	}
 	sidecarFiles := map[string][]string{
