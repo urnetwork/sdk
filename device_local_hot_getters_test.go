@@ -211,22 +211,32 @@ func TestDeviceLocalHostSettingsAnswerWhileADestinationChangeHoldsStateLock(t *t
 		provideMode        ProvideMode
 		provideControlMode ProvideControlMode
 		provideNetworkMode ProvideNetworkMode
+		showRatingDialog   bool
 	}
+	// every use is enough to be asked for a rating
+	func() {
+		device.stats.stateLock.Lock()
+		defer device.stats.stateLock.Unlock()
+		device.stats.successConnectDuration = 0
+		device.stats.successByteCount = 0
+	}()
 	read := func() hostSettings {
 		return hostSettings{
 			routeLocal:         device.GetRouteLocal(),
 			provideMode:        device.GetProvideMode(),
 			provideControlMode: device.GetProvideControlMode(),
 			provideNetworkMode: device.GetProvideNetworkMode(),
+			showRatingDialog:   device.GetCanShowRatingDialog() && device.GetShouldShowRatingDialog(),
 		}
 	}
 	for _, want := range []hostSettings{
-		{routeLocal: true, provideMode: ProvideModePublic, provideControlMode: ProvideControlModeAlways, provideNetworkMode: ProvideNetworkModeAll},
+		{routeLocal: true, provideMode: ProvideModePublic, provideControlMode: ProvideControlModeAlways, provideNetworkMode: ProvideNetworkModeAll, showRatingDialog: true},
 		{routeLocal: false, provideMode: ProvideModeNetwork, provideControlMode: ProvideControlModeNetwork, provideNetworkMode: ProvideNetworkModeWiFi},
 	} {
 		device.SetRouteLocal(want.routeLocal)
 		device.SetProvideControlMode(want.provideControlMode)
 		device.SetProvideNetworkMode(want.provideNetworkMode)
+		device.SetCanShowRatingDialog(want.showRatingDialog)
 		if settings := read(); settings != want {
 			t.Fatalf("the device reads %+v after the writes, want %+v", settings, want)
 		}
@@ -234,11 +244,13 @@ func TestDeviceLocalHostSettingsAnswerWhileADestinationChangeHoldsStateLock(t *t
 	// the provide mode on its own, which the manual control mode leaves as set
 	device.SetProvideControlMode(ProvideControlModeManual)
 	device.SetProvideMode(ProvideModeFriendsAndFamily)
+	device.SetCanShowRatingDialog(true)
 	want := hostSettings{
 		routeLocal:         false,
 		provideMode:        ProvideModeFriendsAndFamily,
 		provideControlMode: ProvideControlModeManual,
 		provideNetworkMode: ProvideNetworkModeWiFi,
+		showRatingDialog:   true,
 	}
 
 	release, reconnectDone := held.holdReconnect(t)
