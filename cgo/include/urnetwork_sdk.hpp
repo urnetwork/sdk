@@ -5660,6 +5660,7 @@ inline constexpr const char* SidecarStorageStaysDiffers = "differs";
 inline constexpr const char* SidecarStorageStaysGit = "git";
 inline constexpr const char* SidecarStorageStaysGitFile = "git_file";
 inline constexpr const char* SidecarStorageStaysLeftOut = "left_out";
+inline constexpr const char* SidecarStorageStaysNewReaders = "new_readers";
 inline constexpr const char* SidecarStorageStaysNotAdmin = "not_admin";
 inline constexpr const char* SidecarStorageStaysOtherMember = "other_member";
 inline constexpr const char* SidecarStorageStaysReaders = "readers";

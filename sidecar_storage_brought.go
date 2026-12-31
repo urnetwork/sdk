@@ -40,6 +40,8 @@ const (
 	SidecarStorageStaysNotAdmin = "not_admin"
 	// "You haven't said yes to who could read it there."
 	SidecarStorageStaysReaders = "readers"
+	// brought back, where nobody was asked: "It stays out so that nobody new can read it."
+	SidecarStorageStaysNewReaders = "new_readers"
 	// "Your network's rules don't allow it."
 	SidecarStorageStaysRules = "rules"
 	// "It couldn't be put together with the one that is there."
