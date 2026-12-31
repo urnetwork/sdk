@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 // Decodes the providers of a find-providers answer, whose speeds are 64-bit
 // numbers on the wire and an int in the bindings.
 package sdk

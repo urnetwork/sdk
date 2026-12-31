@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // device_local_upgrade_mux.go -- making a connection's upgrade mux, and what the
