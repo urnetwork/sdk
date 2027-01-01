@@ -58,9 +58,25 @@ if want pip; then
   python3 -m unittest discover -s ../python/tests -p 'test_egress.py' -q
   if [[ -n ${WHEEL:-} ]]; then
     python3 -m venv "$work/venv"
-    "$work/venv/bin/pip" install -q "$WHEEL"
+    # Match the release coordinate using only the supplied artifact.
+    wheel=${WHEEL:A}
+    version=${wheel:t}
+    version=${version#urnetwork-}
+    version=${WHEEL_VERSION:-${version%%-*}}
+    mkdir "$work/wheels"
+    cp "$wheel" "$work/wheels/"
+    "$work/venv/bin/pip" install -q --no-index --no-deps --find-links "$work/wheels" "urnetwork==$version"
+    "$work/venv/bin/python" -I - "$version" <<'PYTHON'
+from importlib.metadata import distribution
+import sys
+
+project = distribution("urnetwork")
+if (project.metadata["Name"], project.version) != ("urnetwork", sys.argv[1]):
+    sys.exit("the installed wheel does not match the release project and version")
+PYTHON
     run=("$work/venv/bin/urnetwork-egress")
   else
+    [[ -z ${WHEEL_VERSION:-} ]] || { print -u2 "WHEEL_VERSION requires WHEEL"; exit 1; }
     run=(env PYTHONPATH="$here/../python/src" python3 -m urnetwork_egress)
   fi
   "$c" --name pip -- $run --http 127.0.0.1:{http} --socks 127.0.0.1:{socks}
