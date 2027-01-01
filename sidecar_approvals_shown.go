@@ -129,8 +129,12 @@ func (self *SidecarApprovals) decideItem(
 	if item.Decisions == nil || !item.Decisions.Contains(decision) {
 		return none, errSidecarApprovalDecision
 	}
-	if selected != nil {
-		// a selection is a calendar write's, each index one of its cards
+	if item.MailSession && selected != nil {
+		if decision != SidecarDecisionApprove || !slices.Equal(selected, []uint32{0}) {
+			return none, errSidecarApprovalEvents
+		}
+	} else if selected != nil {
+		// A calendar selection names its event cards.
 		if item.Calendar == nil || item.Calendar.Events == nil {
 			return none, errSidecarApprovalEvents
 		}
