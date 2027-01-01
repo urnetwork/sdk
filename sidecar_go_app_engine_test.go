@@ -22,7 +22,9 @@ import (
 
 // An app whose web view is this test: page answers the messages that the sdk sends, on one goroutine as a page does.
 type testingGoAppHost struct {
-	page func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte)
+	// A test can hold the ready event until the first size read completes.
+	announceReady <-chan struct{}
+	page          func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte)
 	// said by the page as it opens
 	toolsByteCount int64
 	// of an app that came without the compiler
@@ -48,6 +50,14 @@ func (self *testingGoAppHost) OpenGoAppEngine(page []byte, toolchain bool, liste
 	engine := &testingGoAppEngine{listener: listener, messages: make(chan []byte, 256), closed: make(chan struct{})}
 	self.pageBytes, self.toolchain, self.engine = page, toolchain, engine
 	go func() {
+		if self.announceReady != nil {
+			select {
+			case <-self.announceReady:
+			case <-engine.closed:
+				listener.Ended(goAppEngineClosed)
+				return
+			}
+		}
 		engine.say(&goAppMessageHead{Type: "ready", Version: goAppEngineVersion, ToolsByteCount: self.toolsByteCount}, nil)
 		for {
 			select {
