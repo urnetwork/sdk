@@ -14,6 +14,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -210,22 +211,32 @@ func TestDeviceLocalHostSettingsAnswerWhileADestinationChangeHoldsStateLock(t *t
 		provideMode        ProvideMode
 		provideControlMode ProvideControlMode
 		provideNetworkMode ProvideNetworkMode
+		showRatingDialog   bool
 	}
+	// every use is enough to be asked for a rating
+	func() {
+		device.stats.stateLock.Lock()
+		defer device.stats.stateLock.Unlock()
+		device.stats.successConnectDuration = 0
+		device.stats.successByteCount = 0
+	}()
 	read := func() hostSettings {
 		return hostSettings{
 			routeLocal:         device.GetRouteLocal(),
 			provideMode:        device.GetProvideMode(),
 			provideControlMode: device.GetProvideControlMode(),
 			provideNetworkMode: device.GetProvideNetworkMode(),
+			showRatingDialog:   device.GetCanShowRatingDialog() && device.GetShouldShowRatingDialog(),
 		}
 	}
 	for _, want := range []hostSettings{
-		{routeLocal: true, provideMode: ProvideModePublic, provideControlMode: ProvideControlModeAlways, provideNetworkMode: ProvideNetworkModeAll},
+		{routeLocal: true, provideMode: ProvideModePublic, provideControlMode: ProvideControlModeAlways, provideNetworkMode: ProvideNetworkModeAll, showRatingDialog: true},
 		{routeLocal: false, provideMode: ProvideModeNetwork, provideControlMode: ProvideControlModeNetwork, provideNetworkMode: ProvideNetworkModeWiFi},
 	} {
 		device.SetRouteLocal(want.routeLocal)
 		device.SetProvideControlMode(want.provideControlMode)
 		device.SetProvideNetworkMode(want.provideNetworkMode)
+		device.SetCanShowRatingDialog(want.showRatingDialog)
 		if settings := read(); settings != want {
 			t.Fatalf("the device reads %+v after the writes, want %+v", settings, want)
 		}
@@ -233,11 +244,13 @@ func TestDeviceLocalHostSettingsAnswerWhileADestinationChangeHoldsStateLock(t *t
 	// the provide mode on its own, which the manual control mode leaves as set
 	device.SetProvideControlMode(ProvideControlModeManual)
 	device.SetProvideMode(ProvideModeFriendsAndFamily)
+	device.SetCanShowRatingDialog(true)
 	want := hostSettings{
 		routeLocal:         false,
 		provideMode:        ProvideModeFriendsAndFamily,
 		provideControlMode: ProvideControlModeManual,
 		provideNetworkMode: ProvideNetworkModeWiFi,
+		showRatingDialog:   true,
 	}
 
 	release, reconnectDone := held.holdReconnect(t)
@@ -373,6 +386,8 @@ func TestDeviceLocalHostReportsReturnWhileADestinationChangeHoldsStateLock(t *te
 		{"SetTunnelStarted(false)", func() { device.SetTunnelStarted(false) }, hostState{offline: true, providePaused: true, providerPaused: true}},
 		{"SetOffline(false)", func() { device.SetOffline(false) }, hostState{providePaused: true, providerPaused: true}},
 		{"SetProvidePaused(false)", func() { device.SetProvidePaused(false) }, hostState{}},
+		{"SetPerformanceDegraded(true)", func() { device.SetPerformanceDegraded(true) }, hostState{}},
+		{"ProbeAllExits", func() { device.ProbeAllExits() }, hostState{}},
 	} {
 		answered := make(chan hostState, 1)
 		go func() {
@@ -396,6 +411,39 @@ func TestDeviceLocalHostReportsReturnWhileADestinationChangeHoldsStateLock(t *te
 	}
 	release()
 	<-reconnectDone
+}
+
+// A host's performance state holds for every window as it is reported: the one
+// that is connected, and one that is being built when the report comes.
+func TestDeviceLocalEveryWindowReadsThePerformanceState(t *testing.T) {
+	held := newHeldDestinationDevice(t)
+	device := held.device
+	// what the current window reads for its probe timings
+	windowDegraded := func() bool {
+		window := reflect.ValueOf(device.activityMultiClient.Load()).Elem()
+		degradedMode := window.FieldByName("settings").Elem().FieldByName("DegradedMode")
+		return (*atomic.Bool)(degradedMode.UnsafePointer()).Load()
+	}
+	connect.AssertEqual(t, false, windowDegraded())
+	device.SetPerformanceDegraded(true)
+	connect.AssertEqual(t, true, windowDegraded())
+
+	release, reconnectDone := held.holdReconnect(t)
+	reported := make(chan struct{})
+	go func() {
+		defer close(reported)
+		device.SetPerformanceDegraded(false)
+	}()
+	select {
+	case <-reported:
+	case <-time.After(hotGetterTestGuardTimeout):
+		t.Fatal("the performance state waited on stateLock while a destination change held it")
+	}
+	release()
+	<-reconnectDone
+	connect.AssertEqual(t, false, windowDegraded())
+	device.SetPerformanceDegraded(true)
+	connect.AssertEqual(t, true, windowDegraded())
 }
 
 // A report is told to its listeners once, and a repeat of it not at all.
