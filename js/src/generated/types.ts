@@ -6790,6 +6790,7 @@ export interface SidecarApprovalDetail {
   key: string;
   kind_id: string;
   action_id: string;
+  mail_session: boolean;
   approval_id: string;
   device_name: string;
   device_id: string;
