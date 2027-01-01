@@ -261,6 +261,9 @@ type SidecarApprovalDetail struct {
 	Key      string `json:"key"`
 	KindId   string `json:"kind_id"`
 	ActionId string `json:"action_id"`
+	// A clean connected session may offer Send and Send only this one.
+	// Send only this one is the ordinary approve decision.
+	MailSession bool `json:"mail_session"`
 	// the item's own id, for support
 	ApprovalId string `json:"approval_id"`
 	DeviceName string `json:"device_name"`
@@ -923,6 +926,10 @@ func (self *SidecarApprovalsViewController) DismissOutcome() {
 	})
 }
 
+// The Send button on a request offering MailSession selects the session
+// option. This choice belongs to the view. The core signs an approval.
+const SidecarDecisionMailSession = "approve_session"
+
 // The core's decisions, as its values spell them. The exported ones are of the
 // core's file, which the js builds do not have.
 const (
@@ -933,6 +940,8 @@ const (
 
 func (self *SidecarApprovalDetail) takes(decision string) bool {
 	switch decision {
+	case SidecarDecisionMailSession:
+		return self.CanApprove && self.MailSession && self.ActionId == "mail_send"
 	case sidecarApprovalApprove:
 		return self.CanApprove
 	case sidecarApprovalDeny:

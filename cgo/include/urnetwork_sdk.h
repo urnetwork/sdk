@@ -2873,6 +2873,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_DAY_YESTERDAY "yesterday"
 #define URNET_SIDECAR_DECISION_APPROVE "approve"
 #define URNET_SIDECAR_DECISION_DENY "deny"
+#define URNET_SIDECAR_DECISION_MAIL_SESSION "approve_session"
 #define URNET_SIDECAR_DECISION_REVOKE "revoke"
 #define URNET_SIDECAR_DELETED_NETWORK_ACCOUNT "account"
 #define URNET_SIDECAR_DELETED_NETWORK_EITHER "either"
@@ -20424,6 +20425,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   key: string
  *   kind_id: string
  *   action_id: string
+ *   mail_session: boolean
  *   approval_id: string
  *   device_name: string
  *   device_id: string
@@ -20571,6 +20573,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   claimed_member_mine?: boolean
  *   action?: string
  *   template?: boolean
+ *   mail_session?: boolean
  *   uses?: number
  *   channel?: string
  *   asks_unlock?: boolean

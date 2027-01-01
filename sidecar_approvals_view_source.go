@@ -168,7 +168,15 @@ func (self *sidecarApprovalsCoreSource) decide(ctx context.Context, card *sideca
 	for _, index := range eventIndexes {
 		selected = append(selected, uint32(index))
 	}
-	item, timeout := card.proof.(*SidecarApprovalItem), approvals.decideTimeout(decision)
+	item := card.proof.(*SidecarApprovalItem)
+	if decision == SidecarDecisionMailSession {
+		if !card.detail.takes(decision) || !item.MailSession || item.Action != "mail_send" || eventIndexes != nil {
+			return sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeChanged}, nil
+		}
+		selected = []uint32{0}
+		decision = SidecarDecisionApprove
+	}
+	timeout := approvals.decideTimeout(decision)
 	if item.AsksUnlock && decision == SidecarDecisionApprove {
 		timeout = approvals.approveTimeout()
 	}
@@ -285,13 +293,14 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		key += sidecarApprovalIdText(item.SidecarId) + ":" + strconv.FormatInt(item.RaisedMillis, 10)
 	}
 	detail := SidecarApprovalDetail{
-		Key:        key,
-		KindId:     item.Kind,
-		ActionId:   item.Action,
-		ApprovalId: approvalId,
-		DeviceName: name,
-		DeviceId:   sidecarApprovalIdText(item.SidecarId),
-		MemberId:   sidecarApprovalIdText(item.MemberId),
+		Key:         key,
+		KindId:      item.Kind,
+		ActionId:    item.Action,
+		MailSession: item.MailSession && item.Action == "mail_send",
+		ApprovalId:  approvalId,
+		DeviceName:  name,
+		DeviceId:    sidecarApprovalIdText(item.SidecarId),
+		MemberId:    sidecarApprovalIdText(item.MemberId),
 
 		ClaimedDeviceName:  sidecarShownText(item.ClaimedDeviceName),
 		ClaimedMemberEmail: sidecarShownText(item.ClaimedMemberEmail),
