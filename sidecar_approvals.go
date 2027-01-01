@@ -865,7 +865,7 @@ func (self *SidecarApprovals) Decide(approvalId *Id, decision string, callback S
 // Decides one request the person was shown, by its id and its item's RequestSha256 (the file's request row): decision is
 // approve or deny, and events a calendar write's cards left on, by their indexes (the file's events row), nil for the
 // whole request as shown. For MailSession only, show Send with [0] and Send only this one with nil.
-// A person's act in the app's UI, as Decide is. Another request waiting under the id, or no
+// Call only after the person chooses in the app. Another request waiting under the id, or no
 // RequestSha256, is refused with APPROVAL_CHANGED; an empty list, a list on any other kind or a denial, or an
 // index past the cards, with INVALID_ARGUMENT. Nothing is signed then, and GetPending has the request as it is now.
 func (self *SidecarApprovals) DecideRequest(approvalId *Id, requestSha256 string, decision string, events *Int64List, callback SidecarResultCallback) {

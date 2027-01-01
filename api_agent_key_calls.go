@@ -166,7 +166,7 @@ type GetApiKeyUsageResult struct {
 type GetApiKeyUsageCallback connect.ApiCallback[*GetApiKeyUsageResult]
 
 // Usage per UTC day for GET /account/usage. The network owner may read
-// all keys or one key. An API key may read only its own usage. Nil args
+// all keys or one key. A caller using a key sees only its usage. Nil args
 // select all visible keys for today and the preceding 30 days. A request
 // may cover at most 400 dates including both endpoints. If the response
 // exceeds its size limit, read fewer days or a single key.
