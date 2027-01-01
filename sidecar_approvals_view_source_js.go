@@ -225,6 +225,7 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 	card := &sidecarApprovalCard{requestSha256: request.RequestSha256}
 	if render := request.Render; render != nil {
 		detail.ActionId = render.KindName
+		detail.MailSession = render.MailSession && render.KindName == "mail_send"
 		detail.DeviceId = sidecarPendingPageIdText(&render.RequesterSidecarId)
 		detail.DeviceName = names[render.RequesterSidecarId]
 		detail.Text = sidecarShownText(render.Text())

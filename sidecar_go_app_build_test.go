@@ -306,7 +306,8 @@ func TestGoAppPageBuilderAnswersTheDriver(t *testing.T) {
 		{name: "end", head: end, body: endBody},
 	}}
 	asked := map[string]int{}
-	host := &testingGoAppHost{toolsByteCount: 7, page: driver.page(t, testingGoAppToolPage(t, asked))}
+	announceReady := make(chan struct{})
+	host := &testingGoAppHost{announceReady: announceReady, toolsByteCount: 7, page: driver.page(t, testingGoAppToolPage(t, asked))}
 	changed := make(chan struct{}, 1)
 	openCount := 0
 	builder := newGoAppPageBuilder(newGoAppTools(host, time.Hour), func(ctx context.Context) (sidecar.FetchSession, error) {
@@ -318,6 +319,7 @@ func TestGoAppPageBuilderAnswersTheDriver(t *testing.T) {
 	if _, toolsByteCount := builder.GoAppToolchain(); 0 <= toolsByteCount {
 		t.Errorf("%d bytes to come before anybody knows", toolsByteCount)
 	}
+	close(announceReady)
 	select {
 	case <-changed:
 	case <-time.After(10 * time.Second):
@@ -611,5 +613,24 @@ func TestGoAppModuleFetcherClosesWhileItOpens(t *testing.T) {
 	fetcher.close()
 	if err := <-fetched; !errors.Is(err, context.Canceled) || ctx.Err() != nil {
 		t.Errorf("a download as the build ended: %v, %v", err, ctx.Err())
+	}
+}
+
+// A page that already has the list can answer before the first call
+// returns. Either way the change must arrive and the next read must agree.
+func TestGoAppPageBuilderImmediateEstimate(t *testing.T) {
+	host := &testingGoAppHost{toolsByteCount: 7, page: testingGoAppToolPage(t, map[string]int{})}
+	changed := make(chan struct{}, 1)
+	builder := newGoAppPageBuilder(newGoAppTools(host, 0), testingNoModuleSession, func() { changed <- struct{}{} })
+	if _, size := builder.GoAppToolchain(); 0 <= size && size != 7 {
+		t.Errorf("first estimate is %d bytes", size)
+	}
+	select {
+	case <-changed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no estimate from the page")
+	}
+	if _, size := builder.GoAppToolchain(); size != 7 {
+		t.Errorf("expected seven bytes after notification, got %d", size)
 	}
 }

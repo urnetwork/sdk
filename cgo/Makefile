@@ -93,7 +93,7 @@ build_linux_amd64:
 	rm -f build/linux/amd64/libURnetworkSdk.so && \
 	CGO_ENABLED=1 GOOS=linux GOARCH=amd64 CC="$(LINUX_AMD64_CC)" \
 	go build -trimpath -buildmode=c-shared \
-		-ldflags "-s -w -X $(SDK_GO_MODULE).Version=$${WARP_VERSION} -buildid=" \
+		-ldflags "-s -w -X $(SDK_GO_MODULE).Version=$${WARP_VERSION} -buildid= -extldflags=-Wl,-soname,libURnetworkSdk.so" \
 		-o build/linux/amd64/libURnetworkSdk.so . && \
 	rm -f build/linux/amd64/libURnetworkSdk.h && \
 	cp include/urnetwork_sdk.h include/urnetwork_sdk.hpp build/linux/amd64/;
@@ -105,7 +105,7 @@ build_linux_arm64:
 	rm -f build/linux/arm64/libURnetworkSdk.so && \
 	CGO_ENABLED=1 GOOS=linux GOARCH=arm64 CC="$(LINUX_ARM64_CC)" \
 	go build -trimpath -buildmode=c-shared \
-		-ldflags "-s -w -X $(SDK_GO_MODULE).Version=$${WARP_VERSION} -buildid=" \
+		-ldflags "-s -w -X $(SDK_GO_MODULE).Version=$${WARP_VERSION} -buildid= -extldflags=-Wl,-soname,libURnetworkSdk.so" \
 		-o build/linux/arm64/libURnetworkSdk.so . && \
 	rm -f build/linux/arm64/libURnetworkSdk.h && \
 	cp include/urnetwork_sdk.h include/urnetwork_sdk.hpp build/linux/arm64/;

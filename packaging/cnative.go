@@ -3,6 +3,7 @@ package main
 
 import (
 	"crypto/sha512"
+	"debug/elf"
 	_ "embed"
 	"fmt"
 	"os"
@@ -45,9 +46,7 @@ if(NOT TARGET urnetwork::sdk)
 `
 	}
 	if system == "linux" {
-		// The library has no name of its own. Without this a program asks for it
-		// by the full path it had on the machine that linked the program.
-		config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_NO_SONAME TRUE)
+		config += `  set_target_properties(urnetwork::sdk PROPERTIES IMPORTED_SONAME "` + files[system] + `")
 `
 	}
 	config += `  add_library(urnetwork::sdk-cpp INTERFACE IMPORTED)
@@ -59,6 +58,25 @@ endif()
 		fmt.Sprintf("set(PACKAGE_VERSION %q)\nif(PACKAGE_FIND_VERSION VERSION_EQUAL PACKAGE_VERSION)\n  set(PACKAGE_VERSION_EXACT TRUE)\n  set(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n", packageVersion()))
 }
 
+// A missing or path-dependent library name can tie every consumer to the
+// directory on the packaging host. Check even a prebuilt manifest's library.
+func checkLinuxSoname(path string) error {
+	library, err := elf.Open(path)
+	if err != nil {
+		return err
+	}
+	defer library.Close()
+	names, err := library.DynString(elf.DT_SONAME)
+	if err != nil {
+		return err
+	}
+	if len(names) != 1 || names[0] != files["linux"] {
+		return fmt.Errorf("%s has shared library names %q, want %q", path, names, files["linux"])
+	}
+	return nil
+}
+
+// Stage the c libraries, headers and cmake targets for each platform.
 func packageCNative() {
 	out := packageOut("cgo")
 	must(os.RemoveAll(out))
@@ -70,7 +88,11 @@ func packageCNative() {
 		dir := filepath.Join(out, "runtime", lib.Platform)
 		system, arch, ok := strings.Cut(lib.Platform, "-")
 		require(ok && files[system] != "", "invalid C runtime platform")
-		copyFile(lib.Path, filepath.Join(dir, runtimeDirectory(system), files[system]))
+		staged := filepath.Join(dir, runtimeDirectory(system), files[system])
+		copyFile(lib.Path, staged)
+		if system == "linux" {
+			must(checkLinuxSoname(staged))
+		}
 		for _, name := range []string{"urnetwork_sdk.h", "urnetwork_sdk.hpp", "urnetwork_sdk.def"} {
 			copyFile(path("cgo/include", name), filepath.Join(dir, "include", name))
 		}

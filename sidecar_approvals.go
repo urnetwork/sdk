@@ -222,6 +222,8 @@ type SidecarApprovalItem struct {
 	Action string `json:"action,omitempty"`
 	// request: a multi-use template, each use's action matching its fields.
 	Template bool `json:"template,omitempty"`
+	// Offer the separate session choice. An ordinary approval sends just this message.
+	MailSession bool `json:"mail_session,omitempty"`
 	// request: how many distinct actions an approval covers, which Decide approves as shown and Text renders among the
 	// daemon-built fields (QD-1010): a template's count as its agent asked it, 2 or more, and 1 for any other action;
 	// 0 for a version-1 template, whose request names none and which lists with deny alone, and for a request shown
@@ -862,8 +864,9 @@ func (self *SidecarApprovals) Decide(approvalId *Id, decision string, callback S
 
 // Decides one request the person was shown, by its id and its item's RequestSha256 (the file's request row): decision is
 // approve or deny, and events a calendar write's cards left on, by their indexes (the file's events row), nil for the
-// whole request as shown. A person's act in the app's UI, as Decide is. Another request waiting under the id, or no
-// RequestSha256, is refused with APPROVAL_CHANGED; a list naming no event, a list on any other kind or on a deny, or an
+// whole request as shown. For MailSession only, show Send with [0] and Send only this one with nil.
+// Call only after the person chooses in the app. Another request waiting under the id, or no
+// RequestSha256, is refused with APPROVAL_CHANGED; an empty list, a list on any other kind or a denial, or an
 // index past the cards, with INVALID_ARGUMENT. Nothing is signed then, and GetPending has the request as it is now.
 func (self *SidecarApprovals) DecideRequest(approvalId *Id, requestSha256 string, decision string, events *Int64List, callback SidecarResultCallback) {
 	trace(func() {
@@ -1322,6 +1325,7 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.RequestSha256 = request.RequestSha256
 		item.Action = request.Render.KindName
 		item.Template = request.Render.Template
+		item.MailSession = request.Render.MailSession
 		item.Uses = int64(request.Render.Uses)
 		item.Text = request.Render.Text()
 		item.Page = sidecarApprovalPageOf(request.Render.Page(), request.Calendar)
@@ -1636,6 +1640,8 @@ type sidecarControlRequestItem struct {
 	Retired   bool   `json:"retired,omitempty"`
 	Kind      string `json:"kind,omitempty"`
 	Template  bool   `json:"template,omitempty"`
+	// Offer the separate session choice. An ordinary approval sends just this message.
+	MailSession bool `json:"mail_session,omitempty"`
 	// The uses the request names (QD-1010); 0, left out, for none.
 	Uses uint32 `json:"uses,omitempty"`
 	Text string `json:"text,omitempty"`
@@ -1938,23 +1944,24 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 
 			RaisedMillis: request.RaisedMillis,
 
-			SidecarId: sidecarControlIdOf(request.SidecarId),
-			RunId:     sidecarControlIdOf(request.RunId),
-			AgentId:   sidecarControlIdOf(request.AgentId),
-			Tainted:   request.Tainted,
-			Retired:   request.Retired,
-			Action:    request.Kind,
-			Template:  request.Template,
-			Uses:      int64(request.Uses),
-			Channel:   request.Channel,
-			Text:      request.Text,
-			Page:      sidecarApprovalPageOf(request.Page, request.Calendar),
-			Refused:   request.Refused,
-			Decisions: newSidecarDecisionList(request.Decisions),
-			Calendar:  sidecarCalendarCardsOf(request.Calendar),
-			Agent:     sidecarApprovalAgentOf(request.TeamAgent),
-			Files:     sidecarApprovalFilesOf(request.Files),
-			source:    sidecarApprovalSourceRequest,
+			SidecarId:   sidecarControlIdOf(request.SidecarId),
+			RunId:       sidecarControlIdOf(request.RunId),
+			AgentId:     sidecarControlIdOf(request.AgentId),
+			Tainted:     request.Tainted,
+			Retired:     request.Retired,
+			Action:      request.Kind,
+			Template:    request.Template,
+			MailSession: request.MailSession,
+			Uses:        int64(request.Uses),
+			Channel:     request.Channel,
+			Text:        request.Text,
+			Page:        sidecarApprovalPageOf(request.Page, request.Calendar),
+			Refused:     request.Refused,
+			Decisions:   newSidecarDecisionList(request.Decisions),
+			Calendar:    sidecarCalendarCardsOf(request.Calendar),
+			Agent:       sidecarApprovalAgentOf(request.TeamAgent),
+			Files:       sidecarApprovalFilesOf(request.Files),
+			source:      sidecarApprovalSourceRequest,
 
 			AnswerUnsent: request.AnswerUnsent,
 		}

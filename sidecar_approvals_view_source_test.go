@@ -451,3 +451,43 @@ func TestADecisionStandsBesideWhatARevokeSignsOut(t *testing.T) {
 		t.Error("another device's number is taken for the one shown")
 	}
 }
+
+// Only the explicit session button selects the option a device signs. A
+// stale card, an ordinary approval and an older request never select it.
+func TestSidecarApprovalsMailChoice(t *testing.T) {
+	for _, decision := range []string{SidecarDecisionMailSession, SidecarDecisionApprove} {
+		item := testApprovalRequest("mail to a member")
+		item.MailSession = true
+		source, backend := testApprovalsCoreSource(t, item)
+		cards, err := source.pending(t.Context())
+		if err != nil || len(cards) != 1 {
+			t.Fatalf("pending mail %v, %v", cards, err)
+		}
+		card := cards[0]
+		connect.AssertEqual(t, card.detail.takes(SidecarDecisionMailSession), true)
+		changed := *item
+		changed.MailSession = false
+		backend.set(&changed)
+		outcome, err := source.decide(t.Context(), card, decision, nil)
+		connect.AssertEqual(t, err, nil)
+		connect.AssertEqual(t, outcome.outcomeId, SidecarApprovalsOutcomeChanged)
+		connect.AssertEqual(t, len(backend.decided), 0)
+
+		backend.set(item)
+		outcome, err = source.decide(t.Context(), card, decision, nil)
+		connect.AssertEqual(t, err, nil)
+		connect.AssertEqual(t, outcome.outcomeId, SidecarApprovalsOutcomeDone)
+		if decision == SidecarDecisionMailSession {
+			connect.AssertEqual(t, backend.selections, [][]uint32{{0}})
+		} else {
+			connect.AssertEqual(t, backend.selections, [][]uint32{nil})
+		}
+	}
+	old := testApprovalRequest("one message")
+	source, _ := testApprovalsCoreSource(t, old)
+	cards, err := source.pending(t.Context())
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("old mail %v, %v", cards, err)
+	}
+	connect.AssertEqual(t, cards[0].detail.takes(SidecarDecisionMailSession), false)
+}

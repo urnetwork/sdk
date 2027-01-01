@@ -121,8 +121,7 @@ file(WRITE "${CMAKE_BINARY_DIR}/found" "${library}\n${include}\n")
 }
 
 // A program that is linked through our CMake files must start on another
-// machine too: it asks for the library's name, not for a path. The library here
-// has no name of its own, as the released one.
+// machine too. Link both installation routes with the release library name.
 func TestLinuxProgramAsksForTheLibraryByName(t *testing.T) {
 	requireCMake(t)
 	t.Setenv("ZIG_GLOBAL_CACHE_DIR", t.TempDir())
@@ -134,30 +133,43 @@ func TestLinuxProgramAsksForTheLibraryByName(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "library.c")
 	textFile(source, "int urnet_abi_version(void) { return 2; }\n")
 	mkdir(filepath.Join(archive, "lib"))
-	command(archive, nil, "zig", "cc", "-target", target, "-shared", "-fPIC", "-o", filepath.Join(archive, "lib", files["linux"]), source)
+	library := filepath.Join(archive, "lib", files["linux"])
+	for _, name := range []string{"", library, files["linux"]} {
+		args := []string{"cc", "-target", target, "-shared", "-fPIC", "-o", library, source}
+		if name != "" {
+			args = append(args, "-Wl,-soname,"+name)
+		}
+		command(archive, nil, "zig", args...)
+		err := checkLinuxSoname(library)
+		if name == files["linux"] && err != nil {
+			t.Fatal(err)
+		}
+		if name != files["linux"] && err == nil {
+			t.Fatalf("accepted shared library name %q", name)
+		}
+	}
 	writeCMakePackage(archive, "linux")
 	for name, prefix := range map[string]string{"archive": archive, "vcpkg": installVcpkgPort(t, "linux", archive)} {
-		t.Run(name, func(t *testing.T) {
-			project := t.TempDir()
-			textFile(filepath.Join(project, "CMakeLists.txt"), `cmake_minimum_required(VERSION 3.24)
+		t.Logf("linking the %s consumer", name)
+		project := t.TempDir()
+		textFile(filepath.Join(project, "CMakeLists.txt"), `cmake_minimum_required(VERSION 3.24)
 project(consumer LANGUAGES C)
 find_package(urnetwork CONFIG REQUIRED PATHS "${PREFIX}" NO_DEFAULT_PATH)
 add_executable(consumer main.c)
 target_link_libraries(consumer PRIVATE urnetwork::sdk)
 `)
-			textFile(filepath.Join(project, "main.c"), "#include <urnetwork_sdk.h>\nint main(void) { return urnet_abi_version(); }\n")
-			command(project, nil, "cmake", "-S", ".", "-B", "build", "-DPREFIX="+prefix, "-DCMAKE_SYSTEM_NAME=Linux", "-DCMAKE_SYSTEM_PROCESSOR=aarch64",
-				"-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=NEVER", "-DCMAKE_C_COMPILER=zig", "-DCMAKE_C_COMPILER_ARG1=cc -target "+target)
-			command(project, nil, "cmake", "--build", "build")
-			program, err := elf.Open(filepath.Join(project, "build/consumer"))
-			must(err)
-			defer program.Close()
-			needed, err := program.ImportedLibraries()
-			must(err)
-			if !slices.Contains(needed, files["linux"]) {
-				t.Errorf("the program asks for %q, want %s by its name", needed, files["linux"])
-			}
-		})
+		textFile(filepath.Join(project, "main.c"), "#include <urnetwork_sdk.h>\nint main(void) { return urnet_abi_version(); }\n")
+		command(project, nil, "cmake", "-S", ".", "-B", "build", "-DPREFIX="+prefix, "-DCMAKE_SYSTEM_NAME=Linux", "-DCMAKE_SYSTEM_PROCESSOR=aarch64",
+			"-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=NEVER", "-DCMAKE_C_COMPILER=zig", "-DCMAKE_C_COMPILER_ARG1=cc -target "+target)
+		command(project, nil, "cmake", "--build", "build")
+		program, err := elf.Open(filepath.Join(project, "build/consumer"))
+		must(err)
+		defer program.Close()
+		needed, err := program.ImportedLibraries()
+		must(err)
+		if !slices.Contains(needed, files["linux"]) {
+			t.Errorf("the program asks for %q, want %s by its name", needed, files["linux"])
+		}
 	}
 }
 

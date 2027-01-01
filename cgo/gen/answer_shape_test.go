@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -116,38 +115,103 @@ func TestDirectCallWhoseAnswerDoesNotDecodeThrowsItsError(t *testing.T) {
 // Every trampoline that has an error to report with reports an answer that
 // does not decode: none of them can lose one.
 func TestEveryAnswerWithAnErrorParameterReportsWhatDoesNotDecode(t *testing.T) {
-	wrapper := testingCallbackStringRead(t, testingCallbackStringGenerate(t), "include", "urnetwork_sdk.hpp")
-	trampolines := regexp.MustCompile(`(?s)URNETWORK_SDK_INLINE [\w*]+ (?:retained|oneshot)_\w+\(void\* user_data[^)]*\) \{.*?\n\}\n`).FindAllString(wrapper, -1)
-	answers := 0
-	for _, trampoline := range trampolines {
-		signature, body, _ := strings.Cut(trampoline, "\n")
-		if !strings.Contains(signature, "_json") || !strings.Contains(body, "std::optional<std::string> err") {
+	g := testingPreferenceGenerator(t)
+	root := t.TempDir()
+	t.Chdir(root)
+	if err := g.run(); err != nil {
+		t.Fatal(err)
+	}
+	wrapper := testingCallbackStringRead(t, root, "include", "urnetwork_sdk.hpp")
+	// Declarations and definitions coexist in this header. Index only
+	// bodies carrying the generator's definition marker.
+	definitions := map[string]string{}
+	for segment := range strings.SplitSeq(wrapper, "\n"+hppInline) {
+		line, rest, ok := strings.Cut(segment, "\n")
+		if !ok || !strings.HasSuffix(line, " {") {
 			continue
 		}
-		answers += 1
-		if strings.Contains(body, "_v = parseJson<") {
-			t.Errorf("an answer that does not decode is dropped: %s", signature)
+		body, _, closed := strings.Cut(rest, "\n}")
+		if !closed {
+			t.Fatalf("unfinished definition %s", line)
+		}
+		signature := hppInline + strings.TrimSuffix(line, " {")
+		if _, duplicate := definitions[signature]; duplicate {
+			t.Errorf("duplicate definition %s", signature)
+		}
+		definitions[signature] = body
+	}
+
+	// The parameter type decides which answers require decoding. A
+	// string named answer_json is still a string. Require both callback
+	// lifetimes where the interface is callable as a one-shot.
+	answers := 0
+	for _, info := range callbackCache {
+		for _, method := range info.methods {
+			var errorName string
+			for _, param := range method.params {
+				if param.info.kind == kindError {
+					errorName = cppName(snake(param.name)) + "_v"
+				}
+			}
+			if errorName == "" {
+				continue
+			}
+			for _, param := range method.params {
+				if param.info.kind != kindJson {
+					continue
+				}
+				name := cppName(snake(param.name))
+				decoder := "parseAnswer<" + g.cppJsonType(param.info.t) + ">(" + name + "_json, " + name + "_v, " + errorName + ");"
+				variants := []string{"retained"}
+				if len(info.methods) == 1 {
+					variants = append(variants, "oneshot")
+					if info.ifaceName == "SidecarResultCallback" {
+						variants = append(variants, "private_oneshot")
+					}
+				}
+				for _, variant := range variants {
+					signature := hppInline + g.cCallbackRet(method) + " " + variant + "_" + trampolineName(method) + "(void* user_data, " + strings.Join(method.cParams, ", ") + ")"
+					body, ok := definitions[signature]
+					if !ok {
+						t.Errorf("missing answer callback %s", signature)
+						continue
+					}
+					answers++
+					if strings.Count(body, decoder) != 1 || strings.Contains(body, name+"_v = parseJson<") {
+						t.Errorf("callback must report a failed decode through its error parameter %s", signature)
+					}
+				}
+			}
 		}
 	}
 	if answers == 0 {
 		t.Fatal("no trampoline with an answer and an error was generated")
 	}
 
-	// and every direct call that can fail throws it as its error
+	// Require every typed direct answer, even if an emitter change
+	// omits its error check or the whole function.
 	direct := 0
-	for _, function := range regexp.MustCompile(`(?sm)^URNETWORK_SDK_INLINE [^\n]*\) (?:const )?\{\n.*?^\}\n`).FindAllString(wrapper, -1) {
-		signature, body, _ := strings.Cut(function, "\n")
-		if !strings.Contains(body, "&err_c") || !strings.Contains(body, "r_s->c_str()") {
+	for _, entry := range g.exports {
+		sig := entry.sig
+		if sig == nil || !sig.hasError || sig.result == nil || sig.result.kind != kindJson {
 			continue
 		}
-		direct += 1
-		if !strings.Contains(body, "return detail::parseResult<") {
-			t.Errorf("an answer that does not decode is not the call's error: %s", signature)
+		signature := g.hppSignature(entry, sig.recvName, true)
+		body, ok := definitions[signature]
+		if !ok {
+			t.Errorf("missing direct answer %s", signature)
+			continue
+		}
+		direct++
+		decoder := "return detail::parseResult<" + g.cppJsonType(sig.result.t) + ">(r_s->c_str());"
+		if !strings.Contains(body, "&err_c") || !strings.Contains(body, decoder) {
+			t.Errorf("direct call must throw its decode error %s", signature)
 		}
 	}
 	if direct == 0 {
 		t.Fatal("no direct call with a json answer and an error was generated")
 	}
+	t.Logf("checked %d callback answers and %d direct calls", answers, direct)
 }
 
 // The caller's own leaderboard row crosses with its flags beside the row's

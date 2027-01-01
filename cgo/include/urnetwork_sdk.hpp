@@ -2980,6 +2980,7 @@ inline constexpr const char* SidecarDayWeek = "week";
 inline constexpr const char* SidecarDayYesterday = "yesterday";
 inline constexpr const char* SidecarDecisionApprove = "approve";
 inline constexpr const char* SidecarDecisionDeny = "deny";
+inline constexpr const char* SidecarDecisionMailSession = "approve_session";
 inline constexpr const char* SidecarDecisionRevoke = "revoke";
 inline constexpr const char* SidecarDeletedNetworkAccount = "account";
 inline constexpr const char* SidecarDeletedNetworkEither = "either";
@@ -14300,6 +14301,7 @@ struct SidecarApprovalDetail {
 	std::string key{};
 	std::string kind_id{};
 	std::string action_id{};
+	bool mail_session{};
 	std::string approval_id{};
 	std::string device_name{};
 	std::string device_id{};
@@ -14918,6 +14920,7 @@ struct SidecarApprovalItem {
 	std::optional<bool> claimed_member_mine;
 	std::optional<std::string> action;
 	std::optional<bool> template_;
+	std::optional<bool> mail_session;
 	std::optional<int64_t> uses;
 	std::optional<std::string> channel;
 	std::optional<bool> asks_unlock;
@@ -52784,6 +52787,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarApprovalDetail
 	j["key"] = v.key;
 	j["kind_id"] = v.kind_id;
 	j["action_id"] = v.action_id;
+	j["mail_session"] = v.mail_session;
 	j["approval_id"] = v.approval_id;
 	j["device_name"] = v.device_name;
 	j["device_id"] = v.device_id;
@@ -52870,6 +52874,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarApprovalDeta
 	}
 	if (auto it = j.find("action_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.action_id);
+	}
+	if (auto it = j.find("mail_session"); it != j.end() && !it->is_null()) {
+		it->get_to(v.mail_session);
 	}
 	if (auto it = j.find("approval_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.approval_id);
@@ -55644,6 +55651,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarApprovalItem& 
 	if (v.template_) {
 		j["template"] = *v.template_;
 	}
+	if (v.mail_session) {
+		j["mail_session"] = *v.mail_session;
+	}
 	if (v.uses) {
 		j["uses"] = *v.uses;
 	}
@@ -55861,6 +55871,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarApprovalItem
 		bool tmp{};
 		it->get_to(tmp);
 		v.template_ = std::move(tmp);
+	}
+	if (auto it = j.find("mail_session"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.mail_session = std::move(tmp);
 	}
 	if (auto it = j.find("uses"); it != j.end() && !it->is_null()) {
 		int64_t tmp{};
