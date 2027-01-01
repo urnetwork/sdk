@@ -428,6 +428,82 @@ func TestDeviceLocalProfileScreensOpenWhileADestinationChangeHoldsStateLock(t *t
 	<-reconnectDone
 }
 
+// What a host reads from its ui thread as its screens open beside the profile:
+// the default location, the flags, the client limit and the carrier policies.
+// Each answers the last finished write during a change, on its own, and each
+// later write is read at once.
+func TestDeviceLocalScreenSettingsAnswerWhileADestinationChangeHoldsStateLock(t *testing.T) {
+	held := newHeldDestinationDeviceWithProvider(t, true)
+	device := held.device
+	set := func(on bool, name string, mode TransportMode, providerMode TransportMode) {
+		device.SetCanPromptIntroFunnel(on)
+		device.SetCanRefer(on)
+		device.SetAllowForeground(on)
+		device.SetDefaultLocation(&ConnectLocation{
+			ConnectLocationId: &ConnectLocationId{BestAvailable: true},
+			Name:              name,
+		})
+		device.SetTransportSettings(&TransportSettings{Mode: mode})
+		device.SetProviderTransportSettings(&TransportSettings{Mode: providerMode})
+	}
+	enabledTransportTypes := func(mode TransportMode) string {
+		enabled := map[TransportType]bool{}
+		for _, transportType := range (&TransportSettings{Mode: mode}).enabledTransportTypes() {
+			enabled[transportType] = true
+		}
+		return fmt.Sprint(enabled)
+	}
+	type screenRead struct {
+		name string
+		read func() string
+		want string
+	}
+	screenReads := func(on bool, name string, mode TransportMode, providerMode TransportMode) []screenRead {
+		return []screenRead{
+			{"GetCanPromptIntroFunnel", func() string { return fmt.Sprint(device.GetCanPromptIntroFunnel()) }, fmt.Sprint(on)},
+			{"GetCanRefer", func() string { return fmt.Sprint(device.GetCanRefer()) }, fmt.Sprint(on)},
+			{"GetAllowForeground", func() string { return fmt.Sprint(device.GetAllowForeground()) }, fmt.Sprint(on)},
+			{"GetDefaultLocation", func() string { return device.GetDefaultLocation().Name }, name},
+			{"GetClientLimitStatus", func() string { return device.GetClientLimitStatus().Status }, ClientLimitStatusNone},
+			{"GetTransportSettings", func() string { return device.GetTransportSettings().Mode }, mode},
+			{"GetProviderTransportSettings", func() string { return device.GetProviderTransportSettings().Mode }, providerMode},
+			{"OpenContractViewController", func() string {
+				vc := device.OpenContractViewController()
+				defer device.CloseViewController(vc)
+				vc.stateLock.Lock()
+				defer vc.stateLock.Unlock()
+				return fmt.Sprint(vc.enabledTransportTypes) + fmt.Sprint(vc.enabledProviderTransportTypes)
+			}, enabledTransportTypes(mode) + enabledTransportTypes(providerMode)},
+		}
+	}
+	set(true, "the first default", TransportModeH1, TransportModeH3)
+
+	release, reconnectDone := held.holdReconnect(t)
+	for _, c := range screenReads(true, "the first default", TransportModeH1, TransportModeH3) {
+		answered := make(chan string, 1)
+		go func() {
+			answered <- c.read()
+		}()
+		select {
+		case value := <-answered:
+			if value != c.want {
+				t.Errorf("%s while the destination was rebuilt: %s, want %s", c.name, value, c.want)
+			}
+		case <-time.After(hotGetterTestGuardTimeout):
+			t.Errorf("%s waited on stateLock while a destination change held it", c.name)
+		}
+	}
+	release()
+	<-reconnectDone
+
+	set(false, "the next default", TransportModeH3, TransportModeH1)
+	for _, c := range screenReads(false, "the next default", TransportModeH3, TransportModeH1) {
+		if value := c.read(); value != c.want {
+			t.Errorf("%s after the next write: %s, want %s", c.name, value, c.want)
+		}
+	}
+}
+
 func TestDeviceLocalNetworkChangedReturnsWhileADestinationChangeHoldsStateLock(t *testing.T) {
 	held := newHeldDestinationDevice(t)
 	device := held.device
