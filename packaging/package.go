@@ -69,7 +69,11 @@ func loadNative() nativeManifest {
 	match := regexp.MustCompile(`(github.com/urnetwork/sdk(?:/v[0-9]+)?)\s+v`).FindSubmatch(read(path("cgo/go.mod")))
 	require(match != nil, "SDK module dependency absent")
 	v := env("WARP_VERSION", packageVersion())
-	command(path("cgo"), map[string]string{"CGO_ENABLED": "1"}, "go", "build", "-trimpath", "-buildmode=c-shared", "-ldflags", "-s -w -X "+string(match[1])+".Version="+v, "-o", out, ".")
+	ldflags := "-s -w -X " + string(match[1]) + ".Version=" + v
+	if runtime.GOOS == "linux" {
+		ldflags += " -extldflags=-Wl,-soname," + filename
+	}
+	command(path("cgo"), map[string]string{"CGO_ENABLED": "1"}, "go", "build", "-trimpath", "-buildmode=c-shared", "-ldflags", ldflags, "-o", out, ".")
 	if runtime.GOOS == "darwin" {
 		command(root, nil, "install_name_tool", "-id", "@rpath/"+filename, out)
 		command(root, nil, "codesign", "--force", "--sign", "-", out)
