@@ -941,3 +941,32 @@ func TestBittensorConvertParseAmount(t *testing.T) {
 		}
 	}
 }
+
+// A paste and the next edit run on the same thread as typing. The number
+// of allocations must stay bounded even if none of the zeros count.
+func TestBittensorConvertPastedAmount(t *testing.T) {
+	paste := strings.Repeat("0", 8192) + "۱"
+	edit := paste + "٫٢"
+	allocations := testing.AllocsPerRun(3, func() {
+		if amount, ok := bittensorConvertParseAmount(paste); !ok || amount != 1_000_000_000 {
+			t.Fatal("wrong amount after paste")
+		}
+		if amount, ok := bittensorConvertParseAmount(edit); !ok || amount != 1_200_000_000 {
+			t.Fatal("wrong amount after edit")
+		}
+	})
+	if 2 < allocations {
+		t.Fatalf("paste and edit made %.0f allocations", allocations)
+	}
+}
+
+// A long valid edit with just one significant digit.
+func BenchmarkBittensorConvertPastedAmount(b *testing.B) {
+	text := strings.Repeat("0", 8191) + "1"
+	b.ReportAllocs()
+	for b.Loop() {
+		if amount, ok := bittensorConvertParseAmount(text); !ok || amount != 1_000_000_000 {
+			b.Fatal("wrong amount")
+		}
+	}
+}

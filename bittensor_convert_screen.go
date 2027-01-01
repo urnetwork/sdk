@@ -273,11 +273,16 @@ const bittensorConvertDecimals = 9
 func bittensorConvertParseAmount(text string) (int64, bool) {
 	// more SN25α than there can ever be
 	const wholeDigits = 9
-	whole, fraction, separators := "", "", 0
+	var rao int64
+	var whole, fraction int
+	pastPoint := false
 	for _, r := range strings.TrimSpace(text) {
 		switch {
 		case r == '.' || r == ',' || r == '\u066b':
-			separators += 1
+			if pastPoint {
+				return 0, false
+			}
+			pastPoint = true
 			continue
 		case '\u0660' <= r && r <= '\u0669':
 			r += '0' - '\u0660'
@@ -286,19 +291,23 @@ func bittensorConvertParseAmount(text string) (int64, bool) {
 		case r < '0' || '9' < r:
 			return 0, false
 		}
-		if separators == 0 {
-			whole += string(r)
-		} else {
-			fraction += string(r)
+		// Only leading zeros before the point are free. Check each limit
+		// before shifting so even a long paste fits in eighteen digits.
+		if pastPoint {
+			fraction += 1
+			if bittensorConvertDecimals < fraction {
+				return 0, false
+			}
+		} else if 0 < whole || r != '0' {
+			whole += 1
+			if wholeDigits < whole {
+				return 0, false
+			}
 		}
-	}
-	whole = strings.TrimLeft(whole, "0")
-	if 1 < separators || wholeDigits < len(whole) || bittensorConvertDecimals < len(fraction) {
-		return 0, false
-	}
-	rao := int64(0)
-	for _, r := range whole + fraction + strings.Repeat("0", bittensorConvertDecimals-len(fraction)) {
 		rao = rao*10 + int64(r-'0')
+	}
+	for range bittensorConvertDecimals - fraction {
+		rao *= 10
 	}
 	return rao, true
 }
