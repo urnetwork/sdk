@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # AGENT-24 steps 1 and 2 for each artifact, built locally: the Go binary, the
 # Docker image bringyour/egress:dev, the npm package (packed and installed,
-# run by npx) and the pip package's egress (from source, or from a wheel with
+# checked with npx and run directly) and the pip package's egress (from source, or from a wheel with
 # WHEEL=<path>). Each runs against conformance/'s fakes. Nothing is pushed or
 # published.
 #
@@ -48,9 +48,13 @@ if want npm; then
   (cd "$work/npm-install" && npm init -y > /dev/null && npm install --silent --no-audit --no-fund "$work"/urnetwork-egress-*.tgz)
   (
     cd "$work/npm-install"
-    "$c" --name npm -- npx --no-install egress --http 127.0.0.1:{http} --socks 127.0.0.1:{socks}
-    "$c" --name npm --password pw -- npx --no-install egress --http 0.0.0.0:{http} --socks 0.0.0.0:{socks} --listen-any
-    "$c" --name npm --expect-refusal -- npx --no-install egress --socks 0.0.0.0:{socks}
+    # Check interactive resolution separately. A supervisor must send the
+    # shutdown signal to the actual proxy, without an npm process in between.
+    version=$(node -p "require('./node_modules/@urnetwork/egress/package.json').version")
+    npx --no-install egress --version 2>&1 | grep -Fx "urnetwork-egress $version"
+    "$c" --name npm -- ./node_modules/.bin/egress --http 127.0.0.1:{http} --socks 127.0.0.1:{socks}
+    "$c" --name npm --password pw -- ./node_modules/.bin/egress --http 0.0.0.0:{http} --socks 0.0.0.0:{socks} --listen-any
+    "$c" --name npm --expect-refusal -- ./node_modules/.bin/egress --socks 0.0.0.0:{socks}
   )
 fi
 

@@ -62,6 +62,12 @@ sealed session to the provider: see
 [Hosted proxies](https://ur.io/docs/hosted-proxies). Where an agent can run
 URnetwork itself, `ur` and the SDK are the more private path.
 
+For a process supervisor, install `@urnetwork/egress` in the service directory
+and launch `./node_modules/.bin/egress` directly. Send SIGTERM to that process
+and wait for it to exit. The proxy closes both listeners and removes the hosted
+proxy on shutdown. Use `npx` interactively. Signalling only the npm launcher
+can leave its child running.
+
 ## Beyond localhost
 
 The listeners stay on localhost. Another address needs both `--listen-any`

@@ -18,3 +18,9 @@ The same egress ships as `bringyour/egress` on Docker Hub and in the pip
 package `urnetwork` (`urnetwork-egress`). Options, the hosted proxy it
 uses and how to verify a release:
 [egress/README.md](https://github.com/urnetwork/sdk/tree/main/egress#readme).
+
+For a process supervisor, install `@urnetwork/egress` in the service directory
+and launch `./node_modules/.bin/egress` directly. Send SIGTERM to that process
+and wait for it to exit. The proxy closes both listeners and removes the hosted
+proxy on shutdown. Use `npx` interactively. Signalling only the npm launcher
+can leave its child running.
