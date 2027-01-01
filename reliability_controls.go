@@ -1025,10 +1025,12 @@ func (self *DeviceLocal) ShuffleExits() {
 // right now instead of waiting for the background sweep's own schedule, and
 // returns how many passes were scheduled. Non-blocking by contract: the passes
 // run on their own goroutines behind the same bounded semaphore the prober loop
-// uses, so this can be called from the ui thread. Returns 0 while disconnected
-// or while provider probing is off (the connect side logs the refusal).
+// uses, so this can be called from the ui thread: it never waits on stateLock,
+// which is held across a destination change. Returns 0 while disconnected,
+// while the window is being built, or while provider probing is off (the
+// connect side logs the refusal).
 func (self *DeviceLocal) ProbeAllExits() int32 {
-	if multi, ok := self.multiClient(); ok {
+	if multi := self.activityMultiClient.Load(); multi != nil {
 		return int32(multi.ProbeAllExits())
 	}
 	return 0

@@ -585,6 +585,10 @@ const (
 	// ClientEventFlushIntervalMillis is how often the queue sends on its own.
 	ClientEventFlushIntervalMillis = 30000
 	clientEventFlushInterval       = ClientEventFlushIntervalMillis * time.Millisecond
+	// clientEventSendTimeout is how long the queue waits for a call's answer.
+	clientEventSendTimeout = 60 * time.Second
+	// clientEventCloseTimeout bounds how long Close waits for its final flush.
+	clientEventCloseTimeout = 2 * time.Second
 	// ClientEventMaxAttempts is how many failed calls an event survives.
 	ClientEventMaxAttempts = 3
 	// clientEventQueueCapacity bounds the pending events; the oldest are dropped
@@ -688,6 +692,9 @@ type ClientEventQueue struct {
 	// has (signed out, or a credential that names no network).
 	sessionNetworkId string
 	sending          bool
+	// closed once the latest send has ended and its outcome is applied, nil
+	// before the first
+	sendDone chan struct{}
 
 	flushTrigger chan struct{}
 	done         chan struct{}
@@ -867,11 +874,12 @@ func (self *ClientEventQueue) Flush() {
 }
 
 // FlushAndWait sends the pending events and waits (bounded by timeoutMillis)
-// for the send to finish; for tests and app shutdown.
+// for the send to finish; for tests and app shutdown. A send still without an
+// answer at the bound goes on, and its outcome is applied when it comes.
 func (self *ClientEventQueue) FlushAndWait(timeoutMillis int64) {
 	deadline := time.Now().Add(time.Duration(timeoutMillis) * time.Millisecond)
 	for {
-		self.flushOnce()
+		self.flushWithin(time.Until(deadline))
 		self.mutex.Lock()
 		remaining := len(self.pending)
 		self.mutex.Unlock()
@@ -886,11 +894,19 @@ func (self *ClientEventQueue) FlushAndWait(timeoutMillis int64) {
 	}
 }
 
-// Close stops the queue after a final flush. The pending events stay on disk.
+// Close stops the queue after a final flush, for which it waits at most
+// clientEventCloseTimeout: a host closes the queue on its ui thread. The pending
+// events stay on disk. Once it returns, the queue no longer writes them.
 func (self *ClientEventQueue) Close() {
-	self.flushOnce()
+	self.flushWithin(clientEventCloseTimeout)
 	self.cancel()
 	<-self.done
+	self.mutex.Lock()
+	sendDone := self.sendDone
+	self.mutex.Unlock()
+	if sendDone != nil {
+		<-sendDone
+	}
 }
 
 func (self *ClientEventQueue) run(flushInterval time.Duration) {
@@ -909,17 +925,40 @@ func (self *ClientEventQueue) run(flushInterval time.Duration) {
 	}
 }
 
-// flushOnce sends one batch synchronously (at most MaxClientEventsPerCall) and
-// applies the outcome: success removes the batch; a call failure counts an
-// attempt on every event of the batch and drops the ones past the limit.
+// flushOnce sends one batch and waits until its outcome is applied.
 func (self *ClientEventQueue) flushOnce() {
+	if sendDone := self.startSend(); sendDone != nil {
+		<-sendDone
+	}
+}
+
+// flushWithin sends one batch and waits at most `timeout` for its outcome.
+func (self *ClientEventQueue) flushWithin(timeout time.Duration) {
+	sendDone := self.startSend()
+	if sendDone == nil {
+		return
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-sendDone:
+	case <-timer.C:
+	}
+}
+
+// startSend sends one batch (at most MaxClientEventsPerCall) on its own
+// goroutine and applies the outcome there: success removes the batch; a call
+// failure counts an attempt on every event of the batch and drops the ones past
+// the limit; a queue that ends first leaves the batch as it is. The result
+// closes once that is done, nil when there is nothing to send now.
+func (self *ClientEventQueue) startSend() <-chan struct{} {
 	// read before the lock: both ask the Api for its credential
 	signedIn := self.hasJwt != nil && self.hasJwt()
 	networkId := self.currentNetworkId()
 	self.mutex.Lock()
 	if self.sending || len(self.pending) == 0 || !signedIn {
 		self.mutex.Unlock()
-		return
+		return nil
 	}
 	if networkId != "" {
 		// what another network queued is never sent under this one's
@@ -937,7 +976,7 @@ func (self *ClientEventQueue) flushOnce() {
 		}
 		if len(self.pending) == 0 {
 			self.mutex.Unlock()
-			return
+			return nil
 		}
 	}
 	n := len(self.pending)
@@ -951,8 +990,20 @@ func (self *ClientEventQueue) flushOnce() {
 		events[i] = q.Event
 	}
 	self.sending = true
+	sendDone := make(chan struct{})
+	self.sendDone = sendDone
 	self.mutex.Unlock()
 
+	go connect.HandleError(func() {
+		defer close(sendDone)
+		self.sendBatch(batch, events)
+	})
+	return sendDone
+}
+
+// sendBatch sends `events`, those of the pending `batch`, and applies the
+// outcome. See startSend.
+func (self *ClientEventQueue) sendBatch(batch []*queuedClientEvent, events []*ClientEvent) {
 	resultChan := make(chan error, 1)
 	self.send(events, func(result *ClientEventsSendResult, err error) {
 		if err == nil && result == nil {
@@ -961,17 +1012,22 @@ func (self *ClientEventQueue) flushOnce() {
 		resultChan <- err
 	})
 	var err error
+	ended := false
 	select {
 	case err = <-resultChan:
 	case <-self.ctx.Done():
-		err = self.ctx.Err()
-	case <-time.After(60 * time.Second):
+		ended = true
+	case <-time.After(clientEventSendTimeout):
 		err = errors.New("timeout")
 	}
 
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
 	self.sending = false
+	if ended {
+		// not a failed call: the next queue sends the batch again
+		return
+	}
 	// Add may evict the batch prefix while sending. Match queued owners
 	// in order so completion cannot retire or retry their replacements.
 	batchIndex := 0
