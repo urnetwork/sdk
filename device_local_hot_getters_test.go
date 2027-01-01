@@ -273,6 +273,237 @@ func TestDeviceLocalHostSettingsAnswerWhileADestinationChangeHoldsStateLock(t *t
 	}
 }
 
+// The profile a host reads as it draws its connection, and with each location
+// list it opens. A read during a change answers the profile last set, as the
+// caller's own copy, and each later profile is read at once.
+func TestDeviceLocalPerformanceProfileAnswersWhileADestinationChangeHoldsStateLock(t *testing.T) {
+	held := newHeldDestinationDevice(t)
+	device := held.device
+	if profile := device.GetPerformanceProfile(); !performanceProfileValuesEqual(profile, DefaultPerformanceProfile()) {
+		t.Fatalf("a new device reads the profile %+v, want the default", profile)
+	}
+	want := &PerformanceProfile{
+		WindowType: WindowTypeQuality,
+		WindowSize: &WindowSizeSettings{WindowSizeMin: 2, WindowSizeMax: 4},
+	}
+	device.SetPerformanceProfile(want)
+
+	release, reconnectDone := held.holdReconnect(t)
+	type profileReads struct {
+		first  *PerformanceProfile
+		second *PerformanceProfile
+	}
+	answered := make(chan profileReads, 1)
+	go func() {
+		first := device.GetPerformanceProfile()
+		if first != nil && first.WindowSize != nil {
+			// the reader's own copy
+			first.WindowSize.WindowSizeMin = 3
+		}
+		answered <- profileReads{first: first, second: device.GetPerformanceProfile()}
+	}()
+	select {
+	case reads := <-answered:
+		if reads.first == nil || reads.first.WindowType != want.WindowType || reads.first.PostQuantumEncryption {
+			t.Fatalf("the profile while the destination was rebuilt: %+v, want %+v", reads.first, want)
+		}
+		if !performanceProfileValuesEqual(reads.second, want) {
+			t.Fatalf("the profile after a reader changed its copy: %+v, want %+v", reads.second, want)
+		}
+	case <-time.After(hotGetterTestGuardTimeout):
+		t.Fatal("the profile waited on stateLock while a destination change held it")
+	}
+	release()
+	<-reconnectDone
+	if profile := device.GetPerformanceProfile(); !performanceProfileValuesEqual(profile, want) {
+		t.Fatalf("the profile after the reconnect: %+v, want %+v", profile, want)
+	}
+
+	next := DefaultPerformanceProfile()
+	next.StrictLocation = true
+	device.SetPerformanceProfile(next)
+	if profile := device.GetPerformanceProfile(); !performanceProfileValuesEqual(profile, next) {
+		t.Fatalf("the profile after the next write: %+v, want %+v", profile, next)
+	}
+}
+
+// What a device's listener reads from the device when it is told of a profile,
+// beside what it was told.
+type performanceProfileReader struct {
+	device *DeviceLocal
+	told   []*PerformanceProfile
+	read   []*PerformanceProfile
+}
+
+func (self *performanceProfileReader) PerformanceProfileChanged(performanceProfile *PerformanceProfile) {
+	self.told = append(self.told, performanceProfile)
+	self.read = append(self.read, self.device.GetPerformanceProfile())
+}
+
+// A listener that is told a profile reads that profile from the device, and no
+// profile, which a hosted device keeps, reads as none.
+func TestDeviceLocalPerformanceProfileListenerReadsTheProfileItIsTold(t *testing.T) {
+	settings := DefaultDeviceLocalSettings()
+	settings.HostedIncompatible = true
+	device := &DeviceLocal{
+		settings:                          settings,
+		performanceProfileChangeListeners: connect.NewCallbackList[PerformanceProfileChangeListener](),
+	}
+	if profile := device.GetPerformanceProfile(); profile != nil {
+		t.Fatalf("a device with no profile reads %+v", profile)
+	}
+	reader := &performanceProfileReader{device: device}
+	defer device.AddPerformanceProfileChangeListener(reader).Close()
+
+	profiles := []*PerformanceProfile{
+		{WindowType: WindowTypeSpeed, WindowSize: &WindowSizeSettings{WindowSizeMin: 2, WindowSizeMax: 4}},
+		nil,
+		{WindowType: WindowTypeQuality},
+	}
+	for _, profile := range profiles {
+		device.SetPerformanceProfile(profile)
+	}
+	if len(reader.told) != len(profiles) {
+		t.Fatalf("the listener was told %d profiles, want %d", len(reader.told), len(profiles))
+	}
+	for i, profile := range profiles {
+		if !performanceProfileValuesEqual(reader.told[i], profile) || !performanceProfileValuesEqual(reader.read[i], profile) {
+			t.Errorf("profile %d: told %+v and read %+v, want %+v", i, reader.told[i], reader.read[i], profile)
+		}
+	}
+}
+
+// A host opens a location list and the connect screen's pills from its ui
+// thread as its main screen is set up, and each reads the device's profile as
+// it opens.
+func TestDeviceLocalProfileScreensOpenWhileADestinationChangeHoldsStateLock(t *testing.T) {
+	held := newHeldDestinationDevice(t)
+	device := held.device
+	if !device.GetPerformanceProfile().PostQuantumEncryption {
+		t.Fatal("the default profile has post-quantum encryption off, as a controller that read nothing")
+	}
+	connectViewController := device.OpenConnectViewController()
+	defer device.CloseViewController(connectViewController)
+
+	release, reconnectDone := held.holdReconnect(t)
+	for _, c := range []struct {
+		name string
+		open func() error
+	}{
+		{"OpenLocationsViewController", func() error {
+			vc := device.OpenLocationsViewController()
+			defer device.CloseViewController(vc)
+			vc.stateLock.Lock()
+			defer vc.stateLock.Unlock()
+			if !vc.requireModernProvider {
+				return fmt.Errorf("the location list does not follow the profile's post quantum setting")
+			}
+			return nil
+		}},
+		{"OpenConnectPillStackViewController", func() error {
+			vc := device.OpenConnectPillStackViewController(connectViewController)
+			defer device.CloseViewController(vc)
+			vc.stateLock.Lock()
+			defer vc.stateLock.Unlock()
+			if !vc.inputs.postQuantumEncryption {
+				return fmt.Errorf("the connect pills do not follow the profile's post quantum setting")
+			}
+			return nil
+		}},
+	} {
+		opened := make(chan error, 1)
+		go func() {
+			opened <- c.open()
+		}()
+		select {
+		case err := <-opened:
+			if err != nil {
+				t.Errorf("%s: %v", c.name, err)
+			}
+		case <-time.After(hotGetterTestGuardTimeout):
+			t.Errorf("%s waited on stateLock while a destination change held it", c.name)
+		}
+	}
+	release()
+	<-reconnectDone
+}
+
+// What a host reads from its ui thread as its screens open beside the profile:
+// the default location, the flags, the client limit and the carrier policies.
+// Each answers the last finished write during a change, on its own, and each
+// later write is read at once.
+func TestDeviceLocalScreenSettingsAnswerWhileADestinationChangeHoldsStateLock(t *testing.T) {
+	held := newHeldDestinationDeviceWithProvider(t, true)
+	device := held.device
+	set := func(on bool, name string, mode TransportMode, providerMode TransportMode) {
+		device.SetCanPromptIntroFunnel(on)
+		device.SetCanRefer(on)
+		device.SetAllowForeground(on)
+		device.SetDefaultLocation(&ConnectLocation{
+			ConnectLocationId: &ConnectLocationId{BestAvailable: true},
+			Name:              name,
+		})
+		device.SetTransportSettings(&TransportSettings{Mode: mode})
+		device.SetProviderTransportSettings(&TransportSettings{Mode: providerMode})
+	}
+	enabledTransportTypes := func(mode TransportMode) string {
+		enabled := map[TransportType]bool{}
+		for _, transportType := range (&TransportSettings{Mode: mode}).enabledTransportTypes() {
+			enabled[transportType] = true
+		}
+		return fmt.Sprint(enabled)
+	}
+	type screenRead struct {
+		name string
+		read func() string
+		want string
+	}
+	screenReads := func(on bool, name string, mode TransportMode, providerMode TransportMode) []screenRead {
+		return []screenRead{
+			{"GetCanPromptIntroFunnel", func() string { return fmt.Sprint(device.GetCanPromptIntroFunnel()) }, fmt.Sprint(on)},
+			{"GetCanRefer", func() string { return fmt.Sprint(device.GetCanRefer()) }, fmt.Sprint(on)},
+			{"GetAllowForeground", func() string { return fmt.Sprint(device.GetAllowForeground()) }, fmt.Sprint(on)},
+			{"GetDefaultLocation", func() string { return device.GetDefaultLocation().Name }, name},
+			{"GetClientLimitStatus", func() string { return device.GetClientLimitStatus().Status }, ClientLimitStatusNone},
+			{"GetTransportSettings", func() string { return device.GetTransportSettings().Mode }, mode},
+			{"GetProviderTransportSettings", func() string { return device.GetProviderTransportSettings().Mode }, providerMode},
+			{"OpenContractViewController", func() string {
+				vc := device.OpenContractViewController()
+				defer device.CloseViewController(vc)
+				vc.stateLock.Lock()
+				defer vc.stateLock.Unlock()
+				return fmt.Sprint(vc.enabledTransportTypes) + fmt.Sprint(vc.enabledProviderTransportTypes)
+			}, enabledTransportTypes(mode) + enabledTransportTypes(providerMode)},
+		}
+	}
+	set(true, "the first default", TransportModeH1, TransportModeH3)
+
+	release, reconnectDone := held.holdReconnect(t)
+	for _, c := range screenReads(true, "the first default", TransportModeH1, TransportModeH3) {
+		answered := make(chan string, 1)
+		go func() {
+			answered <- c.read()
+		}()
+		select {
+		case value := <-answered:
+			if value != c.want {
+				t.Errorf("%s while the destination was rebuilt: %s, want %s", c.name, value, c.want)
+			}
+		case <-time.After(hotGetterTestGuardTimeout):
+			t.Errorf("%s waited on stateLock while a destination change held it", c.name)
+		}
+	}
+	release()
+	<-reconnectDone
+
+	set(false, "the next default", TransportModeH3, TransportModeH1)
+	for _, c := range screenReads(false, "the next default", TransportModeH3, TransportModeH1) {
+		if value := c.read(); value != c.want {
+			t.Errorf("%s after the next write: %s, want %s", c.name, value, c.want)
+		}
+	}
+}
+
 func TestDeviceLocalNetworkChangedReturnsWhileADestinationChangeHoldsStateLock(t *testing.T) {
 	held := newHeldDestinationDevice(t)
 	device := held.device

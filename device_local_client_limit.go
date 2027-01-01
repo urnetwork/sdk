@@ -27,13 +27,13 @@ import (
 
 // GetClientLimitStatus is the client limit status of the device's platform
 // connection. Never nil.
+//
+// Never waits on stateLock: a host reads it from its ui thread as it takes the
+// device, and stateLock is held across a destination change. A closed device
+// has no provider.
 func (self *DeviceLocal) GetClientLimitStatus() *ClientLimitStatus {
-	provider, closed := func() (*deviceLocalProvider, bool) {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		return self.provider, self.closed
-	}()
-	if closed || provider == nil {
+	provider := self.currentProvider.Load()
+	if provider == nil {
 		return noneClientLimitStatus()
 	}
 	status, _ := provider.clientLimitStatus()

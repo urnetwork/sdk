@@ -1615,7 +1615,9 @@ type DeviceLocal struct {
 	connectLocation *ConnectLocation
 	// connectLocation for GetConnectLocation, which reads it without stateLock
 	connectLocationValue atomic.Pointer[ConnectLocation]
-	defaultLocation      *ConnectLocation // persisting the location after the client has disconnected
+	// persisting the location after the client has disconnected. Replaced,
+	// never changed in place, under stateLock, and read without it
+	defaultLocation atomic.Pointer[ConnectLocation]
 	// SetDestination is also used by app/extension state synchronization.
 	// Keep the installed transport identity so an equivalent sync does not
 	// close and recreate the entire mux + multi-client provider window.
@@ -1651,7 +1653,12 @@ type DeviceLocal struct {
 	// stateLock and surfaced with every WindowStatus.
 	connectionGeneration int64
 
+	// Replaced, never changed in place, under stateLock
+	// (setPerformanceProfileWithLock)
 	performanceProfile *PerformanceProfile
+	// performanceProfile for GetPerformanceProfile, which reads it without
+	// stateLock
+	performanceProfileValue atomic.Pointer[PerformanceProfile]
 	// The post quantum setting of performanceProfile, which the device's DoH
 	// lookups read at each lookup without the state lock: the mux's
 	// (DnsUpgradeSettings.PostQuantumRequired) and the sockets'. Set under
@@ -1857,9 +1864,9 @@ type DeviceLocal struct {
 
 	routeLocal           bool
 	canShowRatingDialog  atomic.Bool
-	canPromptIntroFunnel bool
-	canRefer             bool
-	allowForeground      bool
+	canPromptIntroFunnel atomic.Bool
+	canRefer             atomic.Bool
+	allowForeground      atomic.Bool
 
 	provideMode        ProvideMode
 	provideControlMode ProvideControlMode // auto, always, network, never
@@ -1956,9 +1963,14 @@ type DeviceLocal struct {
 	flowOwnerPinnedAppIds []string
 	// Client and provider carrier policies are restored before either side
 	// constructs a platform transport. They survive destination rebuilds and
-	// are cloned at every public boundary.
+	// are cloned at every public boundary. Replaced, never changed in place,
+	// under stateLock (setTransportSettingsWithLock,
+	// setProviderTransportSettingsWithLock).
 	transportSettings         *TransportSettings
 	providerTransportSettings *TransportSettings
+	// both for their getters, which read them without stateLock
+	transportSettingsValue         atomic.Pointer[TransportSettings]
+	providerTransportSettingsValue atomic.Pointer[TransportSettings]
 	// the runtime reliability override, nil when none is set; re-applied to
 	// every multi client the device builds. The override lives on the multi
 	// client, which is rebuilt on every connect, so without this copy a
@@ -2812,22 +2824,18 @@ func newDeviceLocalWithOverridesForPlatform(
 		windowIdentityStoreGenerations: newWindowIdentityStoreGenerations(),
 		// the dns share of the device memory target; one live budget for the
 		// life of the device (see the field doc)
-		dnsMemoryTarget:           dnsMemoryTarget,
-		platformTransportBudget:   platformTransportBudget,
-		transferMemory:            transferMemory,
-		rpcQueueMemory:            newDeviceRpcQueueMemory(settings.MemoryTargetByteCount),
-		memoryBrake:               memoryBrake,
-		generatorFunc:             settings.GeneratorFunc,
-		provider:                  provider,
-		moveDecline:               moveDecline,
-		transportSettings:         cloneTransportSettings(transportSettings),
-		providerTransportSettings: cloneTransportSettings(providerTransportSettings),
+		dnsMemoryTarget:         dnsMemoryTarget,
+		platformTransportBudget: platformTransportBudget,
+		transferMemory:          transferMemory,
+		rpcQueueMemory:          newDeviceRpcQueueMemory(settings.MemoryTargetByteCount),
+		memoryBrake:             memoryBrake,
+		generatorFunc:           settings.GeneratorFunc,
+		provider:                provider,
+		moveDecline:             moveDecline,
 		// contractManager: contractManager,
 		// routeManager: routeManager,
 		stats:                                    newDeviceStats(),
-		performanceProfile:                       defaultPerformanceProfile,
 		connectLocation:                          nil,
-		defaultLocation:                          nil,
 		remoteUserNatClient:                      nil,
 		upgradeMux:                               nil,
 		upgradeMuxSettings:                       connect.DefaultUpgradeMuxSettings(),
@@ -2837,9 +2845,6 @@ func newDeviceLocalWithOverridesForPlatform(
 		blocker:                                  blocker,
 		splitBypass:                              splitBypass,
 		routeLocal:                               defaultRouteLocal,
-		canPromptIntroFunnel:                     settings.DefaultCanShowIntroFunnel,
-		canRefer:                                 settings.DefaultCanRefer,
-		allowForeground:                          settings.DefaultAllowForeground,
 		provideMode:                              ProvideModeNone,
 		provideControlMode:                       defaultProvideControlMode,
 		provideNetworkMode:                       settings.DefaultProvideNetworkMode,
@@ -2919,13 +2924,18 @@ func newDeviceLocalWithOverridesForPlatform(
 	deviceLocal.currentProvider.Store(provider)
 	// not published yet, so no reader and no lock
 	deviceLocal.updateHostSettingsWithLock()
-	// the default profile's post quantum setting until Load or a setter
-	// replaces it (applyPerformanceProfileWithLock), which the mux settings
-	// carry from here, as every later mux settings do
-	deviceLocal.postQuantumEncryption.Store(defaultPerformanceProfile != nil && defaultPerformanceProfile.PostQuantumEncryption)
+	deviceLocal.setTransportSettingsWithLock(cloneTransportSettings(transportSettings))
+	deviceLocal.setProviderTransportSettingsWithLock(cloneTransportSettings(providerTransportSettings))
+	// the default profile until Load or a setter replaces it
+	// (applyPerformanceProfileWithLock); the mux settings carry its post
+	// quantum setting from here, as every later mux settings do
+	deviceLocal.setPerformanceProfileWithLock(defaultPerformanceProfile)
 	deviceLocal.upgradeMuxSettings.Dns.PostQuantumRequired = deviceLocal.postQuantumEncryption.Load
 	deviceLocal.offline.Store(settings.DefaultOffline)
 	deviceLocal.canShowRatingDialog.Store(settings.DefaultCanShowRatingDialog)
+	deviceLocal.canPromptIntroFunnel.Store(settings.DefaultCanShowIntroFunnel)
+	deviceLocal.canRefer.Store(settings.DefaultCanRefer)
+	deviceLocal.allowForeground.Store(settings.DefaultAllowForeground)
 	deviceLocal.vpnInterfaceWhileOffline.Store(settings.DefaultVpnInterfaceWhileOffline)
 	// always use extenders is the account's saved setting, else off, from
 	// before anything of this device dials (device_local_extender_always.go)
@@ -4074,9 +4084,7 @@ func (self *DeviceLocal) applyPerformanceProfileWithLock(performanceProfile *Per
 		storedChanged = !performanceProfileValuesEqual(self.performanceProfile, performanceProfile)
 		if storedChanged {
 			behaviorChanged = !performanceProfilesEqual(self.performanceProfile, performanceProfile)
-			self.performanceProfile = performanceProfile
-			// the next DoH lookup holds to it
-			self.postQuantumEncryption.Store(performanceProfile != nil && performanceProfile.PostQuantumEncryption)
+			self.setPerformanceProfileWithLock(performanceProfile)
 			if behaviorChanged {
 				remoteUserNatClient = self.remoteUserNatClient
 			}
@@ -4146,11 +4154,19 @@ func (self *DeviceLocal) knownPerformanceProfile() (*PerformanceProfile, bool) {
 	return self.GetPerformanceProfile(), true
 }
 
+// Never waits on stateLock: a host reads it from its ui thread, as it opens a
+// location list too, and stateLock is held across a destination change.
 func (self *DeviceLocal) GetPerformanceProfile() *PerformanceProfile {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	return clonePerformanceProfile(self.performanceProfileValue.Load())
+}
 
-	return clonePerformanceProfile(self.performanceProfile)
+// Takes ownership of the profile, which nothing changes from here on. Must be
+// called with `stateLock`.
+func (self *DeviceLocal) setPerformanceProfileWithLock(performanceProfile *PerformanceProfile) {
+	self.performanceProfile = performanceProfile
+	// the next DoH lookup holds to it, before anyone reads the profile
+	self.postQuantumEncryption.Store(performanceProfile != nil && performanceProfile.PostQuantumEncryption)
+	self.performanceProfileValue.Store(performanceProfile)
 }
 
 // GetPublicIdentityKey returns a copy of the provider client's long-lived
@@ -4891,9 +4907,7 @@ func (self *DeviceLocal) applyCanShowRatingDialogWithLock(canShowRatingDialog bo
  * Prompt Intro tunnel
  */
 func (self *DeviceLocal) GetCanPromptIntroFunnel() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.canPromptIntroFunnel
+	return self.canPromptIntroFunnel.Load()
 }
 
 func (self *DeviceLocal) SetCanPromptIntroFunnel(canPrompt bool) {
@@ -4902,15 +4916,7 @@ func (self *DeviceLocal) SetCanPromptIntroFunnel(canPrompt bool) {
 
 // Applies without saving; its owning operation publishes notifications after unlock.
 func (self *DeviceLocal) applyCanPromptIntroFunnelWithLock(canPrompt bool) (func(), error) {
-	changed := false
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.canPromptIntroFunnel != canPrompt {
-			self.canPromptIntroFunnel = canPrompt
-			changed = true
-		}
-	}()
+	changed := self.canPromptIntroFunnel.Swap(canPrompt) != canPrompt
 	return func() {
 		if changed {
 			self.canPromptIntroFunnelChanged(canPrompt)
@@ -5055,9 +5061,7 @@ func (self *DeviceLocal) applyProvideNetworkModeWithLock(mode ProvideNetworkMode
 }
 
 func (self *DeviceLocal) GetCanRefer() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.canRefer
+	return self.canRefer.Load()
 }
 
 func (self *DeviceLocal) SetCanRefer(canRefer bool) {
@@ -5066,15 +5070,7 @@ func (self *DeviceLocal) SetCanRefer(canRefer bool) {
 
 // Applies without saving; its owning operation publishes notifications after unlock.
 func (self *DeviceLocal) applyCanReferWithLock(canRefer bool) (func(), error) {
-	changed := false
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.canRefer != canRefer {
-			self.canRefer = canRefer
-			changed = true
-		}
-	}()
+	changed := self.canRefer.Swap(canRefer) != canRefer
 	return func() {
 		if changed {
 			self.canReferChanged(canRefer)
@@ -5083,9 +5079,7 @@ func (self *DeviceLocal) applyCanReferWithLock(canRefer bool) (func(), error) {
 }
 
 func (self *DeviceLocal) GetAllowForeground() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.allowForeground
+	return self.allowForeground.Load()
 }
 
 func (self *DeviceLocal) SetAllowForeground(allowForeground bool) {
@@ -5094,15 +5088,7 @@ func (self *DeviceLocal) SetAllowForeground(allowForeground bool) {
 
 // Applies without saving; its owning operation publishes notifications after unlock.
 func (self *DeviceLocal) applyAllowForegroundWithLock(allowForeground bool) (func(), error) {
-	changed := false
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.allowForeground != allowForeground {
-			self.allowForeground = allowForeground
-			changed = true
-		}
-	}()
+	changed := self.allowForeground.Swap(allowForeground) != allowForeground
 	return func() {
 		if changed {
 			self.allowForegroundChanged(allowForeground)
@@ -7395,10 +7381,10 @@ func (self *DeviceLocal) setConnectLocationWithLock(location *ConnectLocation) {
 	self.connectLocationValue.Store(location)
 }
 
+// Never waits on stateLock: a host reads it from its ui thread as its connect
+// screen opens, and stateLock is held across a destination change.
 func (self *DeviceLocal) GetDefaultLocation() *ConnectLocation {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return cloneConnectLocation(self.defaultLocation)
+	return cloneConnectLocation(self.defaultLocation.Load())
 }
 
 func (self *DeviceLocal) SetDefaultLocation(location *ConnectLocation) {
@@ -7418,8 +7404,8 @@ func (self *DeviceLocal) applyDefaultLocation(location *ConnectLocation) (func()
 			closed = true
 			return
 		}
-		if !connectLocationValuesEqual(self.defaultLocation, location) {
-			self.defaultLocation = location
+		if !connectLocationValuesEqual(self.defaultLocation.Load(), location) {
+			self.defaultLocation.Store(location)
 			changed = true
 		}
 	}()
@@ -8738,7 +8724,7 @@ func (self *DeviceLocal) applyTransportSettingsWithLock(transportSettings *Trans
 	changed := false
 	self.stateLock.Lock()
 	if !transportSettingsEqual(self.transportSettings, transportSettings, false) {
-		self.transportSettings = cloneTransportSettings(transportSettings)
+		self.setTransportSettingsWithLock(cloneTransportSettings(transportSettings))
 		self.updateMobilePacketPerformanceModeWithLock()
 		apiGenerator = self.apiMultiClientGenerator
 		multiClient, _ = self.remoteUserNatClient.(*connect.RemoteUserNatMultiClient)
@@ -8782,13 +8768,19 @@ func (self *DeviceLocal) logTransportPolicy(provider bool, transportSettings *Tr
 	self.log.Infof("[device]%s = %s (%s)\n", policyName, transportPolicyLogText(transportSettings, provider), cause)
 }
 
+// Never waits on stateLock: a host reads it from its ui thread as it opens the
+// contract stats, and stateLock is held across a destination change.
 func (self *DeviceLocal) GetTransportSettings() *TransportSettings {
 	if self.settings.HostedIncompatible {
 		return hostedTransportSettings()
 	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return cloneTransportSettings(self.transportSettings)
+	return cloneTransportSettings(self.transportSettingsValue.Load())
+}
+
+// Takes ownership of the settings. Must be called with `stateLock`.
+func (self *DeviceLocal) setTransportSettingsWithLock(transportSettings *TransportSettings) {
+	self.transportSettings = transportSettings
+	self.transportSettingsValue.Store(transportSettings)
 }
 
 func (self *DeviceLocal) AddTransportSettingsChangeListener(listener TransportSettingsChangeListener) Sub {
@@ -8854,7 +8846,7 @@ func (self *DeviceLocal) applyProviderTransportSettingsWithLock(transportSetting
 	changed := false
 	self.stateLock.Lock()
 	if !transportSettingsEqual(self.providerTransportSettings, transportSettings, true) {
-		self.providerTransportSettings = cloneTransportSettings(transportSettings)
+		self.setProviderTransportSettingsWithLock(cloneTransportSettings(transportSettings))
 		provider = self.provider
 		multiClient, _ = self.remoteUserNatClient.(*connect.RemoteUserNatMultiClient)
 		changed = true
@@ -8901,13 +8893,19 @@ func (self *DeviceLocal) providerTransportSettingsChanged(transportSettings *Tra
 	}
 }
 
+// Never waits on stateLock: a host reads it from its ui thread as it opens the
+// contract stats, and stateLock is held across a destination change.
 func (self *DeviceLocal) GetProviderTransportSettings() *TransportSettings {
 	if self.settings.HostedIncompatible {
 		return hostedTransportSettings()
 	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return cloneTransportSettings(self.providerTransportSettings)
+	return cloneTransportSettings(self.providerTransportSettingsValue.Load())
+}
+
+// Takes ownership of the settings. Must be called with `stateLock`.
+func (self *DeviceLocal) setProviderTransportSettingsWithLock(transportSettings *TransportSettings) {
+	self.providerTransportSettings = transportSettings
+	self.providerTransportSettingsValue.Store(transportSettings)
 }
 
 func (self *DeviceLocal) GetProviderTransportStatus() *TransportStatus {

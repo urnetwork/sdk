@@ -346,11 +346,12 @@ func TestDeviceTransportSettingsHostedGuardsPinH1(t *testing.T) {
 	)
 	logger := connect.NewNoopLogger()
 	hosted := &DeviceLocal{
-		settings:                  &DeviceLocalSettings{HostedIncompatible: true},
-		log:                       logger,
-		transportSettings:         h3,
-		providerTransportSettings: h3,
+		settings: &DeviceLocalSettings{HostedIncompatible: true},
+		log:      logger,
 	}
+	// not shared yet, so no lock
+	hosted.setTransportSettingsWithLock(h3)
+	hosted.setProviderTransportSettingsWithLock(h3)
 	hosted.SetTransportSettings(dns)
 	hosted.SetProviderTransportSettings(dns)
 	connect.AssertEqual(t, hosted.GetTransportSettings().Mode, TransportModeH1)
@@ -375,11 +376,11 @@ func TestDeviceTransportSettingsHostedGuardsPinH1(t *testing.T) {
 	// The RPC layer independently blocks the same setters, even if its local
 	// object was not constructed with the DeviceLocal guard.
 	rpcLocal := &DeviceLocal{
-		settings:                  &DeviceLocalSettings{},
-		log:                       logger,
-		transportSettings:         cloneTransportSettings(h3),
-		providerTransportSettings: cloneTransportSettings(h3),
+		settings: &DeviceLocalSettings{},
+		log:      logger,
 	}
+	rpcLocal.setTransportSettingsWithLock(cloneTransportSettings(h3))
+	rpcLocal.setProviderTransportSettingsWithLock(cloneTransportSettings(h3))
 	localRpc := &DeviceLocalRpc{
 		deviceLocal: rpcLocal,
 		settings:    &deviceRpcSettings{DisableHostedIncompatible: true},
