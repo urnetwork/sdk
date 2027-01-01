@@ -1651,7 +1651,12 @@ type DeviceLocal struct {
 	// stateLock and surfaced with every WindowStatus.
 	connectionGeneration int64
 
+	// Replaced, never changed in place, under stateLock
+	// (setPerformanceProfileWithLock)
 	performanceProfile *PerformanceProfile
+	// performanceProfile for GetPerformanceProfile, which reads it without
+	// stateLock
+	performanceProfileValue atomic.Pointer[PerformanceProfile]
 	// The post quantum setting of performanceProfile, which the device's DoH
 	// lookups read at each lookup without the state lock: the mux's
 	// (DnsUpgradeSettings.PostQuantumRequired) and the sockets'. Set under
@@ -2825,7 +2830,6 @@ func newDeviceLocalWithOverridesForPlatform(
 		// contractManager: contractManager,
 		// routeManager: routeManager,
 		stats:                                    newDeviceStats(),
-		performanceProfile:                       defaultPerformanceProfile,
 		connectLocation:                          nil,
 		defaultLocation:                          nil,
 		remoteUserNatClient:                      nil,
@@ -2919,10 +2923,10 @@ func newDeviceLocalWithOverridesForPlatform(
 	deviceLocal.currentProvider.Store(provider)
 	// not published yet, so no reader and no lock
 	deviceLocal.updateHostSettingsWithLock()
-	// the default profile's post quantum setting until Load or a setter
-	// replaces it (applyPerformanceProfileWithLock), which the mux settings
-	// carry from here, as every later mux settings do
-	deviceLocal.postQuantumEncryption.Store(defaultPerformanceProfile != nil && defaultPerformanceProfile.PostQuantumEncryption)
+	// the default profile until Load or a setter replaces it
+	// (applyPerformanceProfileWithLock); the mux settings carry its post
+	// quantum setting from here, as every later mux settings do
+	deviceLocal.setPerformanceProfileWithLock(defaultPerformanceProfile)
 	deviceLocal.upgradeMuxSettings.Dns.PostQuantumRequired = deviceLocal.postQuantumEncryption.Load
 	deviceLocal.offline.Store(settings.DefaultOffline)
 	deviceLocal.canShowRatingDialog.Store(settings.DefaultCanShowRatingDialog)
@@ -4074,9 +4078,7 @@ func (self *DeviceLocal) applyPerformanceProfileWithLock(performanceProfile *Per
 		storedChanged = !performanceProfileValuesEqual(self.performanceProfile, performanceProfile)
 		if storedChanged {
 			behaviorChanged = !performanceProfilesEqual(self.performanceProfile, performanceProfile)
-			self.performanceProfile = performanceProfile
-			// the next DoH lookup holds to it
-			self.postQuantumEncryption.Store(performanceProfile != nil && performanceProfile.PostQuantumEncryption)
+			self.setPerformanceProfileWithLock(performanceProfile)
 			if behaviorChanged {
 				remoteUserNatClient = self.remoteUserNatClient
 			}
@@ -4146,11 +4148,19 @@ func (self *DeviceLocal) knownPerformanceProfile() (*PerformanceProfile, bool) {
 	return self.GetPerformanceProfile(), true
 }
 
+// Never waits on stateLock: a host reads it from its ui thread, as it opens a
+// location list too, and stateLock is held across a destination change.
 func (self *DeviceLocal) GetPerformanceProfile() *PerformanceProfile {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	return clonePerformanceProfile(self.performanceProfileValue.Load())
+}
 
-	return clonePerformanceProfile(self.performanceProfile)
+// Takes ownership of the profile, which nothing changes from here on. Must be
+// called with `stateLock`.
+func (self *DeviceLocal) setPerformanceProfileWithLock(performanceProfile *PerformanceProfile) {
+	self.performanceProfile = performanceProfile
+	// the next DoH lookup holds to it, before anyone reads the profile
+	self.postQuantumEncryption.Store(performanceProfile != nil && performanceProfile.PostQuantumEncryption)
+	self.performanceProfileValue.Store(performanceProfile)
 }
 
 // GetPublicIdentityKey returns a copy of the provider client's long-lived
