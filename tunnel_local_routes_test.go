@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar/tunhelper"
 )
 
 // The local destinations the owner asked to keep off the tunnel
@@ -239,5 +240,19 @@ func TestTunnelRouteListsAreNewEachCall(t *testing.T) {
 		if got := get().getAll(); !slices.Equal(got, want) {
 			t.Fatalf("a caller's change reached the next caller: %v, want %v", got, want)
 		}
+	}
+}
+
+// A small privileged helper has its own copy of the local list. Compare
+// each range and both complements, including the single addresses.
+func TestTunnelHelperUsesSdkRoutes(t *testing.T) {
+	if got, want := tunhelper.LocalRoutes(), slices.Concat(tunnelExcludedRoutesIpv4, tunnelExcludedRoutesIpv6); !slices.Equal(got, want) {
+		t.Fatalf("local routes %v, want %v", got, want)
+	}
+	if got := tunhelper.PublicRoutes(netip.MustParsePrefix("0.0.0.0/0")); !slices.Equal(got, tunnelCaptureRoutesIpv4) {
+		t.Fatalf("IPv4 routes %v, want %v", got, tunnelCaptureRoutesIpv4)
+	}
+	if got := tunhelper.PublicRoutes(netip.MustParsePrefix("::/0")); !slices.Equal(got, tunnelCaptureRoutesIpv6) {
+		t.Fatalf("IPv6 routes %v, want %v", got, tunnelCaptureRoutesIpv6)
 	}
 }
