@@ -165,12 +165,11 @@ type GetApiKeyUsageResult struct {
 
 type GetApiKeyUsageCallback connect.ApiCallback[*GetApiKeyUsageResult]
 
-// The usage of the network's keys per UTC day (GET /account/usage). The
-// network's sign-in sees every key's, or one key's; an API key sees its own
-// alone, and asking for another key's is refused in Error, as is a range the
-// server cannot read. Args may be nil: every key the caller may see, over the
-// last 30 days. An answer over the response cap fails with an error that
-// names the cap and says to read a narrower range or one key.
+// Usage per UTC day for GET /account/usage. The network owner may read
+// all keys or one key. An API key may read only its own usage. Nil args
+// select all visible keys for today and the preceding 30 days. A request
+// may cover at most 400 dates including both endpoints. If the response
+// exceeds its size limit, read fewer days or a single key.
 func (self *Api) GetApiKeyUsage(args *GetApiKeyUsageArgs, callback GetApiKeyUsageCallback) {
 	runAsyncApiRequest[*GetApiKeyUsageResult](callback, func(callback connect.ApiCallback[*GetApiKeyUsageResult]) {
 		query := url.Values{}
