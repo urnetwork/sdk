@@ -117,7 +117,7 @@ func TestDirectCallWhoseAnswerDoesNotDecodeThrowsItsError(t *testing.T) {
 // does not decode: none of them can lose one.
 func TestEveryAnswerWithAnErrorParameterReportsWhatDoesNotDecode(t *testing.T) {
 	wrapper := testingCallbackStringRead(t, testingCallbackStringGenerate(t), "include", "urnetwork_sdk.hpp")
-	trampolines := regexp.MustCompile(`(?s)inline [\w*]+ (?:retained|oneshot)_\w+\(void\* user_data[^)]*\) \{.*?\n\}\n`).FindAllString(wrapper, -1)
+	trampolines := regexp.MustCompile(`(?s)URNETWORK_SDK_INLINE [\w*]+ (?:retained|oneshot)_\w+\(void\* user_data[^)]*\) \{.*?\n\}\n`).FindAllString(wrapper, -1)
 	answers := 0
 	for _, trampoline := range trampolines {
 		signature, body, _ := strings.Cut(trampoline, "\n")
@@ -135,7 +135,7 @@ func TestEveryAnswerWithAnErrorParameterReportsWhatDoesNotDecode(t *testing.T) {
 
 	// and every direct call that can fail throws it as its error
 	direct := 0
-	for _, function := range regexp.MustCompile(`(?sm)^inline [^\n]*\) (?:const )?\{\n.*?^\}\n`).FindAllString(wrapper, -1) {
+	for _, function := range regexp.MustCompile(`(?sm)^URNETWORK_SDK_INLINE [^\n]*\) (?:const )?\{\n.*?^\}\n`).FindAllString(wrapper, -1) {
 		signature, body, _ := strings.Cut(function, "\n")
 		if !strings.Contains(body, "&err_c") || !strings.Contains(body, "r_s->c_str()") {
 			continue
