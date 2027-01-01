@@ -46,6 +46,26 @@ func testOtherDeviceInventory(t *testing.T, ctx context.Context, reader *Sidecar
 	}
 }
 
+// Previews the revocation of one offered device, asking again while the device's own work is busy: a review waits for no
+// lock that another call holds.
+func testOtherDevicePlan(t *testing.T, ctx context.Context, reader *SidecarOtherDeviceReader, inventory *SidecarOtherDeviceInventory, targetId *Id) (*SidecarOtherDeviceReview, *SidecarRevokePlan) {
+	t.Helper()
+	for attempt := 1; ; attempt++ {
+		review, err := reader.PreviewRevokeDevice(inventory, targetId, SidecarRevokeLost, 0, 0)
+		if err == nil {
+			plan, planErr := review.GetPlan()
+			if planErr == nil {
+				return review, plan
+			}
+			err = planErr
+		}
+		if attempt == testTeamEnrolledReadAttempts || ctx.Err() != nil {
+			t.Fatalf("the offered device's revocation could not be previewed: %v", err)
+		}
+		time.Sleep(testTeamEnrolledReadPause)
+	}
+}
+
 func TestSidecarOtherDeviceReaderOwnsTheOpeningInventory(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
@@ -61,13 +81,9 @@ func TestSidecarOtherDeviceReaderOwnsTheOpeningInventory(t *testing.T) {
 	if review, err := anotherReader.PreviewRevokeDevice(inventory, self, SidecarRevokeLost, 0, 0); review != nil || err == nil {
 		t.Fatal("a different opening accepted the original inventory")
 	}
-	review, err := reader.PreviewRevokeDevice(inventory, self, SidecarRevokeLost, 0, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, err := review.GetPlan()
-	if err != nil || plan.Code != SidecarCodeRevokeSelf || plan.PlanId != nil {
-		t.Fatalf("the current-device offer returned %v, %v", plan, err)
+	review, plan := testOtherDevicePlan(t, ctx, reader, inventory, self)
+	if plan.Code != SidecarCodeRevokeSelf || plan.PlanId != nil {
+		t.Fatalf("the current-device offer returned %v", plan)
 	}
 	// Even matching API claims from another member cannot borrow this admission.
 	otherMember := sidecar.NewId()
