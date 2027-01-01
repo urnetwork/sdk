@@ -9,7 +9,8 @@
 //	          somebody signed in, the hold on ur's daemon (SidecarDaemon). Another space, a sign-out and a shell that closes
 //	          end the hold at once
 //	Sidecar   GetSidecar(SessionId). As it comes it is told the person's language, the opener of sign-in pages, the device
-//	          that forwards and the foreground, before any page has it; the shell reads its badges from it
+//	          that forwards and the foreground, before any page has it; the shell reads its badges from it. It has another
+//	          SessionId once its enrollment is another one: what was opened before is to be opened again
 //	stands    StateId and ReasonId in one rule for every desktop: what keeps the app from ur first, then the Sidecar's own
 //	          state, then where this computer stands in its network
 //	return    SetForeground(true) asks the server again whether the network has the sidecar and, where there is no Sidecar,
@@ -181,8 +182,9 @@ type SidecarDesktopHost struct {
 	daemonSaid   *SidecarDaemonSnapshot
 	owner        *Sidecar
 	ownerSub     Sub
-	generation   int64
 	sessionCount int64
+	// the enrollment that what is open of the session stands on, zero for none yet
+	enrollment sidecarViewEnrollment
 
 	device       Device
 	foreground   bool
@@ -706,7 +708,7 @@ func (self *SidecarDesktopHost) closeDaemon() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.daemon = nil
-	self.daemonSub, self.daemonSaid, self.generation = nil, nil, 0
+	self.daemonSub, self.daemonSaid = nil, nil
 }
 
 // Hands the hold's Sidecar to the shell and gives it what the app said, where it is another than before.
@@ -719,6 +721,7 @@ func (self *SidecarDesktopHost) takeSidecar() {
 	}
 	owner := self.daemon.GetSidecar()
 	if owner == self.owner {
+		self.openAnew()
 		return
 	}
 	self.letSidecarGo()
@@ -738,11 +741,35 @@ func (self *SidecarDesktopHost) takeSidecar() {
 	owner.SetForeground(self.foreground)
 	self.owner = owner
 	self.ownerSub = owner.AddEventListener(sidecarDeletedNetworkEvents(func() { self.do(func() {}) }))
+	owner.setUps.listen(func() { self.do(func() {}) })
+	self.enrollment, _ = sidecarViewEnrollmentOf(owner)
 	self.shell.AttachSidecar(owner)
+	self.numberSession()
+}
+
+func (self *SidecarDesktopHost) numberSession() {
 	self.sessionCount += 1
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.sessionId = self.sessionCount
+}
+
+// What was opened under another enrollment, or under none, may not use this one, for good: a first set-up starts the
+// network on a client of the account's before the device's own takes over. The same Sidecar has another number then, but
+// not while a page still sets the network up or restores it, whose person has words to write down.
+func (self *SidecarDesktopHost) openAnew() {
+	if self.owner == nil || self.daemonSaid.Waiting || self.owner.setUps.some() {
+		return
+	}
+	enrollment, ok := sidecarViewEnrollmentOf(self.owner)
+	if !ok {
+		return
+	}
+	same := self.enrollment.is(&enrollment)
+	self.enrollment = enrollment
+	if !same {
+		self.numberSession()
+	}
 }
 
 func (self *SidecarDesktopHost) letSidecarGo() {
@@ -751,7 +778,8 @@ func (self *SidecarDesktopHost) letSidecarGo() {
 	}
 	self.shell.AttachSidecar(nil)
 	self.ownerSub.Close()
-	self.owner, self.ownerSub = nil, nil
+	self.owner.setUps.listen(nil)
+	self.owner, self.ownerSub, self.enrollment = nil, nil, sidecarViewEnrollment{}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.sessionId = 0

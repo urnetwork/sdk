@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -113,7 +114,11 @@ type testingDesktop struct {
 	stateLock sync.Mutex
 	// the person of each network that ur has here
 	networks map[string]string
-	erases   []testingDesktopErase
+	// which enrollment each of them has, and the events of it that ur hasn't told yet
+	generation int64
+	events     []map[string]any
+	eventCount int
+	erases     []testingDesktopErase
 	// the next refusals of an erase, in order, nil for one that works
 	refusals []*sidecar.DaemonRpcError
 	// what the server answers, by path
@@ -137,7 +142,7 @@ func testingDesktopClaims(team bool) gojwt.MapClaims {
 
 func newTestingDesktop(t *testing.T, team bool, networks map[string]string) *testingDesktop {
 	t.Helper()
-	self := &testingDesktop{t: t, networks: networks, answers: map[string]func(w http.ResponseWriter){}}
+	self := &testingDesktop{t: t, networks: networks, generation: 1, answers: map[string]func(w http.ResponseWriter){}}
 	_, self.api = newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		answer := func() func(w http.ResponseWriter) {
 			self.stateLock.Lock()
@@ -222,6 +227,18 @@ func (self *testingDesktop) setPromptWindow(handle int64) {
 // See sidecarDesktopPlatform.
 func (self *testingDesktop) now() time.Time { return time.Now() }
 
+// The device's own client enrolls it once more, as at the end of a first set-up.
+func (self *testingDesktop) enrollsAgain(networkId string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.generation += 1
+	self.eventCount += 1
+	self.events = append(self.events, map[string]any{
+		"cursor": strconv.Itoa(1 + self.eventCount), "kind": "state", "network_id": networkId, "origin_sidecar_id": self.daemon.sidecarId,
+		"state": "online", "generation": self.generation,
+	})
+}
+
 func (self *testingDesktop) keeps(networkId string) bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -257,15 +274,22 @@ func (self *testingDesktop) ur(request testRemoteDaemonRequest) (any, *sidecar.D
 	case sidecarControlMethodStatus:
 		networks := []map[string]any{}
 		for networkId := range self.networks {
-			networks = append(networks, map[string]any{"network_id": networkId, "sidecar_id": self.daemon.sidecarId, "state": "online", "generation": 1})
+			networks = append(networks, map[string]any{"network_id": networkId, "sidecar_id": self.daemon.sidecarId, "state": "online", "generation": self.generation})
 		}
-		return map[string]any{"instance": "default", "state": "online", "generation": 1, "key_store": "keychain", "networks": networks}, nil, true
+		return map[string]any{"instance": "default", "state": "online", "generation": self.generation, "key_store": "keychain", "networks": networks}, nil, true
 	case sidecarControlMethodEnrollment:
 		memberId, ok := self.networks[params.Network]
 		if !ok {
 			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "the enrollment network is unknown"}, true
 		}
-		return &sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion, Enrolled: true, Generation: 1, MemberId: memberId}, nil, true
+		return &sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion, Enrolled: true, Generation: self.generation, MemberId: memberId}, nil, true
+	case sidecarControlMethodEvents:
+		if len(self.events) == 0 {
+			break
+		}
+		events := self.events
+		self.events = nil
+		return map[string]any{"cursor": strconv.Itoa(1 + self.eventCount), "events": events}, nil, true
 	case sidecarControlMethodNetworkUnsaved:
 		return map[string]any{"session_count": 1}, nil, true
 	case sidecarControlMethodNetworkErase, sidecarControlMethodNetworkEraseUnenrolled:
@@ -412,6 +436,42 @@ func TestSidecarDesktopHostOpensForWhoIsSignedIn(t *testing.T) {
 	test.until("no space", func(snapshot *SidecarDesktopHostSnapshot) bool {
 		return !snapshot.SignedIn && test.host.GetShell() == nil && test.host.GetDaemon() == nil
 	})
+}
+
+// What was opened before the device's own client is back can't use it, for good: the same Sidecar has another number then,
+// once, and not while a page still sets the network up, whose person has words to write down.
+func TestSidecarDesktopHostOpensAnewUnderAnotherEnrollment(t *testing.T) {
+	test := newTestingDesktop(t, false, map[string]string{testingDesktopOwn: testingDesktopUser})
+	first := test.untilOnline().SessionId
+	owner := test.host.GetSidecar(first)
+	before := newSidecarViewMember(owner, test.api)
+	if !before.current() {
+		t.Fatal("the person who is signed in may not use their Sidecar")
+	}
+	generation := func() int64 {
+		enrollment, _ := sidecarViewEnrollmentOf(owner)
+		return enrollment.generation
+	}
+
+	done := owner.setUps.begin()
+	test.enrollsAgain(testingDesktopOwn)
+	test.eventually("the new enrollment", func() bool { return generation() == 2 })
+	time.Sleep(20 * time.Millisecond)
+	if now := test.host.GetSnapshot().SessionId; now != first || before.current() {
+		t.Fatalf("the page that sets up is opened anew: %d, then %d", first, now)
+	}
+	done()
+	second := test.until("its pages open anew", func(snapshot *SidecarDesktopHostSnapshot) bool { return snapshot.SessionId != first }).SessionId
+	if test.host.GetSidecar(first) != nil || test.host.GetSidecar(second) != owner || !newSidecarViewMember(owner, test.api).current() {
+		t.Fatalf("%d, then %d", first, second)
+	}
+
+	test.enrollsAgain(testingDesktopOwn)
+	third := test.until("they open anew with no page that sets up", func(snapshot *SidecarDesktopHostSnapshot) bool { return snapshot.SessionId != second }).SessionId
+	test.host.SetForeground(false)
+	test.host.SetForeground(true)
+	time.Sleep(20 * time.Millisecond)
+	connect.AssertEqual(t, test.host.GetSnapshot().SessionId, third)
 }
 
 // One rule for every desktop: what keeps the app from ur, then the Sidecar's own state, then the network's.
