@@ -1227,8 +1227,8 @@ var (
 		"sidecar_smtp_prover.go":      {sidecarImportModulePath + "/smtpproof", sidecarImportModulePath + "/zk/vole"},
 		"sidecar_smtp_prover_test.go": {sidecarImportModulePath + "/zk/vole"},
 		// a Sidecar that an app holds gets the tools that change documents, and the help that its agents read of ur's
-		// commands. Both stand on the standard library alone
-		"sidecar.go": {sidecarImportModulePath + "/filedoc", sidecarImportModulePath + "/urhelp"},
+		// commands. Both stand on the standard library alone. And its network gets the device's time zone (CO-265)
+		"sidecar.go": {sidecarImportModulePath + "/filedoc", sidecarImportModulePath + "/timezone", sidecarImportModulePath + "/urhelp"},
 		// an app keeps the places that its system's AutoFill fills from
 		"sidecar_app_host_fill.go":      {sidecarImportModulePath + "/fill"},
 		"sidecar_app_host_fill_test.go": {sidecarImportModulePath + "/fill"},
@@ -1261,6 +1261,8 @@ var (
 		"fillkit/controller.go":      {sidecarImportModulePath + "/fill"},
 		"fillkit/controller_test.go": {sidecarImportModulePath + "/fill"},
 		"fillkit/request.go":         {sidecarImportModulePath + "/fill"},
+		// the helper of ur tun has a copy of the local ranges, which is held against the sdk's own
+		"tunnel_local_routes_test.go": {sidecarImportModulePath + "/tunhelper"},
 		// what keeps these packages' tests off the network, which imports nothing of the sidecar module's
 		"real_host_guard_test.go":         {sidecarImportModulePath + "/sidecartest/realhosts"},
 		"hotspot/real_host_guard_test.go": {sidecarImportModulePath + "/sidecartest/realhosts"},

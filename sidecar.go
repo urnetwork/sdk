@@ -38,6 +38,7 @@ import (
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/filedoc"
+	"github.com/urnetwork/sidecar/timezone"
 	"github.com/urnetwork/sidecar/urhelp"
 )
 
@@ -314,6 +315,8 @@ func newSidecarLocal(
 	coreSettings.FileDocuments = filedoc.NewTools(nil)
 	// its agents read the help that ur's daemon gives its own (sidecar DESIGN-COMPUTE.md section 7.11, CO-257)
 	coreSettings.Harness.CommandText = urhelp.AgentText
+	// a person who has this app alone gives their network its time zone with it, as ur's daemon does (CO-265)
+	coreSettings.DeviceTimeZone = timezone.Device
 	hostClass, err := applySidecarHostClass(settings, coreSettings)
 	if err != nil {
 		return nil, err
