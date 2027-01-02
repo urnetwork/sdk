@@ -596,6 +596,23 @@ func TestSidecarModelPickerSaysWhyNoLocalModel(t *testing.T) {
 	})
 }
 
+// A model's size on this device counts the engine's own copy of it, whether it is there already or comes with the first use.
+// A download tells its own size.
+func TestSidecarModelPickerCountsTheEnginesCopy(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, packed := range []bool{false, true} {
+			file := testModelFile(sidecar.InferPullFileAbsent)
+			file.Worker.Local.PackedByteCount, file.Worker.Local.Packed = 800_000_000, packed
+			source := newTestModelsSource(file)
+			vc, _ := openTestModelPicker(ownerCtx, t, source, testPersonalModels("files"))
+			connect.AssertEqual(t, vc.GetSnapshot().Rows.Get(0).OnDevice.ByteCount, int64(3_300_000_000))
+			source.pulled(&sidecar.InferPullStatus{Name: "local", State: sidecar.InferPullRunning, Progress: &sidecar.InferPullProgress{DoneByteCount: 1_000_000_000, ByteCount: 2_500_000_000}})
+			sidecarViewSettle()
+			connect.AssertEqual(t, vc.GetSnapshot().Rows.Get(0).OnDevice.ByteCount, int64(2_500_000_000))
+		}
+	})
+}
+
 // A download's news changes its one row and reads nothing. Its end reads the
 // models once, which then say that the file is whole.
 func TestSidecarModelPickerDownloads(t *testing.T) {

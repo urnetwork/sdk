@@ -42,7 +42,8 @@ type SidecarNoModelWay struct {
 	// another way
 	Model     string `json:"model"`
 	ModelName string `json:"model_name"`
-	ByteCount int64  `json:"byte_count"`
+	// what it takes on this device, as in SidecarModelLocal
+	ByteCount int64 `json:"byte_count"`
 	// a part of it is on this device already
 	Started bool `json:"started"`
 }
@@ -87,7 +88,7 @@ func sidecarNoModelOf(listing *sidecar.InferModelsListing) *SidecarNoModel {
 			if way.Model == "" {
 				continue
 			}
-			shown := &SidecarNoModelWay{WayId: SidecarNoModelWayDownload, Model: way.Model, ByteCount: max(way.ByteCount, 0), Started: way.Started}
+			shown := &SidecarNoModelWay{WayId: SidecarNoModelWayDownload, Model: way.Model, ByteCount: sidecarModelByteCount(way.ByteCount, way.PackedByteCount), Started: way.Started}
 			for _, entry := range listing.Entries {
 				if entry != nil && entry.Name == way.Model {
 					shown.ModelName = sidecarModelShownName(entry, way.Model)

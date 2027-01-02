@@ -87,7 +87,9 @@ type SidecarModelTag struct {
 type SidecarModelLocal struct {
 	// a SidecarModelFile* value
 	State string `json:"state"`
-	// the file's size, and what is here of it while it downloads
+	// what the model takes on this device: its file, and the engine's own copy
+	// of it, which is there from the first use on. While it downloads, the
+	// download's size, and what is here of it
 	ByteCount     int64 `json:"byte_count"`
 	DoneByteCount int64 `json:"done_byte_count"`
 	// -1 while the size is not known
@@ -693,9 +695,14 @@ func sidecarModelTagOf(entry *sidecar.InferPickerRow) *SidecarModelTag {
 	return tag
 }
 
+// What a model takes on this device: its file and the engine's own copy of it.
+func sidecarModelByteCount(fileByteCount int64, packedByteCount int64) int64 {
+	return max(fileByteCount, 0) + max(packedByteCount, 0)
+}
+
 func (self *sidecarModelPickerState) onDevice(worker *sidecar.InferModelsEntry) *SidecarModelLocal {
 	local := &SidecarModelLocal{
-		State: SidecarModelFileAbsent, ByteCount: max(worker.Local.ByteCount, 0), MinMemoryByteCount: max(worker.Local.MinMemoryByteCount, 0), Percent: -1,
+		State: SidecarModelFileAbsent, ByteCount: sidecarModelByteCount(worker.Local.ByteCount, worker.Local.PackedByteCount), MinMemoryByteCount: max(worker.Local.MinMemoryByteCount, 0), Percent: -1,
 	}
 	switch worker.Local.State {
 	case sidecar.InferPullFileWhole:

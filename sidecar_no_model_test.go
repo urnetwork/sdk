@@ -37,7 +37,7 @@ func TestSidecarNoModelOfTheCore(t *testing.T) {
 	shown := sidecarNoModelOf(&sidecar.InferModelsListing{
 		Entries: []*sidecar.InferModelsEntry{{Name: "qwen-4b-q4", Names: []string{"qwen-4b-q4"}, Alias: "qwen-4b", Kind: sidecar.InferCatalogKindLocal}},
 		NoModel: &sidecar.InferNoModel{Why: sidecar.InferNoModelNoneYet, Ways: []*sidecar.InferNoModelWay{
-			{Way: sidecar.InferNoModelWayDownload, Model: "qwen-4b-q4", ByteCount: 2_500_000_000, Started: true},
+			{Way: sidecar.InferNoModelWayDownload, Model: "qwen-4b-q4", ByteCount: 2_500_000_000, PackedByteCount: 800_000_000, Started: true},
 			{Way: "a later way"}, nil,
 			{Way: sidecar.InferNoModelWayPlans}, {Way: sidecar.InferNoModelWayComputer},
 		}},
@@ -47,7 +47,7 @@ func TestSidecarNoModelOfTheCore(t *testing.T) {
 	}
 	download := shown.Ways.Get(0)
 	connect.AssertEqual(t, *download, SidecarNoModelWay{
-		WayId: SidecarNoModelWayDownload, Model: "qwen-4b-q4", ModelName: sidecarModelShownName(nil, "qwen-4b"), ByteCount: 2_500_000_000, Started: true,
+		WayId: SidecarNoModelWayDownload, Model: "qwen-4b-q4", ModelName: sidecarModelShownName(nil, "qwen-4b"), ByteCount: 3_300_000_000, Started: true,
 	})
 	connect.AssertEqual(t, []string{shown.Ways.Get(1).WayId, shown.Ways.Get(2).WayId}, []string{SidecarNoModelWayPlans, SidecarNoModelWayComputer})
 }
