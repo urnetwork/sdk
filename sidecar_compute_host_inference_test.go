@@ -138,4 +138,28 @@ func TestSidecarLocalEngineOnlyWhereAnAppCarriesOne(t *testing.T) {
 	if _, err := NewSidecarLocalEngine("", 8<<30); err == nil {
 		t.Error("an engine of no library")
 	}
+	if _, err := NewSidecarLocalEngineOnGpu(nil); err == nil {
+		t.Error("an engine of nothing")
+	}
+	if !carried {
+		return
+	}
+	// a chip that is named is one that models may run on, and an app that names none has the processor alone
+	for _, gpu := range []string{"", "Made-up chip"} {
+		engine, err := NewSidecarLocalEngineOnGpu(&SidecarLocalEngineArgs{LibraryPath: libraryPath, MemoryByteCount: 8 << 30, Gpu: gpu, GpuDriver: "1.0"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		capabilities := struct {
+			Accelerators []string `json:"accelerators"`
+			GpuDriver    string   `json:"gpu_driver"`
+			Engine       string   `json:"engine"`
+		}{}
+		if err := json.Unmarshal([]byte(engine.Capabilities()), &capabilities); err != nil {
+			t.Fatal(err)
+		}
+		if named := gpu != ""; slices.Contains(capabilities.Accelerators, "gpu") != named || named && (capabilities.GpuDriver != "1.0" || len(capabilities.Engine) != 64) {
+			t.Errorf("with the chip %q the device is %+v", gpu, capabilities)
+		}
+	}
 }

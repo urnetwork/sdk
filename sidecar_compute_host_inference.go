@@ -29,7 +29,36 @@ func init() {
 // on every other platform, whose app runs its engine in a program of its own. Give it to
 // SidecarAppHost.SetLocalInferenceHost.
 func NewSidecarLocalEngine(libraryPath string, memoryByteCount int64) (SidecarLocalInferenceHost, error) {
-	host, err := sidecar.NewInferBundledHost(&sidecar.InferBundledHostArgs{LibraryPath: libraryPath, MemoryByteCount: memoryByteCount})
+	return NewSidecarLocalEngineOnGpu(&SidecarLocalEngineArgs{LibraryPath: libraryPath, MemoryByteCount: memoryByteCount})
+}
+
+// What NewSidecarLocalEngineOnGpu takes.
+type SidecarLocalEngineArgs struct {
+	// See NewSidecarLocalEngine.
+	LibraryPath     string
+	MemoryByteCount int64
+	// The library's SHA-256 as the app's build pinned it, for a library that is named without its folder; "" elsewhere, where
+	// it is read for that.
+	LibrarySha256 string
+	// The path of Dawn's library, for an engine that computes through WebGPU; "" for one that needs none.
+	DawnPath string
+	// The graphics chip, as the platform names it, "" for a device without one that the engine computes on, and its driver, or
+	// the system's version where the driver comes with the system.
+	Gpu       string
+	GpuDriver string
+}
+
+// NewSidecarLocalEngine for a device whose graphics chip may run the models. The chip has to answer a few fixed questions
+// right before it runs a model, and is asked again once its driver or the library is another; the processor runs what it
+// doesn't. An app that names no chip has the processor run every model.
+func NewSidecarLocalEngineOnGpu(args *SidecarLocalEngineArgs) (SidecarLocalInferenceHost, error) {
+	if args == nil {
+		args = &SidecarLocalEngineArgs{}
+	}
+	host, err := sidecar.NewInferBundledHost(&sidecar.InferBundledHostArgs{
+		LibraryPath: args.LibraryPath, LibrarySha256: args.LibrarySha256, DawnPath: args.DawnPath,
+		MemoryByteCount: args.MemoryByteCount, Gpu: args.Gpu, GpuDriver: args.GpuDriver,
+	})
 	if err != nil {
 		return nil, err
 	}

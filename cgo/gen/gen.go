@@ -475,6 +475,7 @@ var skipTypes = map[string]string{
 	// the app's compute hosts, whose setters skipMethods names with the reason
 	"SidecarConnectHost":            "an app's compute host; see Sidecar.SetConnectHost",
 	"SidecarLocalInferenceHost":     "an app's compute host; see Sidecar.SetLocalInferenceHost",
+	"SidecarLocalEngineArgs":        "what an app's own engine takes; see SidecarLocalInferenceHost",
 	"SidecarLocalInferenceListener": "the local inference host's listener; see Sidecar.SetLocalInferenceHost",
 	"SidecarSafetyClassifierHost":   "an app's compute host; see Sidecar.SetSafetyClassifierHost",
 	// the app's web engines for Go apps, whose setter skipMethods names with the reason

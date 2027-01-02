@@ -94,6 +94,7 @@ var sidecarAppHostMethods = []string{
 var sidecarAppHostTypes = []string{
 	"SidecarFileHost",
 	"SidecarConnectHost",
+	"SidecarLocalEngineArgs",
 	"SidecarLocalInferenceHost",
 	"SidecarLocalInferenceListener",
 	"SidecarSafetyClassifierHost",
